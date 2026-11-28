@@ -699,7 +699,7 @@ html,body{overflow-x:clip;max-width:100%}
 /* =================================================================== R3 */
 /* --- header: the organization, then Awards, Admin and you, all in one line --- */
 .shell{display:block;min-height:100vh}
-.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;height:56px;
+.topbar{position:sticky;top:0;z-index:36;display:flex;align-items:center;gap:12px;height:56px;
   padding:0 14px 0 16px;background:var(--rail);color:var(--rail-ink);border-bottom:1px solid rgba(255,255,255,.08)}
 .topbar .brandmark{margin:0;background:none;border:0;color:inherit;cursor:pointer;display:flex;align-items:center;
   gap:10px;min-width:0;padding:0;text-align:left}
