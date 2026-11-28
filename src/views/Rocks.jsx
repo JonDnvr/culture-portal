@@ -120,7 +120,7 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
                 ? <select className={`codesel ${code ? `c-${code}` : 'c-none'}`} value={code ?? ''} onChange={(e) => onCode(r, w, e.target.value)}
                   aria-label={`${r.title}, week ending ${fmtWeek(w)}`} title={code ? CODES[code].label : 'No code'}>
                   <option value="">·</option>
-                  {CODE_ORDER.map((c) => <option key={c} value={c}>{c} {CODES[c].label}</option>)}
+                  {CODE_ORDER.map((c) => <option key={c} value={c} title={CODES[c].label}>{c}</option>)}
                 </select>
                 : <span className={`codecell ${code ? `c-${code}` : 'c-none'}`}>{code ?? '·'}</span>}
             </td>

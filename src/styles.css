@@ -1139,7 +1139,7 @@ span.codecell{cursor:default}
 .chipbtn:hover .statechip,.zonechip.linkchip:hover{text-decoration:underline}
 .zonechip.linkchip{cursor:pointer;background:none;font-family:"Archivo"}
 .zonechip.linkchip.z-outstanding{background:var(--ok)}
-.codesel{width:48px;padding:2px 2px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--muted);font-family:"Archivo";font-size:12px;font-weight:700;cursor:pointer}
+.codesel{width:44px;text-align:center;padding:2px 2px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--muted);font-family:"Archivo";font-size:12px;font-weight:700;cursor:pointer}
 .codesel.c-G{color:var(--ok);border-color:var(--ok)}
 .codesel.c-Y{color:#B07A1E;border-color:#B07A1E}
 .codesel.c-R{color:#fff;background:var(--flag);border-color:var(--flag)}
