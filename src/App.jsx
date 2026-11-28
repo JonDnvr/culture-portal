@@ -28,6 +28,8 @@ import Cadence from './views/Cadence.jsx';
 import Connection, { ShareHost } from './views/Connection.jsx';
 import { StoryPage, RecognitionPage, IterationPage, RitualPage, PlacementPage } from './views/Details.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
+import { MilesButton } from './components/Miles.jsx';
+const MilesPanel = lazy(() => import('./components/Miles.jsx'));
 import SignIn, { SetNewPassword } from './views/SignIn.jsx';
 
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
@@ -129,6 +131,7 @@ function App() {
   }, []);
   const [error, setError] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [milesOpen, setMilesOpen] = useState(false);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -325,7 +328,7 @@ function App() {
   const count = draftCount(ctx);
 
   return (
-    <div className={ctx.showCats ? 'shell' : 'shell hide-cats'} style={{ '--accent': org.accent || '#9C7A3C' }}>
+    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C' }}>
       <header className="topbar">
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
           <OrgMark org={org} />
@@ -341,6 +344,7 @@ function App() {
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} />
+          <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
         </div>
       </header>
       <div className="frame">
@@ -371,6 +375,11 @@ function App() {
           </div>
         </main>
       </div>
+      {milesOpen && (
+        <Suspense fallback={null}>
+          <MilesPanel ctx={ctx} page={{ view, behaviorId, detail }} onClose={() => setMilesOpen(false)} />
+        </Suspense>
+      )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
       {draftsOpen && <DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} />}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}

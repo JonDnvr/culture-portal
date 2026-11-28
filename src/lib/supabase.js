@@ -1516,3 +1516,34 @@ export const updateAwardGrant = (id, { citation, isDraft, grantedAt, addFiles, r
   }, { addFiles, removeFileIds });
 
 export const deleteAwardGrant = (id) => deleteRecord('award', id);
+
+/* ------------------------------------------------------------ Miles, the coach */
+
+export async function askMiles({ thread_id, message, page, org_id }) {
+  return invokeFunction('ai-coach', { thread_id, message, page, org_id });
+}
+
+export async function listMilesThreads() {
+  const { data, error } = await supabase.from('coach_threads')
+    .select('id, title, updated_at').order('updated_at', { ascending: false }).limit(30);
+  if (error) throw error;
+  return data;
+}
+
+export async function getMilesThread(id) {
+  const { data, error } = await supabase.from('coach_messages')
+    .select('id, role, content, created_at, rating').eq('thread_id', id).order('created_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function rateMilesMessage(id, rating) {
+  const { error } = await supabase.from('coach_messages').update({ rating }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function getAiUsage(orgId) {
+  const { data, error } = await supabase.rpc('ai_usage', { p_org: orgId });
+  if (error) throw error;
+  return data;
+}
