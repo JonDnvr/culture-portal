@@ -105,3 +105,54 @@ export async function coachUpdateItem(id, changes) {
   if (error) throw new Error(/can't change|row-level/.test(error.message) ? "You can't change that item." : error.message);
   return data;
 }
+
+/* ---------------------------------------------- periods, bands, weekly values (R8.2) */
+
+/** Everything the Measures and Rocks screens need, in one round trip. */
+export async function listPeriodData(orgId) {
+  const [goals, values, weeks, closures] = await Promise.all([
+    supabase.from('measure_goals').select('*').eq('org_id', orgId),
+    supabase.from('measure_values').select('id, measure_id, week_ending, value, note').eq('org_id', orgId).order('week_ending', { ascending: false }),
+    supabase.from('item_weeks').select('item_id, week_ending, code').eq('org_id', orgId),
+    supabase.from('period_closures').select('*').eq('org_id', orgId).order('starts_on', { ascending: false })
+  ]);
+  for (const r of [goals, values, weeks, closures]) if (r.error) throw r.error;
+  return { goals: goals.data, values: values.data, weeks: weeks.data, closures: closures.data };
+}
+
+const locked = (error, fallback) => friendly(error, fallback);
+
+export async function saveMeasureGoal(orgId, measureId, kind, start, bands) {
+  const row = { org_id: orgId, measure_id: measureId, kind, starts_on: start, updated_at: new Date().toISOString(), ...bands };
+  const { error } = await supabase.from('measure_goals').upsert(row, { onConflict: 'measure_id,kind,starts_on' });
+  if (error) throw locked(error, 'Only leaders and admins set goals, and only for a period that is still open.');
+}
+
+export async function saveMeasureValue(orgId, measureId, weekEnding, value) {
+  const q = value === null || value === ''
+    ? supabase.from('measure_values').delete().eq('measure_id', measureId).eq('week_ending', weekEnding)
+    : supabase.from('measure_values').upsert({ org_id: orgId, measure_id: measureId, week_ending: weekEnding, value: Number(value), entered_at: new Date().toISOString() },
+      { onConflict: 'measure_id,week_ending' });
+  const { error } = await q;
+  if (error) throw locked(error, "Only the measure's owner or a leader can enter values, and only in an open quarter.");
+}
+
+export async function setItemWeek(orgId, itemId, weekEnding, code) {
+  const q = code
+    ? supabase.from('item_weeks').upsert({ org_id: orgId, item_id: itemId, week_ending: weekEnding, code, set_at: new Date().toISOString() },
+      { onConflict: 'item_id,week_ending' })
+    : supabase.from('item_weeks').delete().eq('item_id', itemId).eq('week_ending', weekEnding);
+  const { error } = await q;
+  if (error) throw locked(error, "Only the rock's owner, its creator or an admin can code it, and only in an open quarter.");
+}
+
+export async function closePeriod(orgId, kind, start, decisions, snapshot) {
+  const { data, error } = await supabase.rpc('close_period', { p_org: orgId, p_kind: kind, p_start: start, p_decisions: decisions, p_snapshot: snapshot });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function reopenPeriod(orgId, kind, start) {
+  const { error } = await supabase.rpc('reopen_period', { p_org: orgId, p_kind: kind, p_start: start });
+  if (error) throw new Error(error.message);
+}

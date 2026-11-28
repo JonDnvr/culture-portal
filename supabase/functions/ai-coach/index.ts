@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
 async function buildContext(db: any, orgId: string, userId: string, mem: any, page: any) {
   const since90 = new Date(Date.now() - 90 * DAY).toISOString();
   const [org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
-    items, themes, initiatives, people, measures, mEntries] = await Promise.all([
+    items, themes, initiatives, people, measures, mValues, mGoals, qStart] = await Promise.all([
     db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
@@ -142,13 +142,15 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('stories').select('behavior_id, author_id, body, created_at, is_draft').eq('org_id', orgId).gte('created_at', since90),
     db.rpc('ai_pulse_by_behavior', { p_org: orgId }),
     db.from('award_types').select('name, description').eq('org_id', orgId).eq('active', true),
-    db.from('items').select('id, kind, title, state, track, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level')
+    db.from('items').select('id, kind, title, state, track, status_code, quarter_start, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level')
       .eq('org_id', orgId).eq('is_draft', false).order('due_on', { ascending: true, nullsFirst: false }).limit(300),
     db.from('themes').select('id, title, description, owner_id').eq('org_id', orgId).eq('active', true).order('position'),
     db.from('initiatives').select('id, theme_id, title, year, is_default, owner_id').eq('org_id', orgId).eq('active', true),
     db.rpc('org_people', { p_org: orgId }),
     db.from('measures').select('id, name, unit, direction, theme_id, owner_id, note').eq('org_id', orgId).eq('active', true).order('position'),
-    db.from('measure_entries').select('period, values').eq('org_id', orgId).order('recorded_at', { ascending: false }).limit(2)
+    db.from('measure_values').select('measure_id, week_ending, value').eq('org_id', orgId).order('week_ending', { ascending: false }).limit(600),
+    db.from('measure_goals').select('measure_id, kind, starts_on, threshold, target, stretch').eq('org_id', orgId),
+    db.rpc('quarter_start', { p_org: orgId, d: new Date().toISOString().slice(0, 10) })
   ]);
 
   const o = org.data ?? {};
@@ -244,10 +246,24 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const iRef = (id: string) => String(id).slice(0, 8);
   const isOpen = (i: any) => !['done', 'cancelled', 'dropped', 'solved'].includes(i.state);
   lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item)');
-  const M = measures.data ?? [], E = mEntries.data ?? [];
+  const M = measures.data ?? [], VAL = mValues.data ?? [], GOALS = mGoals.data ?? [];
+  const q0 = String(qStart.data ?? '').slice(0, 10);
   const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'nobody yet');
-  const valuesOf = (m: any) => E.map((e: any) => `${e.period}: ${e.values?.[m.id] ?? 'not recorded'}`).join('; ');
-  const measureLine = (m: any) => `  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}${E.length ? ` | ${valuesOf(m)}` : ''}`;
+  // Latest numbers and this quarter's bands; zone and score worked out here, as on the screens.
+  const measureLine = (m: any) => {
+    const vs = VAL.filter((v: any) => v.measure_id === m.id).slice(0, 4);
+    const g = GOALS.find((x: any) => x.measure_id === m.id && x.kind === 'quarter' && String(x.starts_on).slice(0, 10) === q0);
+    const latest = vs[0];
+    const bits = [`  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}`];
+    if (latest) bits.push(`latest ${latest.value} (week ending ${latest.week_ending})`);
+    if (vs.length > 1) bits.push(`earlier ${vs.slice(1).map((v: any) => v.value).join(', ')}`);
+    if (g) {
+      bits.push(`this quarter's bands threshold ${g.threshold} / target ${g.target} / stretch ${g.stretch}`);
+      const z = latest ? zoneOf(Number(latest.value), g, m.direction) : null;
+      if (z) bits.push(`zone ${z}`);
+    }
+    return bits.join(' | ');
+  };
   for (const t of T) {
     lines.push(`[[t:${iRef(t.id)}]] ${t.title}, owner ${who(t.owner_id)}${t.description ? `: ${t.description}` : ''}`);
     for (const m of M.filter((m: any) => m.theme_id === t.id)) lines.push(measureLine(m));
@@ -257,7 +273,9 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   if (!T.length) lines.push('(no themes yet)');
   const today = new Date().toISOString().slice(0, 10);
   const line = (i: any) => {
-    const bits = [i.kind, i.state === 'open' ? (i.track ? `${i.track} track` : 'open') : i.state];
+    const CODE: Record<string, string> = { G: 'on schedule', Y: 'issues', R: 'blocked', C: 'complete' };
+    const bits = [i.kind, i.state === 'open' ? (i.status_code ? `this week: ${CODE[i.status_code]}` : 'open') : i.state];
+    if (i.kind === 'rock' && i.quarter_start) bits.push(`quarter starting ${i.quarter_start}`);
     if (i.owner_id) bits.push(`owner ${i.owner_id === userId ? 'YOU' : nameOf.get(i.owner_id) ?? 'someone'}`);
     if (i.requested_by === userId && i.owner_id !== userId) bits.push('requested by you');
     if (i.due_on) bits.push(`due ${i.due_on}${isOpen(i) && i.due_on < today ? ' OVERDUE' : ''}`);
@@ -310,4 +328,15 @@ ${editRules(ctx)}
 
 THE RECORD (what this person can see):
 ${ctx.text}`;
+}
+
+/** Unacceptable, satisfactory, good or outstanding, as the Measures screen works it out. */
+function zoneOf(v: number, g: any, direction: string) {
+  const t = Number(g.threshold), m = Number(g.target), s = Number(g.stretch);
+  if ([t, m, s].some((x) => g.threshold === null || g.target === null || g.stretch === null || Number.isNaN(x))) return null;
+  const better = (a: number, b: number) => (direction === 'down' ? a <= b : a >= b);
+  if (better(v, s)) return 'outstanding';
+  if (better(v, m)) return 'good';
+  if (better(v, t)) return 'satisfactory';
+  return 'unacceptable';
 }

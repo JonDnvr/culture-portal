@@ -1,13 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, confirmAction, useToast } from '../components/ui.jsx';
-import { saveStrategy, deleteStrategy, listMeasureEntries, recordMeasureEntry, createMeasure, updateMeasure } from '../lib/api.js';
-import { ItemRow, ItemDialog, labelsFor, isOpen, KIND_ORDER, quarterLabel, today, OwnerSelect, hasOwner, personName } from '../components/items.jsx';
+import { saveStrategy, deleteStrategy, listPeriodData } from '../lib/api.js';
+import { ItemRow, ItemDialog, labelsFor, isOpen, OwnerSelect, hasOwner, personName } from '../components/items.jsx';
+import { ZoneChip } from '../components/PeriodBar.jsx';
+import MeasuresView, { MeasureDialog } from './Measures.jsx';
+import RocksView from './Rocks.jsx';
+import { periodOf, todayISO, closeValue, score, zone, fmtNum, CODES } from '../lib/periods.js';
+
+const LIST_KINDS = ['issue', 'commitment', 'decision'];
+const EMPTY_DATA = { goals: [], values: [], weeks: [], closures: [] };
 
 /**
- * Execute: work organized by theme. Themes (about 3 years) hold initiatives
- * (a year) that hold rocks (a quarter); outcomes say what changes when a theme
- * goes well. Goals, issues, commitments and decisions sit beside them. Every
- * list shows only what the database lets you see.
+ * Execute: work organized by theme. Themes (3 years) hold initiatives (a year)
+ * that hold rocks (a quarter); measures run alongside with bands for each
+ * horizon. Issues, commitments and decisions sit beside them. Every list
+ * shows only what the database lets you see.
  */
 export default function Execute({ ctx }) {
   const labels = labelsFor(ctx.org);
@@ -17,62 +24,68 @@ export default function Execute({ ctx }) {
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
-  const [recording, setRecording] = useState(false);
-  const [entries, setEntries] = useState([]);
-  const toast = useToast();
-  const loadEntries = () => listMeasureEntries(ctx.org.id).then(setEntries).catch(() => setEntries([]));
-  useEffect(() => { loadEntries(); }, [ctx.org.id]);
-  const measures = (ctx.measures ?? []).filter((m) => showClosed || m.active !== false);
+  const [data, setData] = useState(EMPTY_DATA);
+  const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
+  useEffect(() => { reload(); }, [ctx.org.id]);
+
   const items = ctx.items ?? [];
   const strategy = ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] };
   const canStrategy = ctx.canLead;
-  const canRecord = canStrategy && (ctx.measures ?? []).some((m) => m.active !== false);
+  const quarter = periodOf('quarter', todayISO(), ctx.org);
 
   const visible = useMemo(() => items.filter((i) =>
     (showClosed || isOpen(i)) && (scope === 'all' || i.owner_id === ctx.userId || i.created_by === ctx.userId)), [items, scope, showClosed, ctx.userId]);
 
-  const openItem = (i) => setOpen(i);
   const newItem = (seed) => setOpen({ seed });
+  const newButton = () => {
+    if (tab === 'measures') return canStrategy ? <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => setMeasureEdit({})}>New {labels.measure.one.toLowerCase()}</button> : null;
+    const kind = ['themes', 'rocks'].includes(tab) ? 'rock' : tab;
+    const seed = kind === 'rock'
+      ? { kind, level: 'org', quarter_start: quarter.start, due_on: quarter.end }
+      : { kind, level: kind === 'decision' ? 'org' : 'person' };
+    return <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => newItem(seed)}>New {labels[kind].one.toLowerCase()}</button>;
+  };
 
   return (
     <div>
-      <div className="dateline">{quarterLabel(today())} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>
+      <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>
       <h1 className="pagetitle">Execute</h1>
-      <p className="lede">Where the work adds up, grouped by {labels.theme.one.toLowerCase()}. Every {labels.rock.one.toLowerCase()} moves an {labels.initiative.one.toLowerCase()}, and every {labels.initiative.one.toLowerCase()} moves a {labels.theme.one.toLowerCase()}.</p>
+      <p className="lede">Where the work adds up, grouped by {labels.theme.one.toLowerCase()}. {labels.rock.many} are the work; {labels.measure.many.toLowerCase()} say whether it's working.</p>
 
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => setTab('themes')}>{labels.theme.many}</button>
-        {KIND_ORDER.map((k) => (
+        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => setTab('measures')}>{labels.measure.many}</button>
+        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => setTab('rocks')}>{labels.rock.many}</button>
+        {LIST_KINDS.map((k) => (
           <button key={k} className="tab" aria-pressed={tab === k} onClick={() => setTab(k)}>
             {labels[k].many} ({visible.filter((i) => i.kind === k).length})
           </button>
         ))}
       </div>
       <div className="execfilter">
-        <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
-          <option value="all">Everything I can see</option><option value="mine">Mine</option>
-        </select>
-        <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>
-        {canRecord && (
-          <button className="btn ghost small" style={{ marginLeft: 'auto' }} onClick={() => setRecording(true)}>Record a period</button>
+        {!['measures', 'rocks'].includes(tab) && (
+          <>
+            <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
+              <option value="all">Everything I can see</option><option value="mine">Mine</option>
+            </select>
+            <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>
+          </>
         )}
-        <button className="btn small" style={{ marginLeft: canRecord ? 0 : 'auto' }}
-          onClick={() => { const kind = tab === 'themes' ? 'rock' : tab; newItem({ kind, level: ['goal', 'rock', 'decision'].includes(kind) ? 'org' : 'person' }); }}>
-          New {(tab === 'themes' ? labels.rock : labels[tab]).one.toLowerCase()}
-        </button>
+        {newButton()}
       </div>
 
       {tab === 'themes' && (
-        <Themes ctx={ctx} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy}
-          measures={measures} entries={entries} onMeasure={setMeasureEdit}
-          onOpen={openItem} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })} />
+        <Themes ctx={ctx} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
+          onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })} />
       )}
-      {tab !== 'themes' && (() => {
+      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} />}
+      {LIST_KINDS.includes(tab) && (() => {
         const rows = visible.filter((i) => i.kind === tab);
         if (!rows.length) return <p className="empty">No {labels[tab].many.toLowerCase()} here yet.</p>;
         return (
           <div className="rowlist">
-            {rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={openItem} showKind={false} />)}
+            {rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} showKind={false} />)}
           </div>
         );
       })()}
@@ -81,24 +94,29 @@ export default function Execute({ ctx }) {
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={strategy} items={items}
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
       )}
-      {editing && <StrategyDialog ctx={ctx} labels={labels} strategy={strategy} {...editing}
+      {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing}
         onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
       {measureEdit && <MeasureDialog ctx={ctx} labels={labels} strategy={strategy} measure={measureEdit} canEdit={canStrategy}
         onClose={() => setMeasureEdit(null)} onSaved={() => ctx.refreshItems()} />}
-      {recording && <RecordPeriod ctx={ctx} labels={labels} strategy={strategy} onClose={() => setRecording(false)}
-        onSave={async (period, values) => {
-          try { await recordMeasureEntry(ctx.org.id, { period, values }); toast('Period recorded.'); setRecording(false); loadEntries(); }
-          catch (e) { toast(e.message); }
-        }} />}
     </div>
   );
 }
 
-function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, onMeasure, onOpen, onNew, onEdit }) {
+/* ------------------------------------------------------------ themes */
+
+// One card per theme: its owner and 3-year outcome, a rollup of this quarter,
+// its measures now, and this year's initiatives with this quarter's rocks.
+function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit }) {
   const themes = strategy.themes.filter((t) => t.active);
-  const year = new Date().getFullYear();
-  const loose = items.filter((i) => ['rock', 'issue', 'goal'].includes(i.kind) && !i.theme_id);
-  const looseMeasures = measures.filter((m) => !themes.some((t) => t.id === m.theme_id));
+  const year = Number(periodOf('year', todayISO(), ctx.org).start.slice(0, 4));
+  const loose = items.filter((i) => ['rock', 'issue'].includes(i.kind) && !i.theme_id);
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
+  const goalOf = (m) => (data.goals ?? []).find((g) => g.measure_id === m.id && g.kind === 'quarter' && g.starts_on === quarter.start);
+  const nowOf = (m) => {
+    const v = closeValue((data.values ?? []).filter((x) => x.measure_id === m.id), quarter);
+    const g = goalOf(m);
+    return { v, z: g && v ? zone(v.value, g, m.direction) : null, s: g && v ? score(v.value, g, m.direction) : null };
+  };
 
   if (!themes.length) {
     return (
@@ -114,11 +132,18 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
   return (
     <>
       {themes.map((t) => {
-        const inits = strategy.initiatives.filter((i) => i.theme_id === t.id && i.active && (i.is_default || i.year >= year));
-        const outs = strategy.outcomes.filter((o) => o.theme_id === t.id);
-        const under = items.filter((i) => i.theme_id === t.id);
+        const inits = strategy.initiatives.filter((i) => i.theme_id === t.id && i.active && (i.is_default || (i.year === year && i.state === 'open')));
         const realInits = inits.filter((i) => !i.is_default);
         const groups = realInits.length ? [...realInits, ...inits.filter((i) => i.is_default)] : inits;
+        const outs = strategy.outcomes.filter((o) => o.theme_id === t.id);
+        const under = items.filter((i) => i.theme_id === t.id);
+        const qRocks = under.filter((i) => i.kind === 'rock' && i.quarter_start === quarter.start);
+        const ms = measures.filter((m) => m.theme_id === t.id).map((m) => ({ m, ...nowOf(m) }));
+        const scored = ms.filter((x) => x.s !== null);
+        const avg = scored.length ? Math.round((scored.reduce((a, x) => a + x.s, 0) / scored.length) * 10) / 10 : null;
+        const codeCount = (c) => qRocks.filter((r) => r.status_code === c && r.state !== 'carried').length;
+        const zoneCount = (z) => ms.filter((x) => x.z === z).length;
+        const disagree = ms.some((x) => x.z === 'unacceptable') && qRocks.some((r) => ['R', 'Y'].includes(r.status_code));
         return (
           <section key={t.id} className="themecard">
             <div className="sectionhead">
@@ -126,7 +151,6 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
               {canStrategy && (
                 <span className="note">
                   <button className="btn ghost small" onClick={() => onEdit('initiatives', { theme_id: t.id, year, title: '' })}>Add {labels.initiative.one.toLowerCase()}</button>
-                  <button className="btn ghost small" onClick={() => onEdit('outcomes', { theme_id: t.id, title: '' })}>Add {labels.outcome.one.toLowerCase()}</button>
                   <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
                 </span>
               )}
@@ -134,8 +158,17 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
             <p className="meta themedesc">
               {labels.theme.one} owner: {t.owner_id ? personName(ctx, t.owner_id) : 'none yet'}{t.description ? ` · ${t.description}` : ''}
             </p>
-            <MeasureTable ctx={ctx} labels={labels} rows={measures.filter((m) => m.theme_id === t.id)} entries={entries}
-              onOpen={onMeasure} onAdd={canStrategy ? () => onMeasure({ theme_id: t.id }) : null} />
+            {t.success_outcome && <p className="themeoutcome"><span className="kindtag k-outcome">3-year outcome</span> {t.success_outcome}</p>}
+            <div className="rollup">
+              <span className="statechip">{quarter.label}</span>
+              <span className="statechip">{qRocks.length} {qRocks.length === 1 ? labels.rock.one.toLowerCase() : labels.rock.many.toLowerCase()}</span>
+              {codeCount('Y') > 0 && <span className="statechip tone-warn">{codeCount('Y')} issues</span>}
+              {codeCount('R') > 0 && <span className="statechip tone-bad">{codeCount('R')} blocked</span>}
+              {codeCount('C') > 0 && <span className="statechip tone-done">{codeCount('C')} complete</span>}
+              <span className="statechip">{ms.length} {ms.length === 1 ? labels.measure.one.toLowerCase() : labels.measure.many.toLowerCase()}{avg !== null ? ` · avg ${avg}` : ''}</span>
+              {zoneCount('unacceptable') > 0 && <span className="statechip tone-bad">{zoneCount('unacceptable')} unacceptable</span>}
+              {disagree && <span className="statechip tone-bad">The measures and the {labels.rock.many.toLowerCase()} disagree: that's the conversation</span>}
+            </div>
             {outs.length > 0 && (
               <ul className="outcomes">
                 {outs.map((o) => (
@@ -146,9 +179,24 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
                 ))}
               </ul>
             )}
-            {under.filter((i) => i.kind === 'goal').map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}
+            {(ms.length > 0 || canStrategy) && (
+              <div className="measureblock">
+                <div className="inithead">
+                  <span className="kindtag k-measure">{labels.measure.many}</span>
+                  {canStrategy && <button className="xlink" onClick={() => onMeasure({ theme_id: t.id })}>+ {labels.measure.one}</button>}
+                </div>
+                {ms.map(({ m, v, z, s }) => (
+                  <div key={m.id} className="msline">
+                    <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
+                    <span className="meta">{personName(ctx, m.owner_id)}</span>
+                    <span className="msval">{v ? `${fmtNum(v.value)}${m.unit && m.unit.length <= 2 ? m.unit : ''}` : '—'}</span>
+                    <ZoneChip z={z} s={s} />
+                  </div>
+                ))}
+              </div>
+            )}
             {groups.map((ini) => {
-              const rocks = under.filter((i) => i.kind === 'rock' && i.initiative_id === ini.id);
+              const rocks = qRocks.filter((i) => i.initiative_id === ini.id && i.state !== 'carried');
               if (ini.is_default && realInits.length && !rocks.length) return null;
               return (
                 <div key={ini.id} className="initblock">
@@ -158,11 +206,16 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
                       : <><span className="kindtag k-initiative">{labels.initiative.one} · {ini.year}</span> <b>{ini.title}</b>
                         <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'no owner yet'}</span>
                         {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}>Edit</button>}</>}
-                    <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id })}>+ {labels.rock.one}</button>
+                    <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, quarter_start: quarter.start, due_on: quarter.end })}>+ {labels.rock.one}</button>
                   </div>
+                  {!ini.is_default && ini.done_means && <p className="meta" style={{ margin: '2px 0 0' }}>Done looks like: {ini.done_means}</p>}
                   {rocks.length > 0 && (
                     <div className="rowlist flat">
-                      {rocks.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}
+                      {rocks.map((i) => (
+                        <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen}>
+                          {i.status_code && <span className={`codecell c-${i.status_code}`} title={CODES[i.status_code].label}>{i.status_code}</span>}
+                        </ItemRow>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -177,12 +230,6 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
         );
       })}
       {canStrategy && <button className="btn ghost small" onClick={() => onEdit('themes', { title: '' })}>Add a {labels.theme.one.toLowerCase()}</button>}
-      {looseMeasures.length > 0 && (
-        <section className="themecard">
-          <div className="sectionhead"><h2 className="small">{labels.measure.many} not under a {labels.theme.one.toLowerCase()} yet</h2></div>
-          <MeasureTable ctx={ctx} labels={labels} rows={looseMeasures} entries={entries} onOpen={onMeasure} />
-        </section>
-      )}
       {loose.length > 0 && (
         <section className="themecard">
           <div className="sectionhead"><h2 className="small">Not under a {labels.theme.one.toLowerCase()} yet</h2></div>
@@ -195,6 +242,8 @@ function Themes({ ctx, labels, strategy, items, canStrategy, measures, entries, 
   );
 }
 
+/* ------------------------------------------------------------ strategy */
+
 /** Add or edit a theme, initiative or outcome. Leaders and admins only. */
 function StrategyDialog({ ctx, labels, table, row, onClose, onSaved }) {
   const kind = { themes: 'theme', initiatives: 'initiative', outcomes: 'outcome' }[table];
@@ -203,6 +252,7 @@ function StrategyDialog({ ctx, labels, table, row, onClose, onSaved }) {
   const [err, setErr] = useState('');
   const toast = useToast();
   const isNew = !row.id;
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const save = async () => {
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
@@ -212,7 +262,8 @@ function StrategyDialog({ ctx, labels, table, row, onClose, onSaved }) {
       if (table !== 'outcomes') fields.owner_id = f.owner_id;
       if (isNew) fields.org_id = ctx.org.id;
       if (table !== 'themes' && isNew) fields.theme_id = f.theme_id;
-      if (table === 'initiatives') fields.year = Number(f.year) || new Date().getFullYear();
+      if (table === 'themes') fields.success_outcome = f.success_outcome?.trim() || null;
+      if (table === 'initiatives') { fields.year = Number(f.year) || new Date().getFullYear(); fields.done_means = f.done_means?.trim() || null; }
       if (table === 'themes' && isNew) fields.position = (ctx.strategy?.themes ?? []).length;
       await saveStrategy(table, isNew ? fields : { id: f.id, ...fields });
       onSaved(); onClose();
@@ -223,7 +274,7 @@ function StrategyDialog({ ctx, labels, table, row, onClose, onSaved }) {
       if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?` }))) return;
       await deleteStrategy(table, f.id);
     } else {
-      if (!(await confirmAction({ title: `Retire this ${L.one.toLowerCase()}?`, body: `It leaves the list. Everything linked to it keeps its history.`, action: 'Retire' }))) return;
+      if (!(await confirmAction({ title: `Retire this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history.', action: 'Retire' }))) return;
       await saveStrategy(table, { id: f.id, active: false });
     }
     toast('Done.'); onSaved(); onClose();
@@ -237,186 +288,38 @@ function StrategyDialog({ ctx, labels, table, row, onClose, onSaved }) {
         <button className="btn" onClick={save}>Save</button>
       </>}>
       <label className="fl" htmlFor="st-title">{L.one}</label>
-      <input id="st-title" className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} autoFocus
+      <input id="st-title" type="text" className="field" value={f.title} onChange={set('title')} autoFocus
         placeholder={{ theme: 'A destination about three years out', initiative: 'A one-year effort that moves the theme', outcome: 'What changes when this goes well' }[kind]} />
       {table !== 'outcomes' && (
+        <div className="grid2">
+          <div>
+            <label className="fl" htmlFor="st-owner">Owner</label>
+            <OwnerSelect ctx={ctx} id="st-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+          </div>
+          {table === 'initiatives' && (
+            <div>
+              <label className="fl" htmlFor="st-year">Year</label>
+              <input id="st-year" type="number" className="field" value={f.year} onChange={set('year')} />
+            </div>
+          )}
+        </div>
+      )}
+      {table === 'themes' && (
         <>
-          <label className="fl" htmlFor="st-owner">Owner</label>
-          <OwnerSelect ctx={ctx} id="st-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+          <label className="fl" htmlFor="st-outcome">Success outcome, 3 years out</label>
+          <input id="st-outcome" type="text" className="field" value={f.success_outcome ?? ''} onChange={set('success_outcome')}
+            placeholder="What is true in three years when this goes well" />
         </>
       )}
       {table === 'initiatives' && (
         <>
-          <label className="fl" htmlFor="st-year">Year</label>
-          <input id="st-year" type="number" className="field" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value })} style={{ maxWidth: 140 }} />
+          <label className="fl" htmlFor="st-done">Done looks like</label>
+          <input id="st-done" type="text" className="field" value={f.done_means ?? ''} onChange={set('done_means')}
+            placeholder="What is true at year end when this is done" />
         </>
       )}
-      <label className="fl" htmlFor="st-desc">Description, optional</label>
-      <textarea id="st-desc" className="field" rows={3} value={f.description ?? ''} onChange={(e) => setF({ ...f, description: e.target.value })} />
-      {err && <p className="err" role="alert">{err}</p>}
-    </Modal>
-  );
-}
-
-/* ------------------------------------------------------------ measures */
-
-// Measures run until retired. Their values are recorded per period; the
-// latest two show here.
-function MeasureTable({ ctx, labels, rows, entries, onOpen, onAdd }) {
-  if (!rows.length && !onAdd) return null;
-  const periods = (entries ?? []).slice(0, 2);
-  return (
-    <div className="measureblock">
-      <div className="inithead">
-        <span className="kindtag k-measure">{labels.measure.many}</span>
-        {onAdd && <button className="xlink" onClick={onAdd}>+ {labels.measure.one}</button>}
-      </div>
-      {rows.length > 0 && (
-        <div className="tablewrap">
-          <table className="mtable">
-            <thead>
-              <tr>
-                <th>{labels.measure.one}</th><th>Owner</th>
-                {periods.map((e) => <th key={e.id}>{e.period}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((m) => (
-                <tr key={m.id} className={m.active === false ? 'retired' : ''}>
-                  <td className="name">
-                    <button className="xlink strong" onClick={() => onOpen(m)}>{m.name}</button>
-                    {m.unit && <span className="meta"> · {m.unit}</span>}
-                    {m.direction === 'down' && <span className="meta"> · lower is better</span>}
-                    {m.active === false && <span className="meta"> · retired</span>}
-                    {m.note && <div className="s">{m.note}</div>}
-                  </td>
-                  <td>{m.owner_id ? personName(ctx, m.owner_id) : <span className="gap">no owner</span>}</td>
-                  {periods.map((e) => <td key={e.id}>{e.values?.[m.id] ?? <span className="gap">&mdash;</span>}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose, onSaved }) {
-  const isNew = !measure.id;
-  const L = labels.measure;
-  const [f, setF] = useState({
-    name: '', note: '', unit: '', direction: 'up', owner_id: ctx.userId, theme_id: null, active: true, ...measure
-  });
-  const [err, setErr] = useState('');
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-
-  const save = async (patch = {}) => {
-    const row = { ...f, ...patch };
-    if (!String(row.name ?? '').trim()) { setErr('Name the measure first.'); return; }
-    if (!hasOwner(ctx, row.owner_id)) { setErr('Choose an owner. Every measure has one.'); return; }
-    const fields = {
-      name: row.name.trim(), note: row.note?.trim() || null, unit: row.unit?.trim() || null,
-      direction: row.direction, owner_id: row.owner_id, theme_id: row.theme_id || null, active: row.active
-    };
-    try {
-      if (isNew) await createMeasure(ctx.org.id, { ...fields, position: (ctx.measures ?? []).length });
-      else await updateMeasure(measure.id, fields);
-      onSaved(); onClose();
-    } catch (e) {
-      setErr(/row-level|violates/.test(e.message) ? 'Only leaders and admins can change measures.' : e.message);
-    }
-  };
-
-  if (!canEdit) {
-    return (
-      <Modal title={f.name} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
-        <p className="meta">Owner: {personName(ctx, f.owner_id) || 'none yet'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
-        {f.note && <p>{f.note}</p>}
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose}
-      footer={<>
-        {!isNew && (f.active !== false
-          ? <button className="btn ghost danger" style={{ marginRight: 'auto' }} onClick={async () => {
-            if (await confirmAction({ title: `Retire ${f.name}?`, body: 'It stops showing and stops being recorded. Its history stays, and Show closed brings it back into view.', action: 'Retire' })) save({ active: false });
-          }}>Retire</button>
-          : <button className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => save({ active: true })}>Bring it back</button>)}
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => save()}>Save</button>
-      </>}>
-      <label className="fl" htmlFor="ms-name">{L.one}</label>
-      <input id="ms-name" type="text" className="field" value={f.name} onChange={set('name')} autoFocus={isNew} placeholder="Commitments closed on time" />
-      <div className="grid2">
-        <div>
-          <label className="fl" htmlFor="ms-owner">Owner</label>
-          <OwnerSelect ctx={ctx} id="ms-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
-        </div>
-        <div>
-          <label className="fl" htmlFor="ms-theme">{labels.theme.one}</label>
-          <select id="ms-theme" className="field" value={f.theme_id ?? ''} onChange={set('theme_id')}>
-            <option value="">None yet</option>
-            {(strategy.themes ?? []).filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="fl" htmlFor="ms-unit">Unit, optional</label>
-          <input id="ms-unit" type="text" className="field" value={f.unit ?? ''} onChange={set('unit')} placeholder="%, $, people, days" />
-        </div>
-        <div>
-          <label className="fl" htmlFor="ms-dir">Which way is better</label>
-          <select id="ms-dir" className="field" value={f.direction} onChange={set('direction')}>
-            <option value="up">Higher is better</option><option value="down">Lower is better</option>
-          </select>
-        </div>
-      </div>
-      <label className="fl" htmlFor="ms-note">How it is counted, optional</label>
-      <input id="ms-note" type="text" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
-      <p className="meta">A measure runs until it is retired. Values are recorded per period with Record a period.</p>
-      {err && <p className="err" role="alert">{err}</p>}
-    </Modal>
-  );
-}
-
-/** One value for every active measure, for a named period. Grouped by theme. */
-function RecordPeriod({ ctx, labels, strategy, onSave, onClose }) {
-  const [period, setPeriod] = useState('');
-  const [values, setValues] = useState({});
-  const [err, setErr] = useState('');
-  const active = (ctx.measures ?? []).filter((m) => m.active !== false);
-  const themes = (strategy.themes ?? []).filter((t) => t.active);
-  const groups = [
-    ...themes.map((t) => ({ title: t.title, rows: active.filter((m) => m.theme_id === t.id) })),
-    { title: `No ${labels.theme.one.toLowerCase()} yet`, rows: active.filter((m) => !themes.some((t) => t.id === m.theme_id)) }
-  ].filter((g) => g.rows.length);
-  return (
-    <Modal title="Record a period" onClose={onClose} wide
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => {
-          if (!period.trim()) { setErr('Name the period, for example Q4 2026.'); return; }
-          onSave(period.trim(), values);
-        }}>Save period</button>
-      </>}>
-      <label className="fl" htmlFor="rp-period">Period</label>
-      <input id="rp-period" type="text" className="field" placeholder="Q4 2026, or October" value={period} onChange={(e) => setPeriod(e.target.value)} />
-      {groups.map((g) => (
-        <div key={g.title}>
-          <h4 className="rpgroup">{g.title}</h4>
-          <div className="grid2">
-            {g.rows.map((m) => (
-              <div key={m.id}>
-                <label className="fl" htmlFor={`rp-${m.id}`}>{m.name}{m.unit ? ` (${m.unit})` : ''}</label>
-                <input id={`rp-${m.id}`} type="text" className="field" value={values[m.id] ?? ''}
-                  onChange={(e) => setValues({ ...values, [m.id]: e.target.value })} />
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+      <label className="fl" htmlFor="st-desc">{table === 'themes' ? 'What it covers' : 'Description'}, optional</label>
+      <textarea id="st-desc" className="field" rows={3} value={f.description ?? ''} onChange={set('description')} />
       {err && <p className="err" role="alert">{err}</p>}
     </Modal>
   );

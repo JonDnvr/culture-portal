@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
-  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions
+  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek
 } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from './items.jsx';
+import { weekEnding, todayISO, CODES } from '../lib/periods.js';
 
 /**
  * Miles, the coach: a button at the far right of the top bar that opens a
@@ -77,15 +78,22 @@ function Diff({ from, to }) {
   );
 }
 
-const FIELD_LABEL = { state: 'State', due_on: 'Due', owner_id: 'Owner', title: 'Title', track: 'This week', theme_id: 'Theme' };
+const FIELD_LABEL = { state: 'State', due_on: 'Due', owner_id: 'Owner', title: 'Title', week_code: 'This week', theme_id: 'Theme' };
 
 function showValue(ctx, k, v) {
   if (v === null || v === undefined || v === '') return 'none';
   if (k === 'owner_id') return personName(ctx, v);
   if (k === 'due_on') return fmtDay(v);
   if (k === 'theme_id') return ctx.strategy?.themes?.find((t) => t.id === v)?.title ?? 'a theme';
-  if (k === 'track') return v === 'on' ? 'On track' : 'Off track';
+  if (k === 'week_code') return CODES[v]?.label ?? 'none';
   return String(v);
+}
+
+// A rock's weekly code is its own record; everything else goes through coach_update_item.
+async function applyItem(ctx, id, changes) {
+  const { week_code: code, ...rest } = changes;
+  if (Object.keys(rest).length) await coachUpdateItem(id, rest);
+  if (code !== undefined) await setItemWeek(ctx.org.id, id, weekEnding(todayISO()), code || null);
 }
 
 /** One proposed change: Save makes it as you; Undo puts it back. */
@@ -102,7 +110,7 @@ function ActionCard({ ctx, action, onChange }) {
   const apply = () => {
     if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await ctx.reload(); }, 'saved');
     if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.to); await ctx.reload(); }, 'saved');
-    if (a.type === 'item_update') return run(async () => { await coachUpdateItem(a.id, a.changes); await ctx.refreshItems(); }, 'saved');
+    if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.changes); await ctx.refreshItems(); }, 'saved');
     if (a.type === 'item_new') {
       let created = null;
       return run(async () => { created = await saveItem(ctx.org.id, a.row); await ctx.refreshItems(); }, 'saved', {}).then(() => created && onChange({ ...a, status: 'saved', createdId: created.id }));
@@ -111,7 +119,7 @@ function ActionCard({ ctx, action, onChange }) {
   const undo = () => {
     if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.from, a.to); await ctx.reload(); }, 'undone');
     if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.from); await ctx.reload(); }, 'undone');
-    if (a.type === 'item_update') return run(async () => { await coachUpdateItem(a.id, a.before); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.before); await ctx.refreshItems(); }, 'undone');
     if (a.type === 'item_new') return run(async () => { await deleteItem(a.createdId); await ctx.refreshItems(); }, 'undone');
   };
 

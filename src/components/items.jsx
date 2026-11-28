@@ -12,7 +12,7 @@ export const DEFAULT_LABELS = {
   goal: ['Goal', 'Goals'], rock: ['Rock', 'Rocks'], issue: ['Issue', 'Issues'],
   commitment: ['Commitment', 'Commitments'], decision: ['Decision', 'Decisions']
 };
-export const KIND_ORDER = ['goal', 'rock', 'issue', 'commitment', 'decision'];
+export const KIND_ORDER = ['rock', 'issue', 'commitment', 'decision'];
 
 export function labelsFor(org) {
   const custom = org?.item_labels ?? {};
@@ -26,12 +26,12 @@ export function labelsFor(org) {
 
 export const STATES = {
   goal: [['open', 'Open'], ['done', 'Hit'], ['dropped', 'Dropped']],
-  rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped']],
+  rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],
   issue: [['open', 'Open'], ['solved', 'Solved'], ['dropped', 'Dropped']],
   commitment: [['open', 'Open'], ['done', 'Done'], ['cancelled', 'Cancelled']],
   decision: [['open', 'Stands'], ['dropped', 'Replaced']]
 };
-export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved']);
+export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 export const isOpen = (i) => !CLOSED.has(i.state);
 
 const OUTCOME_TEXT = {
@@ -82,8 +82,9 @@ export function StateChip({ item }) {
     cls = ['late', 'missed'].includes(item.outcome) ? 'st-bad' : 'st-good';
   } else if (item.kind === 'commitment' && isOpen(item) && item.due_on && item.due_on < today()) {
     text = 'Overdue'; cls = 'st-bad';
-  } else if (item.kind === 'rock' && isOpen(item) && item.track) {
-    text = item.track === 'on' ? 'On track' : 'Off track'; cls = item.track === 'on' ? 'st-good' : 'st-bad';
+  } else if (item.kind === 'rock' && isOpen(item) && item.status_code) {
+    text = { G: 'On sched', Y: 'Issues', R: 'Blocked', C: 'Complete' }[item.status_code];
+    cls = { G: 'st-good', Y: 'st-warn', R: 'st-bad', C: 'st-closed' }[item.status_code];
   }
   return <span className={`statechip ${cls}`}>{text}</span>;
 }
@@ -230,14 +231,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
             </select>
           </div>
         )}
-        {f.kind === 'rock' && !isNew && isOpen(f) && (
-          <div>
-            <label className="fl" htmlFor="it-track">This week</label>
-            <select id="it-track" className="field" value={f.track ?? ''} onChange={set('track')}>
-              <option value="">Not set</option><option value="on">On track</option><option value="off">Off track</option>
-            </select>
-          </div>
-        )}
+
       </div>
 
       {f.kind === 'rock' && initiatives.length > 0 && (

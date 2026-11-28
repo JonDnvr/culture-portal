@@ -204,5 +204,6 @@ export const getAiUsage = (...a) => remote.getAiUsage(...a);
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
   listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
-  getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem
+  getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
+  listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closePeriod, reopenPeriod
 } from './execute.js';

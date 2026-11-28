@@ -48,7 +48,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_item_update',
-    description: 'Propose a change to one existing item (goal, rock, issue, commitment or decision): its state, due date, owner, title, weekly track or theme. Use when the person clearly says what to change on an item they own, created, or administer.',
+    description: 'Propose a change to one existing item (goal, rock, issue, commitment or decision): its state, due date, owner, title, the code for this week (rocks: G on schedule, Y issues, R blocked, C complete) or theme. Use when the person clearly says what to change on an item they own, created, or administer.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -57,7 +57,7 @@ export const TOOLS = [
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },
-        track: { type: 'string', enum: ['on', 'off'] },
+        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C'], description: "A rock's code for this week." },
         theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' }
       },
       required: ['item_ref']
@@ -163,7 +163,10 @@ export function resolveTool(name: string, a: any, ctx: any) {
       if (p.user_id !== i.owner_id) { changes.owner_id = p.user_id; before.owner_id = i.owner_id; said.push(`give it to ${p.display_name}`); }
     }
     if (a.title && a.title.trim() !== i.title) { changes.title = a.title.trim(); before.title = i.title; said.push('rename it'); }
-    if (a.track && i.kind === 'rock' && a.track !== i.track) { changes.track = a.track; before.track = i.track ?? ''; said.push(`mark it ${a.track} track`); }
+    if (a.week_code && i.kind === 'rock' && a.week_code !== i.status_code) {
+      changes.week_code = a.week_code; before.week_code = '';
+      said.push(`code it ${{ G: 'on schedule', Y: 'issues', R: 'blocked', C: 'complete' }[a.week_code as 'G']} this week`);
+    }
     if (a.theme_ref) {
       const t = byRef(ctx.themes, a.theme_ref);
       if (!t) throw new Error('That theme reference is not in the record.');
