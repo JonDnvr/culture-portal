@@ -21,6 +21,7 @@ import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMar
 import { Crest, GoldStar } from '../components/badges.jsx';
 import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
+import { DEFAULT_LABELS } from '../components/items.jsx';
 
 const NEW_TEAM = '__new__';
 
@@ -536,6 +537,7 @@ export default function Admin({ ctx }) {
           </div>
 
           <TermSetting ctx={ctx} toast={toast} />
+          <ItemNames ctx={ctx} toast={toast} />
 
           <div className="panel">
             <label className="fl">6C tags</label>
@@ -1412,3 +1414,53 @@ function TermSetting({ ctx, toast }) {
   );
 }
 
+
+/** R8: the org's own names for each Execute kind, and when its year starts. */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function ItemNames({ ctx, toast }) {
+  const { org, refreshOrgs } = ctx;
+  const start = () => Object.fromEntries(Object.keys(DEFAULT_LABELS).map((k) => [k, [...(org.item_labels?.[k] ?? ['', ''])]]));
+  const [names, setNames] = useState(start);
+  const [fy, setFy] = useState(org.fiscal_year_start ?? 1);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const labels = {};
+    for (const [k, [a, b]] of Object.entries(names)) {
+      const one = a.trim(), many = b.trim();
+      if (!one && !many) continue;
+      if (!one || !many) return toast(`Give both words for ${DEFAULT_LABELS[k][0]}, or leave both empty.`);
+      labels[k] = [one, many];
+    }
+    setBusy(true);
+    try {
+      await updateOrganization(org.id, { item_labels: labels, fiscal_year_start: Number(fy) });
+      await refreshOrgs();
+      toast('Saved. Every Execute screen uses these names.');
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="panel">
+      <label className="fl">What you call each part of Execute</label>
+      {Object.entries(DEFAULT_LABELS).map(([k, [one, many]]) => (
+        <div className="tworow" key={k} style={{ marginBottom: 6 }}>
+          <input type="text" placeholder={one} aria-label={`${one}, one`} value={names[k][0]}
+            onChange={(e) => setNames({ ...names, [k]: [e.target.value, names[k][1]] })} />
+          <input type="text" placeholder={many} aria-label={`${many}, many`} value={names[k][1]}
+            onChange={(e) => setNames({ ...names, [k]: [names[k][0], e.target.value] })} />
+        </div>
+      ))}
+      <p className="meta">Leave a pair empty to keep the name shown in grey.</p>
+      <label className="fl" htmlFor="fyStart">Your year starts in</label>
+      <select id="fyStart" className="field" value={fy} onChange={(e) => setFy(e.target.value)} style={{ maxWidth: 240 }}>
+        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}{i === 0 ? ' (calendar year)' : ''}</option>)}
+      </select>
+      <p className="meta">Quarters for {DEFAULT_LABELS.rock[1].toLowerCase()} follow this.</p>
+      <div className="btnrow" style={{ marginTop: 6 }}>
+        <button className="btn small" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+  );
+}

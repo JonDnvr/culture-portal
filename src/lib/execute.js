@@ -1,0 +1,107 @@
+/**
+ * Execute (R8): themes, initiatives, outcomes and the items that carry the
+ * work, plus the edits Miles proposes. Server only. Row level security decides
+ * what each person sees and may change.
+ */
+import { supabase } from './supabase.js';
+
+const me = async () => (await supabase.auth.getUser()).data.user.id;
+const friendly = (error, fallback) =>
+  new Error(/row-level security|violates/.test(error.message) ? fallback : error.message);
+
+export async function listStrategy(orgId) {
+  const [themes, initiatives, outcomes] = await Promise.all([
+    supabase.from('themes').select('*').eq('org_id', orgId).order('position').order('created_at'),
+    supabase.from('initiatives').select('*').eq('org_id', orgId).order('year', { ascending: false }).order('created_at'),
+    supabase.from('outcomes').select('*').eq('org_id', orgId).order('position')
+  ]);
+  for (const r of [themes, initiatives, outcomes]) if (r.error) throw r.error;
+  return { themes: themes.data, initiatives: initiatives.data, outcomes: outcomes.data };
+}
+
+const STRATEGY = new Set(['themes', 'initiatives', 'outcomes']);
+
+export async function saveStrategy(table, row) {
+  if (!STRATEGY.has(table)) throw new Error('Unknown strategy table');
+  const { id, ...fields } = row;
+  const q = id ? supabase.from(table).update(fields).eq('id', id) : supabase.from(table).insert(fields);
+  const { data, error } = await q.select().single();
+  if (error) throw friendly(error, 'Only leaders and admins can change strategy.');
+  return data;
+}
+
+export async function deleteStrategy(table, id) {
+  if (!STRATEGY.has(table)) throw new Error('Unknown strategy table');
+  const { error } = await supabase.from(table).delete().eq('id', id);
+  if (error) throw friendly(error, 'Only leaders and admins can change strategy.');
+}
+
+/** Every item you can see in the org; the database decides which. */
+export async function listItems(orgId) {
+  const { data, error } = await supabase.from('items').select('*').eq('org_id', orgId)
+    .order('due_on', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+const ITEM_FIELDS = ['kind', 'level', 'team_id', 'title', 'body', 'owner_id', 'requested_by', 'theme_id', 'initiative_id',
+  'parent_id', 'issue_type', 'period_kind', 'quarter_start', 'measure_id', 'target', 'done_means', 'state', 'track',
+  'outcome_reason', 'due_on', 'priority', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
+
+export async function saveItem(orgId, item) {
+  const fields = {};
+  for (const k of ITEM_FIELDS) if (k in item) fields[k] = item[k] === '' ? null : item[k];
+  const q = item.id
+    ? supabase.from('items').update(fields).eq('id', item.id)
+    : supabase.from('items').insert({ ...fields, org_id: orgId, created_by: await me() });
+  const { data, error } = await q.select().single();
+  if (error) throw friendly(error, "You can't change that item.");
+  return data;
+}
+
+export async function deleteItem(id) {
+  const { error } = await supabase.from('items').delete().eq('id', id);
+  if (error) throw friendly(error, 'Only its creator or an admin can delete it.');
+}
+
+export async function listItemEvents(itemId) {
+  const { data, error } = await supabase.from('item_events').select('*').eq('item_id', itemId).order('at');
+  if (error) throw error;
+  return data;
+}
+
+export async function getFollowThrough(orgId) {
+  const { data, error } = await supabase.rpc('my_follow_through', { p_org: orgId });
+  if (error) throw error;
+  return data;
+}
+
+/* ------------------------------------------------ edits Miles proposes */
+
+const BEHAVIOR_FIELDS = new Set(['title', 'description', 'hard_rule', 'failure_state', 'quick_tip']);
+const RITUAL_FIELDS = new Set(['name', 'cadence', 'owner', 'description', 'practice']);
+
+export async function updateBehaviorField(orgId, behaviorId, field, value, previous) {
+  if (!BEHAVIOR_FIELDS.has(field)) throw new Error('That part of a behavior cannot be changed here.');
+  const { data, error } = await supabase.from('behaviors').update({ [field]: value }).eq('id', behaviorId).select('id');
+  if (error || !data?.length) throw new Error('Only a champion or admin can change a behavior.');
+  await supabase.from('behavior_edits').insert({ org_id: orgId, behavior_id: behaviorId, field, from_val: previous, to_val: value, by: await me() });
+}
+
+export async function updateRitualField(ritualId, field, value) {
+  if (!RITUAL_FIELDS.has(field)) throw new Error('That part of a ritual cannot be changed here.');
+  const { data, error } = await supabase.from('rituals').update({ [field]: value }).eq('id', ritualId).select('id');
+  if (error || !data?.length) throw new Error('Only a champion or admin can change a ritual.');
+}
+
+export async function setMilesActions(messageId, actions) {
+  const { error } = await supabase.from('coach_messages').update({ actions }).eq('id', messageId);
+  if (error) throw error;
+}
+
+/** A confirmed Miles change to an item: runs as you, and history says it came by Miles. */
+export async function coachUpdateItem(id, changes) {
+  const { data, error } = await supabase.rpc('coach_update_item', { p_id: id, p_changes: changes });
+  if (error) throw new Error(/can't change|row-level/.test(error.message) ? "You can't change that item." : error.message);
+  return data;
+}

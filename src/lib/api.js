@@ -200,3 +200,9 @@ export const listMilesThreads = (...a) => remote.listMilesThreads(...a);
 export const getMilesThread = (...a) => remote.getMilesThread(...a);
 export const rateMilesMessage = (...a) => remote.rateMilesMessage(...a);
 export const getAiUsage = (...a) => remote.getAiUsage(...a);
+
+/* Execute (R8) and the edits Miles proposes (server only) */
+export {
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
+  getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem
+} from './execute.js';

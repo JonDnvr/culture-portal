@@ -245,6 +245,20 @@ export function NavIcon({ id, size = 18 }) {
           <path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" />
         </svg>
       );
+    case 'execute':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" {...STROKE} aria-hidden="true">
+          <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4.2" /><circle cx="12" cy="12" r="0.8" />
+          <path d="M12 2.5v3" /><path d="M21.5 12h-3" />
+        </svg>
+      );
+    case 'mine':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" {...STROKE} aria-hidden="true">
+          <rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4.5V3h6v1.5" />
+          <path d="m8.5 11 2 2 4-4" /><path d="M8.5 17h7" />
+        </svg>
+      );
     default: return null;
   }
 }

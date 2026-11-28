@@ -1027,3 +1027,51 @@ td.ccell{text-align:center}
   .milesbtn{margin-left:2px}
 }
 @media print{.milespanel{display:none !important}}
+
+/* --- Execute (R8): themes, items and your commitments --- */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
+.itemrow{padding:9px 13px}
+.itemopen{flex:1;min-width:0;display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;background:none;border:0;
+  padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.itemopen .t{font-size:16px}
+.itemopen:hover .t{text-decoration:underline;text-decoration-color:var(--line)}
+.kindtag{font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;
+  border-radius:3px;padding:2px 6px;background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);white-space:nowrap}
+.kindtag.k-rock{color:var(--c-craft)}
+.kindtag.k-goal{color:var(--c-cause)}
+.kindtag.k-issue{color:var(--c-change)}
+.kindtag.k-commitment{color:var(--c-connection)}
+.kindtag.k-decision{color:var(--c-character)}
+.kindtag.k-initiative,.kindtag.k-outcome{color:var(--spruce)}
+.statechip{font-family:"Archivo";font-size:11.5px;font-weight:600;border-radius:10px;padding:2px 9px;white-space:nowrap;
+  background:var(--paper);color:var(--muted);border:1px solid var(--line)}
+.statechip.st-good{color:var(--ok);border-color:currentColor}
+.statechip.st-bad{color:var(--flag);border-color:currentColor}
+.statechip.st-closed{opacity:.75}
+.itemgroup{margin-top:18px}
+.themecard{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 18px;margin:16px 0}
+.themecard .sectionhead{margin:0}
+.themedesc{margin:2px 0 8px}
+.outcomes{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:4px;font-size:15px}
+.initblock{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.inithead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:15px}
+.xlink{background:none;border:0;padding:0 2px;cursor:pointer;font-family:"Archivo";font-size:12.5px;color:var(--spruce);text-decoration:underline}
+.execfilter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 14px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.statcell{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.statcell .v{font-family:"Archivo";font-size:22px;font-weight:700}
+.history{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
+.histline{padding:2px 0}
+.sessitems{margin-top:18px}
+/* Miles cards: a change you confirm */
+.mcard{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:10px 12px;margin-top:8px;background:var(--paper)}
+.mcard.s-saved{border-left-color:var(--ok)}
+.mcard.s-declined,.mcard.s-undone{opacity:.7;border-left-color:var(--line)}
+.mcardhead{font-family:"Archivo";font-size:13px;font-weight:600;margin-bottom:6px}
+.mdiff{margin:0 0 6px;font-size:15px}
+.mdiff ins,.mchanges ins{background:color-mix(in srgb,var(--ok) 18%,transparent);text-decoration:none;border-radius:2px}
+.mdiff del,.mchanges del{color:var(--flag);text-decoration:line-through}
+.mchanges{list-style:none;padding:0;margin:0 0 6px;font-size:14.5px}
+.mcardbtns{display:flex;gap:6px;align-items:center;margin-top:6px}
+.mstatus{font-family:"Archivo";font-size:12.5px;color:var(--muted)}
+.mstatus.ok{color:var(--ok);font-weight:600}

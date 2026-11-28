@@ -5,13 +5,15 @@ import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 
 const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
+const Execute = lazy(() => import('./views/Execute.jsx'));
+const MyCommitments = lazy(() => import('./views/Commitments.jsx'));
 import {
   getSession, onAuthChange, signOut,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
-  getPulseStatus, getPulseSpreadByRound,
+  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures,
   resetLocalData, ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
@@ -29,6 +31,7 @@ import Connection, { ShareHost } from './views/Connection.jsx';
 import { StoryPage, RecognitionPage, IterationPage, RitualPage, PlacementPage } from './views/Details.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/Miles.jsx';
+import { labelsFor, owedCount } from './components/items.jsx';
 const MilesPanel = lazy(() => import('./components/Miles.jsx'));
 import SignIn, { SetNewPassword } from './views/SignIn.jsx';
 
@@ -41,12 +44,14 @@ const NAV = [
   { id: 'home', label: 'Home', short: 'Home', sub: 'This week', roles: ALL_ROLES },
   { id: 'clarity', label: 'Name', short: 'Name', sub: (t) => `The ${t.many}`, roles: ALL_ROLES },
   { id: 'cadence', label: 'Practice', short: 'Practice', sub: 'Rituals, systems', roles: ALL_ROLES },
+  { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Themes to commitments', roles: ALL_ROLES },
   { id: 'connection', label: 'Recognize', short: 'Recognize', sub: 'Recognition, stories', roles: ALL_ROLES },
   { id: 'conviction', label: 'Track', short: 'Track', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
 ];
 
 // In the header, beside your name: Awards, then Admin.
 const FOOT = [
+  { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'wall', label: 'Awards', roles: ALL_ROLES },
   { id: 'admin', label: 'Admin', roles: EDITORS }
 ];
@@ -177,7 +182,8 @@ function App() {
       const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
-        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread] = await Promise.all([
+        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
+        items, strategy, measures] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -185,10 +191,11 @@ function App() {
         soft(listIterations(org.id, WITH_DRAFTS), []), soft(listRecognitions(org.id, WITH_DRAFTS), []),
         soft(listStories(org.id, WITH_DRAFTS), []),
         soft(listMyFluencyMarks(org.id), []),
-        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), [])
+        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
+        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), [])
       ]);
       setData({
-        values, systems, behaviors, rituals, categories, people, teams, awardTypes,
+        values, systems, behaviors, rituals, categories, people, teams, awardTypes, items, strategy, measures,
         grants: published(grants),
         activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
           fluencyMarks, pulseStatus, pulseSpread },
@@ -272,6 +279,11 @@ function App() {
 
   const ctx = {
     org, role, isSuper, ...data, reload: load, refreshActivity, term,
+    // Items change often; this refetches only them and the strategy above them.
+    refreshItems: async () => {
+      const [items, strategy] = await Promise.all([listItems(org.id), listStrategy(org.id)]);
+      setData((d) => ({ ...d, items, strategy }));
+    },
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamId: me?.team_id ?? null,
     openBehavior: (id) => {
@@ -326,6 +338,7 @@ function App() {
 
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
+  const owed = owedCount(data.items, userId);
 
   return (
     <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C' }}>
@@ -338,7 +351,8 @@ function App() {
           {foot.map((n) => (
             <button key={n.id} className="topbtn" aria-current={view === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
               <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
-              <span className="tlabel">{n.label}</span>
+              <span className="tlabel">{n.id === 'mine' ? labelsFor(org).commitment.many : n.label}</span>
+              {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
@@ -366,6 +380,8 @@ function App() {
             {view === 'conviction' && <Conviction ctx={ctx} />}
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall ctx={ctx} />}
+            {view === 'execute' && <Execute key={navN} ctx={ctx} />}
+            {view === 'mine' && <MyCommitments ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
@@ -393,6 +409,7 @@ function App() {
 }
 
 const WITH_DRAFTS = { includeDrafts: true };
+const EMPTY_STRATEGY = { themes: [], initiatives: [], outcomes: [] };
 const published = (rows) => (rows ?? []).filter((r) => !r.is_draft);
 const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
 

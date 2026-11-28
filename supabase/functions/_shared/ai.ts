@@ -48,7 +48,15 @@ export async function modelFor(svc: any, job: string) {
 }
 
 /** One chat completion. Returns the text and the tokens used. */
-export async function chat(provider: string, model: string, messages: Msg[], opts: { maxTokens?: number; temperature?: number } = {}) {
+export type Tool = { name: string; description: string; input_schema: Record<string, unknown> };
+export type ChatOpts = {
+  maxTokens?: number; temperature?: number;
+  // Tools the model may call. Each call's input goes to onTool, whose string
+  // goes back to the model as the result. Providers without tools ignore them.
+  tools?: Tool[]; onTool?: (name: string, input: any) => Promise<string>;
+};
+
+export async function chat(provider: string, model: string, messages: Msg[], opts: ChatOpts = {}) {
   if (provider === 'anthropic') return chatAnthropic(model, messages, opts);
   if (provider !== 'mistral') throw new AiError(`Provider ${provider} isn't supported yet.`, 500);
   const key = Deno.env.get('MISTRAL_API_KEY');
@@ -91,36 +99,53 @@ export async function recordRun(svc: any, r: {
 }
 
 let anthropic: Anthropic | null = null;
+const MAX_TOOL_ROUNDS = 3;
 
 // Claude: the system prompt goes in `system`, not in the messages. Current
-// models reject temperature and think on their own, so the output budget is
-// left room for that; thinking text isn't returned and only the answer is kept.
-async function chatAnthropic(model: string, messages: Msg[], opts: { maxTokens?: number }) {
+// models reject temperature and think on their own, so the output budget
+// leaves room for that. Tool calls loop up to MAX_TOOL_ROUNDS times; the
+// assistant's full content, thinking included, goes back unchanged each round.
+async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   if (!key) throw new AiError('The AI provider key is not set on the server yet.', 503);
   anthropic ??= new Anthropic({ apiKey: key });
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-  const turns = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
-  let res;
-  try {
-    res = await anthropic.messages.create({
-      model,
-      max_tokens: Math.max(opts.maxTokens ?? 0, 4000),
-      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-      messages: turns
-    });
-  } catch (e) {
-    if (e instanceof Anthropic.APIError) throw new AiError(`The AI provider refused the request: ${e.message}`, 502);
-    throw e;
-  }
-  const text = res.stop_reason === 'refusal'
-    ? "I can't help with that one. Try asking another way."
-    : res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim();
-  const u: any = res.usage ?? {};
-  return {
-    text,
+  const convo: Anthropic.MessageParam[] = messages.filter((m) => m.role !== 'system')
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+  const tools = opts.tools?.length && opts.onTool ? opts.tools : undefined;
+
+  let inputTokens = 0, outputTokens = 0;
+  const texts: string[] = [];
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    let res: Anthropic.Message;
+    try {
+      res = await anthropic.messages.create({
+        model,
+        max_tokens: Math.max(opts.maxTokens ?? 0, 4000),
+        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+        messages: convo,
+        ...(tools ? { tools: tools as Anthropic.Tool[] } : {})
+      });
+    } catch (e) {
+      if (e instanceof Anthropic.APIError) throw new AiError(`The AI provider refused the request: ${e.message}`, 502);
+      throw e;
+    }
+    const u: any = res.usage ?? {};
     // Cached input is billed lower; counting it at the full rate keeps the meter on the safe side.
-    inputTokens: Number(u.input_tokens ?? 0) + Number(u.cache_read_input_tokens ?? 0) + Number(u.cache_creation_input_tokens ?? 0),
-    outputTokens: Number(u.output_tokens ?? 0)
-  };
+    inputTokens += Number(u.input_tokens ?? 0) + Number(u.cache_read_input_tokens ?? 0) + Number(u.cache_creation_input_tokens ?? 0);
+    outputTokens += Number(u.output_tokens ?? 0);
+    if (res.stop_reason === 'refusal') { texts.push("I can't help with that one. Try asking another way."); break; }
+    const text = res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim();
+    if (text) texts.push(text);
+    const calls = res.content.filter((b: any) => b.type === 'tool_use') as Anthropic.ToolUseBlock[];
+    if (res.stop_reason !== 'tool_use' || !calls.length) break;
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const c of calls) {
+      let out: string;
+      try { out = await opts.onTool!(c.name, c.input); } catch (e) { out = `Not done: ${(e as Error).message}`; }
+      results.push({ type: 'tool_result', tool_use_id: c.id, content: out });
+    }
+    convo.push({ role: 'assistant', content: res.content as any }, { role: 'user', content: results });
+  }
+  return { text: texts.join('\n\n').trim(), inputTokens, outputTokens };
 }

@@ -1532,7 +1532,7 @@ export async function listMilesThreads() {
 
 export async function getMilesThread(id) {
   const { data, error } = await supabase.from('coach_messages')
-    .select('id, role, content, created_at, rating').eq('thread_id', id).order('created_at');
+    .select('id, role, content, created_at, rating, actions').eq('thread_id', id).order('created_at');
   if (error) throw error;
   return data;
 }
