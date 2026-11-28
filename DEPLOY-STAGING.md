@@ -8,7 +8,7 @@ it reaches the live portal.
 | Branch | `main` | `next` |
 | Supabase project | `culture-portal` (`scypggscxntpaakdjelr`) | `culture-portal-staging` (`yajykcudrtjanrinkwws`) |
 | Cloudflare Worker | `culture-portal` | `culture-portal-staging` |
-| Address | https://culture-portal.horizonlinegroup.com | the staging Worker's address |
+| Address | https://culture-portal.horizonlinegroup.com | https://culture-portal-staging.jon-22a.workers.dev |
 | Data | real clients | the seeded example orgs only |
 
 ## Rules
@@ -36,5 +36,5 @@ Staging keys, the database password and the seeded accounts' test passwords are 
 2. Name the Worker `culture-portal-staging`. Production branch: `next`.
 3. Build command `npm run build`. Deploy command `npx wrangler deploy --env staging`.
 4. Build variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, copied from `.env.staging`.
-5. On the existing `culture-portal` Worker, turn off non-production branch builds,
+5. On the existing `culture-portal` Worker, turn off non-production branch builds (done),
    so `next` is never built against the production database.
