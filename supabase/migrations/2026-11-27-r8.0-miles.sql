@@ -147,7 +147,8 @@ $$;
 -- Mistral Medium 3.5 figure) so the meter never undercounts; check Mistral's
 -- pricing page and correct them.
 insert into ai_prices (provider, model, input_per_m, output_per_m, effective_on)
-values ('mistral', 'mistral-medium-latest', 1.50, 7.50, '2026-01-01')
+values ('mistral', 'mistral-medium-latest', 1.50, 7.50, '2026-01-01'),
+       ('anthropic', 'claude-haiku-5-5', 0.10, 0.50, '2026-01-01')
 on conflict do nothing;
 insert into ai_models (job, provider, model) values ('coach', 'mistral', 'mistral-medium-latest')
 on conflict (job) do nothing;

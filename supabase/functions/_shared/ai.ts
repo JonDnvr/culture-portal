@@ -6,8 +6,10 @@
 //
 //   supabase secrets set MISTRAL_API_KEY=...
 //   supabase secrets set MISTRAL_BASE_URL=...   (optional; defaults to Mistral's API)
+//   supabase secrets set ANTHROPIC_API_KEY=...  (for jobs set to provider 'anthropic')
 
 // deno-lint-ignore-file no-explicit-any
+import Anthropic from 'npm:@anthropic-ai/sdk';
 
 export type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -47,6 +49,7 @@ export async function modelFor(svc: any, job: string) {
 
 /** One chat completion. Returns the text and the tokens used. */
 export async function chat(provider: string, model: string, messages: Msg[], opts: { maxTokens?: number; temperature?: number } = {}) {
+  if (provider === 'anthropic') return chatAnthropic(model, messages, opts);
   if (provider !== 'mistral') throw new AiError(`Provider ${provider} isn't supported yet.`, 500);
   const key = Deno.env.get('MISTRAL_API_KEY');
   if (!key) throw new AiError('The AI provider key is not set on the server yet.', 503);
@@ -85,4 +88,39 @@ export async function recordRun(svc: any, r: {
     input_tokens: inT, output_tokens: outT, cost_usd: cost, ok: !r.error, error: r.error ?? null
   }).select('id').single();
   return { id: data?.id as string | undefined, cost };
+}
+
+let anthropic: Anthropic | null = null;
+
+// Claude: the system prompt goes in `system`, not in the messages. Current
+// models reject temperature and think on their own, so the output budget is
+// left room for that; thinking text isn't returned and only the answer is kept.
+async function chatAnthropic(model: string, messages: Msg[], opts: { maxTokens?: number }) {
+  const key = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!key) throw new AiError('The AI provider key is not set on the server yet.', 503);
+  anthropic ??= new Anthropic({ apiKey: key });
+  const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const turns = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+  let res;
+  try {
+    res = await anthropic.messages.create({
+      model,
+      max_tokens: Math.max(opts.maxTokens ?? 0, 4000),
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      messages: turns
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.APIError) throw new AiError(`The AI provider refused the request: ${e.message}`, 502);
+    throw e;
+  }
+  const text = res.stop_reason === 'refusal'
+    ? "I can't help with that one. Try asking another way."
+    : res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim();
+  const u: any = res.usage ?? {};
+  return {
+    text,
+    // Cached input is billed lower; counting it at the full rate keeps the meter on the safe side.
+    inputTokens: Number(u.input_tokens ?? 0) + Number(u.cache_read_input_tokens ?? 0) + Number(u.cache_creation_input_tokens ?? 0),
+    outputTokens: Number(u.output_tokens ?? 0)
+  };
 }
