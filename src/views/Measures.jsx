@@ -78,7 +78,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
           </div>
           {g.rows.length > 0 && (
             <div className="tablewrap">
-              <table className="mtable grid">
+              <table className="mtable ptable">
                 <thead>
                   <tr>
                     <th className="sticky">{labels.measure.one} · owner</th>

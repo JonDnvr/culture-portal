@@ -145,7 +145,7 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
               <span className="note"><span className="meta">{personName(ctx, t.owner_id)}</span></span>
             </div>
             <div className="tablewrap">
-              <table className="mtable grid">
+              <table className="mtable ptable">
                 {head}
                 <tbody>
                   {shownInits.map((ini) => {
@@ -178,7 +178,7 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
       {loose.length > 0 && (
         <section className="themecard">
           <div className="sectionhead"><h2 className="small">Not under a {labels.theme.one.toLowerCase()} yet</h2></div>
-          <div className="tablewrap"><table className="mtable grid">{head}<tbody>{loose.map((r) => <RockRow key={r.id} r={r} />)}</tbody></table></div>
+          <div className="tablewrap"><table className="mtable ptable">{head}<tbody>{loose.map((r) => <RockRow key={r.id} r={r} />)}</tbody></table></div>
         </section>
       )}
     </>
@@ -200,7 +200,7 @@ function YearView({ ctx, labels, period, themes, inits, rocks, onOpen, onEdit, d
           ? <p className="meta">No {labels.initiative.many.toLowerCase()} for {period.label}.{ctx.canLead && !closed && <> <button className="xlink" onClick={() => onEdit('initiatives', { theme_id: t.id, year: y, title: '' })}>Add one</button></>}</p>
           : (
             <div className="tablewrap">
-              <table className="mtable grid">
+              <table className="mtable ptable">
                 <thead><tr><th className="sticky">{labels.initiative.one}</th><th>Owner</th><th>Status</th><th>Done looks like</th>
                   {quarters.map((q, i) => <th key={q.start}>{q.short}{i === 0 ? ' →' : ''}</th>)}</tr></thead>
                 <tbody>
@@ -244,7 +244,7 @@ function ThreeYearView({ ctx, labels, period, themes, inits, data, onEdit }) {
   const said = new Map((closed?.snapshot?.themes ?? []).map((t) => [t.id, t]));
   return (
     <div className="tablewrap">
-      <table className="mtable grid">
+      <table className="mtable ptable">
         <thead><tr><th className="sticky">{labels.theme.one}</th><th>Owner</th><th>Success outcome (3-year)</th>
           {years.map((y, i) => <th key={y.start}>{y.label}{i === 0 ? ' →' : ''}</th>)}</tr></thead>
         <tbody>
