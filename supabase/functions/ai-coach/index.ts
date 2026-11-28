@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
 async function buildContext(db: any, orgId: string, userId: string, mem: any, page: any) {
   const since90 = new Date(Date.now() - 90 * DAY).toISOString();
   const [org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
-    items, themes, initiatives, people] = await Promise.all([
+    items, themes, initiatives, people, measures, mEntries] = await Promise.all([
     db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
@@ -144,9 +144,11 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('award_types').select('name, description').eq('org_id', orgId).eq('active', true),
     db.from('items').select('id, kind, title, state, track, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level')
       .eq('org_id', orgId).eq('is_draft', false).order('due_on', { ascending: true, nullsFirst: false }).limit(300),
-    db.from('themes').select('id, title, description').eq('org_id', orgId).eq('active', true).order('position'),
-    db.from('initiatives').select('id, theme_id, title, year, is_default').eq('org_id', orgId).eq('active', true),
-    db.rpc('org_people', { p_org: orgId })
+    db.from('themes').select('id, title, description, owner_id').eq('org_id', orgId).eq('active', true).order('position'),
+    db.from('initiatives').select('id, theme_id, title, year, is_default, owner_id').eq('org_id', orgId).eq('active', true),
+    db.rpc('org_people', { p_org: orgId }),
+    db.from('measures').select('id, name, unit, direction, theme_id, owner_id, note').eq('org_id', orgId).eq('active', true).order('position'),
+    db.from('measure_entries').select('period, values').eq('org_id', orgId).order('recorded_at', { ascending: false }).limit(2)
   ]);
 
   const o = org.data ?? {};
@@ -242,10 +244,16 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const iRef = (id: string) => String(id).slice(0, 8);
   const isOpen = (i: any) => !['done', 'cancelled', 'dropped', 'solved'].includes(i.state);
   lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item)');
+  const M = measures.data ?? [], E = mEntries.data ?? [];
+  const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'nobody yet');
+  const valuesOf = (m: any) => E.map((e: any) => `${e.period}: ${e.values?.[m.id] ?? 'not recorded'}`).join('; ');
+  const measureLine = (m: any) => `  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}${E.length ? ` | ${valuesOf(m)}` : ''}`;
   for (const t of T) {
-    lines.push(`[[t:${iRef(t.id)}]] ${t.title}${t.description ? `: ${t.description}` : ''}`);
-    for (const n of INI.filter((n: any) => n.theme_id === t.id && !n.is_default)) lines.push(`  [[n:${iRef(n.id)}]] ${n.title} (${n.year})`);
+    lines.push(`[[t:${iRef(t.id)}]] ${t.title}, owner ${who(t.owner_id)}${t.description ? `: ${t.description}` : ''}`);
+    for (const m of M.filter((m: any) => m.theme_id === t.id)) lines.push(measureLine(m));
+    for (const n of INI.filter((n: any) => n.theme_id === t.id && !n.is_default)) lines.push(`  [[n:${iRef(n.id)}]] ${n.title} (${n.year}), owner ${who(n.owner_id)}`);
   }
+  for (const m of M.filter((m: any) => !T.some((t: any) => t.id === m.theme_id))) lines.push(measureLine(m));
   if (!T.length) lines.push('(no themes yet)');
   const today = new Date().toISOString().slice(0, 10);
   const line = (i: any) => {

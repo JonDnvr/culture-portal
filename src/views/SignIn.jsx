@@ -78,7 +78,9 @@ export default function SignIn() {
               make practice routine.</li>
             <li><strong>Recognize</strong> Recognize someone in seconds. Add Stories to make the
               good visible. Fluency tracking, and awards keep people engaged.</li>
-            <li><strong>Track</strong> Ratings, measures, coverage gaps and team streaks show
+            <li><strong>Execute</strong> Themes, measures, rocks and commitments, each with an
+              owner, so the work and the culture move together.</li>
+            <li><strong>Survey</strong> Ratings, coverage gaps and team streaks show
               where culture is strong and where it is thin.</li>
             <li><strong>Engagement</strong> Emails with practice prompts, and printable handouts bring
               culture outside the portal.</li>

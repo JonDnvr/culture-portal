@@ -46,7 +46,7 @@ const NAV = [
   { id: 'cadence', label: 'Practice', short: 'Practice', sub: 'Rituals, systems', roles: ALL_ROLES },
   { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Themes to commitments', roles: ALL_ROLES },
   { id: 'connection', label: 'Recognize', short: 'Recognize', sub: 'Recognition, stories', roles: ALL_ROLES },
-  { id: 'conviction', label: 'Track', short: 'Track', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
+  { id: 'conviction', label: 'Survey', short: 'Survey', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
 ];
 
 // In the header, beside your name: Awards, then Admin.
@@ -59,6 +59,15 @@ const FOOT = [
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
+
+  componentDidCatch(error) {
+    if (!/dynamically imported module|Importing a module script failed|Loading chunk/i.test(String(error?.message))) return;
+    const last = Number(sessionStorage.getItem('cp-reloaded') || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem('cp-reloaded', String(Date.now()));
+      window.location.reload();
+    }
+  }
 
   render() {
     if (!this.state.error) return this.props.children;
@@ -281,8 +290,8 @@ function App() {
     org, role, isSuper, ...data, reload: load, refreshActivity, term,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
-      const [items, strategy] = await Promise.all([listItems(org.id), listStrategy(org.id)]);
-      setData((d) => ({ ...d, items, strategy }));
+      const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
+      setData((d) => ({ ...d, items, strategy, measures }));
     },
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamId: me?.team_id ?? null,

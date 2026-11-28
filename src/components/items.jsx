@@ -8,6 +8,7 @@ import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 // Each org can rename every kind, as it renames behaviors (Admin → Names).
 export const DEFAULT_LABELS = {
   theme: ['Theme', 'Themes'], initiative: ['Initiative', 'Initiatives'], outcome: ['Outcome', 'Outcomes'],
+  measure: ['Measure', 'Measures'],
   goal: ['Goal', 'Goals'], rock: ['Rock', 'Rocks'], issue: ['Issue', 'Issues'],
   commitment: ['Commitment', 'Commitments'], decision: ['Decision', 'Decisions']
 };
@@ -45,6 +46,26 @@ export const quarterLabel = (d) => {
   const x = new Date(`${d}T12:00:00`);
   return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
 };
+
+/** Everyone who can own something, by name. */
+export function ownerChoices(ctx) {
+  return [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
+}
+
+/** Every theme, initiative, measure and item has an owner; this picks one. */
+export function OwnerSelect({ ctx, id, value, onChange }) {
+  const people = ownerChoices(ctx);
+  const known = people.some((p) => p.user_id === value);
+  return (
+    <select id={id} className="field" value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
+      <option value="" disabled>Choose an owner…</option>
+      {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+    </select>
+  );
+}
+
+export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);
 
 export function personName(ctx, userId) {
   if (!userId) return '';
@@ -124,6 +145,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const save = async () => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
+    if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
     if (f.kind === 'commitment' && !f.due_on) { setErr('A commitment needs a date.'); return; }
     if (f.kind === 'rock' && !f.initiative_id && !f.theme_id && themes.length) { setErr(`Pick the ${labels.initiative.one.toLowerCase()} or ${labels.theme.one.toLowerCase()} this moves.`); return; }
     setBusy(true);
@@ -153,7 +175,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {isNew && (
         <div className="tabs sub" role="group" aria-label="Kind">
           {KIND_ORDER.filter((k) => k !== 'goal' || canGoal).map((k) => (
-            <button key={k} className="tab" aria-pressed={f.kind === k} onClick={() => setF({ ...f, kind: k, state: 'open' })}>{labels[k].one}</button>
+            <button key={k} className="tab" aria-pressed={f.kind === k}
+              onClick={() => setF({ ...f, kind: k, state: 'open', level: ['goal', 'rock', 'decision'].includes(k) ? 'org' : 'person' })}>{labels[k].one}</button>
           ))}
         </div>
       )}
@@ -166,10 +189,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <div className="grid2">
         <div>
           <label className="fl" htmlFor="it-owner">{f.kind === 'issue' ? 'Owns solving it' : f.kind === 'decision' ? 'Decided by' : 'Owner'}</label>
-          <select id="it-owner" className="field" value={f.owner_id ?? ''} onChange={set('owner_id')}>
-            <option value="">Nobody yet</option>
-            {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-          </select>
+          <OwnerSelect ctx={ctx} id="it-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
         </div>
         {['commitment', 'rock'].includes(f.kind) && (
           <div>
