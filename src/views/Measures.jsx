@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Modal, confirmAction, useToast } from '../components/ui.jsx';
 import { createMeasure, updateMeasure, saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
 import { labelsFor, personName, OwnerSelect, hasOwner } from '../components/items.jsx';
@@ -29,7 +29,15 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
     for (const v of data.values ?? []) m.set(v.measure_id, [...(m.get(v.measure_id) ?? []), v]);
     return m;
   }, [data.values]);
-  const goalOf = (m, p = period) => (data.goals ?? []).find((g) => g.measure_id === m.id && g.kind === p.kind && g.starts_on === p.start);
+  // Bands typed in a row save one cell at a time; the latest typed values are
+  // kept here so the next save builds on them instead of on a stale copy.
+  const typed = useRef({});
+  const [, setTyped] = useState(0);
+  const goalOf = (m, p = period) => {
+    const base = (data.goals ?? []).find((g) => g.measure_id === m.id && g.kind === p.kind && g.starts_on === p.start);
+    const mine = typed.current[`${m.id}|${p.kind}|${p.start}`];
+    return mine ? { ...base, ...mine } : base;
+  };
 
   // Columns of history, newest first: weeks of a quarter, quarters of a year, years of a 3-year.
   const cols = kind === 'quarter'
@@ -49,6 +57,8 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
   const saveBand = async (m, field, v) => {
     const g = goalOf(m) ?? {};
     const next = { threshold: g.threshold ?? null, target: g.target ?? null, stretch: g.stretch ?? null, [field]: v };
+    typed.current[`${m.id}|${kind}|${period.start}`] = next;
+    setTyped((n) => n + 1);
     try { await saveMeasureGoal(ctx.org.id, m.id, kind, period.start, next); await reload(); } catch (e) { toast(e.message); }
   };
   const saveValue = async (m, week, v) => {
