@@ -23,10 +23,10 @@ export default function Execute({ ctx }) {
   const loadEntries = () => listMeasureEntries(ctx.org.id).then(setEntries).catch(() => setEntries([]));
   useEffect(() => { loadEntries(); }, [ctx.org.id]);
   const measures = (ctx.measures ?? []).filter((m) => showClosed || m.active !== false);
-  const canRecord = canStrategy && (ctx.measures ?? []).some((m) => m.active !== false);
   const items = ctx.items ?? [];
   const strategy = ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] };
   const canStrategy = ctx.canLead;
+  const canRecord = canStrategy && (ctx.measures ?? []).some((m) => m.active !== false);
 
   const visible = useMemo(() => items.filter((i) =>
     (showClosed || isOpen(i)) && (scope === 'all' || i.owner_id === ctx.userId || i.created_by === ctx.userId)), [items, scope, showClosed, ctx.userId]);
