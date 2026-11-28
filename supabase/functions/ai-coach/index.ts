@@ -12,7 +12,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usage } from '../_shared/ai.ts';
-import { TOOLS, resolveTool, editRules } from './tools.ts';
+import { TOOLS, resolveTool, editRules, DRAFT_TOOL, resolveDraft, cleanRefs } from './tools.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
 
     const input = await req.json().catch(() => ({}));
     const message = String(input.message ?? '').trim().slice(0, MAX_MESSAGE);
-    if (!message) return json({ error: 'Ask something first.' }, 400);
+    if (!message && input.mode !== 'draft_item') return json({ error: 'Ask something first.' }, 400);
 
     // Whose org: your membership. The super user works on the org they've opened.
     let orgId: string | null = null;
@@ -56,6 +56,36 @@ Deno.serve(async (req) => {
     const { data: usage } = await asUser.rpc('ai_usage', { p_org: orgId });
     checkAllowance(usage as Usage);
     const coachName = (usage as Usage).coach_name || 'Miles';
+
+    // Drafting the fields of a new item: nothing is saved; the form fills in.
+    if (input.mode === 'draft_item') {
+      const kind = ['rock', 'issue', 'commitment', 'decision'].includes(input.kind) ? input.kind : 'commitment';
+      const context = await buildContext(asUser, orgId, user.id, mem, input.page);
+      const form = input.form && typeof input.form === 'object' ? input.form : {};
+      const ask = `Draft the fields for a new ${kind} from what the person has typed so far. Keep their words where they work; tighten them where they don't.
+${kind === 'rock' ? 'A rock is one quarter, one owner, with a measurable "done means" sentence, and links to the initiative or theme it moves.' : ''}
+${kind === 'issue' ? 'An issue needs a one-line title and a description: the decision in one sentence, what has been tried, what the person thinks, and what they want from the group.' : ''}
+${kind === 'commitment' ? 'A commitment is what, who, by when: a short action title and a date. Today is ' + new Date().toISOString().slice(0, 10) + '.' : ''}
+${kind === 'decision' ? 'A decision states what was decided in one sentence; the details give why, and the options set aside.' : ''}
+Choose an owner only from PEOPLE, a theme or initiative only from the refs in the record, and a behavior it serves if one clearly fits. Call fill_item once.
+
+What they have so far: ${JSON.stringify(form).slice(0, 3000)}`;
+      const m = await modelFor(svc, 'coach');
+      let args: any = null;
+      let res;
+      try {
+        res = await chat(m.provider, m.model, [{ role: 'system', content: systemPrompt(coachName, context) }, { role: 'user', content: ask }], {
+          tools: [DRAFT_TOOL], onTool: async (_n, a) => { args = a; return 'Filled in. The person reviews it before saving.'; }
+        });
+      } catch (e) {
+        await recordRun(svc, { orgId, userId: user.id, job: 'draft', provider: m.provider, model: m.model, error: String((e as Error).message) });
+        throw e;
+      }
+      await recordRun(svc, { orgId, userId: user.id, job: 'draft', provider: m.provider, model: m.model,
+        inputTokens: res.inputTokens, outputTokens: res.outputTokens, inPerM: m.inPerM, outPerM: m.outPerM });
+      if (!args) return json({ error: res.text || `${coachName} couldn't draft that. Add a few words about it and try again.` }, 422);
+      return json({ fields: resolveDraft(kind, args, context), note: cleanRefs(res.text, context) });
+    }
 
     // The conversation: an existing one of yours, or a new one.
     let threadId: string | null = input.thread_id ? String(input.thread_id) : null;
@@ -309,7 +339,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     userId, role,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
-    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P
+    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? []
   };
 }
 

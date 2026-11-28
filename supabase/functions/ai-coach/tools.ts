@@ -17,6 +17,70 @@ const STATES: Record<string, string[]> = {
   commitment: ['open', 'done', 'cancelled'], decision: ['open', 'dropped']
 };
 
+const STRATEGY_TOOLS = [
+  {
+    name: 'propose_new_theme',
+    description: 'Propose a new theme: an org-wide destination about three years out. Leaders and admins confirm it.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        title: { type: 'string' },
+        success_outcome: { type: 'string', description: 'What is true in three years when this goes well.' },
+        description: { type: 'string', description: 'What it covers.' },
+        owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' }
+      },
+      required: ['title']
+    }
+  },
+  {
+    name: 'propose_new_initiative',
+    description: 'Propose a new one-year initiative under a theme. Leaders and admins confirm it.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' },
+        title: { type: 'string' },
+        done_means: { type: 'string', description: 'What is true at year end when this is done.' },
+        year: { type: 'integer' },
+        owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' }
+      },
+      required: ['theme_ref', 'title']
+    }
+  },
+  {
+    name: 'propose_new_measure',
+    description: 'Propose a new measure: a number tracked weekly until retired, under a theme. Leaders and admins confirm it. Bands per period are set on the Measures screen.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' },
+        unit: { type: 'string', description: '%, $M, people, days ...' },
+        direction: { type: 'string', enum: ['up', 'down'], description: 'up when higher is better.' },
+        note: { type: 'string', description: 'How it is counted.' },
+        owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' }
+      },
+      required: ['name']
+    }
+  },
+  {
+    name: 'propose_new_behavior',
+    description: "Propose a new behavior in the org's own words. Champions and admins confirm it. Interview first when building from scratch.",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        title: { type: 'string' },
+        description: { type: 'string', description: 'One sentence.' },
+        hard_rule: { type: 'string', description: 'What you always do.' },
+        failure_state: { type: 'string', description: 'What failure looks like.' },
+        quick_tip: { type: 'string' },
+        value_names: { type: 'array', items: { type: 'string' }, description: 'Names of existing values it serves.' }
+      },
+      required: ['title', 'description']
+    }
+  }
+];
+
 export const TOOLS = [
   {
     name: 'propose_behavior_edit',
@@ -82,7 +146,8 @@ export const TOOLS = [
       },
       required: ['kind', 'title']
     }
-  }
+  },
+  ...STRATEGY_TOOLS
 ];
 
 export function editRules(ctx: any) {
@@ -91,7 +156,8 @@ export function editRules(ctx: any) {
     'change items they own or created (propose_item_update)',
     ctx.canEdit ? 'change any item in the org' : null,
     'create commitments, issues, rocks and decisions (propose_new_item)',
-    ctx.canLead ? 'create goals' : null
+    ctx.canLead ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : null,
+    ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
   return `- Making changes: you can't save anything yourself. When the person clearly asks for a change, or agrees to one you suggested, call the matching propose_ tool. It appears as a card they confirm with Save, and Undo stays available after. Propose only what they asked for, one tool call per change, then say in one short line what the card does. If something essential is missing or ambiguous (which behavior, which item, a date), ask first instead of guessing.
 - This person (role: ${ctx.role}) can: ${can}. If they ask for something outside that, don't call a tool; say who can (a champion or admin for behaviors and rituals, the item's owner for an item).`;
@@ -231,5 +297,113 @@ export function resolveTool(name: string, a: any, ctx: any) {
     };
   }
 
+  const ownerOf = (n: any) => (n ? person(ctx, n) : null);
+
+  if (name === 'propose_new_theme') {
+    if (!ctx.canLead) throw new Error('Only leaders and admins create themes.');
+    const title = String(a.title ?? '').trim();
+    if (!title) throw new Error('It needs a title.');
+    if (ctx.themes.some((t: any) => t.title.toLowerCase() === title.toLowerCase())) throw new Error('A theme with that name already exists.');
+    const o = ownerOf(a.owner_name);
+    const row = { title, success_outcome: a.success_outcome ?? null, description: a.description ?? null, owner_id: o?.user_id ?? ctx.userId };
+    return { type: 'theme_new', row, label: title, summary: `New theme: ${short(title)}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_new_initiative') {
+    if (!ctx.canLead) throw new Error('Only leaders and admins create initiatives.');
+    const t = byRef(ctx.themes, a.theme_ref);
+    if (!t) throw new Error('That theme reference is not in the record.');
+    const title = String(a.title ?? '').trim();
+    if (!title) throw new Error('It needs a title.');
+    const o = ownerOf(a.owner_name);
+    const row = { theme_id: t.id, title, done_means: a.done_means ?? null, year: Number(a.year) || new Date().getFullYear(), owner_id: o?.user_id ?? ctx.userId };
+    return { type: 'initiative_new', row, label: title, themeTitle: t.title, summary: `New initiative under ${t.title}: ${short(title)}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_new_measure') {
+    if (!ctx.canLead) throw new Error('Only leaders and admins create measures.');
+    const n = String(a.name ?? '').trim();
+    if (!n) throw new Error('It needs a name.');
+    const t = a.theme_ref ? byRef(ctx.themes, a.theme_ref) : null;
+    if (a.theme_ref && !t) throw new Error('That theme reference is not in the record.');
+    const o = ownerOf(a.owner_name);
+    const row = { name: n, theme_id: t?.id ?? null, unit: a.unit ?? null, direction: a.direction === 'down' ? 'down' : 'up', note: a.note ?? null, owner_id: o?.user_id ?? ctx.userId };
+    return { type: 'measure_new', row, label: n, themeTitle: t?.title ?? null, summary: `New measure: ${short(n)}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_new_behavior') {
+    if (!ctx.canEdit) throw new Error('Only a champion or admin can create behaviors.');
+    const title = String(a.title ?? '').trim();
+    if (!title || !String(a.description ?? '').trim()) throw new Error('A behavior needs a title and a one-sentence description.');
+    const valueIds = (Array.isArray(a.value_names) ? a.value_names : [])
+      .map((v: string) => (ctx.values ?? []).find((x: any) => x.name.toLowerCase() === String(v).toLowerCase())?.id).filter(Boolean);
+    const row = {
+      title, description: a.description, hard_rule: a.hard_rule ?? null, failure_state: a.failure_state ?? null,
+      quick_tip: a.quick_tip ?? null, valueIds
+    };
+    return { type: 'behavior_new', row, label: title, summary: `New behavior: ${short(title)}`, status: 'proposed' };
+  }
+
   throw new Error(`Unknown tool ${name}.`);
+}
+
+/* ------------------------------------------------------------ drafting a new item */
+
+export const DRAFT_TOOL = {
+  name: 'fill_item',
+  description: 'Fill in the fields of the new item the person is creating. They review everything before saving.',
+  input_schema: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      title: { type: 'string', description: 'One line.' },
+      details: { type: 'string', description: 'Plain text; short paragraphs or "- " bullets.' },
+      owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
+      due_on: { type: 'string', description: 'YYYY-MM-DD, for a commitment or rock.' },
+      done_means: { type: 'string', description: 'Rocks: one measurable sentence.' },
+      initiative_ref: { type: 'string', description: 'Rocks: the REF in [[n:REF]].' },
+      theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' },
+      parent_ref: { type: 'string', description: 'Commitments: the rock, issue or decision it serves, [[i:REF]]. Decisions: the issue it solves.' },
+      issue_type: { type: 'string', enum: ['blocker', 'idea', 'insight'] },
+      behavior_number: { type: 'integer', description: 'The behavior it serves, [[b:N]].' }
+    },
+    required: ['title']
+  }
+};
+
+/** The draft as form fields, with names and refs turned into ids. Unknown refs are left out. */
+/** Plain text for people: refs become names, bold marks go. */
+export function cleanRefs(text: string, ctx: any) {
+  return String(text ?? '')
+    .replace(/\[\[b:\s*(\d+)\]\]/g, (m: string, n: string) => { const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(n)); return b ? `${b.number} ${b.title}` : m; })
+    .replace(/\[\[(r|i|t|n):\s*([0-9a-f]+)\]\]/gi, (m: string, k: string, ref: string) => {
+      const rows = ({ r: ctx.rituals, i: ctx.items, t: ctx.themes, n: ctx.initiatives } as any)[k.toLowerCase()] ?? [];
+      const x = byRef(rows, ref); return x ? (x.name ?? x.title) : m;
+    })
+    .replace(/\*\*/g, '');
+}
+
+export function resolveDraft(kind: string, a: any, ctx: any) {
+  const f: Record<string, any> = { title: String(a.title ?? '').trim() };
+  const clean = (t: string) => String(t)
+    .replace(/\[\[b:\s*(\d+)\]\]/g, (m: string, n: string) => { const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(n)); return b ? `${b.number} ${b.title}` : m; })
+    .replace(/\[\[(r|i|t|n):\s*([0-9a-f]+)\]\]/gi, (m: string, k: string, ref: string) => {
+      const rows = ({ r: ctx.rituals, i: ctx.items, t: ctx.themes, n: ctx.initiatives } as any)[k.toLowerCase()] ?? [];
+      const x = byRef(rows, ref); return x ? (x.name ?? x.title) : m;
+    });
+  if (a.details) f.body = clean(a.details);
+  if (a.owner_name) { try { f.owner_id = person(ctx, a.owner_name)?.user_id; } catch { /* leave the owner as is */ } }
+  if (isDate(a.due_on) && ['commitment', 'rock'].includes(kind)) f.due_on = a.due_on;
+  if (kind === 'rock' && a.done_means) f.done_means = clean(a.done_means);
+  if (kind === 'rock' && a.initiative_ref) { const n = byRef(ctx.initiatives, a.initiative_ref); if (n) { f.initiative_id = n.id; f.theme_id = n.theme_id; } }
+  if (!f.theme_id && a.theme_ref) {
+    const t = byRef(ctx.themes, a.theme_ref);
+    if (t) {
+      f.theme_id = t.id;
+      if (kind === 'rock' && !f.initiative_id) f.initiative_id = ctx.initiatives.find((i: any) => i.theme_id === t.id && i.is_default)?.id;
+    }
+  }
+  if (a.parent_ref && ['commitment', 'decision'].includes(kind)) { const p = byRef(ctx.items, a.parent_ref); if (p) f.parent_id = p.id; }
+  if (kind === 'issue' && a.issue_type) f.issue_type = a.issue_type;
+  if (a.behavior_number) { const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(a.behavior_number)); if (b) f.behavior_ids = [b.id]; }
+  return f;
 }

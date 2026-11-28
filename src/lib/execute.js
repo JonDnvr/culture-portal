@@ -146,13 +146,15 @@ export async function setItemWeek(orgId, itemId, weekEnding, code) {
   if (error) throw locked(error, "Only the rock's owner, its creator or an admin can code it, and only in an open quarter.");
 }
 
-export async function closePeriod(orgId, kind, start, decisions, snapshot) {
-  const { data, error } = await supabase.rpc('close_period', { p_org: orgId, p_kind: kind, p_start: start, p_decisions: decisions, p_snapshot: snapshot });
+export async function closePeriod(orgId, scope, kind, start, decisions, endValues, snapshot) {
+  const { data, error } = await supabase.rpc('close_period', {
+    p_org: orgId, p_scope: scope, p_kind: kind, p_start: start, p_decisions: decisions ?? {}, p_end_values: endValues ?? {}, p_snapshot: snapshot
+  });
   if (error) throw new Error(error.message);
   return data;
 }
 
-export async function reopenPeriod(orgId, kind, start) {
-  const { error } = await supabase.rpc('reopen_period', { p_org: orgId, p_kind: kind, p_start: start });
+export async function reopenPeriod(orgId, scope, kind, start) {
+  const { error } = await supabase.rpc('reopen_period', { p_org: orgId, p_scope: scope, p_kind: kind, p_start: start });
   if (error) throw new Error(error.message);
 }

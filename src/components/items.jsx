@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, confirmAction } from './ui.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
+import { saveItem, deleteItem, listItemEvents, draftItem } from '../lib/api.js';
 
 /* ------------------------------------------------------------ names */
 
@@ -27,7 +27,7 @@ export function labelsFor(org) {
 export const STATES = {
   goal: [['open', 'Open'], ['done', 'Hit'], ['dropped', 'Dropped']],
   rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],
-  issue: [['open', 'Open'], ['solved', 'Solved'], ['dropped', 'Dropped']],
+  issue: [['open', 'Open'], ['working', 'Working'], ['solved', 'Solved'], ['dropped', 'Dropped']],
   commitment: [['open', 'Open'], ['done', 'Done'], ['cancelled', 'Cancelled']],
   decision: [['open', 'Stands'], ['dropped', 'Replaced']]
 };
@@ -90,7 +90,7 @@ export function StateChip({ item }) {
 }
 
 /** One line in any list of items. */
-export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true }) {
+export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState }) {
   const bits = [];
   if (item.owner_id) bits.push(personName(ctx, item.owner_id));
   if (item.due_on) bits.push(`due ${fmtDay(item.due_on)}`);
@@ -104,7 +104,9 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true }
         <span className="t">{item.title}</span>
         <span className="meta">{bits.join(' · ')}</span>
       </button>
-      <div className="rowactions">{children}<StateChip item={item} /></div>
+      <div className="rowactions">{children}{onState
+        ? <button className="chipbtn" onClick={() => onState(item)} title="Open in its list"><StateChip item={item} /></button>
+        : <StateChip item={item} />}</div>
     </div>
   );
 }
@@ -142,6 +144,20 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const people = [...(ctx.people ?? [])].filter((p) => p.in_org !== false)
     .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   const canGoal = ctx.canLead;
+
+  // Miles drafts the fields from what's typed so far. Nothing is saved.
+  const [drafting, setDrafting] = useState(false);
+  const [draftNote, setDraftNote] = useState('');
+  const draft = async () => {
+    setDrafting(true); setErr(''); setDraftNote('');
+    try {
+      const form = { title: f.title, details: f.body, due_on: f.due_on, done_means: f.done_means, issue_type: f.issue_type,
+        owner: personName(ctx, f.owner_id), theme: strategy?.themes?.find((t) => t.id === f.theme_id)?.title };
+      const r = await draftItem(ctx.org.id, f.kind, form);
+      setF((x) => ({ ...x, ...Object.fromEntries(Object.entries(r.fields ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')), source: x.id ? x.source : 'coach' }));
+      setDraftNote(r.note ? `Miles: ${r.note}` : 'Miles filled in the fields. Check them, then Save.');
+    } catch (e) { setErr(e.message); } finally { setDrafting(false); }
+  };
 
   const save = async () => {
     setErr('');
@@ -182,6 +198,20 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         </div>
       )}
 
+      <div className="createdline meta">
+        {isNew
+          ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
+          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {new Date(f.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+            {f.source === 'coach' ? ', with Miles' : ''}
+            {sessionOf(ctx, f.source_iteration_id) ? <>, from {sessionOf(ctx, f.source_iteration_id)}</> : ''}.</>}
+        {f.state !== 'carried' && (
+          <button className="btn ghost small milesdraft" onClick={draft} disabled={drafting}
+            title="Miles fills in the fields from what you've typed. Nothing is saved until you press Save.">
+            {drafting ? 'Miles is drafting…' : 'Draft with Miles'}
+          </button>
+        )}
+      </div>
+      {draftNote && <p className="meta draftnote">{draftNote}</p>}
       <label className="fl" htmlFor="it-title">{L.one}</label>
       <input id="it-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus={isNew}
         placeholder={{ commitment: 'What, in a few words', rock: 'A milestone due this quarter', goal: 'A target on a measure',
@@ -196,15 +226,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           <div>
             <label className="fl" htmlFor="it-due">{f.kind === 'rock' ? 'Due (inside the quarter)' : 'By when'}</label>
             <input id="it-due" type="date" className="field" value={f.due_on ?? ''} onChange={set('due_on')} />
-          </div>
-        )}
-        {f.kind === 'commitment' && (
-          <div>
-            <label className="fl" htmlFor="it-req">Requested by</label>
-            <select id="it-req" className="field" value={f.requested_by ?? ''} onChange={set('requested_by')}>
-              <option value="">The owner</option>
-              {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
           </div>
         )}
         {f.kind === 'issue' && (
@@ -354,4 +375,13 @@ export function owedCount(items, userId) {
   const soon = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
   return (items ?? []).filter((i) => i.kind === 'commitment' && i.owner_id === userId && isOpen(i) && !i.is_draft
     && i.due_on && i.due_on <= soon).length;
+}
+
+/** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */
+export function sessionOf(ctx, iterationId) {
+  if (!iterationId) return null;
+  const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
+  if (!it) return 'a session';
+  const name = it.ritual?.name ?? (ctx.rituals ?? []).find((r) => r.id === it.ritual_id)?.name ?? 'a session';
+  return `${name}, ${new Date(it.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }

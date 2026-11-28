@@ -1547,3 +1547,8 @@ export async function getAiUsage(orgId) {
   if (error) throw error;
   return data;
 }
+
+/** Miles drafts a new item's fields from what's typed so far. Nothing is saved. */
+export async function draftItem(orgId, kind, form) {
+  return invokeFunction('ai-coach', { mode: 'draft_item', kind, form, org_id: orgId });
+}

@@ -5,7 +5,8 @@ import { ItemRow, ItemDialog, labelsFor, isOpen, OwnerSelect, hasOwner, personNa
 import { ZoneChip } from '../components/PeriodBar.jsx';
 import MeasuresView, { MeasureDialog } from './Measures.jsx';
 import RocksView from './Rocks.jsx';
-import { periodOf, todayISO, closeValue, score, zone, fmtNum, CODES } from '../lib/periods.js';
+import ItemTable from '../components/ItemTable.jsx';
+import { periodOf, shift, todayISO, closeValue, score, zone, trend, fmtNum, CODES } from '../lib/periods.js';
 
 const LIST_KINDS = ['issue', 'commitment', 'decision'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], closures: [] };
@@ -25,6 +26,7 @@ export default function Execute({ ctx }) {
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
   const [data, setData] = useState(EMPTY_DATA);
+  const [focus, setFocus] = useState({});        // { measure } or { rock } opened from a theme card
   const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
   useEffect(() => { reload(); }, [ctx.org.id]);
 
@@ -38,8 +40,9 @@ export default function Execute({ ctx }) {
 
   const newItem = (seed) => setOpen({ seed });
   const newButton = () => {
+    if (tab === 'themes') return null;
     if (tab === 'measures') return canStrategy ? <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => setMeasureEdit({})}>New {labels.measure.one.toLowerCase()}</button> : null;
-    const kind = ['themes', 'rocks'].includes(tab) ? 'rock' : tab;
+    const kind = tab === 'rocks' ? 'rock' : tab;
     const seed = kind === 'rock'
       ? { kind, level: 'org', quarter_start: quarter.start, due_on: quarter.end }
       : { kind, level: kind === 'decision' ? 'org' : 'person' };
@@ -76,18 +79,15 @@ export default function Execute({ ctx }) {
 
       {tab === 'themes' && (
         <Themes ctx={ctx} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
-          onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })} />
+          onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
+          onShowMeasure={(m) => { setFocus({ measure: m.id }); setTab('measures'); }}
+          onShowRock={(r) => { setFocus({ rock: { id: r.id, quarter_start: r.quarter_start } }); setTab('rocks'); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} />}
       {LIST_KINDS.includes(tab) && (() => {
         const rows = visible.filter((i) => i.kind === tab);
-        if (!rows.length) return <p className="empty">No {labels[tab].many.toLowerCase()} here yet.</p>;
-        return (
-          <div className="rowlist">
-            {rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} showKind={false} />)}
-          </div>
-        );
+        return <ItemTable ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} />;
       })()}
 
       {open && (
@@ -106,16 +106,21 @@ export default function Execute({ ctx }) {
 
 // One card per theme: its owner and 3-year outcome, a rollup of this quarter,
 // its measures now, and this year's initiatives with this quarter's rocks.
-function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit }) {
+function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock }) {
   const themes = strategy.themes.filter((t) => t.active);
   const year = Number(periodOf('year', todayISO(), ctx.org).start.slice(0, 4));
   const loose = items.filter((i) => ['rock', 'issue'].includes(i.kind) && !i.theme_id);
   const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
   const goalOf = (m) => (data.goals ?? []).find((g) => g.measure_id === m.id && g.kind === 'quarter' && g.starts_on === quarter.start);
+  const prior = shift(quarter, -1, ctx.org);
   const nowOf = (m) => {
-    const v = closeValue((data.values ?? []).filter((x) => x.measure_id === m.id), quarter);
+    const vals = (data.values ?? []).filter((x) => x.measure_id === m.id);
+    const v = closeValue(vals, quarter);
     const g = goalOf(m);
-    return { v, z: g && v ? zone(v.value, g, m.direction) : null, s: g && v ? score(v.value, g, m.direction) : null };
+    return {
+      v, z: g && v ? zone(v.value, g, m.direction) : null, s: g && v ? score(v.value, g, m.direction) : null,
+      tr: trend(v?.value, closeValue(vals, prior)?.value, m.direction)
+    };
   };
 
   if (!themes.length) {
@@ -150,7 +155,6 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
               <h2>{t.title}</h2>
               {canStrategy && (
                 <span className="note">
-                  <button className="btn ghost small" onClick={() => onEdit('initiatives', { theme_id: t.id, year, title: '' })}>Add {labels.initiative.one.toLowerCase()}</button>
                   <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
                 </span>
               )}
@@ -185,16 +189,23 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
                   <span className="kindtag k-measure">{labels.measure.many}</span>
                   {canStrategy && <button className="xlink" onClick={() => onMeasure({ theme_id: t.id })}>+ {labels.measure.one}</button>}
                 </div>
-                {ms.map(({ m, v, z, s }) => (
+                {ms.map(({ m, v, z, s, tr }) => (
                   <div key={m.id} className="msline">
                     <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
                     <span className="meta">{personName(ctx, m.owner_id)}</span>
                     <span className="msval">{v ? `${fmtNum(v.value)}${m.unit && m.unit.length <= 2 ? m.unit : ''}` : '—'}</span>
-                    <ZoneChip z={z} s={s} />
+                    <ZoneChip z={z} s={s} onClick={() => onShowMeasure(m)} />
+                    {tr ? <span className={`trend t-${tr}`}>{tr}</span> : <span className="trend t-flat">no trend yet</span>}
                   </div>
                 ))}
               </div>
             )}
+            <div className="measureblock">
+              <div className="inithead">
+                <span className="kindtag k-initiative">{labels.initiative.many} · {year}</span>
+                {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', { theme_id: t.id, year, title: '' })}>+ {labels.initiative.one}</button>}
+              </div>
+            </div>
             {groups.map((ini) => {
               const rocks = qRocks.filter((i) => i.initiative_id === ini.id && i.state !== 'carried');
               if (ini.is_default && realInits.length && !rocks.length) return null;
@@ -212,9 +223,7 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
                   {rocks.length > 0 && (
                     <div className="rowlist flat">
                       {rocks.map((i) => (
-                        <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen}>
-                          {i.status_code && <span className={`codecell c-${i.status_code}`} title={CODES[i.status_code].label}>{i.status_code}</span>}
-                        </ItemRow>
+                        <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} onState={onShowRock} />
                       ))}
                     </div>
                   )}

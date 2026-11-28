@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
 import { setItemWeek } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
@@ -15,14 +15,14 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
  * initiatives with each quarter's rocks; a 3-year period's themes with each
  * year's initiatives. Closing a period carries open work forward.
  */
-export default function RocksView({ ctx, data, reload, onEdit }) {
+export default function RocksView({ ctx, data, reload, onEdit, focus }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState(null);
   const period = shift(periodOf(kind, todayISO(), ctx.org), offset, ctx.org);
-  const st = periodState(period, data.closures);
+  const st = periodState(period, data.closures, 'rocks');
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active);
   const inits = ctx.strategy?.initiatives ?? [];
   const rocks = (ctx.items ?? []).filter((i) => i.kind === 'rock');
@@ -33,29 +33,36 @@ export default function RocksView({ ctx, data, reload, onEdit }) {
     return m;
   }, [data.weeks]);
 
-  const cycle = async (rock, week) => {
-    const now = weeksBy.get(`${rock.id}|${week}`) ?? null;
-    const next = now ? CODE_ORDER[CODE_ORDER.indexOf(now) + 1] ?? null : 'G';
-    try { await setItemWeek(ctx.org.id, rock.id, week, next); await Promise.all([reload(), ctx.refreshItems()]); }
+  const setCode = async (rock, week, code) => {
+    try { await setItemWeek(ctx.org.id, rock.id, week, code || null); await Promise.all([reload(), ctx.refreshItems()]); }
     catch (e) { toast(e.message); }
   };
+
+  // Opened from a theme card: go to the rock's quarter and bring it into view.
+  useEffect(() => {
+    if (!focus?.quarter_start) return;
+    const now = periodOf('quarter', todayISO(), ctx.org).start;
+    const months = (Number(focus.quarter_start.slice(0, 4)) - Number(now.slice(0, 4))) * 12 + (Number(focus.quarter_start.slice(5, 7)) - Number(now.slice(5, 7)));
+    setKind('quarter'); setOffset(Math.round(months / 3));
+    setTimeout(() => document.getElementById(`rock-${focus.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+  }, [focus?.id]);
 
   const fiscalYear = (p) => Number(periodOf('year', p.start, ctx.org).start.slice(0, 4));
 
   return (
     <div>
-      <PeriodBar ctx={ctx} kind={kind} setKind={setKind} offset={offset} setOffset={setOffset} period={period} data={data}
+      <PeriodBar ctx={ctx} scope="rocks" kind={kind} setKind={setKind} offset={offset} setOffset={setOffset} period={period} data={data}
         onClosed={async () => { await Promise.all([reload(), ctx.refreshItems()]); }} />
       <p className="meta periodhint">
         {kind === 'quarter'
-          ? <>Click a week to set its code: <b>G</b> on schedule, <b>Y</b> issues, <b>R</b> blocked, <b>C</b> complete. The latest code is the {labels.rock.one.toLowerCase()}'s status; an {labels.initiative.one.toLowerCase()}'s status comes from its {labels.rock.many.toLowerCase()}.</>
+          ? <>Pick each week's code: <b>G</b> on schedule, <b>Y</b> issues, <b>R</b> blocked, <b>C</b> complete. The latest code is the {labels.rock.one.toLowerCase()}'s status; an {labels.initiative.one.toLowerCase()}'s status comes from its {labels.rock.many.toLowerCase()}.</>
           : kind === 'year' ? <>{labels.initiative.many} for {period.label}, with each quarter's {labels.rock.many.toLowerCase()}, newest first.</>
             : <>{labels.theme.many} for {period.label}, with each year's {labels.initiative.many.toLowerCase()}, newest first.</>}
       </p>
 
       {kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} period={period} st={st} themes={themes} inits={inits}
         rocks={rocks.filter((r) => r.quarter_start === period.start)} weeksBy={weeksBy} year={fiscalYear(period)}
-        onCycle={cycle} onOpen={setOpen} onEdit={onEdit} />}
+        onCode={setCode} onOpen={setOpen} onEdit={onEdit} focus={focus?.id} />}
       {kind === 'year' && <YearView ctx={ctx} labels={labels} period={period} themes={themes} inits={inits} rocks={rocks} onOpen={setOpen} onEdit={onEdit} data={data} />}
       {kind === 'three_year' && <ThreeYearView ctx={ctx} labels={labels} period={period} themes={themes} inits={inits} data={data} onEdit={onEdit} />}
 
@@ -81,10 +88,11 @@ function rockStatus(r) {
 
 /* ------------------------------------------------------------ a quarter */
 
-function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, year, onCycle, onOpen, onEdit }) {
+function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, year, onCode, onOpen, onEdit, focus }) {
   const weeks = st.key === 'ahead' ? [] : openWeeks(period);
   const editable = st.key !== 'closed';
-  const canCode = (r) => editable && !CLOSED.has(r.state === 'done' ? 'x' : r.state) && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
+  // Any rock in an open quarter can be coded, unless it was carried forward.
+  const canCode = (r) => editable && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
   const seed = (t, ini) => ({ kind: 'rock', level: 'org', theme_id: t?.id ?? null, initiative_id: ini?.id ?? null, quarter_start: period.start, due_on: period.end });
 
   const groups = themes.map((t) => {
@@ -97,7 +105,7 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
     const [tone, label] = rockStatus(r);
     const off = weeks.filter((w) => ['Y', 'R'].includes(weeksBy.get(`${r.id}|${w}`))).length;
     return (
-      <tr className={CLOSED.has(r.state) && r.state !== 'done' ? 'retired' : ''}>
+      <tr id={`rock-${r.id}`} className={`${CLOSED.has(r.state) && r.state !== 'done' ? 'retired' : ''}${focus === r.id ? ' focused' : ''}`}>
         <td className="sticky name rockname">
           <button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>
           {r.carried_from && <span className="meta"> · carried in</span>}
@@ -109,8 +117,11 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
           return (
             <td key={w} className={i === 0 && st.key === 'current' ? 'nowcol' : ''}>
               {canCode(r)
-                ? <button className={`codecell ${code ? `c-${code}` : 'c-none'}`} onClick={() => onCycle(r, w)}
-                  aria-label={`${r.title}, week ending ${fmtWeek(w)}: ${code ? CODES[code].label : 'no code'}. Click to change.`}>{code ?? '·'}</button>
+                ? <select className={`codesel ${code ? `c-${code}` : 'c-none'}`} value={code ?? ''} onChange={(e) => onCode(r, w, e.target.value)}
+                  aria-label={`${r.title}, week ending ${fmtWeek(w)}`} title={code ? CODES[code].label : 'No code'}>
+                  <option value="">·</option>
+                  {CODE_ORDER.map((c) => <option key={c} value={c}>{c} {CODES[c].label}</option>)}
+                </select>
                 : <span className={`codecell ${code ? `c-${code}` : 'c-none'}`}>{code ?? '·'}</span>}
             </td>
           );
@@ -190,7 +201,7 @@ function QuarterView({ ctx, labels, period, st, themes, inits, rocks, weeksBy, y
 function YearView({ ctx, labels, period, themes, inits, rocks, onOpen, onEdit, data }) {
   const y = Number(period.start.slice(0, 4));
   const quarters = parts(period, ctx.org).filter((q) => q.start <= todayISO());
-  const closed = closureOf(data.closures, period);
+  const closed = closureOf(data.closures, period, 'rocks');
   return themes.map((t) => {
     const its = inits.filter((i) => i.theme_id === t.id && !i.is_default && i.year === y);
     return (
@@ -239,7 +250,7 @@ function YearView({ ctx, labels, period, themes, inits, rocks, onOpen, onEdit, d
 
 function ThreeYearView({ ctx, labels, period, themes, inits, data, onEdit }) {
   const years = parts(period, ctx.org).filter((p) => p.start <= todayISO());
-  const closed = closureOf(data.closures, period);
+  const closed = closureOf(data.closures, period, 'rocks');
   // A closed 3-year period shows each theme's success outcome as it read then.
   const said = new Map((closed?.snapshot?.themes ?? []).map((t) => [t.id, t]));
   return (

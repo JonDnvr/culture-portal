@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, confirmAction, useToast } from '../components/ui.jsx';
 import { createMeasure, updateMeasure, saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
 import { labelsFor, personName, OwnerSelect, hasOwner } from '../components/items.jsx';
@@ -13,7 +13,7 @@ import {
  * zone and score come from the latest number. History reads newest first,
  * from the left. A closed period is read-only and stays in History.
  */
-export default function MeasuresView({ ctx, data, reload, onMeasure }) {
+export default function MeasuresView({ ctx, data, reload, onMeasure, focus }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -21,7 +21,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
   const [showRetired, setShowRetired] = useState(false);
   const period = shift(periodOf(kind, todayISO(), ctx.org), offset, ctx.org);
   const prior = shift(period, -1, ctx.org);
-  const st = periodState(period, data.closures);
+  const st = periodState(period, data.closures, 'measures');
   const open = st.key !== 'closed';
 
   const valuesBy = useMemo(() => {
@@ -64,16 +64,20 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
   const saveValue = async (m, week, v) => {
     try { await saveMeasureValue(ctx.org.id, m.id, week, v); await reload(); } catch (e) { toast(e.message); }
   };
+  // Opened from a theme card: bring that measure into view.
+  useEffect(() => {
+    if (focus) document.getElementById(`measure-${focus}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [focus]);
   const horizonName = { quarter: 'goal', year: 'target', three_year: 'outcome' }[kind];
 
   return (
     <div>
-      <PeriodBar ctx={ctx} kind={kind} setKind={setKind} offset={offset} setOffset={setOffset} period={period} data={data} onClosed={reload} />
+      <PeriodBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} offset={offset} setOffset={setOffset} period={period} data={data} onClosed={reload} />
       <p className="meta periodhint">
         {kind === 'quarter' ? `Quarter goals for ${period.label}. Type this week's number in the first column.`
           : kind === 'year' ? `Annual targets for ${period.label}, with each quarter's close.`
             : `3-year outcomes for ${period.label}, with each year's close.`}
-        {' '}Zone: below threshold Unacceptable, to target Satisfactory, to stretch Good, past stretch Outstanding.
+        {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
 
       {groups.length === 0 && <p className="empty">No {labels.measure.many.toLowerCase()} yet. Add one under a {labels.theme.one.toLowerCase()}.</p>}
@@ -94,10 +98,10 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
                     <th className="sticky">{labels.measure.one} · owner</th>
                     <th>Latest</th>
                     <th>Zone</th>
+                    <th>Trend</th>
+                    <th>{prior.short}</th>
                     <th className="band">Threshold</th><th className="band">Target</th><th className="band">Stretch</th>
                     {cols.map((c, i) => <th key={c.key} className={i === 0 && st.key === 'current' ? 'nowcol' : ''}>{c.label}{i === 0 ? ' →' : ''}</th>)}
-                    <th>{prior.short}</th>
-                    <th>Trend</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -109,13 +113,15 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
                     const tr = trend(latest?.value, pv?.value, m.direction);
                     const bad = goal && !bandsValid(goal, m.direction) && goal.threshold != null && goal.target != null && goal.stretch != null;
                     return (
-                      <tr key={m.id} className={m.active === false ? 'retired' : ''}>
+                      <tr key={m.id} id={`measure-${m.id}`} className={`${m.active === false ? 'retired' : ''}${focus === m.id ? ' focused' : ''}`}>
                         <td className="sticky name">
                           <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
                           <div className="s">{personName(ctx, m.owner_id) || 'no owner'}{m.unit ? ` · ${m.unit}` : ''} · {m.direction === 'down' ? 'lower' : 'higher'} is better{m.active === false ? ' · retired' : ''}</div>
                         </td>
                         <td>{latest ? <>{fmtNum(latest.value)}<div className="s">{fmtWeek(latest.week_ending)}</div></> : <span className="gap">&mdash;</span>}</td>
                         <td><ZoneChip z={goal && latest ? zone(latest.value, goal, m.direction) : null} s={goal && latest ? score(latest.value, goal, m.direction) : null} /></td>
+                        <td>{tr ? <span className={`trend t-${tr}`}>{tr}</span> : <span className="gap">&mdash;</span>}</td>
+                        <td>{pv ? fmtNum(pv.value) : <span className="gap">&mdash;</span>}</td>
                         {['threshold', 'target', 'stretch'].map((f) => (
                           <td key={f} className={`band${bad ? ' bandbad' : ''}`}>
                             <NumCell value={goal?.[f]} editable={canBands} label={`${m.name} ${horizonName} ${f}`}
@@ -130,8 +136,6 @@ export default function MeasuresView({ ctx, data, reload, onMeasure }) {
                               : <span className="cellval">{fmtNum(closeValue(vals, c.period)?.value) || <span className="gap">&mdash;</span>}</span>}
                           </td>
                         ))}
-                        <td>{pv ? fmtNum(pv.value) : <span className="gap">&mdash;</span>}</td>
-                        <td>{tr ? <span className={`trend t-${tr}`}>{tr}</span> : <span className="gap">&mdash;</span>}</td>
                       </tr>
                     );
                   })}

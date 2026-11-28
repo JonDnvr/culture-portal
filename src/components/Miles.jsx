@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
-  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek
+  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
+  saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior
 } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from './items.jsx';
 import { weekEnding, todayISO, CODES } from '../lib/periods.js';
@@ -111,9 +112,18 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await ctx.reload(); }, 'saved');
     if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.to); await ctx.reload(); }, 'saved');
     if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.changes); await ctx.refreshItems(); }, 'saved');
-    if (a.type === 'item_new') {
+    // Anything new is created as you; its id is kept so Undo can remove it.
+    const create = (fn, after) => {
       let created = null;
-      return run(async () => { created = await saveItem(ctx.org.id, a.row); await ctx.refreshItems(); }, 'saved', {}).then(() => created && onChange({ ...a, status: 'saved', createdId: created.id }));
+      return run(async () => { created = await fn(); await after(); }, 'saved').then(() => created && onChange({ ...a, status: 'saved', createdId: created.id }));
+    };
+    if (a.type === 'item_new') return create(() => saveItem(ctx.org.id, a.row), ctx.refreshItems);
+    if (a.type === 'theme_new') return create(() => saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length }), ctx.refreshItems);
+    if (a.type === 'initiative_new') return create(() => saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id }), ctx.refreshItems);
+    if (a.type === 'measure_new') return create(() => createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length }), ctx.refreshItems);
+    if (a.type === 'behavior_new') {
+      const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
+      return create(() => createBehavior(ctx.org.id, { ...a.row, number }), ctx.reload);
     }
   };
   const undo = () => {
@@ -121,9 +131,15 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.from); await ctx.reload(); }, 'undone');
     if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.before); await ctx.refreshItems(); }, 'undone');
     if (a.type === 'item_new') return run(async () => { await deleteItem(a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'theme_new') return run(async () => { await deleteStrategy('themes', a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'initiative_new') return run(async () => { await deleteStrategy('initiatives', a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'measure_new') return run(async () => { await deleteMeasure(a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
   };
 
-  const head = a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
+  const NEW_HEAD = { theme_new: labels.theme.one, initiative_new: labels.initiative.one, measure_new: labels.measure.one, behavior_new: ctx.term?.One ?? 'Behavior' };
+  const head = NEW_HEAD[a.type] ? `New ${NEW_HEAD[a.type].toLowerCase()}`
+    : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
     : a.type === 'item_update' ? `${labels[a.kind]?.one ?? 'Item'}: ${a.label}`
       : `${a.label} · ${a.fieldName}`;
 
@@ -136,6 +152,21 @@ function ActionCard({ ctx, action, onChange }) {
           {Object.keys(a.changes).map((k) => (
             <li key={k}><span className="meta">{FIELD_LABEL[k] ?? k}</span> <del>{showValue(ctx, k, a.before[k])}</del> → <ins>{showValue(ctx, k, a.changes[k])}</ins></li>
           ))}
+        </ul>
+      )}
+      {NEW_HEAD[a.type] && (
+        <ul className="mchanges">
+          <li><b>{a.row.title ?? a.row.name}</b></li>
+          {a.themeTitle && <li><span className="meta">{labels.theme.one}</span> {a.themeTitle}</li>}
+          {a.row.success_outcome && <li><span className="meta">3-year outcome</span> {a.row.success_outcome}</li>}
+          {a.row.done_means && <li><span className="meta">Done looks like</span> {a.row.done_means}</li>}
+          {a.row.year && <li><span className="meta">Year</span> {a.row.year}</li>}
+          {a.row.unit && <li><span className="meta">Unit</span> {a.row.unit} · {a.row.direction === 'down' ? 'lower' : 'higher'} is better</li>}
+          {a.row.description && <li><span className="meta">{a.type === 'behavior_new' ? 'Description' : 'What it covers'}</span> {a.row.description}</li>}
+          {a.row.hard_rule && <li><span className="meta">Rule</span> {a.row.hard_rule}</li>}
+          {a.row.failure_state && <li><span className="meta">Failure looks like</span> {a.row.failure_state}</li>}
+          {a.row.note && <li><span className="meta">Counted</span> {a.row.note}</li>}
+          {a.row.owner_id && <li><span className="meta">Owner</span> {personName(ctx, a.row.owner_id)}</li>}
         </ul>
       )}
       {a.type === 'item_new' && (

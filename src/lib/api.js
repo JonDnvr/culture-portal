@@ -200,6 +200,7 @@ export const listMilesThreads = (...a) => remote.listMilesThreads(...a);
 export const getMilesThread = (...a) => remote.getMilesThread(...a);
 export const rateMilesMessage = (...a) => remote.rateMilesMessage(...a);
 export const getAiUsage = (...a) => remote.getAiUsage(...a);
+export const draftItem = (...a) => remote.draftItem(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
