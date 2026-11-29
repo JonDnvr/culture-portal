@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   createSystemCategory, deleteSystemCategory, listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
-  createOrganization, listAllOrganizations,
+  createOrganization, listAllOrganizations, getAiUsage,
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount, updateSystemCategory,
   createValue, updateValue, deleteValue,
   getBilling,
@@ -672,6 +672,36 @@ function AdminTabs({ tab, setTab, orgName, foot, isSuper }) {
  * Everything that is the super user's job, in one place: what this
  * organization is charged, whether it has paid, and the other organizations.
  */
+/** What Miles has cost each organization this month, against its allowance. */
+function MilesSpend({ allOrgs }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    if (!allOrgs?.length) return;
+    Promise.all(allOrgs.map((o) => getAiUsage(o.id).then((u) => ({ o, u })).catch(() => ({ o, u: null })))).then(setRows);
+  }, [allOrgs]);
+  const usd = (n) => (n === null || n === undefined ? '—' : `$${Number(n).toFixed(2)}`);
+  return (
+    <div className="panel" style={{ marginBottom: 16 }}>
+      <label className="fl">Miles this month</label>
+      {!rows ? <p className="meta">Loading…</p> : (
+        <table className="mtable ptable">
+          <thead><tr><th>Organization</th><th>Spent</th><th>Allowance</th><th>Left</th></tr></thead>
+          <tbody>
+            {rows.map(({ o, u }) => (
+              <tr key={o.id}>
+                <td className="name">{o.name}</td>
+                <td>{usd(u?.spent)}</td><td>{usd(u?.allowance)}</td>
+                <td>{u ? usd(Math.max(0, u.allowance - u.spent)) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="meta">Counted from every Miles reply at the model's price per token. Allowances reset on the 1st.</p>
+    </div>
+  );
+}
+
 function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast }) {
   const { org, refreshOrgs, switchOrg, chooseOrg } = ctx;
   const [newOrg, setNewOrg] = useState(false);
@@ -684,6 +714,7 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
       <div className="btnrow" style={{ justifyContent: 'flex-end', marginTop: 0 }}>
         <button className="btn ghost small" onClick={chooseOrg}>Switch organization</button>
       </div>
+      <MilesSpend allOrgs={allOrgs} />
       <SuperBilling ctx={ctx} billing={billing} events={billingEvents} reload={reloadBilling} toast={toast} />
 
       <DefaultPrices toast={toast} />
@@ -1389,7 +1420,7 @@ function ItemNames({ ctx, toast }) {
 
   // Super user only: Execute and Miles, switched on per organization.
   const toggleExecute = async (on) => {
-    try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute and Miles are on for this organization.' : 'Execute and Miles are off for this organization.'); }
+    try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute is on for this organization.' : 'Execute is off for this organization.'); }
     catch (e) { toast(e.message); }
   };
 
@@ -1398,7 +1429,7 @@ function ItemNames({ ctx, toast }) {
       {ctx.isSuper && (
         <label className="toggle" style={{ marginBottom: 12 }}>
           <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggleExecute(e.target.checked)} />
-          <span><b>Execute and Miles are on for this organization.</b> Only the super user sees this. Off, the organization keeps its measures and sees no themes, rocks, items or Miles.</span>
+          <span><b>Execute is on for this organization.</b> Only the super user sees this. Off, the organization keeps its measures and sees no themes, rocks or items. Miles is always on.</span>
         </label>
       )}
       <label className="fl">What you call each part of Execute</label>

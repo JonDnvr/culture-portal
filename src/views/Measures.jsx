@@ -4,7 +4,7 @@ import { saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
 import { labelsFor, personName } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8 } from '../components/PeriodBar.jsx';
-import { score, zone, fmtWeek, fmtNum, bandsValid } from '../lib/periods.js';
+import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
   versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn
 } from '../lib/versions.js';
@@ -81,9 +81,61 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
       z: goal && latest ? zone(latest.value, goal, m.direction) : null, s: goal && latest ? score(latest.value, goal, m.direction) : null };
   };
   const rows = measures.map((m) => ({ ...m, title: m.name, _: facts(m) }));
+
+  // Year and 3-year views: this quarter (or year) and the four before it, each
+  // summed up from its own weeks by the measure's sum type.
+  const sub = kind === 'year' ? 'quarter' : 'year';
+  const subWord = kind === 'year' ? 'Q' : 'Y';
+  const roll = (() => {
+    if (!v || kind === 'quarter') return null;
+    const closes = trailingCloses(data, 'measures', v, 5, ctx.org);
+    const thisV = v.status === 'closed' ? closes[0]?.version ?? null : currentOf(data, 'measures', sub);
+    const priors = (v.status === 'closed' ? closes.slice(1) : closes).slice(0, 4);
+    return { thisV, priors };
+  })();
+  const sumUp = (m, ver) => {
+    if (!ver) return null;
+    const end = ver.status === 'closed' ? ver.ends_on : todayISO();
+    const xs = (valuesBy.get(m.id) ?? []).filter((x) => x.week_ending >= ver.starts_on && x.week_ending <= end && x.value !== null && x.value !== '')
+      .sort((a, b) => b.week_ending.localeCompare(a.week_ending)).map((x) => Number(x.value));
+    if (!xs.length) return null;
+    if (m.rollup === 'sum') return xs.reduce((a, b) => a + b, 0);
+    if (m.rollup === 'avg') return Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100;
+    return xs[0];
+  };
+  const head = (ver, caption) => (ver
+    ? <>{versionName(ver, ctx.org, null, { withDate: false })}<span className="thdate">{caption}</span></>
+    : caption);
+  const SUM_WORD = { avg: 'avg', sum: 'sum', last: 'last' };
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
-  const cols = [
+  const cols = roll ? [
+    { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
+      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}<span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · retired</span> : null}</> },
+    { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
+    { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
+      show: (r) => { const x = sumUp(r, roll.thisV); return x === null ? <span className="gap">&mdash;</span> : fmtNum(x); } },
+    { key: 'zone', label: 'Zone', filter: true,
+      value: (r) => { const x = sumUp(r, roll.thisV); const z = r._.goal && x !== null ? zone(x, r._.goal, r.direction) : null; return z ? ZONE_SHORT[z] : ''; },
+      sort: (r) => { const x = sumUp(r, roll.thisV); return r._.goal && x !== null ? score(x, r._.goal, r.direction) ?? '' : ''; },
+      show: (r) => { const x = sumUp(r, roll.thisV); const g = r._.goal; return <ZoneChip z={g && x !== null ? zone(x, g, r.direction) : null} s={g && x !== null ? score(x, g, r.direction) : null} />; } },
+    { key: 'trend', label: 'Trend',
+      value: (r) => { const a = sumUp(r, roll.thisV), b = sumUp(r, roll.priors[0]?.version); return a !== null && b !== null ? (a - b) * (r.direction === 'down' ? -1 : 1) : ''; },
+      show: (r) => <TrendArrow now={sumUp(r, roll.thisV)} prior={sumUp(r, roll.priors[0]?.version)} direction={r.direction} /> },
+    ...[0, 1, 2, 3].map((i) => {
+      const c = roll.priors[i];
+      return {
+        key: `p${i}`, label: head(c?.version, c ? `Prior ${subWord}${i + 1} · ${c.date}` : `Prior ${subWord}${i + 1}`),
+        value: (r) => sumUp(r, c?.version) ?? '',
+        show: (r) => { const x = sumUp(r, c?.version); return x === null ? <span className="gap">&mdash;</span> : <span className="cellval">{fmtNum(x)}</span>; }
+      };
+    }),
+    ...['threshold', 'target', 'stretch'].map((f) => ({
+      key: f, label: f[0].toUpperCase() + f.slice(1), value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
+      show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
+    }))
+  ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
       show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}{r.active === false ? <span className="meta"> · retired</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
@@ -116,8 +168,8 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
       <p className="meta periodhint">
         {!v ? '' : v.status === 'ahead' ? `Set the ${horizonName} bands for ${versionName(v, ctx.org, all)}. Numbers are entered once it goes live.`
           : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : "Type this week's number in the first week column.")
-            : kind === 'year' ? 'Annual targets, with the last four quarter closes.'
-              : '3-year outcomes, with the last three year closes.'}
+            : kind === 'year' ? 'Annual targets. This quarter and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum or Last).'
+              : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum or Last).'}
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
       {v && (

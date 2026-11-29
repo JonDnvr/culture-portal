@@ -103,7 +103,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   const isNew = !measure.id;
   const L = labels.measure;
   const [f, setF] = useState({
-    name: '', note: '', unit: '', direction: 'up', owner_id: ctx.userId, theme_id: null, active: true, ...measure
+    name: '', note: '', unit: '', direction: 'up', rollup: 'last', owner_id: ctx.userId, theme_id: null, active: true, ...measure
   });
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -116,7 +116,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
     if (!hasOwner(ctx, row.owner_id)) { setErr('Choose an owner. Every measure has one.'); return; }
     const fields = {
       name: row.name.trim(), note: row.note?.trim() || null, unit: row.unit?.trim() || null,
-      direction: row.direction, owner_id: row.owner_id, theme_id: row.theme_id || null, active: row.active
+      direction: row.direction, rollup: row.rollup || 'last', owner_id: row.owner_id, theme_id: row.theme_id || null, active: row.active
     };
     try {
       if (isNew) await createMeasure(ctx.org.id, { ...fields, position: (ctx.measures ?? []).length });
@@ -169,6 +169,16 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
           <label className="fl" htmlFor="ms-unit">Unit, optional</label>
           <input id="ms-unit" type="text" className="field" value={f.unit ?? ''} onChange={set('unit')} placeholder="%, $M, people, days" />
         </div>
+      </div>
+      <div className="grid2">
+        <div>
+          <label className="fl" htmlFor="ms-rollup">Sum type</label>
+          <select id="ms-rollup" className="field" value={f.rollup ?? 'last'} onChange={set('rollup')}>
+            <option value="avg">Avg: the average of the weeks</option>
+            <option value="sum">Sum: the weeks added together</option>
+            <option value="last">Last: the latest week</option>
+          </select>
+        </div>
         <div>
           <label className="fl" htmlFor="ms-dir">Which way is better</label>
           <select id="ms-dir" className="field" value={f.direction} onChange={set('direction')}>
@@ -176,6 +186,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
           </select>
         </div>
       </div>
+      <p className="meta">The sum type sets how a quarter or a year adds up its weekly numbers on the Year and 3-year views.</p>
       <label className="fl" htmlFor="ms-note">How it is counted, optional</label>
       <input id="ms-note" type="text" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
       <p className="meta">A measure runs until it is retired. Bands for each version, and the weekly numbers, are typed on the {L.many} tab.</p>
