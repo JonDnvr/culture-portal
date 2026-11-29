@@ -2467,3 +2467,1683 @@ update categories set
 
 alter table stories      add column if not exists notify_team boolean not null default false;
 alter table recognitions add column if not exists notify_team boolean not null default false;
+
+-- ================================================================ R8.0
+-- Identical to migrations/2026-11-27-r8.0-miles.sql.
+
+-- R8.0 Miles, the coach: the shared AI layer, its dollar meter and the
+-- coach's private conversations. Additive only.
+--
+-- Every AI call is recorded in ai_runs with a cost in dollars from ai_prices,
+-- so plan allowances hold whichever model or provider does the work.
+
+-- What each model costs, per million tokens. The super user keeps this.
+create table if not exists ai_prices (
+  provider     text not null,
+  model        text not null,
+  input_per_m  numeric not null,
+  output_per_m numeric not null,
+  effective_on date not null default current_date,
+  primary key (provider, model, effective_on)
+);
+
+-- Which provider and model does each job.
+create table if not exists ai_models (
+  job      text primary key,
+  provider text not null,
+  model    text not null
+);
+
+-- A flat monthly allowance per plan, in dollars, whatever the org's size.
+create table if not exists ai_plan_limits (
+  plan                  text primary key,
+  monthly_allowance_usd numeric not null,
+  -- One person can use at most this share of the org's month in a day.
+  daily_person_share    numeric not null default 0.25
+);
+
+-- Per org: on or off, add-ons bought this month, and the coach's name.
+create table if not exists ai_settings (
+  org_id      uuid primary key references organizations(id) on delete cascade,
+  enabled     boolean not null default true,
+  addon_usd   numeric not null default 0,
+  addon_month date,
+  coach_name  text not null default 'Miles'
+);
+
+create table if not exists ai_runs (
+  id            uuid primary key default gen_random_uuid(),
+  org_id        uuid not null references organizations(id) on delete cascade,
+  user_id       uuid references auth.users(id) on delete set null,
+  job           text not null,
+  provider      text not null,
+  model         text not null,
+  input_tokens  int not null default 0,
+  output_tokens int not null default 0,
+  cost_usd      numeric not null default 0,
+  ok            boolean not null default true,
+  error         text,
+  at            timestamptz not null default now()
+);
+create index if not exists ai_runs_org_at on ai_runs (org_id, at desc);
+create index if not exists ai_runs_user_at on ai_runs (user_id, at desc);
+
+-- Coach conversations are private to the person who had them.
+create table if not exists coach_threads (
+  id         uuid primary key default gen_random_uuid(),
+  org_id     uuid not null references organizations(id) on delete cascade,
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  title      text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists coach_threads_user on coach_threads (user_id, updated_at desc);
+
+create table if not exists coach_messages (
+  id         uuid primary key default gen_random_uuid(),
+  thread_id  uuid not null references coach_threads(id) on delete cascade,
+  role       text not null check (role in ('user','assistant')),
+  content    text not null,
+  page       jsonb,
+  ai_run_id  uuid references ai_runs(id) on delete set null,
+  rating     int check (rating in (-1, 1)),
+  created_at timestamptz not null default now()
+);
+create index if not exists coach_messages_thread on coach_messages (thread_id, created_at);
+
+alter table ai_prices      enable row level security;
+alter table ai_models      enable row level security;
+alter table ai_plan_limits enable row level security;
+alter table ai_settings    enable row level security;
+alter table ai_runs        enable row level security;
+alter table coach_threads  enable row level security;
+alter table coach_messages enable row level security;
+
+drop policy if exists "super user manages prices" on ai_prices;
+create policy "super user manages prices" on ai_prices for all
+  using (is_platform_admin()) with check (is_platform_admin());
+drop policy if exists "super user manages models" on ai_models;
+create policy "super user manages models" on ai_models for all
+  using (is_platform_admin()) with check (is_platform_admin());
+drop policy if exists "anyone reads plan limits" on ai_plan_limits;
+create policy "anyone reads plan limits" on ai_plan_limits for select using (auth.role() = 'authenticated');
+drop policy if exists "super user manages plan limits" on ai_plan_limits;
+create policy "super user manages plan limits" on ai_plan_limits for all
+  using (is_platform_admin()) with check (is_platform_admin());
+
+drop policy if exists "members read ai settings" on ai_settings;
+create policy "members read ai settings" on ai_settings for select using (is_member(org_id) or is_platform_admin());
+drop policy if exists "editors write ai settings" on ai_settings;
+create policy "editors write ai settings" on ai_settings for all
+  using (can_edit(org_id) or is_platform_admin()) with check (can_edit(org_id) or is_platform_admin());
+
+-- Runs are written by the server only. You see your own; editors see the org's.
+drop policy if exists "read own or org ai runs" on ai_runs;
+create policy "read own or org ai runs" on ai_runs for select
+  using (user_id = auth.uid() or can_edit(org_id) or is_platform_admin());
+
+drop policy if exists "own coach threads" on coach_threads;
+create policy "own coach threads" on coach_threads for all
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and is_member(org_id));
+drop policy if exists "own coach messages" on coach_messages;
+create policy "own coach messages" on coach_messages for select
+  using (exists (select 1 from coach_threads t where t.id = thread_id and t.user_id = auth.uid()));
+drop policy if exists "rate own coach messages" on coach_messages;
+create policy "rate own coach messages" on coach_messages for update
+  using (exists (select 1 from coach_threads t where t.id = thread_id and t.user_id = auth.uid()));
+
+-- This month's spend against the allowance, for the coach panel and Admin.
+create or replace function ai_usage(p_org uuid)
+returns json language sql stable security definer set search_path = public as $$
+  with m as (select date_trunc('month', now()) as start),
+  lim as (
+    select coalesce((select monthly_allowance_usd from ai_plan_limits where plan = effective_plan(p_org)), 0)
+         + coalesce((select addon_usd from ai_settings s, m
+                      where s.org_id = p_org and s.addon_month = (m.start)::date), 0) as allowance,
+           coalesce((select daily_person_share from ai_plan_limits where plan = effective_plan(p_org)), 0.25) as share
+  )
+  select json_build_object(
+    'allowance', round(lim.allowance, 4),
+    'spent', round(coalesce((select sum(cost_usd) from ai_runs r, m where r.org_id = p_org and r.at >= m.start), 0), 4),
+    'mine_today', round(coalesce((select sum(cost_usd) from ai_runs r
+                                   where r.org_id = p_org and r.user_id = auth.uid()
+                                     and r.at >= date_trunc('day', now())), 0), 4),
+    'daily_cap', round(lim.allowance * lim.share, 4),
+    'enabled', coalesce((select enabled from ai_settings where org_id = p_org), true),
+    'coach_name', coalesce((select coach_name from ai_settings where org_id = p_org), 'Miles')
+  )
+  from lim
+  where is_member(p_org) or is_platform_admin();
+$$;
+
+-- Seeds. Prices are per million tokens, set high on purpose (the design's
+-- Mistral Medium 3.5 figure) so the meter never undercounts; check Mistral's
+-- pricing page and correct them.
+insert into ai_prices (provider, model, input_per_m, output_per_m, effective_on)
+values ('mistral', 'mistral-medium-latest', 1.50, 7.50, '2026-01-01'),
+       ('anthropic', 'claude-haiku-5-5', 0.10, 0.50, '2026-01-01')
+on conflict do nothing;
+insert into ai_models (job, provider, model) values ('coach', 'mistral', 'mistral-medium-latest')
+on conflict (job) do nothing;
+insert into ai_plan_limits (plan, monthly_allowance_usd) values ('free', 3), ('small', 3), ('unlimited', 5)
+on conflict (plan) do nothing;
+
+-- Pulse ratings by behavior for the coach: groups of three or more only, so
+-- no one's score can be worked out.
+create or replace function ai_pulse_by_behavior(p_org uuid)
+returns table (behavior_id uuid, avg_score numeric, responses bigint, last_round int)
+language sql stable security definer set search_path = public as $$
+  select p.behavior_id, round(avg(p.score)::numeric, 2), count(*), max(p.round)
+    from pulse_responses p
+   where p.org_id = p_org
+     and p.created_at >= now() - interval '180 days'
+     and (is_member(p_org) or is_platform_admin())
+   group by p.behavior_id
+  having count(*) >= 3;
+$$;
+
+grant execute on function ai_usage(uuid) to authenticated;
+grant execute on function ai_pulse_by_behavior(uuid) to authenticated;
+grant select on ai_plan_limits, ai_settings, ai_runs to authenticated;
+grant select, insert, update, delete on coach_threads to authenticated;
+grant select, update on coach_messages to authenticated;
+grant insert, update, delete on ai_settings, ai_prices, ai_models, ai_plan_limits to authenticated;
+grant select on ai_prices, ai_models to authenticated;
+
+-- ================================================================ R8
+-- Identical to migrations/2026-11-28-r8-execute.sql.
+
+-- R8 Execute: themes, initiatives and outcomes, and the items that carry the
+-- work (goals, rocks, issues, commitments, decisions), each with an owner,
+-- visibility, history, and honoring decided on the server's clock.
+-- Additive only.
+
+-- ---------------------------------------------------------------- org settings
+
+-- Each org names the item kinds, as it names behaviors: { "rock": ["Rock","Rocks"], ... }
+alter table organizations add column if not exists item_labels jsonb not null default '{}'::jsonb;
+-- Quarters follow the calendar unless an org's fiscal year starts in another month.
+alter table organizations add column if not exists fiscal_year_start int not null default 1
+  check (fiscal_year_start between 1 and 12);
+
+-- The first day of the quarter that holds d, for this org's fiscal year.
+create or replace function quarter_start(p_org uuid, d date)
+returns date language sql stable set search_path = public as $$
+  with f as (select coalesce((select fiscal_year_start from organizations where id = p_org), 1) as m)
+  select (date_trunc('month', d)
+          - make_interval(months => (((extract(month from d)::int - f.m) % 3 + 3) % 3)))::date
+  from f;
+$$;
+
+-- ---------------------------------------------------------------- strategy
+
+-- 3 to 7 org-wide destinations, about three years out.
+create table if not exists themes (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  position    int not null default 0,
+  title       text not null,
+  description text,
+  starts_on   date,
+  ends_on     date,
+  active      boolean not null default true,
+  is_example  boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists themes_org on themes (org_id, position);
+
+-- What changes when a theme is carried out well.
+create table if not exists outcomes (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  theme_id    uuid not null references themes(id) on delete cascade,
+  position    int not null default 0,
+  title       text not null,
+  description text,
+  is_example  boolean not null default false
+);
+
+-- A one-year effort that moves a theme. When a theme has none for the year,
+-- its default initiative (is_default) stands in, so a rock always has a home.
+create table if not exists initiatives (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  theme_id    uuid not null references themes(id) on delete cascade,
+  year        int not null default extract(year from now())::int,
+  title       text not null,
+  description text,
+  owner_id    uuid references auth.users(id) on delete set null,
+  is_default  boolean not null default false,
+  active      boolean not null default true,
+  is_example  boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index if not exists initiatives_theme on initiatives (theme_id, year);
+
+-- Every theme gets its default initiative the moment it is made.
+create or replace function add_default_initiative()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into initiatives (org_id, theme_id, title, is_default, is_example)
+  values (new.org_id, new.id, new.title, true, new.is_example);
+  return new;
+end $$;
+drop trigger if exists themes_default_initiative on themes;
+create trigger themes_default_initiative after insert on themes
+  for each row execute function add_default_initiative();
+
+-- The default initiative keeps its theme's name.
+create or replace function rename_default_initiative()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.title is distinct from old.title then
+    update initiatives set title = new.title where theme_id = new.id and is_default;
+  end if;
+  return new;
+end $$;
+drop trigger if exists themes_rename_default on themes;
+create trigger themes_rename_default after update on themes
+  for each row execute function rename_default_initiative();
+
+-- ---------------------------------------------------------------- items
+
+create table if not exists items (
+  id            uuid primary key default gen_random_uuid(),
+  org_id        uuid not null references organizations(id) on delete cascade,
+  kind          text not null check (kind in ('goal','rock','issue','commitment','decision')),
+  -- Who sees it: the whole org, a team, or the people on it.
+  level         text not null default 'person' check (level in ('org','team','person')),
+  team_id       uuid references teams(id) on delete set null,
+  title         text not null,
+  body          text,
+  owner_id      uuid references auth.users(id) on delete set null,
+  created_by    uuid references auth.users(id) on delete set null,
+  requested_by  uuid references auth.users(id) on delete set null,
+  theme_id      uuid references themes(id) on delete set null,
+  initiative_id uuid references initiatives(id) on delete set null,
+  parent_id     uuid references items(id) on delete set null,
+  issue_type    text check (issue_type in ('blocker','idea','insight')),
+  -- Goals step up: quarter -> year -> three_year.
+  period_kind   text check (period_kind in ('quarter','year','three_year')),
+  quarter_start date,
+  measure_id    uuid references measures(id) on delete set null,
+  target        text,
+  done_means    text,
+  -- open | on_track | off_track | done | cancelled | dropped | solved
+  state         text not null default 'open',
+  track         text check (track in ('on','off')),
+  outcome       text,
+  outcome_reason text,
+  first_due_on  date,
+  due_on        date,
+  closed_at     timestamptz,
+  priority      int,
+  behavior_ids  uuid[] not null default '{}',
+  source_iteration_id uuid references iterations(id) on delete set null,
+  source        text not null default 'person' check (source in ('person','session','coach','import','email')),
+  is_draft      boolean not null default false,
+  is_example    boolean not null default false,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists items_org_kind on items (org_id, kind, state);
+create index if not exists items_owner on items (owner_id, kind, state);
+create index if not exists items_iteration on items (source_iteration_id);
+create index if not exists items_parent on items (parent_id);
+
+-- Every change, on the server's clock. Never edited.
+create table if not exists item_events (
+  id        uuid primary key default gen_random_uuid(),
+  item_id   uuid not null references items(id) on delete cascade,
+  org_id    uuid not null references organizations(id) on delete cascade,
+  kind      text not null,          -- created | state | due | owner | title | body | track | coach_edit ...
+  from_val  text,
+  to_val    text,
+  in_time   boolean,                -- for a moved or cancelled commitment
+  note      text,
+  via       text not null default 'portal',   -- portal | coach | email | import
+  by        uuid references auth.users(id) on delete set null,
+  at        timestamptz not null default now()
+);
+create index if not exists item_events_item on item_events (item_id, at);
+
+-- ---------------------------------------------------------------- visibility
+
+create or replace function my_team(p_org uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select team_id from memberships where org_id = p_org and user_id = auth.uid();
+$$;
+
+-- Org-level items: everyone. Team items: the whole team. Person items: the
+-- owner, creator and requester, leaders on the owner's or creator's team, and
+-- admins and the champion. Leaders on a team also see that team's items.
+create or replace function can_see_item(i items)
+returns boolean language sql stable security definer set search_path = public as $$
+  select is_member(i.org_id) and (
+    can_edit(i.org_id)
+    or i.owner_id = auth.uid() or i.created_by = auth.uid() or i.requested_by = auth.uid()
+    or (i.level = 'org' and not i.is_draft)
+    or (i.level = 'team' and not i.is_draft and i.team_id is not null and i.team_id = my_team(i.org_id))
+    or (can_lead(i.org_id) and my_team(i.org_id) is not null and exists (
+          select 1 from memberships m
+           where m.org_id = i.org_id and m.team_id = my_team(i.org_id)
+             and m.user_id in (i.owner_id, i.created_by)))
+    -- Earlier owners keep read access to what they held.
+    or exists (select 1 from item_events e where e.item_id = i.id and e.kind = 'owner' and e.from_val = auth.uid()::text)
+  );
+$$;
+
+create or replace function can_change_item(i items)
+returns boolean language sql stable security definer set search_path = public as $$
+  select is_member(i.org_id) and (
+    can_edit(i.org_id)
+    or i.owner_id = auth.uid() or i.created_by = auth.uid()
+    or (i.kind = 'goal' and can_lead(i.org_id))
+  );
+$$;
+
+-- ---------------------------------------------------------------- honoring
+
+-- Commitments: honored if done, moved or cancelled before the date. Decided
+-- here, on the server's clock, so an edit after the fact can't turn a miss
+-- into a kept. Everything else gets its history written the same way.
+create or replace function items_before_write()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare today date := portal_today(); moved_late boolean := false;
+begin
+  new.updated_at := now();
+  if tg_op = 'INSERT' then
+    new.created_by := coalesce(new.created_by, auth.uid());
+    new.owner_id := coalesce(new.owner_id, new.created_by);
+    if new.kind = 'commitment' and new.due_on is not null then
+      new.first_due_on := new.due_on;
+    end if;
+    if new.kind = 'issue' and new.issue_type is null then new.issue_type := 'blocker'; end if;
+    if new.kind = 'rock' and new.quarter_start is null then
+      new.quarter_start := quarter_start(new.org_id, coalesce(new.due_on, today));
+    end if;
+    -- A rock links to an initiative; with only a theme, the theme's default stands in.
+    if new.kind = 'rock' and new.initiative_id is null and new.theme_id is not null then
+      select id into new.initiative_id from initiatives
+       where theme_id = new.theme_id and is_default limit 1;
+    end if;
+    if new.initiative_id is not null and new.theme_id is null then
+      select theme_id into new.theme_id from initiatives where id = new.initiative_id;
+    end if;
+    return new;
+  end if;
+
+  -- Fields nobody sets by hand.
+  new.created_by := old.created_by;
+  new.first_due_on := coalesce(old.first_due_on, new.first_due_on);
+  if new.initiative_id is distinct from old.initiative_id and new.initiative_id is not null then
+    select theme_id into new.theme_id from initiatives where id = new.initiative_id;
+  end if;
+
+  if new.state is distinct from old.state then
+    if new.state in ('done','cancelled','dropped','solved') then
+      new.closed_at := now();
+      if new.kind = 'commitment' then
+        -- A date moved after it had passed already broke it.
+        moved_late := exists (select 1 from item_events e where e.item_id = old.id and e.kind = 'due' and e.in_time = false);
+        new.outcome := case
+          when moved_late and new.state = 'done' then 'late'
+          when moved_late then 'missed'
+          when new.state = 'done' and today <= coalesce(old.due_on, today) and old.due_on = old.first_due_on then 'kept'
+          when new.state = 'done' and today <= coalesce(old.due_on, today) then 'kept_moved'
+          when new.state = 'done' then 'late'
+          when new.state = 'cancelled' and today <= coalesce(old.due_on, today) then 'cancelled_in_time'
+          else 'missed' end;
+      end if;
+    elsif old.state in ('done','cancelled','dropped','solved') then
+      new.closed_at := null;
+      if new.kind = 'commitment' then new.outcome := null; end if;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists items_before on items;
+create trigger items_before before insert or update on items
+  for each row execute function items_before_write();
+
+create or replace function items_after_write()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  via text := coalesce(nullif(current_setting('cp.via', true), ''), 'portal');
+  today date := portal_today();
+begin
+  if tg_op = 'INSERT' then
+    insert into item_events (item_id, org_id, kind, to_val, via, by)
+    values (new.id, new.org_id, 'created', new.kind, case when new.source = 'coach' then 'coach' else via end, auth.uid());
+    return new;
+  end if;
+  if new.state is distinct from old.state then
+    insert into item_events (item_id, org_id, kind, from_val, to_val, in_time, via, by)
+    values (new.id, new.org_id, 'state', old.state, new.state,
+            case when new.kind = 'commitment' and new.state = 'cancelled' then today <= coalesce(old.due_on, today) end,
+            via, auth.uid());
+  end if;
+  if new.due_on is distinct from old.due_on then
+    insert into item_events (item_id, org_id, kind, from_val, to_val, in_time, via, by)
+    values (new.id, new.org_id, 'due', old.due_on::text, new.due_on::text,
+            old.due_on is null or today <= old.due_on, via, auth.uid());
+  end if;
+  if new.owner_id is distinct from old.owner_id then
+    insert into item_events (item_id, org_id, kind, from_val, to_val, via, by)
+    values (new.id, new.org_id, 'owner', old.owner_id::text, new.owner_id::text, via, auth.uid());
+  end if;
+  if new.track is distinct from old.track then
+    insert into item_events (item_id, org_id, kind, from_val, to_val, via, by)
+    values (new.id, new.org_id, 'track', old.track, new.track, via, auth.uid());
+  end if;
+  if new.title is distinct from old.title then
+    insert into item_events (item_id, org_id, kind, from_val, to_val, via, by)
+    values (new.id, new.org_id, 'title', old.title, new.title, via, auth.uid());
+  end if;
+  if new.body is distinct from old.body then
+    insert into item_events (item_id, org_id, kind, via, by) values (new.id, new.org_id, 'body', via, auth.uid());
+  end if;
+  return new;
+end $$;
+drop trigger if exists items_after on items;
+create trigger items_after after insert or update on items
+  for each row execute function items_after_write();
+
+-- A commitment is broken when it closes late or missed, or sits open past its date.
+create or replace function commitment_broken(i items)
+returns boolean language sql stable set search_path = public as $$
+  select i.kind = 'commitment' and not i.is_draft and (
+    i.outcome in ('late','missed')
+    or (i.state not in ('done','cancelled') and i.due_on is not null and i.due_on < portal_today()));
+$$;
+
+-- Your follow-through: this quarter's counts and the Word Kept streak (whole
+-- weeks since your last broken commitment, counted from the first one you made).
+create or replace function my_follow_through(p_org uuid)
+returns json language sql stable security definer set search_path = public as $$
+  with mine as (
+    select * from items i
+     where i.org_id = p_org and i.owner_id = auth.uid() and i.kind = 'commitment' and not i.is_draft
+  ),
+  q as (select quarter_start(p_org, portal_today()) as start),
+  quarter as (
+    select m.* from mine m, q
+     where coalesce(m.closed_at::date, m.due_on) >= q.start
+       and (m.state in ('done','cancelled') or m.due_on < portal_today())
+  ),
+  last_broken as (
+    select max(coalesce(case when m.outcome in ('late','missed') then m.first_due_on end,
+                        case when m.state not in ('done','cancelled') then m.due_on end)) as d
+      from mine m
+     where m.outcome in ('late','missed')
+        or (m.state not in ('done','cancelled') and m.due_on < portal_today())
+  ),
+  first_made as (select min(created_at)::date as d from mine)
+  select json_build_object(
+    'quarter_start', (select start from q),
+    'closed', (select count(*) from quarter),
+    'honored', (select count(*) from quarter where outcome in ('kept','kept_moved','cancelled_in_time')),
+    'kept_first_date', (select count(*) from quarter where outcome = 'kept'),
+    'moved_in_time', (select count(*) from quarter where outcome = 'kept_moved'),
+    'cancelled_in_time', (select count(*) from quarter where outcome = 'cancelled_in_time'),
+    'broken', (select count(*) from quarter
+                where outcome in ('late','missed') or (state not in ('done','cancelled') and due_on < portal_today())),
+    'last_broken_on', (select d from last_broken),
+    'word_kept_weeks', case when (select d from first_made) is null then 0
+      else ((portal_today() - greatest(coalesce((select d from last_broken), (select d from first_made)),
+                                       (select d from first_made))) / 7) end,
+    'open', (select count(*) from mine where state not in ('done','cancelled')),
+    'overdue', (select count(*) from mine where state not in ('done','cancelled') and due_on < portal_today())
+  )
+  where is_member(p_org);
+$$;
+
+-- ---------------------------------------------------------------- policies
+
+alter table themes      enable row level security;
+alter table outcomes    enable row level security;
+alter table initiatives enable row level security;
+alter table items       enable row level security;
+alter table item_events enable row level security;
+
+-- Strategy is visible to everyone; admins and leaders edit it.
+drop policy if exists "members read themes" on themes;
+create policy "members read themes" on themes for select using (is_member(org_id));
+drop policy if exists "leaders write themes" on themes;
+create policy "leaders write themes" on themes for all using (can_lead(org_id)) with check (can_lead(org_id));
+drop policy if exists "members read outcomes" on outcomes;
+create policy "members read outcomes" on outcomes for select using (is_member(org_id));
+drop policy if exists "leaders write outcomes" on outcomes;
+create policy "leaders write outcomes" on outcomes for all using (can_lead(org_id)) with check (can_lead(org_id));
+drop policy if exists "members read initiatives" on initiatives;
+create policy "members read initiatives" on initiatives for select using (is_member(org_id));
+drop policy if exists "leaders write initiatives" on initiatives;
+create policy "leaders write initiatives" on initiatives for all using (can_lead(org_id)) with check (can_lead(org_id));
+
+drop policy if exists "see items" on items;
+create policy "see items" on items for select using (can_see_item(items));
+drop policy if exists "members raise items" on items;
+create policy "members raise items" on items for insert
+  with check (is_member(org_id) and created_by = auth.uid() and (kind <> 'goal' or can_lead(org_id)));
+drop policy if exists "owners change items" on items;
+create policy "owners change items" on items for update using (can_change_item(items)) with check (is_member(org_id));
+drop policy if exists "creators remove items" on items;
+create policy "creators remove items" on items for delete using (can_edit(org_id) or created_by = auth.uid());
+
+drop policy if exists "see item history" on item_events;
+create policy "see item history" on item_events for select
+  using (exists (select 1 from items i where i.id = item_id and can_see_item(i)));
+
+grant select, insert, update, delete on themes, outcomes, initiatives, items to authenticated;
+grant select on item_events to authenticated;
+grant execute on function my_follow_through(uuid) to authenticated;
+grant execute on function quarter_start(uuid, date) to authenticated;
+grant execute on function can_see_item(items) to authenticated;
+grant execute on function can_change_item(items) to authenticated;
+
+-- ---------------------------------------------------------------- Miles edits
+
+-- What Miles proposed in a reply, and what became of each: proposed, saved,
+-- undone or declined. The change itself is made by the person, as themselves.
+alter table coach_messages add column if not exists actions jsonb;
+drop policy if exists "rate own coach messages" on coach_messages;
+create policy "rate own coach messages" on coach_messages for update
+  using (exists (select 1 from coach_threads t where t.id = thread_id and t.user_id = auth.uid()));
+
+-- Behavior edits Miles helped make, kept so they can be undone and traced.
+create table if not exists behavior_edits (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  behavior_id uuid not null references behaviors(id) on delete cascade,
+  field       text not null,
+  from_val    text,
+  to_val      text,
+  via         text not null default 'coach',
+  by          uuid references auth.users(id) on delete set null,
+  at          timestamptz not null default now()
+);
+alter table behavior_edits enable row level security;
+drop policy if exists "editors read behavior edits" on behavior_edits;
+create policy "editors read behavior edits" on behavior_edits for select using (can_edit(org_id));
+drop policy if exists "editors log behavior edits" on behavior_edits;
+create policy "editors log behavior edits" on behavior_edits for insert
+  with check (can_edit(org_id) and by = auth.uid());
+grant select, insert on behavior_edits to authenticated;
+
+-- A draft session's items publish with it.
+create or replace function publish_session_items()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.is_draft and not new.is_draft then
+    update items set is_draft = false where source_iteration_id = new.id and is_draft;
+  end if;
+  return new;
+end $$;
+drop trigger if exists iterations_publish_items on iterations;
+create trigger iterations_publish_items after update of is_draft on iterations
+  for each row execute function publish_session_items();
+
+-- A change Miles proposed and the person confirmed. It runs as the person,
+-- under the same rules as any edit, and its history says it came by Miles.
+create or replace function coach_update_item(p_id uuid, p_changes jsonb)
+returns items language plpgsql security invoker set search_path = public as $$
+declare r items;
+begin
+  perform set_config('cp.via', 'coach', true);
+  update items set
+    state      = case when p_changes ? 'state'    then p_changes->>'state'          else state end,
+    due_on     = case when p_changes ? 'due_on'   then (p_changes->>'due_on')::date else due_on end,
+    owner_id   = case when p_changes ? 'owner_id' then (p_changes->>'owner_id')::uuid else owner_id end,
+    title      = case when p_changes ? 'title'    then p_changes->>'title'          else title end,
+    body       = case when p_changes ? 'body'     then p_changes->>'body'           else body end,
+    track      = case when p_changes ? 'track'    then nullif(p_changes->>'track', '') else track end,
+    theme_id   = case when p_changes ? 'theme_id' then (p_changes->>'theme_id')::uuid else theme_id end,
+    initiative_id = case when p_changes ? 'initiative_id' then (p_changes->>'initiative_id')::uuid else initiative_id end
+  where id = p_id
+  returning * into r;
+  if r.id is null then raise exception 'You can''t change that item.'; end if;
+  return r;
+end $$;
+grant execute on function coach_update_item(uuid, jsonb) to authenticated;
+
+-- ================================================================ R8.1
+-- Identical to migrations/2026-11-28-r8.1-measures-owners.sql.
+
+-- R8.1 Measures move from Track into Execute, under a theme; every theme,
+-- initiative and measure has an owner. Additive only.
+
+alter table themes   add column if not exists owner_id uuid references auth.users(id) on delete set null;
+
+alter table measures add column if not exists theme_id   uuid references themes(id) on delete set null;
+alter table measures add column if not exists owner_id   uuid references auth.users(id) on delete set null;
+alter table measures add column if not exists unit       text;
+alter table measures add column if not exists direction  text not null default 'up' check (direction in ('up','down'));
+-- A measure runs until it is retired.
+alter table measures add column if not exists active     boolean not null default true;
+alter table measures add column if not exists retired_at timestamptz;
+alter table measures add column if not exists created_at timestamptz not null default now();
+
+-- Whoever makes a theme, initiative or measure owns it until it is handed on.
+create or replace function default_owner()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.owner_id := coalesce(new.owner_id, auth.uid());
+  return new;
+end $$;
+drop trigger if exists themes_default_owner on themes;
+create trigger themes_default_owner before insert on themes for each row execute function default_owner();
+drop trigger if exists initiatives_default_owner on initiatives;
+create trigger initiatives_default_owner before insert on initiatives for each row execute function default_owner();
+drop trigger if exists measures_default_owner on measures;
+create trigger measures_default_owner before insert on measures for each row execute function default_owner();
+
+-- A theme's default initiative is owned by the theme's owner.
+create or replace function add_default_initiative()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into initiatives (org_id, theme_id, title, is_default, is_example, owner_id)
+  values (new.org_id, new.id, new.title, true, new.is_example, new.owner_id);
+  return new;
+end $$;
+
+-- Measures are strategy now: leaders and admins define them, as they do themes.
+drop policy if exists "champions write measures" on measures;
+drop policy if exists "leaders write measures" on measures;
+create policy "leaders write measures" on measures for all using (can_lead(org_id)) with check (can_lead(org_id));
+
+-- Retiring stamps the date; bringing one back clears it.
+create or replace function measures_retire_stamp()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.active is distinct from old.active then
+    new.retired_at := case when new.active then null else now() end;
+  end if;
+  return new;
+end $$;
+drop trigger if exists measures_retire on measures;
+create trigger measures_retire before update on measures for each row execute function measures_retire_stamp();
+
+-- Every org that has measures gets a "High-Perf Culture" theme to hold them,
+-- owned by its culture champion, and its measures move under it.
+do $$
+declare o record; t uuid; champ uuid;
+begin
+  for o in select distinct org_id from measures where theme_id is null loop
+    select m.user_id into champ from memberships m where m.org_id = o.org_id and m.role = 'champion' limit 1;
+    select id into t from themes where org_id = o.org_id and title = 'High-Perf Culture' limit 1;
+    if t is null then
+      insert into themes (org_id, title, description, owner_id, position)
+      values (o.org_id, 'High-Perf Culture',
+              'The culture that makes the rest possible: the measures our behaviors are meant to move.',
+              champ, -1)
+      returning id into t;
+    end if;
+    update measures set theme_id = t, owner_id = coalesce(owner_id, champ) where org_id = o.org_id and theme_id is null;
+    update initiatives set owner_id = coalesce(owner_id, champ) where theme_id = t and is_default;
+  end loop;
+end $$;
+
+-- ================================================================ R8.2
+-- Identical to migrations/2026-11-28-r8.2-periods.sql.
+
+-- R8.2 Periods you close. Measures get threshold / target / stretch bands per
+-- quarter, year and 3-year period, and a number every week. Rocks get a
+-- weekly code (G on schedule, Y issues, R blocked, C complete). Closing a
+-- period archives it: open work carries forward, and the closed period can
+-- still be viewed but no longer changed. Additive only.
+
+-- ---------------------------------------------------------------- periods
+
+-- 3-year periods run from this date in 3-year steps. Quarters and years
+-- follow fiscal_year_start (R8).
+alter table organizations add column if not exists three_year_start date;
+update organizations set three_year_start = make_date(2026, fiscal_year_start, 1) where three_year_start is null;
+
+create or replace function default_three_year_start()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.three_year_start is null then
+    new.three_year_start := make_date(extract(year from now())::int, coalesce(new.fiscal_year_start, 1), 1);
+  end if;
+  return new;
+end $$;
+drop trigger if exists organizations_three_year on organizations;
+create trigger organizations_three_year before insert on organizations
+  for each row execute function default_three_year_start();
+
+-- A closed period: archived, read-only, with a snapshot of what it said.
+create table if not exists period_closures (
+  id         uuid primary key default gen_random_uuid(),
+  org_id     uuid not null references organizations(id) on delete cascade,
+  kind       text not null check (kind in ('quarter','year','three_year')),
+  starts_on  date not null,
+  ends_on    date not null,
+  closed_at  timestamptz not null default now(),
+  closed_by  uuid references auth.users(id) on delete set null default auth.uid(),
+  snapshot   jsonb,
+  unique (org_id, kind, starts_on)
+);
+
+create or replace function period_closed(p_org uuid, p_kind text, d date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from period_closures c
+                  where c.org_id = p_org and c.kind = p_kind and d between c.starts_on and c.ends_on);
+$$;
+
+create or replace function period_end(p_kind text, p_start date)
+returns date language sql immutable as $$
+  select (p_start + case p_kind when 'quarter' then interval '3 months'
+                                when 'year' then interval '12 months'
+                                else interval '36 months' end - interval '1 day')::date;
+$$;
+
+-- ---------------------------------------------------------------- strategy text
+
+alter table themes      add column if not exists success_outcome text;
+alter table initiatives add column if not exists done_means text;
+alter table initiatives add column if not exists state text not null default 'open'
+  check (state in ('open','done','dropped','carried'));
+alter table initiatives add column if not exists carried_from uuid references initiatives(id) on delete set null;
+
+-- ---------------------------------------------------------------- measures
+
+-- Three bands per measure per period: below threshold is Unacceptable,
+-- threshold to target Satisfactory, target to stretch Good, stretch and up
+-- Outstanding. Lower-is-better measures run the other way.
+create table if not exists measure_goals (
+  id         uuid primary key default gen_random_uuid(),
+  org_id     uuid not null references organizations(id) on delete cascade,
+  measure_id uuid not null references measures(id) on delete cascade,
+  kind       text not null check (kind in ('quarter','year','three_year')),
+  starts_on  date not null,
+  threshold  numeric,
+  target     numeric,
+  stretch    numeric,
+  updated_by uuid references auth.users(id) on delete set null default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (measure_id, kind, starts_on)
+);
+create index if not exists measure_goals_org on measure_goals (org_id, kind, starts_on);
+
+-- One number per measure per week, by the week's ending date.
+create table if not exists measure_values (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  measure_id  uuid not null references measures(id) on delete cascade,
+  week_ending date not null,
+  value       numeric not null,
+  note        text,
+  entered_by  uuid references auth.users(id) on delete set null default auth.uid(),
+  entered_at  timestamptz not null default now(),
+  unique (measure_id, week_ending)
+);
+create index if not exists measure_values_org on measure_values (org_id, week_ending desc);
+
+-- Values recorded the old way, as text per named period, become weekly
+-- numbers on the Friday of the week they were recorded. The text stays.
+insert into measure_values (org_id, measure_id, week_ending, value, note, entered_by)
+select e.org_id, kv.key::uuid,
+       e.recorded_at::date + ((5 - extract(isodow from e.recorded_at::date)::int + 7) % 7),
+       nullif(regexp_replace(kv.value, '[^0-9.\-]', '', 'g'), '')::numeric,
+       e.period, null
+  from measure_entries e, jsonb_each_text(e.values) kv
+ where nullif(regexp_replace(kv.value, '[^0-9.\-]', '', 'g'), '') is not null
+   and exists (select 1 from measures m where m.id = kv.key::uuid)
+on conflict (measure_id, week_ending) do nothing;
+update measures m set unit = '%'
+ where unit is null and exists (
+   select 1 from measure_entries e, jsonb_each_text(e.values) kv
+    where kv.key = m.id::text and kv.value like '%\%%');
+
+-- ---------------------------------------------------------------- rocks
+
+alter table items add column if not exists carried_from uuid references items(id) on delete set null;
+alter table items add column if not exists series_id    uuid;
+-- The latest weekly code, kept here so lists and Miles needn't look it up.
+alter table items add column if not exists status_code  text check (status_code in ('G','Y','R','C'));
+
+create table if not exists item_weeks (
+  id          uuid primary key default gen_random_uuid(),
+  org_id      uuid not null references organizations(id) on delete cascade,
+  item_id     uuid not null references items(id) on delete cascade,
+  week_ending date not null,
+  code        text not null check (code in ('G','Y','R','C')),
+  set_by      uuid references auth.users(id) on delete set null default auth.uid(),
+  set_at      timestamptz not null default now(),
+  unique (item_id, week_ending)
+);
+create index if not exists item_weeks_item on item_weeks (item_id, week_ending desc);
+
+-- The latest code sets the rock's status: C completes it, anything else
+-- reopens it; G is on track, Y and R are off. Nothing derived is typed.
+create or replace function item_weeks_apply()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare it uuid := coalesce(new.item_id, old.item_id); latest text;
+begin
+  select code into latest from item_weeks where item_id = it order by week_ending desc limit 1;
+  update items set
+    status_code = latest,
+    track = case latest when 'G' then 'on' when 'Y' then 'off' when 'R' then 'off' else track end,
+    state = case when latest = 'C' and state = 'open' then 'done'
+                 when latest is distinct from 'C' and state = 'done' then 'open'
+                 else state end
+  where id = it and (status_code is distinct from latest
+                     or (latest = 'C' and state = 'open') or (latest is distinct from 'C' and state = 'done'));
+  return null;
+end $$;
+drop trigger if exists item_weeks_after on item_weeks;
+create trigger item_weeks_after after insert or update or delete on item_weeks
+  for each row execute function item_weeks_apply();
+
+-- 'carried' closes an item too: it went forward into the next period.
+create or replace function items_before_write()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare today date := portal_today(); moved_late boolean := false;
+begin
+  new.updated_at := now();
+  if tg_op = 'INSERT' then
+    new.created_by := coalesce(new.created_by, auth.uid());
+    new.owner_id := coalesce(new.owner_id, new.created_by);
+    if new.kind = 'commitment' and new.due_on is not null then
+      new.first_due_on := new.due_on;
+    end if;
+    if new.kind = 'issue' and new.issue_type is null then new.issue_type := 'blocker'; end if;
+    if new.kind = 'rock' and new.quarter_start is null then
+      new.quarter_start := quarter_start(new.org_id, coalesce(new.due_on, today));
+    end if;
+    if new.kind = 'rock' and new.initiative_id is null and new.theme_id is not null then
+      select id into new.initiative_id from initiatives
+       where theme_id = new.theme_id and is_default limit 1;
+    end if;
+    if new.initiative_id is not null and new.theme_id is null then
+      select theme_id into new.theme_id from initiatives where id = new.initiative_id;
+    end if;
+    return new;
+  end if;
+
+  new.created_by := old.created_by;
+  new.first_due_on := coalesce(old.first_due_on, new.first_due_on);
+  if new.initiative_id is distinct from old.initiative_id and new.initiative_id is not null then
+    select theme_id into new.theme_id from initiatives where id = new.initiative_id;
+  end if;
+
+  if new.state is distinct from old.state then
+    if new.state in ('done','cancelled','dropped','solved','carried') then
+      new.closed_at := now();
+      if new.kind = 'commitment' then
+        moved_late := exists (select 1 from item_events e where e.item_id = old.id and e.kind = 'due' and e.in_time = false);
+        new.outcome := case
+          when moved_late and new.state = 'done' then 'late'
+          when moved_late then 'missed'
+          when new.state = 'done' and today <= coalesce(old.due_on, today) and old.due_on = old.first_due_on then 'kept'
+          when new.state = 'done' and today <= coalesce(old.due_on, today) then 'kept_moved'
+          when new.state = 'done' then 'late'
+          when new.state = 'cancelled' and today <= coalesce(old.due_on, today) then 'cancelled_in_time'
+          else 'missed' end;
+      end if;
+    elsif old.state in ('done','cancelled','dropped','solved','carried') then
+      new.closed_at := null;
+      if new.kind = 'commitment' then new.outcome := null; end if;
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- A rock in a closed quarter can be read but not changed.
+create or replace function can_change_item(i items)
+returns boolean language sql stable security definer set search_path = public as $$
+  select is_member(i.org_id)
+    and not (i.kind = 'rock' and i.quarter_start is not null and period_closed(i.org_id, 'quarter', i.quarter_start))
+    and (can_edit(i.org_id)
+         or i.owner_id = auth.uid() or i.created_by = auth.uid()
+         or (i.kind = 'goal' and can_lead(i.org_id)));
+$$;
+
+-- ---------------------------------------------------------------- closing
+
+-- Close a period: every open rock (quarter) or initiative (year) is carried
+-- forward, marked done, or dropped, as decided; bands are copied forward as a
+-- starting point; the snapshot keeps what the period said. Leaders and admins.
+create or replace function close_period(p_org uuid, p_kind text, p_start date, p_decisions jsonb, p_snapshot jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  p_end date := period_end(p_kind, p_start);
+  next_start date := period_end(p_kind, p_start) + 1;
+  r record; d text; new_ini uuid; carried int := 0; closed int := 0;
+begin
+  if not can_lead(p_org) then raise exception 'Only leaders and admins can close a period.'; end if;
+  if p_kind not in ('quarter','year','three_year') then raise exception 'Unknown period.'; end if;
+  if exists (select 1 from period_closures where org_id = p_org and kind = p_kind and starts_on = p_start) then
+    raise exception 'That period is already closed.';
+  end if;
+
+  if p_kind = 'year' then
+    for r in select * from initiatives where org_id = p_org and not is_default and state = 'open'
+               and year = extract(year from p_start)::int loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        insert into initiatives (org_id, theme_id, year, title, description, owner_id, done_means, carried_from, is_example)
+        values (r.org_id, r.theme_id, r.year + 1, r.title, r.description, r.owner_id, r.done_means, r.id, r.is_example);
+        update initiatives set state = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update initiatives set state = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if p_kind = 'quarter' then
+    for r in select * from items where org_id = p_org and kind = 'rock' and quarter_start = p_start
+               and state not in ('done','cancelled','dropped','solved','carried') loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        -- A rock whose initiative was carried into a new year follows it.
+        select id into new_ini from initiatives where carried_from = r.initiative_id order by year desc limit 1;
+        insert into items (org_id, kind, level, team_id, title, body, owner_id, created_by, requested_by,
+                           theme_id, initiative_id, parent_id, quarter_start, due_on, done_means, behavior_ids,
+                           source, carried_from, series_id, is_example)
+        values (r.org_id, 'rock', r.level, r.team_id, r.title, r.body, r.owner_id, auth.uid(), r.requested_by,
+                r.theme_id, coalesce(new_ini, r.initiative_id), r.parent_id, next_start, period_end('quarter', next_start),
+                r.done_means, r.behavior_ids, r.source, r.id, coalesce(r.series_id, r.id), r.is_example);
+        update items set state = 'carried', outcome = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update items set state = case d when 'done' then 'done' else 'dropped' end,
+                         outcome = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  -- Bands carry forward as a starting point, where the next period has none.
+  insert into measure_goals (org_id, measure_id, kind, starts_on, threshold, target, stretch)
+  select g.org_id, g.measure_id, g.kind, next_start, g.threshold, g.target, g.stretch
+    from measure_goals g join measures m on m.id = g.measure_id and m.active
+   where g.org_id = p_org and g.kind = p_kind and g.starts_on = p_start
+  on conflict (measure_id, kind, starts_on) do nothing;
+
+  insert into period_closures (org_id, kind, starts_on, ends_on, snapshot)
+  values (p_org, p_kind, p_start, p_end, p_snapshot);
+  return json_build_object('carried', carried, 'closed', closed, 'next_start', next_start);
+end $$;
+
+-- Reopening lets an admin correct a closed period. Carried work stays carried.
+create or replace function reopen_period(p_org uuid, p_kind text, p_start date)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not can_edit(p_org) then raise exception 'Only admins can reopen a closed period.'; end if;
+  delete from period_closures where org_id = p_org and kind = p_kind and starts_on = p_start;
+end $$;
+
+-- ---------------------------------------------------------------- policies
+
+alter table period_closures enable row level security;
+alter table measure_goals   enable row level security;
+alter table measure_values  enable row level security;
+alter table item_weeks      enable row level security;
+
+drop policy if exists "members read closures" on period_closures;
+create policy "members read closures" on period_closures for select using (is_member(org_id));
+
+drop policy if exists "members read measure goals" on measure_goals;
+create policy "members read measure goals" on measure_goals for select using (is_member(org_id));
+drop policy if exists "leaders set open bands" on measure_goals;
+create policy "leaders set open bands" on measure_goals for all
+  using (can_lead(org_id) and not period_closed(org_id, kind, starts_on))
+  with check (can_lead(org_id) and not period_closed(org_id, kind, starts_on));
+
+drop policy if exists "members read measure values" on measure_values;
+create policy "members read measure values" on measure_values for select using (is_member(org_id));
+drop policy if exists "owners and leaders enter values" on measure_values;
+create policy "owners and leaders enter values" on measure_values for all
+  using ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not period_closed(org_id, 'quarter', week_ending))
+  with check ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not period_closed(org_id, 'quarter', week_ending));
+
+drop policy if exists "see rock weeks" on item_weeks;
+create policy "see rock weeks" on item_weeks for select
+  using (exists (select 1 from items i where i.id = item_id and can_see_item(i)));
+drop policy if exists "owners code rock weeks" on item_weeks;
+create policy "owners code rock weeks" on item_weeks for all
+  using (exists (select 1 from items i where i.id = item_id and can_change_item(i)) and not period_closed(org_id, 'quarter', week_ending))
+  with check (exists (select 1 from items i where i.id = item_id and can_change_item(i)) and not period_closed(org_id, 'quarter', week_ending));
+
+grant select on period_closures to authenticated;
+grant select, insert, update, delete on measure_goals, measure_values, item_weeks to authenticated;
+grant execute on function close_period(uuid, text, date, jsonb, jsonb) to authenticated;
+grant execute on function reopen_period(uuid, text, date) to authenticated;
+grant execute on function period_closed(uuid, text, date) to authenticated;
+
+-- ================================================================ R8.3
+-- Identical to migrations/2026-11-29-r8.3-separate-closes.sql.
+
+-- R8.3 Rocks and measures close separately. A closure now has a scope:
+-- 'rocks' (rocks at a quarter, initiatives at a year, themes at 3 years) or
+-- 'measures' (bands and weekly values). Closing measures can set each
+-- measure's period-end value. Additive, apart from replacing R8.2's functions.
+
+alter table period_closures add column if not exists scope text not null default 'rocks'
+  check (scope in ('rocks','measures'));
+alter table period_closures drop constraint if exists period_closures_org_id_kind_starts_on_key;
+create unique index if not exists period_closures_scope_key on period_closures (org_id, scope, kind, starts_on);
+
+create or replace function period_closed_for(p_org uuid, p_scope text, p_kind text, d date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from period_closures c
+                  where c.org_id = p_org and c.scope = p_scope and c.kind = p_kind and d between c.starts_on and c.ends_on);
+$$;
+grant execute on function period_closed_for(uuid, text, text, date) to authenticated;
+
+-- Rocks lock with the rocks close; bands and values with the measures close.
+create or replace function can_change_item(i items)
+returns boolean language sql stable security definer set search_path = public as $$
+  select is_member(i.org_id)
+    and not (i.kind = 'rock' and i.quarter_start is not null and period_closed_for(i.org_id, 'rocks', 'quarter', i.quarter_start))
+    and (can_edit(i.org_id)
+         or i.owner_id = auth.uid() or i.created_by = auth.uid()
+         or (i.kind = 'goal' and can_lead(i.org_id)));
+$$;
+
+drop policy if exists "leaders set open bands" on measure_goals;
+create policy "leaders set open bands" on measure_goals for all
+  using (can_lead(org_id) and not period_closed_for(org_id, 'measures', kind, starts_on))
+  with check (can_lead(org_id) and not period_closed_for(org_id, 'measures', kind, starts_on));
+
+drop policy if exists "owners and leaders enter values" on measure_values;
+create policy "owners and leaders enter values" on measure_values for all
+  using ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not period_closed_for(org_id, 'measures', 'quarter', week_ending))
+  with check ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not period_closed_for(org_id, 'measures', 'quarter', week_ending));
+
+drop policy if exists "owners code rock weeks" on item_weeks;
+create policy "owners code rock weeks" on item_weeks for all
+  using (exists (select 1 from items i where i.id = item_id and can_change_item(i)) and not period_closed_for(org_id, 'rocks', 'quarter', week_ending))
+  with check (exists (select 1 from items i where i.id = item_id and can_change_item(i)) and not period_closed_for(org_id, 'rocks', 'quarter', week_ending));
+
+drop function if exists close_period(uuid, text, date, jsonb, jsonb);
+drop function if exists reopen_period(uuid, text, date);
+
+-- p_decisions: for rocks, { item or initiative id: carry | done | drop }.
+-- p_end_values: for measures, { measure id: number }, written on the
+-- period's last Friday as its end value.
+create or replace function close_period(p_org uuid, p_scope text, p_kind text, p_start date,
+                                        p_decisions jsonb, p_end_values jsonb, p_snapshot jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  p_end date := period_end(p_kind, p_start);
+  next_start date := period_end(p_kind, p_start) + 1;
+  last_friday date := period_end(p_kind, p_start) - ((extract(isodow from period_end(p_kind, p_start))::int - 5 + 7) % 7);
+  r record; d text; kv record; new_ini uuid; carried int := 0; closed int := 0; ends int := 0;
+begin
+  if not can_lead(p_org) then raise exception 'Only leaders and admins can close a period.'; end if;
+  if p_scope not in ('rocks','measures') or p_kind not in ('quarter','year','three_year') then raise exception 'Unknown period.'; end if;
+  if exists (select 1 from period_closures where org_id = p_org and scope = p_scope and kind = p_kind and starts_on = p_start) then
+    raise exception 'That period is already closed.';
+  end if;
+
+  if p_scope = 'rocks' and p_kind = 'year' then
+    for r in select * from initiatives where org_id = p_org and not is_default and state = 'open'
+               and year = extract(year from p_start)::int loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        insert into initiatives (org_id, theme_id, year, title, description, owner_id, done_means, carried_from, is_example)
+        values (r.org_id, r.theme_id, r.year + 1, r.title, r.description, r.owner_id, r.done_means, r.id, r.is_example);
+        update initiatives set state = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update initiatives set state = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if p_scope = 'rocks' and p_kind = 'quarter' then
+    for r in select * from items where org_id = p_org and kind = 'rock' and quarter_start = p_start
+               and state not in ('done','cancelled','dropped','solved','carried') loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        select id into new_ini from initiatives where carried_from = r.initiative_id order by year desc limit 1;
+        insert into items (org_id, kind, level, team_id, title, body, owner_id, created_by, requested_by,
+                           theme_id, initiative_id, parent_id, quarter_start, due_on, done_means, behavior_ids,
+                           source, carried_from, series_id, is_example)
+        values (r.org_id, 'rock', r.level, r.team_id, r.title, r.body, r.owner_id, auth.uid(), r.requested_by,
+                r.theme_id, coalesce(new_ini, r.initiative_id), r.parent_id, next_start, period_end('quarter', next_start),
+                r.done_means, r.behavior_ids, r.source, r.id, coalesce(r.series_id, r.id), r.is_example);
+        update items set state = 'carried', outcome = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update items set state = case d when 'done' then 'done' else 'dropped' end,
+                         outcome = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if p_scope = 'measures' then
+    for kv in select key, value from jsonb_each_text(coalesce(p_end_values, '{}'::jsonb)) loop
+      if nullif(kv.value, '') is not null and exists (select 1 from measures m where m.id = kv.key::uuid and m.org_id = p_org) then
+        insert into measure_values (org_id, measure_id, week_ending, value, note, entered_by)
+        values (p_org, kv.key::uuid, last_friday, kv.value::numeric, 'Period end', auth.uid())
+        on conflict (measure_id, week_ending) do update set value = excluded.value, note = 'Period end', entered_at = now();
+        ends := ends + 1;
+      end if;
+    end loop;
+    insert into measure_goals (org_id, measure_id, kind, starts_on, threshold, target, stretch)
+    select g.org_id, g.measure_id, g.kind, next_start, g.threshold, g.target, g.stretch
+      from measure_goals g join measures m on m.id = g.measure_id and m.active
+     where g.org_id = p_org and g.kind = p_kind and g.starts_on = p_start
+    on conflict (measure_id, kind, starts_on) do nothing;
+  end if;
+
+  insert into period_closures (org_id, scope, kind, starts_on, ends_on, snapshot)
+  values (p_org, p_scope, p_kind, p_start, p_end, p_snapshot);
+  return json_build_object('carried', carried, 'closed', closed, 'end_values', ends, 'next_start', next_start);
+end $$;
+
+-- Reopening lets an admin correct a closed period. Carried work stays carried.
+create or replace function reopen_period(p_org uuid, p_scope text, p_kind text, p_start date)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not can_edit(p_org) then raise exception 'Only admins can reopen a closed period.'; end if;
+  delete from period_closures where org_id = p_org and scope = p_scope and kind = p_kind and starts_on = p_start;
+end $$;
+
+grant execute on function close_period(uuid, text, text, date, jsonb, jsonb, jsonb) to authenticated;
+grant execute on function reopen_period(uuid, text, text, date) to authenticated;
+
+-- A new code on a dropped rock (after its quarter is reopened) brings it back.
+create or replace function item_weeks_apply()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare it uuid := coalesce(new.item_id, old.item_id); latest text;
+begin
+  select code into latest from item_weeks where item_id = it order by week_ending desc limit 1;
+  update items set
+    status_code = latest,
+    track = case latest when 'G' then 'on' when 'Y' then 'off' when 'R' then 'off' else track end,
+    state = case when latest = 'C' and state in ('open','dropped') then 'done'
+                 when latest is not null and latest <> 'C' and state in ('done','dropped') then 'open'
+                 else state end
+  where id = it and state <> 'carried';
+  return null;
+end $$;
+
+-- A rock carried forward can't be re-coded, even after its quarter reopens.
+drop policy if exists "owners code rock weeks" on item_weeks;
+create policy "owners code rock weeks" on item_weeks for all
+  using (exists (select 1 from items i where i.id = item_id and i.state <> 'carried' and can_change_item(i))
+         and not period_closed_for(org_id, 'rocks', 'quarter', week_ending))
+  with check (exists (select 1 from items i where i.id = item_id and i.state <> 'carried' and can_change_item(i))
+         and not period_closed_for(org_id, 'rocks', 'quarter', week_ending));
+
+
+-- ================================================================ R8.4
+-- R8.4 Period versions. Rocks and measures each run one version at a time
+-- per horizon (quarter, year, 3-year): one current, at most one ahead for
+-- planning, and the closed ones before them. A version can be closed on any
+-- date; the close date sets its end and, by default, the fiscal period it
+-- counts as. A closed version is never reopened: its final values and
+-- statuses can be revised, nothing else. Replaces R8.3's closures, which are
+-- carried over as closed versions.
+
+create table if not exists period_versions (
+  id           uuid primary key default gen_random_uuid(),
+  org_id       uuid not null references organizations(id) on delete cascade,
+  scope        text not null check (scope in ('rocks','measures')),
+  kind         text not null check (kind in ('quarter','year','three_year')),
+  status       text not null check (status in ('closed','current','ahead')),
+  name         text,                       -- null shows the fiscal label, such as Q4 2026
+  fiscal_start date not null,              -- the fiscal period it counts as
+  starts_on    date not null,
+  ends_on      date,                       -- the close date
+  final        jsonb not null default '{}'::jsonb,
+  closed_at    timestamptz,
+  closed_by    uuid references auth.users(id) on delete set null,
+  revised_at   timestamptz,
+  revised_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  created_by   uuid references auth.users(id) on delete set null default auth.uid()
+);
+create unique index if not exists period_versions_current on period_versions (org_id, scope, kind) where status = 'current';
+create unique index if not exists period_versions_ahead on period_versions (org_id, scope, kind) where status = 'ahead';
+create index if not exists period_versions_org on period_versions (org_id, scope, kind, starts_on);
+alter table period_versions enable row level security;
+drop policy if exists "members read versions" on period_versions;
+create policy "members read versions" on period_versions for select using (is_member(org_id));
+-- Writes go through the functions below.
+
+alter table measure_goals add column if not exists version_id uuid references period_versions(id) on delete cascade;
+alter table items         add column if not exists version_id uuid references period_versions(id) on delete set null;
+alter table initiatives   add column if not exists version_id uuid references period_versions(id) on delete set null;
+
+-- Issues: H, M, L as 1, 2, 3.
+alter table items drop constraint if exists items_priority_check;
+alter table items add constraint items_priority_check check (priority is null or priority between 1 and 3);
+
+-- ---------------------------------------------------------------- fiscal periods
+
+create or replace function fiscal_start(p_org uuid, p_kind text, d date)
+returns date language plpgsql stable set search_path = public as $$
+declare
+  fy int := coalesce((select fiscal_year_start from organizations where id = p_org), 1);
+  a date; months int; ys date;
+begin
+  if p_kind = 'quarter' then return quarter_start(p_org, d); end if;
+  if p_kind = 'year' then
+    ys := make_date(extract(year from d)::int, fy, 1);
+    if ys > d then ys := (ys - interval '1 year')::date; end if;
+    return ys;
+  end if;
+  a := coalesce((select three_year_start from organizations where id = p_org), make_date(2026, fy, 1));
+  months := (extract(year from d)::int - extract(year from a)::int) * 12 + (extract(month from d)::int - extract(month from a)::int);
+  return (a + make_interval(months => (floor(months / 36.0)::int) * 36))::date;
+end $$;
+grant execute on function fiscal_start(uuid, text, date) to authenticated;
+
+-- The first day of the fiscal year that starts in calendar year y.
+create or replace function year_start(p_org uuid, y int)
+returns date language sql stable set search_path = public as $$
+  select make_date(y, coalesce((select fiscal_year_start from organizations where id = p_org), 1), 1);
+$$;
+
+-- The current version of a scope and horizon, made if there isn't one yet.
+create or replace function current_version(p_org uuid, p_scope text, p_kind text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v uuid; last_end date; fs date;
+begin
+  select id into v from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'current';
+  if v is not null then return v; end if;
+  select max(ends_on) into last_end from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'closed';
+  fs := fiscal_start(p_org, p_kind, coalesce(last_end + 1, portal_today()));
+  insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+  values (p_org, p_scope, p_kind, 'current', fs, coalesce(last_end + 1, fs))
+  on conflict do nothing
+  returning id into v;
+  if v is null then
+    select id into v from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'current';
+  end if;
+  return v;
+end $$;
+
+-- Every member's screens call this once: a current version for each scope and horizon.
+create or replace function ensure_versions(p_org uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare s text; k text;
+begin
+  if not is_member(p_org) then raise exception 'Not a member.'; end if;
+  foreach s in array array['rocks','measures'] loop
+    foreach k in array array['quarter','year','three_year'] loop
+      perform current_version(p_org, s, k);
+    end loop;
+  end loop;
+end $$;
+grant execute on function ensure_versions(uuid) to authenticated;
+
+-- The version a fiscal period start belongs to: a closed or ahead one that
+-- counts as it, otherwise the current one.
+create or replace function version_for(p_org uuid, p_scope text, p_kind text, p_fiscal date)
+returns uuid language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select id from period_versions where org_id = p_org and scope = p_scope and kind = p_kind
+        and status = 'ahead' and fiscal_start = p_fiscal limit 1),
+    (select id from period_versions where org_id = p_org and scope = p_scope and kind = p_kind
+        and status = 'current' and fiscal_start = p_fiscal limit 1),
+    (select id from period_versions where org_id = p_org and scope = p_scope and kind = p_kind
+        and status = 'closed' and fiscal_start = p_fiscal order by closed_at desc limit 1),
+    current_version(p_org, p_scope, p_kind));
+$$;
+
+-- ---------------------------------------------------------------- carrying over R8.3
+
+do $$
+declare o record; s text; k text; c record; fs date;
+begin
+  for o in select id from organizations loop
+    -- Closures become closed versions, oldest first.
+    for c in select * from period_closures where org_id = o.id order by starts_on loop
+      if not exists (select 1 from period_versions where org_id = o.id and scope = c.scope and kind = c.kind and fiscal_start = c.starts_on and status = 'closed') then
+        insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on, ends_on, closed_at, final)
+        values (o.id, c.scope, c.kind, 'closed', c.starts_on, c.starts_on, c.ends_on, c.closed_at,
+          case when c.scope = 'measures' then jsonb_build_object('measures', coalesce((
+                 select jsonb_object_agg(m->>'id', jsonb_build_object('value', m->'close', 'zone', m->'zone', 'score', m->'score',
+                        'bands', m->'bands', 'name', m->'name', 'unit', m->'unit', 'direction', m->'direction', 'owner_id', m->'owner_id'))
+                   from jsonb_array_elements(coalesce(c.snapshot->'measures', '[]'::jsonb)) m), '{}'::jsonb))
+               when c.kind = 'quarter' then jsonb_build_object('rocks', coalesce((
+                 select jsonb_object_agg(r->>'id', jsonb_build_object('code', r->'code', 'title', r->'title', 'owner_id', r->'owner_id',
+                        'disposition', case when r->>'state' = 'carried' then 'carry' when r->>'state' = 'done' then 'done' else 'drop' end))
+                   from jsonb_array_elements(coalesce(c.snapshot->'rocks', '[]'::jsonb)) r), '{}'::jsonb))
+               else '{}'::jsonb end);
+      end if;
+    end loop;
+    foreach s in array array['rocks','measures'] loop
+      foreach k in array array['quarter','year','three_year'] loop
+        perform current_version(o.id, s, k);
+      end loop;
+    end loop;
+  end loop;
+
+  -- Bands, rocks and initiatives join their version. Anything in a past
+  -- fiscal period with no close becomes a closed version of that period;
+  -- anything later than the current one becomes the ahead version.
+  for c in
+    select distinct g.org_id, 'measures' as scope, g.kind, g.starts_on as fs from measure_goals g where g.version_id is null
+    union select distinct i.org_id, 'rocks', 'quarter', i.quarter_start from items i where i.kind = 'rock' and i.version_id is null and i.quarter_start is not null
+    union select distinct n.org_id, 'rocks', 'year', year_start(n.org_id, n.year) from initiatives n where not n.is_default and n.version_id is null
+  loop
+    if not exists (select 1 from period_versions v where v.org_id = c.org_id and v.scope = c.scope and v.kind = c.kind and v.fiscal_start = c.fs) then
+      if c.fs > (select fiscal_start from period_versions v where v.org_id = c.org_id and v.scope = c.scope and v.kind = c.kind and v.status = 'current') then
+        if not exists (select 1 from period_versions v where v.org_id = c.org_id and v.scope = c.scope and v.kind = c.kind and v.status = 'ahead') then
+          insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+          values (c.org_id, c.scope, c.kind, 'ahead', c.fs, c.fs);
+        end if;
+      else
+        insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on, ends_on, closed_at)
+        values (c.org_id, c.scope, c.kind, 'closed', c.fs, c.fs, period_end(c.kind, c.fs), now());
+      end if;
+    end if;
+  end loop;
+end $$;
+
+update measure_goals g set version_id = version_for(g.org_id, 'measures', g.kind, g.starts_on) where version_id is null;
+update items i set version_id = version_for(i.org_id, 'rocks', 'quarter', i.quarter_start)
+ where kind = 'rock' and version_id is null and quarter_start is not null;
+update initiatives n set version_id = version_for(n.org_id, 'rocks', 'year', year_start(n.org_id, n.year))
+ where not is_default and version_id is null;
+
+-- Bands are per measure per version now.
+alter table measure_goals drop constraint if exists measure_goals_measure_id_kind_starts_on_key;
+drop index if exists measure_goals_measure_id_kind_starts_on_key;
+create unique index if not exists measure_goals_version_key on measure_goals (measure_id, version_id);
+
+-- ---------------------------------------------------------------- joining a version on write
+
+-- A new rock joins the version its quarter belongs to (the current one by
+-- default); its quarter is the version's fiscal quarter.
+create or replace function items_a_version()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fs date;
+begin
+  if new.kind <> 'rock' then return new; end if;
+  if new.version_id is null then
+    new.version_id := case when new.quarter_start is not null
+                           then version_for(new.org_id, 'rocks', 'quarter', new.quarter_start)
+                           else current_version(new.org_id, 'rocks', 'quarter') end;
+  end if;
+  if tg_op = 'INSERT' or new.version_id is distinct from old.version_id then
+    select fiscal_start into fs from period_versions where id = new.version_id;
+    new.quarter_start := fs;
+    if tg_op = 'INSERT' and new.due_on is null then new.due_on := period_end('quarter', fs); end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists items_a_version on items;
+create trigger items_a_version before insert or update of version_id on items
+  for each row execute function items_a_version();
+
+create or replace function initiatives_version()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare fs date;
+begin
+  if new.is_default then return new; end if;
+  if new.version_id is null then
+    new.version_id := case when new.year is not null
+                           then version_for(new.org_id, 'rocks', 'year', year_start(new.org_id, new.year))
+                           else current_version(new.org_id, 'rocks', 'year') end;
+  end if;
+  select fiscal_start into fs from period_versions where id = new.version_id;
+  new.year := extract(year from fs)::int;
+  return new;
+end $$;
+drop trigger if exists initiatives_version on initiatives;
+create trigger initiatives_version before insert or update of version_id on initiatives
+  for each row execute function initiatives_version();
+
+create or replace function measure_goals_version()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.version_id is null then
+    new.version_id := version_for(new.org_id, 'measures', new.kind, coalesce(new.starts_on, fiscal_start(new.org_id, new.kind, portal_today())));
+  end if;
+  select kind, fiscal_start into new.kind, new.starts_on from period_versions where id = new.version_id;
+  return new;
+end $$;
+drop trigger if exists measure_goals_version on measure_goals;
+create trigger measure_goals_version before insert or update on measure_goals
+  for each row execute function measure_goals_version();
+
+-- ---------------------------------------------------------------- what a close locks
+
+create or replace function version_closed(p_version uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from period_versions where id = p_version and status = 'closed');
+$$;
+grant execute on function version_closed(uuid) to authenticated;
+
+-- A week belongs to a closed quarter of measures when its Friday falls inside it.
+create or replace function measure_week_closed(p_org uuid, d date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from period_versions where org_id = p_org and scope = 'measures' and kind = 'quarter'
+                   and status = 'closed' and d between starts_on and ends_on);
+$$;
+grant execute on function measure_week_closed(uuid, date) to authenticated;
+
+create or replace function can_change_item(i items)
+returns boolean language sql stable security definer set search_path = public as $$
+  select is_member(i.org_id)
+    and not (i.kind = 'rock' and version_closed(i.version_id))
+    and (can_edit(i.org_id)
+         or i.owner_id = auth.uid() or i.created_by = auth.uid()
+         or (i.kind = 'goal' and can_lead(i.org_id)));
+$$;
+
+drop policy if exists "leaders set open bands" on measure_goals;
+create policy "leaders set open bands" on measure_goals for all
+  using (can_lead(org_id) and not version_closed(version_id))
+  with check (can_lead(org_id) and not version_closed(version_id));
+
+drop policy if exists "owners and leaders enter values" on measure_values;
+create policy "owners and leaders enter values" on measure_values for all
+  using ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not measure_week_closed(org_id, week_ending))
+  with check ((can_lead(org_id) or exists (select 1 from measures m where m.id = measure_id and m.owner_id = auth.uid()))
+         and not measure_week_closed(org_id, week_ending));
+
+drop policy if exists "owners code rock weeks" on item_weeks;
+create policy "owners code rock weeks" on item_weeks for all
+  using (exists (select 1 from items i where i.id = item_id and i.state <> 'carried' and can_change_item(i)))
+  with check (exists (select 1 from items i where i.id = item_id and i.state <> 'carried' and can_change_item(i)));
+
+drop policy if exists "leaders write initiatives" on initiatives;
+create policy "leaders write initiatives" on initiatives for all
+  using (can_lead(org_id) and not version_closed(version_id))
+  with check (can_lead(org_id) and not version_closed(version_id));
+
+-- ---------------------------------------------------------------- planning, closing, revising
+
+-- One version ahead, for planning. It starts the fiscal period after the
+-- current one, with the current bands copied in as a starting point.
+create or replace function plan_ahead(p_org uuid, p_scope text, p_kind text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare cur period_versions; v uuid; fs date;
+begin
+  if not can_lead(p_org) then raise exception 'Only leaders, champions and admins can plan ahead.'; end if;
+  select id into v from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'ahead';
+  if v is not null then return v; end if;
+  select * into cur from period_versions where id = current_version(p_org, p_scope, p_kind);
+  fs := period_end(p_kind, cur.fiscal_start) + 1;
+  insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+  values (p_org, p_scope, p_kind, 'ahead', fs, fs) returning id into v;
+  if p_scope = 'measures' then
+    insert into measure_goals (org_id, measure_id, kind, starts_on, version_id, threshold, target, stretch)
+    select g.org_id, g.measure_id, p_kind, fs, v, g.threshold, g.target, g.stretch
+      from measure_goals g join measures m on m.id = g.measure_id and m.active
+     where g.version_id = cur.id
+    on conflict (measure_id, version_id) do nothing;
+  end if;
+  return v;
+end $$;
+
+-- Close the current version on a date. p_final holds what it ended as:
+--   measures: { measures: { id: { value, zone, score, bands, ... } } }
+--   rocks:    { rocks: { id: { code, disposition, ... } } } for a quarter,
+--             { initiatives: { id: { status, disposition, ... } } } for a year,
+--             { themes: { id: { success_outcome, ... } } } for 3 years.
+-- p_decisions: { rock or initiative id: carry | done | drop }. The ahead
+-- version goes live; if there is none, a new current one starts the next day.
+create or replace function close_version(p_version uuid, p_close date, p_fiscal date, p_name text,
+                                         p_final jsonb, p_decisions jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v period_versions; nxt uuid; n_fiscal date; r record; d text; new_ini uuid;
+  carried int := 0; closed int := 0;
+begin
+  select * into v from period_versions where id = p_version for update;
+  if v.id is null then raise exception 'No such version.'; end if;
+  if not can_lead(v.org_id) then raise exception 'Only leaders, champions and admins can close.'; end if;
+  if v.status <> 'current' then raise exception 'Only the current version can be closed.'; end if;
+  if p_close is null or p_close < v.starts_on then raise exception 'The close date can''t be before the version started.'; end if;
+  p_fiscal := coalesce(p_fiscal, v.fiscal_start);
+  n_fiscal := period_end(v.kind, p_fiscal) + 1;
+
+  update period_versions set status = 'closed', ends_on = p_close, fiscal_start = p_fiscal,
+         name = nullif(trim(coalesce(p_name, '')), ''), final = coalesce(p_final, '{}'::jsonb),
+         closed_at = now(), closed_by = auth.uid()
+   where id = v.id;
+
+  select id into nxt from period_versions where org_id = v.org_id and scope = v.scope and kind = v.kind and status = 'ahead';
+  if nxt is not null then
+    update period_versions set status = 'current', starts_on = p_close + 1, fiscal_start = n_fiscal where id = nxt;
+  else
+    insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+    values (v.org_id, v.scope, v.kind, 'current', n_fiscal, p_close + 1) returning id into nxt;
+  end if;
+
+  if v.scope = 'rocks' and v.kind = 'year' then
+    update initiatives set year = extract(year from p_fiscal)::int where version_id = v.id;
+    for r in select * from initiatives where version_id = v.id and state = 'open' loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        insert into initiatives (org_id, theme_id, year, version_id, title, description, owner_id, done_means, carried_from, is_example)
+        values (r.org_id, r.theme_id, extract(year from n_fiscal)::int, nxt, r.title, r.description, r.owner_id, r.done_means, r.id, r.is_example);
+        update initiatives set state = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update initiatives set state = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if v.scope = 'rocks' and v.kind = 'quarter' then
+    update items set quarter_start = p_fiscal where version_id = v.id;
+    for r in select * from items where version_id = v.id and kind = 'rock'
+               and state not in ('done','cancelled','dropped','solved','carried') loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        select id into new_ini from initiatives where carried_from = r.initiative_id order by year desc limit 1;
+        insert into items (org_id, kind, level, team_id, title, body, owner_id, created_by, requested_by,
+                           theme_id, initiative_id, parent_id, version_id, quarter_start, due_on, done_means, behavior_ids,
+                           source, carried_from, series_id, is_example)
+        values (r.org_id, 'rock', r.level, r.team_id, r.title, r.body, r.owner_id, auth.uid(), r.requested_by,
+                r.theme_id, coalesce(new_ini, r.initiative_id), r.parent_id, nxt, n_fiscal, period_end('quarter', n_fiscal),
+                r.done_means, r.behavior_ids, r.source, r.id, coalesce(r.series_id, r.id), r.is_example);
+        update items set state = 'carried', outcome = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update items set state = case d when 'done' then 'done' else 'dropped' end,
+                         outcome = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if v.scope = 'measures' then
+    insert into measure_goals (org_id, measure_id, kind, starts_on, version_id, threshold, target, stretch)
+    select g.org_id, g.measure_id, v.kind, n_fiscal, nxt, g.threshold, g.target, g.stretch
+      from measure_goals g join measures m on m.id = g.measure_id and m.active
+     where g.version_id = v.id
+    on conflict (measure_id, version_id) do nothing;
+  end if;
+
+  return json_build_object('carried', carried, 'closed', closed, 'next', nxt);
+end $$;
+
+-- A closed version is never reopened. Its final values and statuses, and its
+-- name, can be revised.
+create or replace function revise_version(p_version uuid, p_final jsonb, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v period_versions;
+begin
+  select * into v from period_versions where id = p_version;
+  if v.id is null or not can_lead(v.org_id) then raise exception 'Only leaders, champions and admins can revise a close.'; end if;
+  if v.status <> 'closed' then raise exception 'Only a closed version can be revised.'; end if;
+  update period_versions set final = coalesce(p_final, final), name = nullif(trim(coalesce(p_name, '')), ''),
+         revised_at = now(), revised_by = auth.uid()
+   where id = p_version;
+end $$;
+
+create or replace function rename_version(p_version uuid, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v period_versions;
+begin
+  select * into v from period_versions where id = p_version;
+  if v.id is null or not can_lead(v.org_id) then raise exception 'Only leaders, champions and admins can rename a version.'; end if;
+  update period_versions set name = nullif(trim(coalesce(p_name, '')), '') where id = p_version;
+end $$;
+
+grant execute on function plan_ahead(uuid, text, text) to authenticated;
+grant execute on function close_version(uuid, date, date, text, jsonb, jsonb) to authenticated;
+grant execute on function revise_version(uuid, jsonb, text) to authenticated;
+grant execute on function rename_version(uuid, text) to authenticated;
+
+drop function if exists close_period(uuid, text, text, date, jsonb, jsonb, jsonb);
+drop function if exists reopen_period(uuid, text, text, date);
+
+
+-- ================================================================ R8.5
+-- R8.5 A closed version can be archived: it stays in History, marked
+-- archived, but leaves the trailing closes on Year and 3-year views and is
+-- not given to Miles. Unarchiving brings it back. Additive.
+
+alter table period_versions add column if not exists archived boolean not null default false;
+alter table period_versions add column if not exists archived_at timestamptz;
+alter table period_versions add column if not exists archived_by uuid references auth.users(id) on delete set null;
+
+create or replace function set_version_archived(p_version uuid, p_archived boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare v period_versions;
+begin
+  select * into v from period_versions where id = p_version;
+  if v.id is null or not can_lead(v.org_id) then raise exception 'Only leaders, champions and admins can archive a version.'; end if;
+  if v.status <> 'closed' then raise exception 'Only a closed version can be archived.'; end if;
+  update period_versions
+     set archived = coalesce(p_archived, false),
+         archived_at = case when p_archived then now() end,
+         archived_by = case when p_archived then auth.uid() end
+   where id = p_version;
+end $$;
+grant execute on function set_version_archived(uuid, boolean) to authenticated;
+
+
+-- ================================================================ R8.6
+-- R8.6 A per-org switch for Execute and Miles. Off by default; only the
+-- super user can turn it on or off. With it off, an org keeps its measures
+-- (under Measures in the rail) and sees no themes, rocks, items or Miles.
+-- Additive.
+
+alter table organizations add column if not exists execute_enabled boolean not null default false;
+
+create or replace function organizations_guard_switch()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Direct SQL (no signed-in user) is the platform's own; anyone signed in must be the super user.
+  if new.execute_enabled is distinct from old.execute_enabled and auth.uid() is not null and not is_platform_admin() then
+    new.execute_enabled := old.execute_enabled;
+  end if;
+  return new;
+end $$;
+drop trigger if exists organizations_guard_switch on organizations;
+create trigger organizations_guard_switch before update on organizations
+  for each row execute function organizations_guard_switch();

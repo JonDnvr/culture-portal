@@ -5,7 +5,6 @@ import {
   createOrganization, listAllOrganizations,
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount, updateSystemCategory,
   createValue, updateValue, deleteValue,
-  listMeasures, createMeasure, updateMeasure, deleteMeasure,
   getBilling,
   sendWelcomeEmail,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
@@ -21,6 +20,7 @@ import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMar
 import { Crest, GoldStar } from '../components/badges.jsx';
 import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
+import { DEFAULT_LABELS } from '../components/items.jsx';
 
 const NEW_TEAM = '__new__';
 
@@ -60,9 +60,9 @@ const money = (n) => (n || n === 0 ? `$${Number(n).toLocaleString()}` : '—');
 
 const ROLES = [
   { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the pulse' },
-  { id: 'leader', label: 'Leader', can: 'The above, plus can make value awards and sees Track' },
+  { id: 'leader', label: 'Leader', can: 'The above, plus makes value awards, sees Survey, creates themes, initiatives and measures, and closes periods' },
   { id: 'admin', label: 'Admin', can: 'The above, plus edits content and manages people. Several people can hold this.' },
-  { id: 'champion', label: 'Culture champion', can: 'Admin rights, plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
+  { id: 'champion', label: 'Culture champion', can: 'Admin rights (everything a leader can do, and more), plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
 ];
 
 export default function Admin({ ctx }) {
@@ -72,7 +72,6 @@ export default function Admin({ ctx }) {
   const [name, setName] = useState('');
   const [modal, setModal] = useState(null);
   const [allOrgs, setAllOrgs] = useState([]);
-  const [measures, setMeasures] = useState([]);
   const [billing, setBilling] = useState(null);
   const toast = useToast();
 
@@ -83,8 +82,6 @@ export default function Admin({ ctx }) {
   };
   useEffect(() => { loadBilling(); }, [org.id]);
 
-  const loadMeasures = () => listMeasures(org.id).then(setMeasures).catch(() => setMeasures([]));
-  useEffect(() => { loadMeasures(); }, [org.id]);
 
   const [requests, setRequests] = useState([]);
   const [outbox, setOutbox] = useState([]);
@@ -308,29 +305,12 @@ export default function Admin({ ctx }) {
       </section>
 
       <section>
-        <div className="sectionhead">
-          <h2>Measures</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'measure' })}>Add a measure</button></span>
-        </div>
+        <div className="sectionhead"><h2>Measures</h2></div>
         <p className="prose">
-          Define what the {term.many} are meant to move. Recording a value for each period is a
-          separate job, done from Track so it can happen on a cycle.
+          Measures now live in Execute, under the theme they belong to, each with an owner. Existing
+          measures moved to a theme called High-Perf Culture.
         </p>
-        <div className="rowlist">
-          {measures.map((m) => (
-            <div key={m.id} className="row">
-              <div><div className="t">{m.name}</div><div className="s">{m.note}</div></div>
-              <div className="rowactions">
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'measure', m })}>Edit</button>
-                <button className="btn ghost small" onClick={async () => {
-                  if (!(await confirmAction({ title: `Delete "${m.name}"?`, body: 'Recorded values for it go too. This cannot be undone.' }))) return;
-                  try { await deleteMeasure(m.id); toast('Measure deleted.'); loadMeasures(); } catch (e) { toast(e.message); }
-                }}>Delete</button>
-              </div>
-            </div>
-          ))}
-          {!measures.length && <div className="row"><div className="s">No measures defined yet.</div></div>}
-        </div>
+        <div className="btnrow"><button className="btn ghost small" onClick={() => ctx.goto('execute')}>Open Execute</button></div>
       </section>
       </>
       )}
@@ -530,12 +510,13 @@ export default function Admin({ ctx }) {
               {[14, 30, 45, 60, 90, 180].map((d) => <option key={d} value={d}>Last {d} days</option>)}
             </select>
             <p className="meta">
-              Used on {term.one} pages and in Track. Badges count in the refresh cadence, so this
+              Used on {term.one} pages and in Survey. Badges count in the refresh cadence, so this
               reads as the last {recentPeriods(org)} {UNIT[cadenceOf(org).kind][recentPeriods(org) === 1 ? 'one' : 'many']} there.
             </p>
           </div>
 
           <TermSetting ctx={ctx} toast={toast} />
+          <ItemNames ctx={ctx} toast={toast} />
 
           <div className="panel">
             <label className="fl">6C tags</label>
@@ -552,7 +533,7 @@ export default function Admin({ ctx }) {
               <span>Show 6C tags: Character, Connection, Craft, Cause, Change and Cheer on {term.many}</span>
             </label>
             <p className="meta">
-              On, the home page explains the six categories and Track adds coverage by category.
+              On, the home page explains the six categories and Survey adds coverage by category.
               Off, the tags and category filters are hidden. {term.Many} keep their categories either way.
             </p>
           </div>
@@ -652,15 +633,6 @@ export default function Admin({ ctx }) {
             else await createValue(org.id, fields);
             toast(modal.v ? 'Value updated.' : 'Value added.');
             setModal(null); reload();
-          }} />
-      )}
-      {modal?.kind === 'measure' && (
-        <MeasureForm measure={modal.m} onClose={() => setModal(null)} toast={toast}
-          onSave={async (fields) => {
-            if (modal.m) await updateMeasure(modal.m.id, fields);
-            else await createMeasure(org.id, fields);
-            toast(modal.m ? 'Measure updated.' : 'Measure added.');
-            setModal(null); loadMeasures();
           }} />
       )}
       {modal?.kind === 'system' && (
@@ -921,30 +893,6 @@ function AccentPicker({ org, toast, refreshOrgs }) {
         onKeyDown={(e) => e.key === 'Enter' && apply(e.target.value)} />
       <button className="btn ghost small" onClick={() => apply(hex)}>Apply</button>
     </div>
-  );
-}
-
-function MeasureForm({ measure, onSave, onClose, toast }) {
-  const [f, setF] = useState({ name: measure?.name ?? '', note: measure?.note ?? '' });
-  return (
-    <Modal title={measure ? `Edit ${measure.name}` : 'Add a measure'} onClose={onClose}
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => {
-          if (!f.name.trim()) return toast('Name the measure first.');
-          onSave({ name: f.name.trim(), note: f.note.trim() });
-        }}>Save measure</button>
-      </>}>
-      <label className="fl">Measure</label>
-      <input type="text" placeholder="Commitments closed on time" value={f.name}
-        onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <label className="fl">Note, optional</label>
-      <input type="text" placeholder="How it is counted, or where it comes from" value={f.note}
-        onChange={(e) => setF({ ...f, note: e.target.value })} />
-      <p className="meta" style={{ marginTop: 8 }}>
-        Something the organization already tracks. Values are recorded per period from Track.
-      </p>
-    </Modal>
   );
 }
 
@@ -1412,3 +1360,65 @@ function TermSetting({ ctx, toast }) {
   );
 }
 
+
+/** R8: the org's own names for each Execute kind, and when its year starts. */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function ItemNames({ ctx, toast }) {
+  const { org, refreshOrgs } = ctx;
+  const start = () => Object.fromEntries(Object.keys(DEFAULT_LABELS).map((k) => [k, [...(org.item_labels?.[k] ?? ['', ''])]]));
+  const [names, setNames] = useState(start);
+  const [fy, setFy] = useState(org.fiscal_year_start ?? 1);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const labels = {};
+    for (const [k, [a, b]] of Object.entries(names)) {
+      const one = a.trim(), many = b.trim();
+      if (!one && !many) continue;
+      if (!one || !many) return toast(`Give both words for ${DEFAULT_LABELS[k][0]}, or leave both empty.`);
+      labels[k] = [one, many];
+    }
+    setBusy(true);
+    try {
+      await updateOrganization(org.id, { item_labels: labels, fiscal_year_start: Number(fy) });
+      await refreshOrgs();
+      toast('Saved. Every Execute screen uses these names.');
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+
+  // Super user only: Execute and Miles, switched on per organization.
+  const toggleExecute = async (on) => {
+    try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute and Miles are on for this organization.' : 'Execute and Miles are off for this organization.'); }
+    catch (e) { toast(e.message); }
+  };
+
+  return (
+    <div className="panel">
+      {ctx.isSuper && (
+        <label className="toggle" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggleExecute(e.target.checked)} />
+          <span><b>Execute and Miles are on for this organization.</b> Only the super user sees this. Off, the organization keeps its measures and sees no themes, rocks, items or Miles.</span>
+        </label>
+      )}
+      <label className="fl">What you call each part of Execute</label>
+      {Object.entries(DEFAULT_LABELS).map(([k, [one, many]]) => (
+        <div className="tworow" key={k} style={{ marginBottom: 6 }}>
+          <input type="text" placeholder={one} aria-label={`${one}, one`} value={names[k][0]}
+            onChange={(e) => setNames({ ...names, [k]: [e.target.value, names[k][1]] })} />
+          <input type="text" placeholder={many} aria-label={`${many}, many`} value={names[k][1]}
+            onChange={(e) => setNames({ ...names, [k]: [names[k][0], e.target.value] })} />
+        </div>
+      ))}
+      <p className="meta">Leave a pair empty to keep the name shown in grey.</p>
+      <label className="fl" htmlFor="fyStart">Your year starts in</label>
+      <select id="fyStart" className="field" value={fy} onChange={(e) => setFy(e.target.value)} style={{ maxWidth: 240 }}>
+        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}{i === 0 ? ' (calendar year)' : ''}</option>)}
+      </select>
+      <p className="meta">Quarters for {DEFAULT_LABELS.rock[1].toLowerCase()} follow this.</p>
+      <div className="btnrow" style={{ marginTop: 6 }}>
+        <button className="btn small" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+  );
+}

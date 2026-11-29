@@ -10,5 +10,13 @@
     // routes in the browser. This replaces the old _redirects rule, which
     // Workers rejects as a redirect loop.
     "not_found_handling": "single-page-application"
+  },
+  // Staging: the culture-portal-staging Worker builds the `next` branch with
+  // `npx wrangler deploy --env staging`. Its build variables point the app at
+  // the staging Supabase project, so it never touches production data.
+  "env": {
+    "staging": {
+      "name": "culture-portal-staging"
+    }
   }
 }

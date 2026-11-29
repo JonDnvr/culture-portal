@@ -193,3 +193,17 @@ export const grantAward = (...a) => impl.grantAward(...a);
 /* fluency: the reading steps, private to each person */
 export const listMyFluencyMarks = (...a) => impl.listMyFluencyMarks(...a);
 export const markFluency = (...a) => impl.markFluency(...a);
+
+/* Miles, the coach (server only) */
+export const askMiles = (...a) => remote.askMiles(...a);
+export const listMilesThreads = (...a) => remote.listMilesThreads(...a);
+export const getMilesThread = (...a) => remote.getMilesThread(...a);
+export const rateMilesMessage = (...a) => remote.rateMilesMessage(...a);
+export const getAiUsage = (...a) => remote.getAiUsage(...a);
+
+/* Execute (R8) and the edits Miles proposes (server only) */
+export {
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
+  getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
+  listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
+} from './execute.js';

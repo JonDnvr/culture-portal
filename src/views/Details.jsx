@@ -8,6 +8,7 @@ import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
 import { Rich } from '../components/RichText.jsx';
+import { ItemRow, ItemDialog, labelsFor } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -242,7 +243,36 @@ export function IterationPage({ ctx, id }) {
         ? <p className="recordbody">{it.notes}</p>
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
+      <SessionItems ctx={ctx} iteration={it} />
     </article>
+  );
+}
+
+/**
+ * R8: what came out of a session. Anyone can add an item here; it remembers
+ * the session it came from, and a draft session's items stay drafts.
+ */
+function SessionItems({ ctx, iteration }) {
+  const labels = labelsFor(ctx.org);
+  const [open, setOpen] = useState(null);
+  const rows = (ctx.items ?? []).filter((i) => i.source_iteration_id === iteration.id);
+  const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
+    level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
+    behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
+  return (
+    <div className="sessitems">
+      <div className="sectionhead">
+        <h2 className="small">What came out of it</h2>
+        <span className="note"><button className="btn small" onClick={() => setOpen({ seed })}>Add an item</button></span>
+      </div>
+      {rows.length
+        ? <div className="rowlist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />)}</div>
+        : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
+      {open && (
+        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
+          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
+      )}
+    </div>
   );
 }
 

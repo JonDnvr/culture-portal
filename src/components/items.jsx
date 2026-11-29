@@ -1,0 +1,528 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Modal, confirmAction } from './ui.jsx';
+import { RichTextArea, Rich } from './RichText.jsx';
+import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
+import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
+import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
+export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
+
+/* ------------------------------------------------------------ names */
+
+const OUTCOME_TEXT = {
+  kept: 'Kept', kept_moved: 'Kept, moved in time', cancelled_in_time: 'Cancelled in time',
+  late: 'Done late', missed: 'Missed'
+};
+
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+export const quarterLabel = (d) => {
+  if (!d) return '';
+  const x = new Date(`${d}T12:00:00`);
+  return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
+};
+
+/** Everyone who can own something, by name. */
+export function ownerChoices(ctx) {
+  return [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
+}
+
+/** Every theme, initiative, measure and item has an owner; this picks one. */
+export function OwnerSelect({ ctx, id, value, onChange }) {
+  const people = ownerChoices(ctx);
+  const known = people.some((p) => p.user_id === value);
+  return (
+    <select id={id} className="field" value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
+      <option value="" disabled>Choose an owner…</option>
+      {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+    </select>
+  );
+}
+
+export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);
+
+export function personName(ctx, userId) {
+  if (!userId) return '';
+  const p = (ctx.people ?? []).find((x) => x.user_id === userId);
+  return p?.display_name || p?.name || 'Someone';
+}
+
+/** The one-word state shown on a row. */
+export function StateChip({ item }) {
+  let text = (STATES[item.kind] ?? []).find(([v]) => v === item.state)?.[1] ?? item.state;
+  let cls = CLOSED.has(item.state) ? 'st-closed' : 'st-open';
+  if (item.kind === 'commitment' && item.outcome) {
+    text = OUTCOME_TEXT[item.outcome] ?? text;
+    cls = ['late', 'missed'].includes(item.outcome) ? 'st-bad' : 'st-good';
+  } else if (item.kind === 'commitment' && isOpen(item) && item.due_on && item.due_on < today()) {
+    text = 'Overdue'; cls = 'st-bad';
+  } else if (item.kind === 'rock' && isOpen(item) && item.status_code) {
+    text = { G: 'On sched', Y: 'Issues', R: 'Blocked', C: 'Complete' }[item.status_code];
+    cls = { G: 'st-good', Y: 'st-warn', R: 'st-bad', C: 'st-closed' }[item.status_code];
+  }
+  return <span className={`statechip ${cls}`}>{text}</span>;
+}
+
+/** One line in any list of items. */
+export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState }) {
+  const bits = [];
+  if (item.owner_id) bits.push(personName(ctx, item.owner_id));
+  if (item.due_on) bits.push(`due ${fmtDay(item.due_on)}`);
+  if (item.kind === 'rock' && item.quarter_start) bits.push(quarterLabel(item.quarter_start));
+  if (item.kind === 'issue' && item.issue_type && item.issue_type !== 'blocker') bits.push(item.issue_type === 'idea' ? 'Idea' : 'Insight');
+  if (item.is_draft) bits.push('draft');
+  return (
+    <div className="row itemrow">
+      <button className="itemopen" onClick={() => onOpen(item)}>
+        {showKind && <span className={`kindtag k-${item.kind}`}>{labels[item.kind].one}</span>}
+        <span className="t">{item.title}</span>
+        <span className="meta">{bits.join(' · ')}</span>
+      </button>
+      <div className="rowactions">{children}{onState
+        ? <button className="chipbtn" onClick={() => onState(item)} title="Open in its list"><StateChip item={item} /></button>
+        : <StateChip item={item} />}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ the editor */
+
+const LEVELS = [['person', 'Just the people on it'], ['team', 'My team'], ['org', 'Everyone in the org']];
+
+/**
+ * Create or edit any item. `seed` fills a new one: { kind, parent_id,
+ * source_iteration_id, theme_id, ... }. Fields shown depend on the kind.
+ */
+export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved }) {
+  const labels = labelsFor(ctx.org);
+  const isNew = !item?.id;
+  const [f, setF] = useState(() => ({
+    kind: 'commitment', level: 'org', state: 'open', owner_id: ctx.userId, behavior_ids: [],
+    ...(seed ?? {}), ...(item ?? {})
+  }));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [events, setEvents] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
+  const L = labels[f.kind];
+
+  useEffect(() => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); }, []);
+
+  const themes = (strategy?.themes ?? []).filter((t) => t.active);
+  const initiatives = (strategy?.initiatives ?? []).filter((i) => i.active);
+  const parents = (items ?? []).filter((x) => x.id !== f.id && isOpen(x) && (
+    f.kind === 'commitment' ? ['rock', 'issue', 'decision'].includes(x.kind)
+      : f.kind === 'rock' ? x.kind === 'goal'
+        : f.kind === 'goal' ? x.kind === 'goal'
+          : f.kind === 'decision' ? x.kind === 'issue' : false));
+  const people = [...(ctx.people ?? [])].filter((p) => p.in_org !== false)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
+  const canGoal = ctx.canLead;
+
+  // Miles drafts into this form from the side panel, once you've told it what you need.
+  const ITEM_KEYS = ['title', 'body', 'due_on', 'owner_id', 'theme_id', 'initiative_id', 'parent_id', 'measure_id', 'issue_type', 'priority', 'done_means', 'level', 'behavior_ids'];
+  useMilesFill(ctx, isNew && KIND_ORDER.includes(f.kind) ? f.kind : null, f, (x) => setF((cur) => ({
+    ...cur, ...Object.fromEntries(ITEM_KEYS.filter((k) => x?.[k] !== undefined && x?.[k] !== null && x?.[k] !== '').map((k) => [k, x[k]])), source: 'coach'
+  })));
+
+  const save = async () => {
+    setErr('');
+    if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
+    if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
+    if (f.kind === 'commitment' && !f.due_on) { setErr('A commitment needs a date.'); return; }
+    if (f.kind === 'rock' && !f.initiative_id && !f.theme_id && themes.length) { setErr(`Pick the ${labels.initiative.one.toLowerCase()} or ${labels.theme.one.toLowerCase()} this moves.`); return; }
+    setBusy(true);
+    try {
+      const row = { ...f, team_id: f.level === 'team' ? (f.team_id || ctx.myTeamId) : f.team_id };
+      if (f.level === 'team' && !row.team_id) throw new Error("You're not on a team yet, so this can't be a team item.");
+      const saved = await saveItem(ctx.org.id, row);
+      onSaved?.(saved);
+      onClose();
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?`, body: 'Its history goes with it. Closing it keeps the record instead.' }))) return;
+    try { await deleteItem(item.id); onSaved?.(null); onClose(); } catch (e) { setErr(e.message); }
+  };
+
+  const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
+  // With Execute off for the org, only measures can be made here.
+  const NEW_KINDS = !ctx.org?.execute_enabled ? ['measure'] : [...KIND_ORDER, ...(ctx.canLead ? ['measure', 'theme'] : [])];
+  const kindTabs = isNew && (
+    <div className="tabs sub" role="group" aria-label="Kind">
+      {NEW_KINDS.map((k) => (
+        <button key={k} className="tab" aria-pressed={f.kind === k}
+          onClick={() => setF({ ...f, kind: k, state: 'open', level: 'org' })}>{labels[k].one}</button>
+      ))}
+    </div>
+  );
+  if (isNew && f.kind === 'measure') {
+    return <MeasureDialog ctx={ctx} labels={labels} strategy={strategy} measure={{ theme_id: f.theme_id ?? null, owner_id: f.owner_id }} canEdit
+      head={kindTabs} onClose={onClose} onSaved={() => { ctx.refreshItems?.(); onSaved?.(null); }} />;
+  }
+  if (isNew && f.kind === 'theme') {
+    return <StrategyDialog ctx={ctx} labels={labels} table="themes" row={{ title: '', owner_id: f.owner_id }}
+      head={kindTabs} onClose={onClose} onSaved={() => { ctx.refreshItems?.(); onSaved?.(null); }} />;
+  }
+
+  return (
+    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
+      footer={<>
+        {!isNew && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        <FootErr err={err} />
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </>}>
+      {kindTabs}
+
+      <div className="createdline meta">
+        {isNew
+          ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
+          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {new Date(f.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+            {f.source === 'coach' ? ', with Miles' : ''}
+            {sessionOf(ctx, f.source_iteration_id) ? <>, from {sessionOf(ctx, f.source_iteration_id)}</> : ''}.</>}
+        {isNew && <MilesDraftButton ctx={ctx} kind={f.kind} form={f} />}
+      </div>
+      <label className="fl" htmlFor="it-title">{L.one}</label>
+      <input id="it-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus={isNew}
+        placeholder={{ commitment: 'What, in a few words', rock: 'A milestone due this quarter', goal: 'A target on a measure',
+          issue: 'What is in the way, or worth deciding', decision: 'What was decided' }[f.kind]} />
+
+      <div className="grid2">
+        <div>
+          <label className="fl" htmlFor="it-owner">{f.kind === 'issue' ? 'Owns solving it' : f.kind === 'decision' ? 'Decided by' : 'Owner'}</label>
+          <OwnerSelect ctx={ctx} id="it-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+        </div>
+        {['commitment', 'rock'].includes(f.kind) && (
+          <div>
+            <label className="fl" htmlFor="it-due">{f.kind === 'rock' ? 'Due (inside the quarter)' : 'By when'}</label>
+            <input id="it-due" type="date" className="field" value={f.due_on ?? ''} onChange={set('due_on')} />
+          </div>
+        )}
+        {f.kind === 'issue' && (
+          <div>
+            <label className="fl" htmlFor="it-type">Type</label>
+            <select id="it-type" className="field" value={f.issue_type ?? 'blocker'} onChange={set('issue_type')}>
+              <option value="blocker">Blocker</option><option value="idea">Idea</option><option value="insight">Insight</option>
+            </select>
+          </div>
+        )}
+        {f.kind === 'issue' && (
+          <div>
+            <label className="fl" htmlFor="it-prio">Priority</label>
+            <select id="it-prio" className="field" value={f.priority ?? ''} onChange={(e) => setF({ ...f, priority: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Not set</option><option value="1">H · High</option><option value="2">M · Medium</option><option value="3">L · Low</option>
+            </select>
+          </div>
+        )}
+        {f.kind === 'goal' && (
+          <div>
+            <label className="fl" htmlFor="it-period">Horizon</label>
+            <select id="it-period" className="field" value={f.period_kind ?? 'year'} onChange={set('period_kind')}>
+              <option value="quarter">This quarter</option><option value="year">This year</option><option value="three_year">Three years</option>
+            </select>
+          </div>
+        )}
+        {!isNew && (
+          <div>
+            <label className="fl" htmlFor="it-state">State</label>
+            <select id="it-state" className="field" value={f.state} onChange={set('state')}>
+              {(STATES[f.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            </select>
+          </div>
+        )}
+
+      </div>
+
+      {f.kind === 'rock' && initiatives.length > 0 && (
+        <>
+          <label className="fl" htmlFor="it-init">{labels.initiative.one} it moves</label>
+          <select id="it-init" className="field" value={f.initiative_id ?? ''} onChange={(e) => setF({ ...f, initiative_id: e.target.value, theme_id: themeOf(e.target.value) })}>
+            <option value="">Choose…</option>
+            {themes.map((t) => (
+              <optgroup key={t.id} label={t.title}>
+                {initiatives.filter((i) => i.theme_id === t.id && (i.is_default || i.state === 'open')).map((i) => (
+                  <option key={i.id} value={i.id}>{i.is_default ? `${t.title} (no ${labels.initiative.one.toLowerCase()} yet)` : `${i.title} · ${i.year}`}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </>
+      )}
+      {f.kind === 'issue' && <TiedTo ctx={ctx} labels={labels} f={f} setF={setF} themes={themes} initiatives={initiatives} items={items} />}
+      {f.kind === 'goal' && themes.length > 0 && (
+        <>
+          <label className="fl" htmlFor="it-theme">{labels.theme.one}</label>
+          <select id="it-theme" className="field" value={f.theme_id ?? ''} onChange={set('theme_id')}>
+            <option value="">None yet</option>
+            {themes.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+          </select>
+        </>
+      )}
+      {f.kind === 'commitment' && <Toward ctx={ctx} labels={labels} f={f} setF={setF} parents={parents} />}
+      {f.kind !== 'commitment' && parents.length > 0 && (
+        <>
+          <label className="fl" htmlFor="it-parent">{f.kind === 'decision' ? 'Solves' : 'Under'}, optional</label>
+          <select id="it-parent" className="field" value={f.parent_id ?? ''} onChange={set('parent_id')}>
+            <option value="">Nothing</option>
+            {parents.map((p) => <option key={p.id} value={p.id}>{labels[p.kind].one}: {p.title}</option>)}
+          </select>
+        </>
+      )}
+      {f.kind === 'rock' && (
+        <>
+          <label className="fl" htmlFor="it-done">Done means</label>
+          <input id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />
+        </>
+      )}
+      {f.kind === 'goal' && (
+        <div className="grid2">
+          <div>
+            <label className="fl" htmlFor="it-measure">Measure</label>
+            <select id="it-measure" className="field" value={f.measure_id ?? ''} onChange={set('measure_id')}>
+              <option value="">None</option>
+              {(ctx.measures ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="fl" htmlFor="it-target">Target</label>
+            <input id="it-target" className="field" value={f.target ?? ''} onChange={set('target')} placeholder="e.g. 48,000 or more" />
+          </div>
+        </div>
+      )}
+
+      {['decision', 'commitment'].includes(f.kind) && (
+        <>
+          <label className="fl" htmlFor="it-behavior">{ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1)} it practices, optional</label>
+          <select id="it-behavior" className="field" value={f.behavior_ids?.[0] ?? ''} onChange={(e) => setF({ ...f, behavior_ids: e.target.value ? [e.target.value] : [] })}>
+            <option value="">None</option>
+            {(ctx.behaviors ?? []).filter((b) => !b.archived).map((b) => <option key={b.id} value={b.id}>{String(b.number).padStart(2, '0')} {b.title}</option>)}
+          </select>
+          <p className="meta">Counts as practiced when {f.kind === 'commitment' ? 'this commitment is done' : `the ${labels.issue.one.toLowerCase()} it solves is closed`}.</p>
+        </>
+      )}
+
+      <label className="fl" htmlFor="it-level">Who can see it</label>
+      <select id="it-level" className="field" value={f.level} onChange={set('level')}>
+        {LEVELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      <p className="meta">Admins, the champion, and leaders on the owner's team always can.</p>
+
+      <label className="fl">{f.kind === 'issue' ? 'Description' : 'Details'}, optional</label>
+      <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}
+        placeholder={f.kind === 'issue' ? 'The decision in one sentence, what you have tried, what you think, what you want from the group' : ''} />
+      {f.kind === 'decision' && <p className="meta">Say why, and the options set aside.</p>}
+
+      {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
+      {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
+      {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
+      {!isNew && events && (
+        <div className="history">
+          <div className="fl">History</div>
+          {events.map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function HistoryLine({ ctx, e }) {
+  const who = personName(ctx, e.by) || 'The system';
+  const when = new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email' : '';
+  const text = {
+    created: 'created it',
+    state: `changed it from ${e.from_val} to ${e.to_val}`,
+    due: `moved the date from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}${e.in_time === false ? ' (after the date had passed)' : ''}`,
+    owner: `handed it from ${personName(ctx, e.from_val) || 'nobody'} to ${personName(ctx, e.to_val) || 'nobody'}`,
+    track: `marked it ${e.to_val === 'on' ? 'on track' : e.to_val === 'off' ? 'off track' : 'not set'}`,
+    title: `renamed it from "${e.from_val}"`,
+    body: 'edited the details'
+  }[e.kind] ?? e.kind;
+  return <div className="meta histline">{when} · {who} {text}{via}</div>;
+}
+
+/** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */
+export function sessionOf(ctx, iterationId) {
+  if (!iterationId) return null;
+  const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
+  if (!it) return 'a session';
+  const name = it.ritual?.name ?? (ctx.rituals ?? []).find((r) => r.id === it.ritual_id)?.name ?? 'a session';
+  return `${name}, ${new Date(it.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
+/** What an issue is tied to: a theme, an initiative, a rock or a measure. */
+function TiedTo({ ctx, labels, f, setF, themes, initiatives, items }) {
+  const rocks = (items ?? []).filter((x) => x.kind === 'rock' && isOpen(x));
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
+  const realInit = (id) => initiatives.find((i) => i.id === id && !i.is_default);
+  const value = f.parent_id ? `r:${f.parent_id}` : f.measure_id ? `m:${f.measure_id}`
+    : f.initiative_id && realInit(f.initiative_id) ? `i:${f.initiative_id}` : f.theme_id ? `t:${f.theme_id}` : '';
+  const pickTie = (v) => {
+    const [k, id] = v ? v.split(':') : [null, null];
+    const next = { ...f, parent_id: null, measure_id: null, initiative_id: null, theme_id: null };
+    if (k === 't') next.theme_id = id;
+    if (k === 'i') { next.initiative_id = id; next.theme_id = initiatives.find((i) => i.id === id)?.theme_id ?? null; }
+    if (k === 'r') { next.parent_id = id; next.theme_id = rocks.find((x) => x.id === id)?.theme_id ?? null; }
+    if (k === 'm') { next.measure_id = id; next.theme_id = measures.find((x) => x.id === id)?.theme_id ?? null; }
+    setF(next);
+  };
+  const inits = initiatives.filter((i) => !i.is_default && i.state === 'open');
+  return (
+    <>
+      <label className="fl" htmlFor="it-tied">Tied to, optional; it can be set later</label>
+      <select id="it-tied" className="field" value={value} onChange={(e) => pickTie(e.target.value)}>
+        <option value="">Nothing yet</option>
+        {themes.length > 0 && <optgroup label={labels.theme.many}>{themes.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.title}</option>)}</optgroup>}
+        {inits.length > 0 && <optgroup label={labels.initiative.many}>{inits.map((i) => <option key={i.id} value={`i:${i.id}`}>{i.title}</option>)}</optgroup>}
+        {rocks.length > 0 && <optgroup label={labels.rock.many}>{rocks.map((x) => <option key={x.id} value={`r:${x.id}`}>{x.title}</option>)}</optgroup>}
+        {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
+      </select>
+    </>
+  );
+}
+
+const DRAFT_KEYS = ['title', 'name', 'body', 'due_on', 'issue_type', 'done_means', 'success_outcome', 'description', 'unit', 'note'];
+
+/**
+ * Draft with Miles: opens Miles beside the form to ask what you need. Miles
+ * asks before it assumes, and its card can put the draft into this form.
+ * Styled like the Miles button in the top bar.
+ */
+export function MilesDraftButton({ ctx, kind, form }) {
+  if (!ctx.openMilesDraft) return null;
+  const labels = labelsFor(ctx.org);
+  const soFar = {};
+  for (const k of DRAFT_KEYS) if (form?.[k]) soFar[k] = String(form[k]).replace(/<[^>]+>/g, ' ').slice(0, 400);
+  if (form?.owner_id) soFar.owner = personName(ctx, form.owner_id);
+  if (form?.theme_id) soFar.theme = ctx.strategy?.themes?.find((t) => t.id === form.theme_id)?.title;
+  if (form?.initiative_id) soFar.initiative = ctx.strategy?.initiatives?.find((t) => t.id === form.initiative_id && !t.is_default)?.title;
+  if (form?.priority) soFar.priority = PRIORITY[form.priority];
+  return (
+    <button type="button" className="topbtn milesbtn draftmiles" onClick={() => ctx.openMilesDraft({ kind, label: labels[kind]?.one ?? kind, form: soFar })}
+      title="Opens Miles beside this form. Tell it what you need; it asks before it assumes, and its card can fill the form. Nothing is saved until you press Save.">
+      <span className="milesmark" aria-hidden="true">M</span>
+      <span className="tlabel">Draft with Miles</span>
+    </button>
+  );
+}
+
+/** What a commitment is toward: a rock, issue or decision, or a measure. */
+function Toward({ ctx, labels, f, setF, parents }) {
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
+  const value = f.parent_id ? `p:${f.parent_id}` : f.measure_id ? `m:${f.measure_id}` : '';
+  const pick = (v) => {
+    const [k, id] = v ? v.split(':') : [null, null];
+    setF({ ...f, parent_id: k === 'p' ? id : null, measure_id: k === 'm' ? id : null });
+  };
+  const group = (kind) => parents.filter((p) => p.kind === kind);
+  return (
+    <>
+      <label className="fl" htmlFor="it-parent">Toward, optional</label>
+      <select id="it-parent" className="field" value={value} onChange={(e) => pick(e.target.value)}>
+        <option value="">Nothing</option>
+        {['rock', 'issue', 'decision'].filter((k) => group(k).length).map((k) => (
+          <optgroup key={k} label={labels[k].many}>{group(k).map((p) => <option key={p.id} value={`p:${p.id}`}>{p.title}</option>)}</optgroup>
+        ))}
+        {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
+      </select>
+    </>
+  );
+}
+
+const PRIO_NAME = { 1: 'H', 2: 'M', 3: 'L' };
+
+/**
+ * What hangs off something you're viewing: its open issues, the decisions
+ * that solve an issue, and the commitments toward it. Each row shows its key
+ * fields and opens its details.
+ *   to: { theme | initiative | rock | measure | issue | decision: id }
+ *   show: which kinds to list, from 'issue', 'decision', 'commitment'
+ */
+export function LinkedItems({ ctx, to, show, quiet = false }) {
+  const labels = labelsFor(ctx.org);
+  const [open, setOpen] = useState(null);
+  const all = ctx.items ?? [];
+  const [k, id] = Object.entries(to)[0] ?? [];
+  if (!id) return null;
+  const linked = (i) => (
+    k === 'theme' ? i.theme_id === id
+      : k === 'initiative' ? i.initiative_id === id
+        : k === 'measure' ? i.measure_id === id
+          : i.parent_id === id);
+  const lists = show.map((kind) => {
+    let rows = all.filter((i) => i.kind === kind && linked(i));
+    if (kind === 'issue') rows = rows.filter(isOpen).sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
+    if (kind === 'commitment') rows = rows.sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || String(a.due_on).localeCompare(String(b.due_on)));
+    if (kind === 'decision') rows = rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { kind, rows };
+  });
+  if (quiet && lists.every((l) => !l.rows.length)) return null;
+  const days = (i) => Math.max(0, Math.round((Date.now() - new Date(i.created_at)) / 86400000));
+  // A new one starts already linked to what you're viewing.
+  const themeOfThing = () => {
+    if (k === 'theme') return id;
+    if (k === 'initiative') return (ctx.strategy?.initiatives ?? []).find((x) => x.id === id)?.theme_id ?? null;
+    if (k === 'measure') return (ctx.measures ?? []).find((x) => x.id === id)?.theme_id ?? null;
+    return all.find((x) => x.id === id)?.theme_id ?? null;
+  };
+  const seedFor = (kind) => {
+    const seed = { kind, level: 'org', theme_id: themeOfThing() };
+    if (k === 'initiative') seed.initiative_id = id;
+    else if (k === 'measure') seed.measure_id = id;
+    else if (k !== 'theme') seed.parent_id = id;
+    return seed;
+  };
+
+  return (
+    <div className="linked">
+      {lists.map(({ kind, rows }) => (
+        <div key={kind} className="linkedset">
+          <div className="linkedhead">
+            <span className="fl">{kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} ({rows.length})</span>
+            <button type="button" className="xlink" onClick={() => setOpen({ seed: seedFor(kind) })}>+ {labels[kind].one}</button>
+          </div>
+          {!rows.length
+            ? <p className="meta">None yet.</p>
+            : (
+              <table className="mtable ptable linkedtable">
+                <thead>
+                  <tr>
+                    <th>{labels[kind].one}</th>
+                    {kind === 'issue' && <><th>Priority</th><th>Owns solving it</th><th>Days open</th></>}
+                    {kind === 'decision' && <><th>Decided by</th><th>Decided</th></>}
+                    {kind === 'commitment' && <><th>Owner</th><th>Due</th></>}
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((i) => (
+                    <tr key={i.id}>
+                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button></td>
+                      {kind === 'issue' && <>
+                        <td>{i.priority ? <span className={`prio p-${PRIO_NAME[i.priority]}`}>{PRIO_NAME[i.priority]}</span> : <span className="gap">&mdash;</span>}</td>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{days(i)}</td>
+                      </>}
+                      {kind === 'decision' && <>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{fmtDay(String(i.created_at).slice(0, 10))}</td>
+                      </>}
+                      {kind === 'commitment' && <>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{fmtDay(i.due_on)}</td>
+                      </>}
+                      <td><StateChip item={i} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </div>
+      ))}
+      {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
+        onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
+    </div>
+  );
+}

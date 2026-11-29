@@ -1,0 +1,363 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Rich } from './RichText.jsx';
+export { MilesButton } from './MilesButton.jsx';
+import {
+  askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
+  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
+  saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior
+} from '../lib/api.js';
+import { ItemDialog, labelsFor, personName, fmtDay } from './items.jsx';
+import { weekEnding, todayISO, CODES } from '../lib/periods.js';
+
+/**
+ * Miles, the coach: a button at the far right of the top bar that opens a
+ * panel beside any page (full screen on a phone). Conversations are private.
+ * Miles starts from the page you're on, so on a behavior you can just ask
+ * about "this one".
+ */
+
+// [[b:3]] and [[r:R2]] in an answer become links into the portal. They are
+// written as links to a placeholder address so the shared formatter keeps
+// them, then caught on click.
+const REF_HOST = 'https://miles.ref/';
+
+function withLinks(text, ctx) {
+  const byNum = new Map((ctx.behaviors ?? []).map((b) => [Number(b.number), b]));
+  const find = (rows, ref) => ref.length >= 6 && (rows ?? []).find((x) => String(x.id).startsWith(ref.toLowerCase()));
+  return String(text ?? '').replace(/\[\[(b|r|i|t|n):\s*([A-Za-z0-9]+)\]\]/g, (m, kind, ref) => {
+    if (kind === 'b') {
+      const b = byNum.get(Number(ref));
+      return b ? `[${String(b.number).padStart(2, '0')} ${b.title}](${REF_HOST}b/${b.id})` : m;
+    }
+    if (kind === 'r') {
+      const r = find(ctx.rituals, ref);
+      return r ? `[${r.name}](${REF_HOST}r/${r.id})` : m;
+    }
+    if (kind === 'i') {
+      const i = find(ctx.items, ref);
+      return i ? `[${i.title}](${REF_HOST}i/${i.id})` : 'an item you can no longer see';
+    }
+    const s = find(kind === 't' ? ctx.strategy?.themes : ctx.strategy?.initiatives, ref);
+    return s ? `[${s.title}](${REF_HOST}x/${s.id})` : m;
+  });
+}
+
+/* ------------------------------------------------------------ cards */
+
+// Words that changed, marked, so a long rule shows what is different.
+function diffWords(from, to) {
+  const a = String(from ?? '').split(/(\s+)/), b = String(to ?? '').split(/(\s+)/);
+  const n = a.length, m = b.length;
+  if (n * m > 40000) return [{ t: to, add: true }];
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  const push = (t, kind) => { const last = out[out.length - 1]; if (last && last.kind === kind) last.t += t; else out.push({ t, kind }); };
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { push(a[i], 'same'); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) { push(a[i], 'del'); i++; } else { push(b[j], 'add'); j++; }
+  }
+  while (i < n) push(a[i++], 'del');
+  while (j < m) push(b[j++], 'add');
+  return out;
+}
+
+function Diff({ from, to }) {
+  return (
+    <p className="mdiff">
+      {diffWords(from, to).map((p, k) => p.kind === 'same' ? <span key={k}>{p.t}</span>
+        : p.kind === 'add' ? <ins key={k}>{p.t}</ins> : <del key={k}>{p.t}</del>)}
+    </p>
+  );
+}
+
+const FIELD_LABEL = { state: 'State', due_on: 'Due', owner_id: 'Owner', title: 'Title', week_code: 'This week', theme_id: 'Theme' };
+
+function showValue(ctx, k, v) {
+  if (v === null || v === undefined || v === '') return 'none';
+  if (k === 'owner_id') return personName(ctx, v);
+  if (k === 'due_on') return fmtDay(v);
+  if (k === 'theme_id') return ctx.strategy?.themes?.find((t) => t.id === v)?.title ?? 'a theme';
+  if (k === 'week_code') return CODES[v]?.label ?? 'none';
+  return String(v);
+}
+
+// A rock's weekly code is its own record; everything else goes through coach_update_item.
+async function applyItem(ctx, id, changes) {
+  const { week_code: code, ...rest } = changes;
+  if (Object.keys(rest).length) await coachUpdateItem(id, rest);
+  if (code !== undefined) await setItemWeek(ctx.org.id, id, weekEnding(todayISO()), code || null);
+}
+
+/** One proposed change: Save makes it as you; Undo puts it back. */
+function ActionCard({ ctx, action, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const labels = labelsFor(ctx.org);
+  const run = async (fn, status, extra = {}) => {
+    setBusy(true); setErr('');
+    try { await fn(); onChange({ ...action, ...extra, status }); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const a = action;
+
+  const apply = () => {
+    if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await ctx.reload(); }, 'saved');
+    if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.to); await ctx.reload(); }, 'saved');
+    if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.changes); await ctx.refreshItems(); }, 'saved');
+    // Anything new is created as you; its id is kept so Undo can remove it.
+    const create = (fn, after) => {
+      let created = null;
+      return run(async () => { created = await fn(); await after(); }, 'saved').then(() => created && onChange({ ...a, status: 'saved', createdId: created.id }));
+    };
+    if (a.type === 'item_new') return create(() => saveItem(ctx.org.id, a.row), ctx.refreshItems);
+    if (a.type === 'theme_new') return create(() => saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length }), ctx.refreshItems);
+    if (a.type === 'initiative_new') return create(() => saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id }), ctx.refreshItems);
+    if (a.type === 'measure_new') return create(() => createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length }), ctx.refreshItems);
+    if (a.type === 'behavior_new') {
+      const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
+      return create(() => createBehavior(ctx.org.id, { ...a.row, number }), ctx.reload);
+    }
+  };
+  const undo = () => {
+    if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.from, a.to); await ctx.reload(); }, 'undone');
+    if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.from); await ctx.reload(); }, 'undone');
+    if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.before); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'item_new') return run(async () => { await deleteItem(a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'theme_new') return run(async () => { await deleteStrategy('themes', a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'initiative_new') return run(async () => { await deleteStrategy('initiatives', a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'measure_new') return run(async () => { await deleteMeasure(a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
+  };
+
+  // A matching New form is open: the card can fill it instead of saving.
+  const cardKind = a.type === 'item_new' ? a.row?.kind : { theme_new: 'theme', initiative_new: 'initiative', measure_new: 'measure' }[a.type];
+  const formKind = ctx.draftTarget && cardKind && ctx.draftTarget.kind === cardKind ? cardKind : null;
+  const NEW_HEAD = { theme_new: labels.theme.one, initiative_new: labels.initiative.one, measure_new: labels.measure.one, behavior_new: ctx.term?.One ?? 'Behavior' };
+  const head = NEW_HEAD[a.type] ? `New ${NEW_HEAD[a.type].toLowerCase()}`
+    : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
+    : a.type === 'item_update' ? `${labels[a.kind]?.one ?? 'Item'}: ${a.label}`
+      : `${a.label} · ${a.fieldName}`;
+
+  return (
+    <div className={`mcard s-${a.status}`}>
+      <div className="mcardhead">{head}</div>
+      {(a.type === 'behavior' || a.type === 'ritual') && <Diff from={a.from} to={a.to} />}
+      {a.type === 'item_update' && (
+        <ul className="mchanges">
+          {Object.keys(a.changes).map((k) => (
+            <li key={k}><span className="meta">{FIELD_LABEL[k] ?? k}</span> <del>{showValue(ctx, k, a.before[k])}</del> → <ins>{showValue(ctx, k, a.changes[k])}</ins></li>
+          ))}
+        </ul>
+      )}
+      {NEW_HEAD[a.type] && (
+        <ul className="mchanges">
+          <li><b>{a.row.title ?? a.row.name}</b></li>
+          {a.themeTitle && <li><span className="meta">{labels.theme.one}</span> {a.themeTitle}</li>}
+          {a.row.success_outcome && <li><span className="meta">3-year outcome</span> {a.row.success_outcome}</li>}
+          {a.row.done_means && <li><span className="meta">Done looks like</span> {a.row.done_means}</li>}
+          {a.row.year && <li><span className="meta">Year</span> {a.row.year}</li>}
+          {a.row.unit && <li><span className="meta">Unit</span> {a.row.unit} · {a.row.direction === 'down' ? 'lower' : 'higher'} is better</li>}
+          {a.row.description && <li><span className="meta">{a.type === 'behavior_new' ? 'Description' : 'What it covers'}</span> {a.row.description}</li>}
+          {a.row.hard_rule && <li><span className="meta">Rule</span> {a.row.hard_rule}</li>}
+          {a.row.failure_state && <li><span className="meta">Failure looks like</span> {a.row.failure_state}</li>}
+          {a.row.note && <li><span className="meta">Counted</span> {a.row.note}</li>}
+          {a.row.owner_id && <li><span className="meta">Owner</span> {personName(ctx, a.row.owner_id)}</li>}
+        </ul>
+      )}
+      {a.type === 'item_new' && (
+        <ul className="mchanges">
+          <li><b>{a.row.title}</b></li>
+          {a.row.due_on && <li><span className="meta">Due</span> {fmtDay(a.row.due_on)}</li>}
+          <li><span className="meta">Owner</span> {personName(ctx, a.row.owner_id)}</li>
+          {a.row.theme_id && <li><span className="meta">{labels.theme.one}</span> {showValue(ctx, 'theme_id', a.row.theme_id)}</li>}
+        </ul>
+      )}
+      {a.reason && a.status === 'proposed' && <p className="meta">{a.reason}</p>}
+      {err && <p className="milesErr">{err}</p>}
+      <div className="mcardbtns">
+        {a.status === 'proposed' && <>
+          {formKind && (
+            <button className="btn small" onClick={() => { ctx.draftTarget.fill(a.row); onChange({ ...a, status: 'used' }); }}
+              title="Puts this into the form you have open. Nothing is saved until you press Save there.">Put in the form</button>
+          )}
+          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button className="btn ghost small" onClick={() => onChange({ ...a, status: 'declined' })} disabled={busy}>Not now</button>
+        </>}
+        {a.status === 'saved' && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
+        {a.status === 'undone' && <span className="mstatus">Undone</span>}
+        {a.status === 'declined' && <span className="mstatus">Not saved</span>}
+        {a.status === 'used' && <span className="mstatus ok">In the form. Check it, then Save there.</span>}
+      </div>
+    </div>
+  );
+}
+
+const STARTERS = [
+  'Which of our behaviors does the record show we live least?',
+  'What matters most for me this week?',
+  'Suggest one change to a ritual that would help.',
+  'Help us write a new behavior.'
+];
+
+export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }) {
+  const [threads, setThreads] = useState([]);
+  const [threadId, setThreadId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [usage, setUsage] = useState(null);
+  const [showPast, setShowPast] = useState(false);
+  const [openItem, setOpenItem] = useState(null);
+  const endRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    listMilesThreads().then(setThreads).catch(() => {});
+    getAiUsage(ctx.org.id).then(setUsage).catch(() => {});
+    inputRef.current?.focus();
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages, busy]);
+
+  // Draft with Miles, from a New form: a fresh conversation, started for you to finish.
+  useEffect(() => {
+    if (!draft) return;
+    setThreadId(null); setMessages([]); setErr(''); setShowPast(false);
+    const t = draft.form?.title || draft.form?.name;
+    setText(`Help me draft a new ${String(draft.label).toLowerCase()}${t ? `: "${t}"` : ''}. `);
+    setTimeout(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 50);
+  }, [draft?.n]);
+
+  const openThread = async (id) => {
+    setShowPast(false); setErr('');
+    setThreadId(id);
+    setMessages(await getMilesThread(id));
+  };
+
+  const fresh = () => { setThreadId(null); setMessages([]); setErr(''); setShowPast(false); inputRef.current?.focus(); };
+
+  const send = async (q) => {
+    const message = (q ?? text).trim();
+    if (!message || busy) return;
+    setErr(''); setText(''); setBusy(true);
+    setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
+    try {
+      const formOpen = draft && ctx.draftTarget?.kind ? { kind: ctx.draftTarget.kind, label: draft.label, form: draft.form } : undefined;
+      const r = await askMiles({ thread_id: threadId, message, page: { ...page, draft: formOpen }, org_id: ctx.org.id });
+      setThreadId(r.thread_id);
+      setMessages((m) => [...m, r.message]);
+      if (r.usage) setUsage(r.usage);
+      if (!threadId) listMilesThreads().then(setThreads).catch(() => {});
+    } catch (e) {
+      setErr(e.message || String(e));
+      setMessages((m) => m.slice(0, -1));
+      setText(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rate = async (msg, rating) => {
+    const next = msg.rating === rating ? null : rating;
+    setMessages((m) => m.map((x) => (x.id === msg.id ? { ...x, rating: next } : x)));
+    try { await rateMilesMessage(msg.id, next); } catch { /* a rating is a nicety */ }
+  };
+
+  // Links into the record open the page and leave the panel where it is.
+  // A card's new status is kept with the message, so it shows the same next time.
+  const changeAction = (msg, idx, next) => {
+    const actions = (msg.actions ?? []).map((a, k) => (k === idx ? next : a));
+    setMessages((m) => m.map((x) => (x.id === msg.id ? { ...x, actions } : x)));
+    setMilesActions(msg.id, actions).catch(() => {});
+  };
+
+  const follow = (e) => {
+    const a = e.target.closest('a');
+    if (!a || !a.href.startsWith(REF_HOST)) return;
+    e.preventDefault();
+    const [kind, id] = a.href.slice(REF_HOST.length).split('/');
+    if (kind === 'b') ctx.openBehavior(id);
+    if (kind === 'r') ctx.openRecord('ritual', id);
+    if (kind === 'i') { const it = (ctx.items ?? []).find((x) => x.id === id); if (it) setOpenItem(it); return; }
+    if (kind === 'x') ctx.goto('execute');
+    if (window.matchMedia('(max-width:540px)').matches) onClose();
+  };
+
+  const left = usage && usage.allowance > 0 ? Math.max(0, 1 - usage.spent / usage.allowance) : null;
+
+  return (
+    <aside id="miles-panel" className="milespanel" aria-label={name}>
+      <div className="mileshead">
+        <div>
+          <div className="milestitle">{name}</div>
+          <div className="milessub">Your culture coach · private to you</div>
+        </div>
+        <div className="milestools">
+          {threads.length > 0 && (
+            <button className="btn ghost small" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>Past</button>
+          )}
+          {messages.length > 0 && <button className="btn ghost small" onClick={fresh}>New</button>}
+          <button className="btn ghost small" onClick={onClose} aria-label={`Close ${name}`}>✕</button>
+        </div>
+      </div>
+
+      {showPast && (
+        <div className="milespast">
+          {threads.map((t) => (
+            <button key={t.id} className="mi" aria-current={t.id === threadId ? 'true' : undefined} onClick={() => openThread(t.id)}>
+              <span className="pt">{t.title || 'Conversation'}</span>
+              <span className="pd">{new Date(t.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {draft && ctx.draftTarget && (
+        <p className="milesdraftnote">Drafting a new {String(draft.label).toLowerCase()} for the form. Tell {name} what you need; it asks before it assumes, and its card can fill the form.</p>
+      )}
+      <div className="milesbody" onClick={follow}>
+        {messages.length === 0 && !busy && (
+          <div className="milesintro">
+            <p>Ask about your {ctx.term?.many ?? 'behaviors'}, rituals, recognition or the pulse. I read only what you can see, and I talk about teams and patterns, never about other people.</p>
+            <div className="milesstarters">
+              {STARTERS.map((s) => <button key={s} className="starter" onClick={() => send(s)}>{s}</button>)}
+            </div>
+          </div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={`mmsg ${m.role}`}>
+            {m.role === 'assistant' ? <Rich text={withLinks(m.content, ctx)} /> : <p>{m.content}</p>}
+            {m.role === 'assistant' && (m.actions ?? []).map((a, k) => (
+              <ActionCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
+            ))}
+            {m.role === 'assistant' && !String(m.id).startsWith('local') && (
+              <div className="mrate">
+                <button aria-pressed={m.rating === 1} title="Helpful" onClick={() => rate(m, 1)}>👍</button>
+                <button aria-pressed={m.rating === -1} title="Not helpful" onClick={() => rate(m, -1)}>👎</button>
+              </div>
+            )}
+          </div>
+        ))}
+        {busy && <div className="mmsg assistant thinking" aria-live="polite">{name} is thinking…</div>}
+        {err && <p className="milesErr" role="alert">{err}</p>}
+        <div ref={endRef} />
+      </div>
+
+      <form className="milesask" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <textarea ref={inputRef} rows={2} value={text} placeholder={`Ask ${name}…`} aria-label={`Ask ${name}`}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <button className="btn" disabled={busy || !text.trim()}>Ask</button>
+      </form>
+      {left !== null && left < 0.2 && (
+        <p className="milesmeter">{left === 0 ? "This month's allowance is used up." : "Your organization has used most of this month's allowance."}</p>
+      )}
+      {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items}
+        onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
+    </aside>
+  );
+}

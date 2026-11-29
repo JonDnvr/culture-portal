@@ -5,30 +5,77 @@ import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 
 const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
+const Execute = lazy(() => import('./views/Execute.jsx'));
+// (Execute, the trophy wall and Commitments are also fetched when idle; see SCREENS.)
+const MyCommitments = lazy(() => import('./views/Commitments.jsx'));
 import {
   getSession, onAuthChange, signOut,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
-  getPulseStatus, getPulseSpreadByRound,
+  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures,
   resetLocalData, ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
 import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost } from './components/ui.jsx';
-import { DraftsDialog, draftCount } from './views/RecordEditor.jsx';
+// The drafts dialog pulls in every record form; it loads when opened.
+const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
+const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
-import Clarity from './views/Clarity.jsx';
-import Behavior from './views/Behavior.jsx';
-import Cadence from './views/Cadence.jsx';
-import Connection, { ShareHost } from './views/Connection.jsx';
-import { StoryPage, RecognitionPage, IterationPage, RitualPage, PlacementPage } from './views/Details.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
-import SignIn, { SetNewPassword } from './views/SignIn.jsx';
+import { MilesButton } from './components/MilesButton.jsx';
+import { labelsFor, owedCount } from './lib/itemCore.js';
+
+// Every other screen loads on first visit, and is fetched in the background
+// once the portal is idle, so moving between screens stays instant.
+const SCREENS = {
+  clarity: () => import('./views/Clarity.jsx'),
+  behavior: () => import('./views/Behavior.jsx'),
+  cadence: () => import('./views/Cadence.jsx'),
+  connection: () => import('./views/Connection.jsx'),
+  details: () => import('./views/Details.jsx'),
+  miles: () => import('./components/Miles.jsx'),
+  execute: () => import('./views/Execute.jsx'),
+  wall: () => import('./views/TrophyWall.jsx'),
+  commitments: () => import('./views/Commitments.jsx')
+};
+const Clarity = lazy(SCREENS.clarity);
+const Behavior = lazy(SCREENS.behavior);
+const Cadence = lazy(SCREENS.cadence);
+const Connection = lazy(SCREENS.connection);
+const MilesPanel = lazy(SCREENS.miles);
+const detailPage = (name) => lazy(() => SCREENS.details().then((m) => ({ default: m[name] })));
+const StoryPage = detailPage('StoryPage');
+const RecognitionPage = detailPage('RecognitionPage');
+const IterationPage = detailPage('IterationPage');
+const RitualPage = detailPage('RitualPage');
+const PlacementPage = detailPage('PlacementPage');
+const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const SignIn = lazy(() => import('./views/SignIn.jsx'));
+const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
+function prefetchScreens() {
+  const go = () => Object.values(SCREENS).forEach((load) => load().catch(() => {}));
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 2500);
+}
+
+/** Opens the share dialog when a story or recognition asks for it; the dialog loads then. */
+function ShareHost({ ctx }) {
+  const [open, setOpen] = useState(null);
+  const toast = useToast();
+  useEffect(() => {
+    const on = (e) => setOpen(e.detail);
+    window.addEventListener('cp-share', on);
+    return () => window.removeEventListener('cp-share', on);
+  }, []);
+  if (!open) return null;
+  return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
+}
 
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
 const EDITORS = ['admin', 'champion', 'owner'];
@@ -39,12 +86,14 @@ const NAV = [
   { id: 'home', label: 'Home', short: 'Home', sub: 'This week', roles: ALL_ROLES },
   { id: 'clarity', label: 'Name', short: 'Name', sub: (t) => `The ${t.many}`, roles: ALL_ROLES },
   { id: 'cadence', label: 'Practice', short: 'Practice', sub: 'Rituals, systems', roles: ALL_ROLES },
+  { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Work & results', roles: ALL_ROLES },
   { id: 'connection', label: 'Recognize', short: 'Recognize', sub: 'Recognition, stories', roles: ALL_ROLES },
-  { id: 'conviction', label: 'Track', short: 'Track', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
+  { id: 'conviction', label: 'Survey', short: 'Survey', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
 ];
 
 // In the header, beside your name: Awards, then Admin.
 const FOOT = [
+  { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'wall', label: 'Awards', roles: ALL_ROLES },
   { id: 'admin', label: 'Admin', roles: EDITORS }
 ];
@@ -52,6 +101,15 @@ const FOOT = [
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
+
+  componentDidCatch(error) {
+    if (!/dynamically imported module|Importing a module script failed|Loading chunk/i.test(String(error?.message))) return;
+    const last = Number(sessionStorage.getItem('cp-reloaded') || 0);
+    if (Date.now() - last > 30000) {
+      sessionStorage.setItem('cp-reloaded', String(Date.now()));
+      window.location.reload();
+    }
+  }
 
   render() {
     if (!this.state.error) return this.props.children;
@@ -129,6 +187,13 @@ function App() {
   }, []);
   const [error, setError] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [milesOpen, setMilesOpen] = useState(false);
+  // A New form asked Miles to help draft it; the form registers where a draft goes.
+  const [milesDraft, setMilesDraft] = useState(null);
+  const [draftTarget, setDraftTarget] = useState(null);
+  useEffect(() => { document.body.classList.toggle('miles-open', milesOpen); }, [milesOpen]);
+  // Once someone is signed in to an organization, fetch the other screens while idle.
+  useEffect(() => { if (session && org) prefetchScreens(); }, [!!session, !!org]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -174,7 +239,8 @@ function App() {
       const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
-        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread] = await Promise.all([
+        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
+        items, strategy, measures] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -182,10 +248,11 @@ function App() {
         soft(listIterations(org.id, WITH_DRAFTS), []), soft(listRecognitions(org.id, WITH_DRAFTS), []),
         soft(listStories(org.id, WITH_DRAFTS), []),
         soft(listMyFluencyMarks(org.id), []),
-        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), [])
+        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
+        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), [])
       ]);
       setData({
-        values, systems, behaviors, rituals, categories, people, teams, awardTypes,
+        values, systems, behaviors, rituals, categories, people, teams, awardTypes, items, strategy, measures,
         grants: published(grants),
         activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
           fluencyMarks, pulseStatus, pulseSpread },
@@ -232,13 +299,13 @@ function App() {
     }));
   }, [org]);
 
-  if (!session) { navRef.current = null; return <><SignIn /><ConfirmHost /></>; }
+  if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
-    <SetNewPassword onDone={() => {
+    <Suspense fallback={null}><SetNewPassword onDone={() => {
       setRecovering(false);
       // Drop the reset markers so a reload does not ask again.
       window.history.replaceState(null, '', window.location.pathname);
-    }} />
+    }} /></Suspense>
   );
   if (error) return (
     <div className="pad">
@@ -261,14 +328,25 @@ function App() {
   // The role comes from the membership record. Nobody picks their own.
   const role = org.role;
   const isSuper = !!org.isSuper;
-  const nav = NAV.filter((n) => n.roles.includes(role));
-  const foot = FOOT.filter((n) => n.roles.includes(role));
+  // Execute and Miles are switched on per org. With the switch off, the org
+  // keeps its measures under "Measures" and sees no themes, rocks, items or Miles.
+  const r8 = !!org.execute_enabled;
+  const nav = NAV.filter((n) => n.roles.includes(role))
+    .map((n) => (n.id === 'execute' && !r8 ? { ...n, label: 'Measures', short: 'Measures', sub: 'Is it working?' } : n));
+  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'mine' || r8));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
   const me = data.people.find((p) => p.user_id === userId) ?? null;
 
   const ctx = {
     org, role, isSuper, ...data, reload: load, refreshActivity, term,
+    // Items change often; this refetches only them and the strategy above them.
+    refreshItems: async () => {
+      const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
+      setData((d) => ({ ...d, items, strategy, measures }));
+    },
+    openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
+    draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamId: me?.team_id ?? null,
     openBehavior: (id) => {
@@ -303,7 +381,7 @@ function App() {
     canEdit: EDITORS.includes(role) || isSuper,
     // The 6C category tags, on unless the organization switched them off.
     showCats: org.show_categories !== false,
-    canLead: role !== 'member',
+    canLead: role !== 'member' || isSuper,
     // Refetch and re-point at the same organization, so an edit to its name,
     // purpose or behavior of the week shows up immediately.
     refreshOrgs: async () => {
@@ -323,9 +401,10 @@ function App() {
 
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
+  const owed = owedCount(data.items, userId);
 
   return (
-    <div className={ctx.showCats ? 'shell' : 'shell hide-cats'} style={{ '--accent': org.accent || '#9C7A3C' }}>
+    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C' }}>
       <header className="topbar">
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
           <OrgMark org={org} />
@@ -335,12 +414,14 @@ function App() {
           {foot.map((n) => (
             <button key={n.id} className="topbtn" aria-current={view === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
               <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
-              <span className="tlabel">{n.label}</span>
+              <span className="tlabel">{n.id === 'mine' ? labelsFor(org).commitment.many : n.label}</span>
+              {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} />
+          {r8 && <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />}
         </div>
       </header>
       <div className="frame">
@@ -362,6 +443,8 @@ function App() {
             {view === 'conviction' && <Conviction ctx={ctx} />}
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall ctx={ctx} />}
+            {view === 'execute' && <Execute key={navN} ctx={ctx} />}
+            {view === 'mine' && <MyCommitments ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
@@ -371,8 +454,13 @@ function App() {
           </div>
         </main>
       </div>
+      {milesOpen && r8 && (
+        <Suspense fallback={null}>
+          <MilesPanel ctx={ctx} page={{ view, behaviorId, detail }} draft={milesDraft} onClose={() => { setMilesOpen(false); setMilesDraft(null); }} />
+        </Suspense>
+      )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
-      {draftsOpen && <DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} />}
+      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />
@@ -384,6 +472,7 @@ function App() {
 }
 
 const WITH_DRAFTS = { includeDrafts: true };
+const EMPTY_STRATEGY = { themes: [], initiatives: [], outcomes: [] };
 const published = (rows) => (rows ?? []).filter((r) => !r.is_draft);
 const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
 

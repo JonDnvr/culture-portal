@@ -256,7 +256,7 @@ function GroupWall({ ctx, team, setModal }) {
           <Trophy art={<CairnDone size={44} rounds={d.cairn.completed} />} kicker="Survey progress"
             title={d.cairn.completed === 1 ? 'First pulse round complete' : `${d.cairn.completed} pulse rounds complete`}
             meta={`${d.cairn.done} of ${d.cairn.target} people finished toward the next`}
-            onClick={() => setModal({ kind: 'info', title: 'Survey progress', kicker: 'Track',
+            onClick={() => setModal({ kind: 'info', title: 'Survey progress', kicker: 'Survey',
               art: <CairnDone size={56} rounds={d.cairn.completed} />,
               status: `${d.cairn.completed} round${d.cairn.completed === 1 ? '' : 's'} complete · round ${d.cairn.round} under way`,
               how: `A pulse round is complete when ${d.cairn.pct}% of the organization's active members have each rated every ${ctx.term.one}, or when an admin closes it. The cairn on the home page fills from the bottom as people finish; each finished round adds one to the number on the base stone.` })} />
@@ -264,7 +264,7 @@ function GroupWall({ ctx, team, setModal }) {
         {!team && d.gap.earned && (
           <Trophy art={<Medal size={44} solid><Converge size={22} /></Medal>} kicker="Trust view"
             title="Gap Closed" meta={`Spread narrowed from ${d.gap.from.toFixed(1)} to ${d.gap.to.toFixed(1)} in round ${d.gap.round}`}
-            onClick={() => setModal({ kind: 'info', title: 'Gap Closed', kicker: 'Track · trust view',
+            onClick={() => setModal({ kind: 'info', title: 'Gap Closed', kicker: 'Survey · trust view',
               art: <Medal size={56} solid><Converge size={28} /></Medal>,
               status: `Average spread ${d.gap.from.toFixed(1)} → ${d.gap.to.toFixed(1)}, round ${d.gap.round}`,
               how: `The distance between the highest and lowest pulse scores narrowed from one finished round to the next. Spread is the signal: a narrowing gap means people are experiencing the ${ctx.term.many} more alike.` })} />

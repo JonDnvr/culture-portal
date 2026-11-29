@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  getPulse, getCoverage, listMeasures, listMeasureEntries, recordMeasureEntry,
+  getPulse, getCoverage,
   listIterations, listPulseRounds
 } from '../lib/api.js';
 import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
@@ -8,7 +8,7 @@ import { inCategory } from '../lib/categories.js';
 import { RecordIteration } from './Cadence.jsx';
 
 export default function Conviction({ ctx }) {
-  const [tab, setTab] = useState('measures');
+  const [tab, setTab] = useState('summary');
   // Pulse rounds, newest first, and the one the score tabs show. The open
   // round when nothing is picked.
   const [rounds, setRounds] = useState([]);
@@ -22,17 +22,15 @@ export default function Conviction({ ctx }) {
   return (
     <>
       <div className="dateline">Does it hold when it costs something?</div>
-      <h1 className="pagetitle">Track</h1>
-      <p className="lede">What the {ctx.term.many} are supposed to move, what people report, and whether the systems and rituals are actually running.</p>
+      <h1 className="pagetitle">Survey</h1>
+      <p className="lede">What people report about the {ctx.term.many}, and whether the systems and rituals are actually running. Measures now live in Execute, under their theme.</p>
       <div className="tabs">
-        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => setTab('measures')}>Measures</button>
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Pulse rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Iterations</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
       </div>
-      {tab === 'measures' && <Measures ctx={ctx} />}
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
       {tab === 'detail' && <DetailScores ctx={ctx} {...pick} />}
       {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
@@ -109,107 +107,6 @@ function PulseRounds({ ctx, rounds, onOpen }) {
         </table>
       </div>
     </section>
-  );
-}
-
-/* ---------------------------------------------------------------- measures */
-/* Definitions are an administrator's job, in Admin. Recording a value for a
-   period is a separate, repeated act, which happens here.                   */
-
-function Measures({ ctx }) {
-  const { org, canLead } = ctx;
-  const [measures, setMeasures] = useState([]);
-  const [entries, setEntries] = useState([]);
-  const [recording, setRecording] = useState(false);
-  const toast = useToast();
-
-  const load = () => Promise.all([listMeasures(org.id), listMeasureEntries(org.id)])
-    .then(([m, e]) => { setMeasures(m); setEntries(e); })
-    .catch(() => { setMeasures([]); setEntries([]); });
-  useEffect(() => { load(); }, [org.id]);
-
-  const periods = entries.slice(0, 4);
-
-  return (
-    <section>
-      <div className="sectionhead">
-        <h2>Measures these {ctx.term.many} should move</h2>
-        <span className="note">
-          {canLead && measures.length > 0 && (
-            <button className="btn small" onClick={() => setRecording(true)}>Record a period</button>
-          )}
-        </span>
-      </div>
-
-      {!measures.length ? (
-        <div className="empty">
-          No measures defined yet. An administrator sets them up in Admin, then anyone leading
-          can record a value for each period here.
-        </div>
-      ) : !periods.length ? (
-        <div className="empty">Measures are defined, but no period has been recorded yet.</div>
-      ) : (
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Measure</th>
-                {periods.map((e) => <th key={e.id}>{e.period}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {measures.map((m) => (
-                <tr key={m.id}>
-                  <td className="name">{m.name}<div className="s">{m.note}</div></td>
-                  {periods.map((e) => <td key={e.id}>{e.values?.[m.id] ?? <span className="gap">&mdash;</span>}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {entries.length > 0 && (
-        <p className="meta" style={{ marginTop: 12 }}>
-          Most recent period recorded by {entries[0].recorded_by_name} on {new Date(entries[0].recorded_at).toLocaleDateString()}.
-        </p>
-      )}
-
-      {recording && (
-        <RecordPeriod measures={measures} onClose={() => setRecording(false)} toast={toast}
-          onSave={async (period, values) => {
-            await recordMeasureEntry(org.id, { period, values });
-            toast('Period recorded.');
-            setRecording(false);
-            load();
-          }} />
-      )}
-    </section>
-  );
-}
-
-function RecordPeriod({ measures, onSave, onClose, toast }) {
-  const [period, setPeriod] = useState('');
-  const [values, setValues] = useState({});
-  return (
-    <Modal title="Record a period" onClose={onClose} wide
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => {
-          if (!period.trim()) return toast('Name the period, for example Q4 2026.');
-          onSave(period.trim(), values);
-        }}>Save period</button>
-      </>}>
-      <label className="fl">Period</label>
-      <input type="text" placeholder="Q4 2026, or October" value={period} onChange={(e) => setPeriod(e.target.value)} />
-      {measures.map((m) => (
-        <div key={m.id}>
-          <label className="fl">{m.name}</label>
-          <input type="text" value={values[m.id] ?? ''}
-            onChange={(e) => setValues({ ...values, [m.id]: e.target.value })} />
-        </div>
-      ))}
-    </Modal>
   );
 }
 
