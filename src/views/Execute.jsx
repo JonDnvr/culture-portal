@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { listPeriodData } from '../lib/api.js';
-import { ItemRow, ItemDialog, labelsFor, isOpen, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { ZoneChip, ZONE_SHORT, TrendArrow } from '../components/PeriodBar.jsx';
 import MeasuresView from './Measures.jsx';
@@ -238,11 +238,7 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
                 </div>
               );
             })}
-            {under.filter((i) => i.kind === 'issue').length > 0 && (
-              <div className="rowlist flat">
-                {under.filter((i) => i.kind === 'issue').map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}
-              </div>
-            )}
+            <LinkedItems ctx={ctx} to={{ theme: t.id }} show={['issue']} quiet />
           </section>
         );
       })}

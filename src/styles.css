@@ -1178,3 +1178,7 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .closehint{margin:6px 0 0}
 .statechip.st-warn{color:#B07A1E;border-color:currentColor}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 14px}
+.linked{margin-top:14px;display:grid;gap:10px}
+.linkedset .fl{margin-top:0}
+.linkedtable{width:100%}
+.themecard .linked{margin-top:10px}

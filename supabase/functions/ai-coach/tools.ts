@@ -140,7 +140,7 @@ export const TOOLS = [
         theme_ref: { type: 'string' },
         initiative_ref: { type: 'string' },
         parent_ref: { type: 'string', description: 'An item this serves: a rock, issue or decision for a commitment; a rock an issue is tied to.' },
-        measure_ref: { type: 'string', description: 'For an issue tied to a measure: the measure name exactly as listed.' },
+        measure_ref: { type: 'string', description: 'For an issue or commitment tied to a measure: the measure name exactly as listed.' },
         issue_type: { type: 'string', enum: ['blocker', 'idea', 'insight'] },
         priority: { type: 'string', enum: ['H', 'M', 'L'], description: 'For an issue: high, medium or low.' },
         done_means: { type: 'string', description: 'For a rock: one measurable sentence.' },
@@ -278,7 +278,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
     if (a.kind === 'issue') row.issue_type = a.issue_type ?? 'blocker';
     if (a.kind === 'issue' && a.priority) row.priority = { H: 1, M: 2, L: 3 }[a.priority as 'H'] ?? null;
     if (a.kind === 'rock' && a.done_means) row.done_means = String(a.done_means).trim();
-    if (a.kind === 'issue' && a.measure_ref) {
+    if (['issue', 'commitment'].includes(a.kind) && a.measure_ref) {
       const m = (ctx.measures ?? []).find((x: any) => String(x.name).toLowerCase() === String(a.measure_ref).trim().toLowerCase());
       if (!m) throw new Error('That measure is not in the record.');
       row.measure_id = m.id; row.theme_id = row.theme_id ?? m.theme_id;

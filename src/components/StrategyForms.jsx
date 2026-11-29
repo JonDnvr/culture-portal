@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmAction, useToast } from './ui.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure } from '../lib/api.js';
-import { OwnerSelect, hasOwner, personName, MilesDraftButton } from './items.jsx';
+import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
 
 /**
  * Add or edit a theme, initiative or outcome; and define a measure. Leaders,
@@ -93,6 +93,8 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       )}
       <label className="fl" htmlFor="st-desc">{table === 'themes' ? 'What it covers' : 'Description'}, optional</label>
       <textarea id="st-desc" className="field" rows={3} value={f.description ?? ''} onChange={set('description')} />
+      {!isNew && table === 'themes' && <LinkedItems ctx={ctx} to={{ theme: f.id }} show={['issue']} />}
+      {!isNew && table === 'initiatives' && <LinkedItems ctx={ctx} to={{ initiative: f.id }} show={['issue']} />}
     </Modal>
   );
 }
@@ -130,6 +132,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       <Modal title={f.name} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
         <p className="meta">Owner: {personName(ctx, f.owner_id) || 'none yet'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
         {f.note && <p>{f.note}</p>}
+        <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />
       </Modal>
     );
   }
@@ -176,6 +179,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       <label className="fl" htmlFor="ms-note">How it is counted, optional</label>
       <input id="ms-note" type="text" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
       <p className="meta">A measure runs until it is retired. Bands for each version, and the weekly numbers, are typed on the {L.many} tab.</p>
+      {!isNew && <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />}
     </Modal>
   );
 }

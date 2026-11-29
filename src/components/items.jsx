@@ -288,9 +288,10 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           </select>
         </>
       )}
-      {parents.length > 0 && (
+      {f.kind === 'commitment' && <Toward ctx={ctx} labels={labels} f={f} setF={setF} parents={parents} />}
+      {f.kind !== 'commitment' && parents.length > 0 && (
         <>
-          <label className="fl" htmlFor="it-parent">{f.kind === 'commitment' ? 'Toward' : f.kind === 'decision' ? 'Solves' : 'Under'}, optional</label>
+          <label className="fl" htmlFor="it-parent">{f.kind === 'decision' ? 'Solves' : 'Under'}, optional</label>
           <select id="it-parent" className="field" value={f.parent_id ?? ''} onChange={set('parent_id')}>
             <option value="">Nothing</option>
             {parents.map((p) => <option key={p.id} value={p.id}>{labels[p.kind].one}: {p.title}</option>)}
@@ -336,6 +337,9 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         placeholder={f.kind === 'issue' ? 'The decision in one sentence, what you have tried, what you think, what you want from the group' : ''} />
       {f.kind === 'decision' && <p className="meta">Say why, and the options set aside.</p>}
 
+      {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
+      {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
+      {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && events && (
         <div className="history">
           <div className="fl">History</div>
@@ -446,5 +450,107 @@ export function MilesDraftButton({ ctx, kind, form }) {
       <span className="milesmark" aria-hidden="true">M</span>
       <span className="tlabel">Draft with Miles</span>
     </button>
+  );
+}
+
+/** What a commitment is toward: a rock, issue or decision, or a measure. */
+function Toward({ ctx, labels, f, setF, parents }) {
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
+  const value = f.parent_id ? `p:${f.parent_id}` : f.measure_id ? `m:${f.measure_id}` : '';
+  const pick = (v) => {
+    const [k, id] = v ? v.split(':') : [null, null];
+    setF({ ...f, parent_id: k === 'p' ? id : null, measure_id: k === 'm' ? id : null });
+  };
+  const group = (kind) => parents.filter((p) => p.kind === kind);
+  return (
+    <>
+      <label className="fl" htmlFor="it-parent">Toward, optional</label>
+      <select id="it-parent" className="field" value={value} onChange={(e) => pick(e.target.value)}>
+        <option value="">Nothing</option>
+        {['rock', 'issue', 'decision'].filter((k) => group(k).length).map((k) => (
+          <optgroup key={k} label={labels[k].many}>{group(k).map((p) => <option key={p.id} value={`p:${p.id}`}>{p.title}</option>)}</optgroup>
+        ))}
+        {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
+      </select>
+    </>
+  );
+}
+
+const PRIO_NAME = { 1: 'H', 2: 'M', 3: 'L' };
+
+/**
+ * What hangs off something you're viewing: its open issues, the decisions
+ * that solve an issue, and the commitments toward it. Each row shows its key
+ * fields and opens its details.
+ *   to: { theme | initiative | rock | measure | issue | decision: id }
+ *   show: which kinds to list, from 'issue', 'decision', 'commitment'
+ */
+export function LinkedItems({ ctx, to, show, quiet = false }) {
+  const labels = labelsFor(ctx.org);
+  const [open, setOpen] = useState(null);
+  const all = ctx.items ?? [];
+  const [k, id] = Object.entries(to)[0] ?? [];
+  if (!id) return null;
+  const linked = (i) => (
+    k === 'theme' ? i.theme_id === id
+      : k === 'initiative' ? i.initiative_id === id
+        : k === 'measure' ? i.measure_id === id
+          : i.parent_id === id);
+  const lists = show.map((kind) => {
+    let rows = all.filter((i) => i.kind === kind && linked(i));
+    if (kind === 'issue') rows = rows.filter(isOpen).sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
+    if (kind === 'commitment') rows = rows.sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || String(a.due_on).localeCompare(String(b.due_on)));
+    if (kind === 'decision') rows = rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { kind, rows };
+  });
+  if (quiet && lists.every((l) => !l.rows.length)) return null;
+  const days = (i) => Math.max(0, Math.round((Date.now() - new Date(i.created_at)) / 86400000));
+
+  return (
+    <div className="linked">
+      {lists.map(({ kind, rows }) => (
+        <div key={kind} className="linkedset">
+          <div className="fl">{kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} ({rows.length})</div>
+          {!rows.length
+            ? <p className="meta">None yet.</p>
+            : (
+              <table className="mtable ptable linkedtable">
+                <thead>
+                  <tr>
+                    <th>{labels[kind].one}</th>
+                    {kind === 'issue' && <><th>Priority</th><th>Owns solving it</th><th>Days open</th></>}
+                    {kind === 'decision' && <><th>Decided by</th><th>Decided</th></>}
+                    {kind === 'commitment' && <><th>Owner</th><th>Due</th></>}
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((i) => (
+                    <tr key={i.id}>
+                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button></td>
+                      {kind === 'issue' && <>
+                        <td>{i.priority ? <span className={`prio p-${PRIO_NAME[i.priority]}`}>{PRIO_NAME[i.priority]}</span> : <span className="gap">&mdash;</span>}</td>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{days(i)}</td>
+                      </>}
+                      {kind === 'decision' && <>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{fmtDay(String(i.created_at).slice(0, 10))}</td>
+                      </>}
+                      {kind === 'commitment' && <>
+                        <td className="nowrap">{personName(ctx, i.owner_id)}</td>
+                        <td>{fmtDay(i.due_on)}</td>
+                      </>}
+                      <td><StateChip item={i} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </div>
+      ))}
+      {open && <ItemDialog ctx={ctx} item={open} strategy={ctx.strategy} items={ctx.items}
+        onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
+    </div>
   );
 }
