@@ -60,9 +60,9 @@ const money = (n) => (n || n === 0 ? `$${Number(n).toLocaleString()}` : '—');
 
 const ROLES = [
   { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the pulse' },
-  { id: 'leader', label: 'Leader', can: 'The above, plus can make value awards and sees Track' },
+  { id: 'leader', label: 'Leader', can: 'The above, plus makes value awards, sees Survey, creates themes, initiatives and measures, and closes periods' },
   { id: 'admin', label: 'Admin', can: 'The above, plus edits content and manages people. Several people can hold this.' },
-  { id: 'champion', label: 'Culture champion', can: 'Admin rights, plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
+  { id: 'champion', label: 'Culture champion', can: 'Admin rights (everything a leader can do, and more), plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
 ];
 
 export default function Admin({ ctx }) {

@@ -26,14 +26,14 @@ export async function saveStrategy(table, row) {
   const { id, ...fields } = row;
   const q = id ? supabase.from(table).update(fields).eq('id', id) : supabase.from(table).insert(fields);
   const { data, error } = await q.select().single();
-  if (error) throw friendly(error, 'Only leaders and admins can change strategy.');
+  if (error) throw friendly(error, 'Only leaders, champions and admins can change strategy.');
   return data;
 }
 
 export async function deleteStrategy(table, id) {
   if (!STRATEGY.has(table)) throw new Error('Unknown strategy table');
   const { error } = await supabase.from(table).delete().eq('id', id);
-  if (error) throw friendly(error, 'Only leaders and admins can change strategy.');
+  if (error) throw friendly(error, 'Only leaders, champions and admins can change strategy.');
 }
 
 /** Every item you can see in the org; the database decides which. */
@@ -46,7 +46,7 @@ export async function listItems(orgId) {
 
 const ITEM_FIELDS = ['kind', 'level', 'team_id', 'title', 'body', 'owner_id', 'requested_by', 'theme_id', 'initiative_id',
   'parent_id', 'issue_type', 'period_kind', 'quarter_start', 'measure_id', 'target', 'done_means', 'state', 'track',
-  'outcome_reason', 'due_on', 'priority', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
+  'outcome_reason', 'due_on', 'priority', 'version_id', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
 
 export async function saveItem(orgId, item) {
   const fields = {};
@@ -110,22 +110,23 @@ export async function coachUpdateItem(id, changes) {
 
 /** Everything the Measures and Rocks screens need, in one round trip. */
 export async function listPeriodData(orgId) {
-  const [goals, values, weeks, closures] = await Promise.all([
+  await supabase.rpc('ensure_versions', { p_org: orgId });
+  const [goals, values, weeks, versions] = await Promise.all([
     supabase.from('measure_goals').select('*').eq('org_id', orgId),
     supabase.from('measure_values').select('id, measure_id, week_ending, value, note').eq('org_id', orgId).order('week_ending', { ascending: false }),
     supabase.from('item_weeks').select('item_id, week_ending, code').eq('org_id', orgId),
-    supabase.from('period_closures').select('*').eq('org_id', orgId).order('starts_on', { ascending: false })
+    supabase.from('period_versions').select('*').eq('org_id', orgId).order('starts_on')
   ]);
-  for (const r of [goals, values, weeks, closures]) if (r.error) throw r.error;
-  return { goals: goals.data, values: values.data, weeks: weeks.data, closures: closures.data };
+  for (const r of [goals, values, weeks, versions]) if (r.error) throw r.error;
+  return { goals: goals.data, values: values.data, weeks: weeks.data, versions: versions.data };
 }
 
 const locked = (error, fallback) => friendly(error, fallback);
 
-export async function saveMeasureGoal(orgId, measureId, kind, start, bands) {
-  const row = { org_id: orgId, measure_id: measureId, kind, starts_on: start, updated_at: new Date().toISOString(), ...bands };
-  const { error } = await supabase.from('measure_goals').upsert(row, { onConflict: 'measure_id,kind,starts_on' });
-  if (error) throw locked(error, 'Only leaders and admins set goals, and only for a period that is still open.');
+export async function saveMeasureGoal(orgId, measureId, versionId, bands) {
+  const row = { org_id: orgId, measure_id: measureId, version_id: versionId, updated_at: new Date().toISOString(), ...bands };
+  const { error } = await supabase.from('measure_goals').upsert(row, { onConflict: 'measure_id,version_id' });
+  if (error) throw locked(error, 'Only leaders, champions and admins set bands, and only in a version that is still open.');
 }
 
 export async function saveMeasureValue(orgId, measureId, weekEnding, value) {
@@ -134,7 +135,7 @@ export async function saveMeasureValue(orgId, measureId, weekEnding, value) {
     : supabase.from('measure_values').upsert({ org_id: orgId, measure_id: measureId, week_ending: weekEnding, value: Number(value), entered_at: new Date().toISOString() },
       { onConflict: 'measure_id,week_ending' });
   const { error } = await q;
-  if (error) throw locked(error, "Only the measure's owner or a leader can enter values, and only in an open quarter.");
+  if (error) throw locked(error, "Only the measure's owner or a leader can enter values, and only in a quarter that is still open.");
 }
 
 export async function setItemWeek(orgId, itemId, weekEnding, code) {
@@ -146,15 +147,17 @@ export async function setItemWeek(orgId, itemId, weekEnding, code) {
   if (error) throw locked(error, "Only the rock's owner, its creator or an admin can code it, and only in an open quarter.");
 }
 
-export async function closePeriod(orgId, scope, kind, start, decisions, endValues, snapshot) {
-  const { data, error } = await supabase.rpc('close_period', {
-    p_org: orgId, p_scope: scope, p_kind: kind, p_start: start, p_decisions: decisions ?? {}, p_end_values: endValues ?? {}, p_snapshot: snapshot
-  });
+const rpc = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new Error(error.message);
   return data;
-}
+};
 
-export async function reopenPeriod(orgId, scope, kind, start) {
-  const { error } = await supabase.rpc('reopen_period', { p_org: orgId, p_scope: scope, p_kind: kind, p_start: start });
-  if (error) throw new Error(error.message);
-}
+/** Close the current version on a date; the ahead one (or a new one) goes live. */
+export const closeVersion = (versionId, closeDate, fiscalStart, name, final, decisions) =>
+  rpc('close_version', { p_version: versionId, p_close: closeDate, p_fiscal: fiscalStart, p_name: name ?? '', p_final: final ?? {}, p_decisions: decisions ?? {} });
+
+/** A closed version's final values and statuses, and its name, can be revised. */
+export const reviseVersion = (versionId, final, name) => rpc('revise_version', { p_version: versionId, p_final: final, p_name: name ?? '' });
+export const renameVersion = (versionId, name) => rpc('rename_version', { p_version: versionId, p_name: name ?? '' });
+export const planAhead = (orgId, scope, kind) => rpc('plan_ahead', { p_org: orgId, p_scope: scope, p_kind: kind });

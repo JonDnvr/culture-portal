@@ -206,5 +206,5 @@ export const draftItem = (...a) => remote.draftItem(...a);
 export {
   listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
   getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
-  listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closePeriod, reopenPeriod
+  listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead
 } from './execute.js';

@@ -137,6 +137,9 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
   };
 
+  // A matching New form is open: the card can fill it instead of saving.
+  const cardKind = a.type === 'item_new' ? a.row?.kind : { theme_new: 'theme', initiative_new: 'initiative', measure_new: 'measure' }[a.type];
+  const formKind = ctx.draftTarget && cardKind && ctx.draftTarget.kind === cardKind ? cardKind : null;
   const NEW_HEAD = { theme_new: labels.theme.one, initiative_new: labels.initiative.one, measure_new: labels.measure.one, behavior_new: ctx.term?.One ?? 'Behavior' };
   const head = NEW_HEAD[a.type] ? `New ${NEW_HEAD[a.type].toLowerCase()}`
     : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
@@ -181,12 +184,17 @@ function ActionCard({ ctx, action, onChange }) {
       {err && <p className="milesErr">{err}</p>}
       <div className="mcardbtns">
         {a.status === 'proposed' && <>
-          <button className="btn small" onClick={apply} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          {formKind && (
+            <button className="btn small" onClick={() => { ctx.draftTarget.fill(a.row); onChange({ ...a, status: 'used' }); }}
+              title="Puts this into the form you have open. Nothing is saved until you press Save there.">Put in the form</button>
+          )}
+          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
           <button className="btn ghost small" onClick={() => onChange({ ...a, status: 'declined' })} disabled={busy}>Not now</button>
         </>}
         {a.status === 'saved' && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
         {a.status === 'undone' && <span className="mstatus">Undone</span>}
         {a.status === 'declined' && <span className="mstatus">Not saved</span>}
+        {a.status === 'used' && <span className="mstatus ok">In the form. Check it, then Save there.</span>}
       </div>
     </div>
   );
@@ -199,7 +207,7 @@ const STARTERS = [
   'Help us write a new behavior.'
 ];
 
-export default function MilesPanel({ ctx, page, onClose, name = 'Miles' }) {
+export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }) {
   const [threads, setThreads] = useState([]);
   const [threadId, setThreadId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -223,6 +231,15 @@ export default function MilesPanel({ ctx, page, onClose, name = 'Miles' }) {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [messages, busy]);
 
+  // Draft with Miles, from a New form: a fresh conversation, started for you to finish.
+  useEffect(() => {
+    if (!draft) return;
+    setThreadId(null); setMessages([]); setErr(''); setShowPast(false);
+    const t = draft.form?.title || draft.form?.name;
+    setText(`Help me draft a new ${String(draft.label).toLowerCase()}${t ? `: "${t}"` : ''}. `);
+    setTimeout(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 50);
+  }, [draft?.n]);
+
   const openThread = async (id) => {
     setShowPast(false); setErr('');
     setThreadId(id);
@@ -237,7 +254,8 @@ export default function MilesPanel({ ctx, page, onClose, name = 'Miles' }) {
     setErr(''); setText(''); setBusy(true);
     setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
     try {
-      const r = await askMiles({ thread_id: threadId, message, page, org_id: ctx.org.id });
+      const formOpen = draft && ctx.draftTarget?.kind ? { kind: ctx.draftTarget.kind, label: draft.label, form: draft.form } : undefined;
+      const r = await askMiles({ thread_id: threadId, message, page: { ...page, draft: formOpen }, org_id: ctx.org.id });
       setThreadId(r.thread_id);
       setMessages((m) => [...m, r.message]);
       if (r.usage) setUsage(r.usage);
@@ -306,6 +324,9 @@ export default function MilesPanel({ ctx, page, onClose, name = 'Miles' }) {
         </div>
       )}
 
+      {draft && ctx.draftTarget && (
+        <p className="milesdraftnote">Drafting a new {String(draft.label).toLowerCase()} for the form. Tell {name} what you need; it asks before it assumes, and its card can fill the form.</p>
+      )}
       <div className="milesbody" onClick={follow}>
         {messages.length === 0 && !busy && (
           <div className="milesintro">

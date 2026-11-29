@@ -13,14 +13,14 @@ const FIELD_NAMES: Record<string, string> = {
 };
 const KINDS = ['goal', 'rock', 'issue', 'commitment', 'decision'];
 const STATES: Record<string, string[]> = {
-  goal: ['open', 'done', 'dropped'], rock: ['open', 'done', 'dropped'], issue: ['open', 'solved', 'dropped'],
+  goal: ['open', 'done', 'dropped'], rock: ['open', 'done', 'dropped'], issue: ['open', 'working', 'solved', 'dropped'],
   commitment: ['open', 'done', 'cancelled'], decision: ['open', 'dropped']
 };
 
 const STRATEGY_TOOLS = [
   {
     name: 'propose_new_theme',
-    description: 'Propose a new theme: an org-wide destination about three years out. Leaders and admins confirm it.',
+    description: 'Propose a new theme: an org-wide destination about three years out. Leaders, champions and admins confirm it.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -34,7 +34,7 @@ const STRATEGY_TOOLS = [
   },
   {
     name: 'propose_new_initiative',
-    description: 'Propose a new one-year initiative under a theme. Leaders and admins confirm it.',
+    description: 'Propose a new one-year initiative under a theme. Leaders, champions and admins confirm it.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -49,7 +49,7 @@ const STRATEGY_TOOLS = [
   },
   {
     name: 'propose_new_measure',
-    description: 'Propose a new measure: a number tracked weekly until retired, under a theme. Leaders and admins confirm it. Bands per period are set on the Measures screen.',
+    description: 'Propose a new measure: a number tracked weekly until retired, under a theme. Leaders, champions and admins confirm it. Bands per period are set on the Measures screen.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -129,7 +129,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_new_item',
-    description: 'Propose creating one new item. Anyone can create commitments, issues, rocks and decisions; only leaders and admins create goals. Ask for anything essential that is missing (a commitment needs a date) before proposing.',
+    description: 'Propose creating one new item. Anyone can create commitments, issues, rocks and decisions; only leaders, champions and admins create goals. Ask for anything essential that is missing (a commitment needs a date) before proposing.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -139,10 +139,13 @@ export const TOOLS = [
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' },
         theme_ref: { type: 'string' },
         initiative_ref: { type: 'string' },
-        parent_ref: { type: 'string', description: 'An item this serves: a rock, issue or decision for a commitment.' },
+        parent_ref: { type: 'string', description: 'An item this serves: a rock, issue or decision for a commitment; a rock an issue is tied to.' },
+        measure_ref: { type: 'string', description: 'For an issue tied to a measure: the measure name exactly as listed.' },
         issue_type: { type: 'string', enum: ['blocker', 'idea', 'insight'] },
+        priority: { type: 'string', enum: ['H', 'M', 'L'], description: 'For an issue: high, medium or low.' },
+        done_means: { type: 'string', description: 'For a rock: one measurable sentence.' },
         details: { type: 'string' },
-        visibility: { type: 'string', enum: ['person', 'team', 'org'], description: 'person by default; org for goals and rocks.' }
+        visibility: { type: 'string', enum: ['person', 'team', 'org'], description: 'org (everyone in the org) by default; narrower only when asked.' }
       },
       required: ['kind', 'title']
     }
@@ -247,13 +250,13 @@ export function resolveTool(name: string, a: any, ctx: any) {
 
   if (name === 'propose_new_item') {
     if (!KINDS.includes(a.kind)) throw new Error('Unknown kind.');
-    if (a.kind === 'goal' && !ctx.canLead) throw new Error('Only leaders and admins create goals.');
+    if (a.kind === 'goal' && !ctx.canLead) throw new Error('Only leaders, champions and admins create goals.');
     const title = String(a.title ?? '').trim();
     if (!title) throw new Error('It needs a title.');
     if (a.kind === 'commitment' && !isDate(a.due_on)) throw new Error('A commitment needs a date (YYYY-MM-DD). Ask for one.');
     const row: Record<string, any> = {
       kind: a.kind, title, source: 'coach',
-      level: a.visibility ?? (['goal', 'rock', 'decision'].includes(a.kind) ? 'org' : 'person')
+      level: a.visibility ?? 'org'
     };
     if (a.due_on && isDate(a.due_on)) row.due_on = a.due_on;
     const owner = a.owner_name ? person(ctx, a.owner_name) : null;
@@ -273,6 +276,13 @@ export function resolveTool(name: string, a: any, ctx: any) {
       row.parent_id = p.id;
     }
     if (a.kind === 'issue') row.issue_type = a.issue_type ?? 'blocker';
+    if (a.kind === 'issue' && a.priority) row.priority = { H: 1, M: 2, L: 3 }[a.priority as 'H'] ?? null;
+    if (a.kind === 'rock' && a.done_means) row.done_means = String(a.done_means).trim();
+    if (a.kind === 'issue' && a.measure_ref) {
+      const m = (ctx.measures ?? []).find((x: any) => String(x.name).toLowerCase() === String(a.measure_ref).trim().toLowerCase());
+      if (!m) throw new Error('That measure is not in the record.');
+      row.measure_id = m.id; row.theme_id = row.theme_id ?? m.theme_id;
+    }
     if (a.details) {
       // Stored text is read by people, so refs become names; behaviors named become tags.
       const tagged = new Set<string>();
@@ -300,7 +310,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   const ownerOf = (n: any) => (n ? person(ctx, n) : null);
 
   if (name === 'propose_new_theme') {
-    if (!ctx.canLead) throw new Error('Only leaders and admins create themes.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create themes.');
     const title = String(a.title ?? '').trim();
     if (!title) throw new Error('It needs a title.');
     if (ctx.themes.some((t: any) => t.title.toLowerCase() === title.toLowerCase())) throw new Error('A theme with that name already exists.');
@@ -310,7 +320,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_new_initiative') {
-    if (!ctx.canLead) throw new Error('Only leaders and admins create initiatives.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create initiatives.');
     const t = byRef(ctx.themes, a.theme_ref);
     if (!t) throw new Error('That theme reference is not in the record.');
     const title = String(a.title ?? '').trim();
@@ -321,7 +331,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_new_measure') {
-    if (!ctx.canLead) throw new Error('Only leaders and admins create measures.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create measures.');
     const n = String(a.name ?? '').trim();
     if (!n) throw new Error('It needs a name.');
     const t = a.theme_ref ? byRef(ctx.themes, a.theme_ref) : null;

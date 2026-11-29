@@ -146,6 +146,10 @@ function App() {
   const [error, setError] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [milesOpen, setMilesOpen] = useState(false);
+  // A New form asked Miles to help draft it; the form registers where a draft goes.
+  const [milesDraft, setMilesDraft] = useState(null);
+  const [draftTarget, setDraftTarget] = useState(null);
+  useEffect(() => { document.body.classList.toggle('miles-open', milesOpen); }, [milesOpen]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -293,6 +297,8 @@ function App() {
       const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
       setData((d) => ({ ...d, items, strategy, measures }));
     },
+    openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
+    draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamId: me?.team_id ?? null,
     openBehavior: (id) => {
@@ -327,7 +333,7 @@ function App() {
     canEdit: EDITORS.includes(role) || isSuper,
     // The 6C category tags, on unless the organization switched them off.
     showCats: org.show_categories !== false,
-    canLead: role !== 'member',
+    canLead: role !== 'member' || isSuper,
     // Refetch and re-point at the same organization, so an edit to its name,
     // purpose or behavior of the week shows up immediately.
     refreshOrgs: async () => {
@@ -402,7 +408,7 @@ function App() {
       </div>
       {milesOpen && (
         <Suspense fallback={null}>
-          <MilesPanel ctx={ctx} page={{ view, behaviorId, detail }} onClose={() => setMilesOpen(false)} />
+          <MilesPanel ctx={ctx} page={{ view, behaviorId, detail }} draft={milesDraft} onClose={() => { setMilesOpen(false); setMilesDraft(null); }} />
         </Suspense>
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}

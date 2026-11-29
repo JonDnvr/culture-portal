@@ -179,8 +179,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.rpc('org_people', { p_org: orgId }),
     db.from('measures').select('id, name, unit, direction, theme_id, owner_id, note').eq('org_id', orgId).eq('active', true).order('position'),
     db.from('measure_values').select('measure_id, week_ending, value').eq('org_id', orgId).order('week_ending', { ascending: false }).limit(600),
-    db.from('measure_goals').select('measure_id, kind, starts_on, threshold, target, stretch').eq('org_id', orgId),
-    db.rpc('quarter_start', { p_org: orgId, d: new Date().toISOString().slice(0, 10) })
+    db.from('measure_goals').select('measure_id, kind, starts_on, version_id, threshold, target, stretch').eq('org_id', orgId),
+    db.from('period_versions').select('id').eq('org_id', orgId).eq('scope', 'measures').eq('kind', 'quarter').eq('status', 'current').maybeSingle()
   ]);
 
   const o = org.data ?? {};
@@ -277,12 +277,12 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const isOpen = (i: any) => !['done', 'cancelled', 'dropped', 'solved'].includes(i.state);
   lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item)');
   const M = measures.data ?? [], VAL = mValues.data ?? [], GOALS = mGoals.data ?? [];
-  const q0 = String(qStart.data ?? '').slice(0, 10);
+  const curQ = qStart.data?.id ?? null;
   const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'nobody yet');
   // Latest numbers and this quarter's bands; zone and score worked out here, as on the screens.
   const measureLine = (m: any) => {
     const vs = VAL.filter((v: any) => v.measure_id === m.id).slice(0, 4);
-    const g = GOALS.find((x: any) => x.measure_id === m.id && x.kind === 'quarter' && String(x.starts_on).slice(0, 10) === q0);
+    const g = GOALS.find((x: any) => x.measure_id === m.id && x.version_id === curQ);
     const latest = vs[0];
     const bits = [`  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}`];
     if (latest) bits.push(`latest ${latest.value} (week ending ${latest.week_ending})`);
@@ -331,6 +331,14 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     else if (page.view === 'record' && page.detail?.kind) where += `, showing a ${page.detail.kind}`;
     lines.push('', `WHERE THEY ARE: ${where}`);
   }
+  // A New form is open and they pressed Draft with Miles.
+  if (page?.draft?.kind) {
+    const k = String(page.draft.kind);
+    const so = Object.entries(page.draft.form ?? {}).filter(([, v]) => v).map(([f, v]) => `${f}: ${String(v).slice(0, 300)}`).join('; ');
+    const tool = k === 'measure' ? 'propose_new_measure' : k === 'theme' ? 'propose_new_theme' : k === 'initiative' ? 'propose_new_initiative' : `propose_new_item with kind ${k}`;
+    lines.push('', `FORM OPEN: a New ${page.draft.label ?? k} form, filled in so far with ${so || 'nothing yet'}.`,
+      `They want help drafting it. Don't assume anything they haven't said: ask, one or two short questions at a time, for what's missing or unclear (for example the owner, the date, the ${k === 'rock' ? 'initiative it moves and what done means' : k === 'issue' ? 'priority and what it is tied to' : k === 'measure' ? 'unit, which way is better and how it is counted' : 'theme it sits under'}). When you have what you need, check it back with them in one line, then call ${tool}. Their card has a "Put in the form" button; they save from the form.`);
+  }
   lines.push('', `Today is ${new Date().toISOString().slice(0, 10)}.`);
 
   const role = mem?.role ?? 'owner';
@@ -339,7 +347,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     userId, role,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
-    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? []
+    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M
   };
 }
 

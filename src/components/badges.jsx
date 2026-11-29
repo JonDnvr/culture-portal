@@ -23,6 +23,17 @@ export function Lens({ size = 24 }) {
   );
 }
 
+/** An old scroll: rolled at the top left and the bottom, with lines of writing. */
+export function Scroll({ size = 24 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...STROKE} aria-hidden="true">
+      <path d="M15 12h-5" /><path d="M15 8h-5" />
+      <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+      <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />
+    </svg>
+  );
+}
+
 /** A metronome: trapezoid body, base, and an arm that breaks the top. */
 export function Metronome({ size = 24 }) {
   return (
@@ -227,7 +238,7 @@ export function NavIcon({ id, size = 18 }) {
           <path d="M3.5 10.5 12 3.8l8.5 6.7" /><path d="M5.8 9v11h12.4V9" /><path d="M10 20v-5.5h4V20" />
         </svg>
       );
-    case 'clarity': return <Lens size={size} />;
+    case 'clarity': return <Scroll size={size} />;
     case 'cadence': return <Metronome size={size} />;
     case 'connection': return <Nodes size={size} />;
     case 'conviction': return <Cairn size={size} />;
@@ -245,13 +256,7 @@ export function NavIcon({ id, size = 18 }) {
           <path d="M4 17h3" /><path d="M11 17h9" /><circle cx="9" cy="17" r="2" />
         </svg>
       );
-    case 'execute':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" {...STROKE} aria-hidden="true">
-          <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4.2" /><circle cx="12" cy="12" r="0.8" />
-          <path d="M12 2.5v3" /><path d="M21.5 12h-3" />
-        </svg>
-      );
+    case 'execute': return <Lens size={size} />;
     case 'mine':
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" {...STROKE} aria-hidden="true">
