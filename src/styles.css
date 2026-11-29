@@ -1090,7 +1090,8 @@ td.ccell{text-align:center}
 .xlink.strong:hover{text-decoration:underline}
 .rpgroup{font-family:"Archivo";font-size:13px;font-weight:700;margin:18px 0 0;color:var(--spruce)}
 /* Periods, measures grid, rock codes (R8.2) */
-.periodbar{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px}
+.periodbar{display:flex;flex-direction:column;gap:8px;margin:0 0 4px}
+.periodbar .execfilter{margin:10px 0 6px}
 .periodbar .tabs{margin:0}
 .periodnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .periodlabel{font-family:"Archivo";font-size:17px;font-weight:700;min-width:90px;text-align:center}

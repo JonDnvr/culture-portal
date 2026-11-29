@@ -24,7 +24,7 @@ export function versionState(v, org) {
  * forward to the one ahead. Leaders, champions and admins close the current
  * version on any date, plan one ahead, revise a close, and rename any.
  */
-export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, data, onChanged }) {
+export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, data, onChanged, newButton }) {
   const labels = labelsFor(ctx.org);
   const [dialog, setDialog] = useState(null);       // 'close' | 'revise'
   const [renaming, setRenaming] = useState(null);
@@ -46,10 +46,11 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
 
   return (
     <div className="periodbar">
-      <div className="tabs sub" role="group" aria-label="Horizon">
-        {KINDS.map((k) => (
-          <button key={k} className="tab" aria-pressed={kind === k} onClick={() => { setKind(k); setVersionId(null); }}>{KIND_LABEL[k]}</button>
-        ))}
+      <div className="execfilter">
+        <select className="field inline" aria-label="Horizon" value={kind} onChange={(e) => { setKind(e.target.value); setVersionId(null); }}>
+          {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+        </select>
+        {newButton}
       </div>
       {version && (
         <div className="periodnav">

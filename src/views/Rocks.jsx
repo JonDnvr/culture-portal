@@ -16,7 +16,7 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
  * quarter closes; a 3-year period's themes with the current year and the last
  * three year closes. A closed version shows each final status as it closed.
  */
-export default function RocksView({ ctx, data, reload, onEdit, focus, filters }) {
+export default function RocksView({ ctx, data, reload, onEdit, focus, filters, newButton }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -46,7 +46,7 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters })
 
   return (
     <div>
-      <VersionBar ctx={ctx} scope="rocks" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data}
+      <VersionBar ctx={ctx} scope="rocks" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} newButton={newButton}
         onChanged={async () => { await Promise.all([reload(), ctx.refreshItems()]); }} />
       <p className="meta periodhint">
         {!v ? '' : kind === 'quarter'

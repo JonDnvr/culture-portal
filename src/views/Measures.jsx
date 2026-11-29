@@ -17,7 +17,7 @@ import {
  * the left: weeks in a quarter, the last four quarter closes in a year, the
  * last three year closes in a 3-year view.
  */
-export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filters }) {
+export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filters, newButton }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -112,7 +112,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
 
   return (
     <div>
-      <VersionBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} onChanged={reload} />
+      <VersionBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} onChanged={reload} newButton={newButton} />
       <p className="meta periodhint">
         {!v ? '' : v.status === 'ahead' ? `Set the ${horizonName} bands for ${versionName(v, ctx.org, all)}. Numbers are entered once it goes live.`
           : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : "Type this week's number in the first week column.")

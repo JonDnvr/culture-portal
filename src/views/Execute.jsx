@@ -66,7 +66,7 @@ export default function Execute({ ctx }) {
           </button>
         ))}
       </div>
-      <div className="execfilter">
+      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
         {!['measures', 'rocks'].includes(tab) && (
           <>
             <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
@@ -76,7 +76,7 @@ export default function Execute({ ctx }) {
           </>
         )}
         {newButton()}
-      </div>
+      </div>}
 
       {tab === 'themes' && (
         <Themes ctx={ctx} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
@@ -85,8 +85,8 @@ export default function Execute({ ctx }) {
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
       {LIST_KINDS.includes(tab) && (() => {
         const rows = visible.filter((i) => i.kind === tab);
         return <ItemTable ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} />;
