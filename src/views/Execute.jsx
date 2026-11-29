@@ -54,7 +54,7 @@ export default function Execute({ ctx }) {
     <div>
       <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>
       <h1 className="pagetitle">Execute</h1>
-      <p className="lede">Where the work adds up, grouped by {labels.theme.one.toLowerCase()}. {labels.rock.many} are the work; {labels.measure.many.toLowerCase()} say whether it's working.</p>
+      <p className="lede">Where the work adds up. {labels.rock.many} are the work; {labels.measure.many} say whether it's impacting results.</p>
 
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many}</button>

@@ -53,13 +53,13 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters })
           ? (v.status === 'closed' ? <>Final statuses as {versionName(v, ctx.org, all)} closed, with its weekly codes.</>
             : v.status === 'ahead' ? <>Plan {labels.rock.many.toLowerCase()} for {versionName(v, ctx.org, all)}. Codes start once it goes live.</>
               : <>Pick each week's code: <b>G</b> on schedule, <b>Y</b> issues, <b>R</b> blocked, <b>C</b> complete. The latest code is the {labels.rock.one.toLowerCase()}'s status.</>)
-          : kind === 'year' ? <>{labels.initiative.many} for {versionName(v, ctx.org, all)}, with this quarter's {labels.rock.many.toLowerCase()} and the last four quarter closes.</>
-            : <>{labels.theme.many} for {versionName(v, ctx.org, all)}, with this year's {labels.initiative.many.toLowerCase()} and the last three year closes.</>}
+          : kind === 'year' ? <>{labels.initiative.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last four quarter closes.</>
+            : <>{labels.theme.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last three year closes.</>}
       </p>
 
       {v && kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} v={v} rocks={rocks.filter((r) => r.version_id === v.id)} weeksBy={weeksBy}
         onCode={setCode} onOpen={setOpen} focus={focus?.id} filters={filters} />}
-      {v && kind === 'year' && <YearView ctx={ctx} labels={labels} v={v} data={data} rocks={rocks} onOpen={setOpen} onEdit={onEdit} filters={filters} />}
+      {v && kind === 'year' && <YearView ctx={ctx} labels={labels} v={v} data={data} rocks={rocks} onEdit={onEdit} filters={filters} />}
       {v && kind === 'three_year' && <ThreeYearView ctx={ctx} labels={labels} v={v} data={data} onEdit={onEdit} filters={filters} />}
 
       {open && (
@@ -136,43 +136,62 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
   );
 }
 
+/* ------------------------------------------------------------ status rollups */
+
+// Several statuses into one, worst first: any off track is off track.
+function rollup(statuses) {
+  const s = statuses.filter(Boolean);
+  if (!s.length) return null;
+  if (s.includes('off')) return 'off';
+  if (s.includes('risk')) return 'risk';
+  if (s.every((x) => x === 'done')) return 'done';
+  return 'on';
+}
+const Status = ({ s }) => (s && INIT_STATUS[s]
+  ? <StatusChip tone={INIT_STATUS[s].tone}>{INIT_STATUS[s].label}</StatusChip>
+  : <span className="gap">&mdash;</span>);
+const STATE_WORD = { done: 'Done', dropped: 'Dropped', carried: 'Carried forward' };
+
 /* ------------------------------------------------------------ a year */
 
-function YearView({ ctx, labels, v, data, rocks, onOpen, onEdit, filters }) {
+// Laid out like a quarter: the initiative and its key fields, then its status
+// now and its final status at each of the last four quarter closes.
+function YearView({ ctx, labels, v, data, rocks, onEdit, filters }) {
   const qv = currentOf(data, 'rocks', 'quarter');
   const closes = trailingCloses(data, 'rocks', v, 4, ctx.org);
   const inits = (ctx.strategy?.initiatives ?? []).filter((i) => !i.is_default && i.version_id === v.id);
+  const nowRocks = (ini) => rocks.filter((r) => r.initiative_id === ini.id && r.version_id === qv?.id && !['carried', 'dropped'].includes(r.state));
+  const nowOf = (ini) => { const s = initiativeStatus(nowRocks(ini)); return s === 'none' ? null : s; };
   const statusOf = (ini) => {
-    if (v.status === 'closed') {
-      const f = v.final?.initiatives?.[ini.id];
-      return f?.status ? INIT_STATUS[f.status] : { tone: 'muted', label: { done: 'Done', dropped: 'Dropped', carried: 'Carried forward' }[ini.state] ?? 'No status' };
-    }
-    if (ini.state !== 'open') return { tone: 'muted', label: { done: 'Done', dropped: 'Dropped', carried: 'Carried forward' }[ini.state] };
-    return INIT_STATUS[initiativeStatus(rocks.filter((r) => r.initiative_id === ini.id && r.version_id === qv?.id && !['carried', 'dropped'].includes(r.state)))];
+    if (v.status === 'closed') return v.final?.initiatives?.[ini.id]?.status ?? null;
+    if (ini.state !== 'open') return ini.state === 'done' ? 'done' : null;
+    return nowOf(ini);
   };
-  const chips = (list, codeOf) => list.map((r) => {
-    const c = codeOf(r);
-    const tone = c ? CODES[c].tone : 'muted';
-    return <button key={r.id} className={`rockchip tone-${tone}`} title={c ? CODES[c].label : 'No status'} onClick={() => onOpen(r)}>{r.title}</button>;
-  });
+  // An initiative's status at a quarter close, from its rocks' final codes then.
+  const atClose = (ini, cv) => {
+    const s = initiativeStatus(rocks.filter((r) => r.initiative_id === ini.id && r.version_id === cv.id)
+      .map((r) => ({ status_code: cv.final?.rocks?.[r.id]?.code ?? r.status_code })));
+    return s === 'none' ? null : s;
+  };
   const showNow = v.status === 'current' && qv;
+  const label = (s) => INIT_STATUS[s]?.label ?? '';
 
   const cols = [
     { key: 'title', label: labels.initiative.one, value: (i) => i.title, th: 'sticky', td: 'sticky name',
       show: (i) => <>{ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
     { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
-    { key: 'status', label: 'Status', value: (i) => statusOf(i)?.label ?? '', filter: true, show: (i) => { const s = statusOf(i); return <StatusChip tone={s.tone}>{s.label}</StatusChip>; } },
+    { key: 'status', label: 'Status', value: (i) => label(statusOf(i)) || STATE_WORD[i.state] || '', filter: true,
+      show: (i) => (statusOf(i) ? <Status s={statusOf(i)} /> : <span className="meta">{STATE_WORD[i.state] ?? 'No status'}</span>) },
+    { key: 'rocks', label: labels.rock.many, value: (i) => nowRocks(i).length },
     { key: 'done', label: 'Done looks like', value: (i) => i.done_means ?? '', td: 's' },
     ...(showNow ? [{
-      key: 'now', label: `${versionName(qv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: () => '',
-      show: (i) => chips(rocks.filter((r) => r.initiative_id === i.id && r.version_id === qv.id), (r) => r.status_code)
+      key: 'now', label: `${versionName(qv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (i) => label(nowOf(i)), show: (i) => <Status s={nowOf(i)} />
     }] : []),
     ...closes.map((c, k) => ({
-      key: `c-${c.period.start}`, label: `${c.label}${!showNow && k === 0 ? ' →' : ''}`, value: () => '',
-      show: (i) => (c.version
-        ? chips(rocks.filter((r) => r.initiative_id === i.id && r.version_id === c.version.id), (r) => c.version.final?.rocks?.[r.id]?.code ?? r.status_code)
-        : null)
+      key: `c-${c.period.start}`, label: `${c.label}${!showNow && k === 0 ? ' →' : ''}`,
+      value: (i) => (c.version ? label(atClose(i, c.version)) : ''),
+      show: (i) => (c.version ? <Status s={atClose(i, c.version)} /> : null)
     }))
   ];
 
@@ -186,34 +205,43 @@ function YearView({ ctx, labels, v, data, rocks, onOpen, onEdit, filters }) {
 
 /* ------------------------------------------------------------ 3 years */
 
-function ThreeYearView({ ctx, labels, v, data, onEdit, filters }) {
+// Laid out like a quarter: the theme and its key fields, then its status now
+// and its final status at each of the last three year closes.
+function ThreeYearView({ ctx, labels, v, data, onEdit }) {
   const yv = currentOf(data, 'rocks', 'year');
+  const qv = currentOf(data, 'rocks', 'quarter');
   const closes = trailingCloses(data, 'rocks', v, 3, ctx.org);
   const fin = v.status === 'closed' ? (v.final?.themes ?? {}) : {};
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || fin[t.id]);
   const inits = ctx.strategy?.initiatives ?? [];
+  const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock');
+  const yearInits = (t) => inits.filter((i) => i.theme_id === t.id && !i.is_default && i.version_id === yv?.id && i.state === 'open');
+  // A theme now: the worst of its initiatives this year, from their rocks this quarter.
+  const nowOf = (t) => rollup(yearInits(t).map((i) => {
+    const s = initiativeStatus(rocks.filter((r) => r.initiative_id === i.id && r.version_id === qv?.id && !['carried', 'dropped'].includes(r.state)));
+    return s === 'none' ? null : s;
+  }));
+  const statusOf = (t) => (v.status === 'closed' ? fin[t.id]?.status ?? null : nowOf(t));
+  // A theme at a year close, from its initiatives' final statuses then.
+  const atClose = (t, cv) => rollup(inits.filter((i) => i.theme_id === t.id && i.version_id === cv.id).map((i) => cv.final?.initiatives?.[i.id]?.status));
   const showNow = v.status === 'current' && yv;
-  const lines = (list, statusOf) => list.map((i) => {
-    const s = statusOf(i);
-    return <div key={i.id} className={`initline ${i.state !== 'open' && !s ? 'muted' : ''}`}>{i.title}{s ? <> <StatusChip tone={s.tone}>{s.label}</StatusChip></> : ''}</div>;
-  });
+  const label = (s) => (v.status === 'closed' ? THEME_STATUS[s] : INIT_STATUS[s]?.label) ?? '';
 
   const cols = [
     { key: 'title', label: labels.theme.one, value: (t) => t.title, th: 'sticky', td: 'sticky name',
       show: (t) => (ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('themes', t)}>{t.title}</button> : <b>{t.title}</b>) },
     { key: 'owner', label: 'Owner', value: (t) => personName(ctx, fin[t.id]?.owner_id ?? t.owner_id), filter: true, show: (t) => <Owner8 ctx={ctx} id={fin[t.id]?.owner_id ?? t.owner_id} /> },
-    ...(v.status === 'closed' ? [{ key: 'status', label: 'Final status', value: (t) => THEME_STATUS[fin[t.id]?.status] ?? '', filter: true }] : []),
+    { key: 'status', label: 'Status', value: (t) => label(statusOf(t)), filter: true,
+      show: (t) => (statusOf(t) ? <StatusChip tone={INIT_STATUS[statusOf(t)]?.tone ?? 'muted'}>{label(statusOf(t))}</StatusChip> : <span className="gap">&mdash;</span>) },
+    { key: 'inits', label: labels.initiative.many, value: (t) => yearInits(t).length },
     { key: 'outcome', label: 'Success outcome (3-year)', value: (t) => (fin[t.id]?.success_outcome ?? t.success_outcome) || '', td: 's' },
     ...(showNow ? [{
-      key: 'now', label: `${versionName(yv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: () => '',
-      show: (t) => lines(inits.filter((i) => i.theme_id === t.id && !i.is_default && i.version_id === yv.id), () => null)
+      key: 'now', label: `${versionName(yv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (t) => INIT_STATUS[nowOf(t)]?.label ?? '', show: (t) => <Status s={nowOf(t)} />
     }] : []),
     ...closes.map((c, k) => ({
-      key: `c-${c.period.start}`, label: `${c.label}${!showNow && k === 0 ? ' →' : ''}`, value: () => '',
-      show: (t) => (c.version
-        ? lines(inits.filter((i) => i.theme_id === t.id && !i.is_default && i.version_id === c.version.id),
-          (i) => { const s = c.version.final?.initiatives?.[i.id]?.status; return s ? INIT_STATUS[s] : null; })
-        : null)
+      key: `c-${c.period.start}`, label: `${c.label}${!showNow && k === 0 ? ' →' : ''}`,
+      value: (t) => (c.version ? INIT_STATUS[atClose(t, c.version)]?.label ?? '' : ''),
+      show: (t) => (c.version ? <Status s={atClose(t, c.version)} /> : null)
     }))
   ];
 
