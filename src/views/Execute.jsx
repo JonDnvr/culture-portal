@@ -42,8 +42,8 @@ export default function Execute({ ctx }) {
   const qv = currentOf(data, 'rocks', 'quarter');
   const quarter = qv ? { ...fiscalOf(qv, ctx.org), label: versionName(qv, ctx.org) } : { label: '' };
 
-  const visible = useMemo(() => items.filter((i) =>
-    (showClosed || isOpen(i)) && (scope === 'all' || i.owner_id === ctx.userId || i.created_by === ctx.userId)), [items, scope, showClosed, ctx.userId]);
+  const mineOrAll = useMemo(() => items.filter((i) => scope === 'all' || i.owner_id === ctx.userId || i.created_by === ctx.userId), [items, scope, ctx.userId]);
+  const visible = useMemo(() => mineOrAll.filter((i) => showClosed || isOpen(i)), [mineOrAll, showClosed]);
 
   const newItem = (seed) => setOpen({ seed });
   const newButton = () => {
@@ -60,12 +60,12 @@ export default function Execute({ ctx }) {
       <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
 
       {r8 && <div className="tabs">
-        <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many}</button>
-        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many}</button>
-        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many}</button>
+        <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
+        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
+        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
         {LIST_KINDS.map((k) => (
           <button key={k} className="tab" aria-pressed={tab === k} onClick={() => goTab(k)}>
-            {labels[k].many} ({visible.filter((i) => i.kind === k).length})
+            {labels[k].many} ({mineOrAll.filter((i) => i.kind === k && isOpen(i)).length})
           </button>
         ))}
       </div>}
@@ -93,8 +93,12 @@ export default function Execute({ ctx }) {
       {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
       {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
       {LIST_KINDS.includes(tab) && (() => {
-        const rows = visible.filter((i) => i.kind === tab);
-        return <ItemTable ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} />;
+        const f = filters[tab] ?? {};
+        const rows = visible.filter((i) => i.kind === tab && (!f.themeId || i.theme_id === f.themeId));
+        return <>
+          {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} filters={f.priority ? { priority: f.priority } : {}} />
+        </>;
       })()}
 
       {open && (
@@ -118,7 +122,7 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
   const qv = currentOf(data, 'rocks', 'quarter');
   const yv = currentOf(data, 'rocks', 'year');
   const year = yv ? Number(yv.fiscal_start.slice(0, 4)) : new Date().getFullYear();
-  const loose = items.filter((i) => ['rock', 'issue'].includes(i.kind) && !i.theme_id);
+  const loose = items.filter((i) => ['rock', 'issue'].includes(i.kind) && !i.theme_id && !i.archived);
   const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
   const mv = currentOf(data, 'measures', 'quarter');
   const goalOf = (m) => (data.goals ?? []).find((g) => g.measure_id === m.id && g.version_id === mv?.id);
@@ -131,6 +135,16 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
       tp: trendPair(mv, m.id, vals, ctx.org)
     };
   };
+  const [openSec, setOpenSec] = useState({});
+  const sec = (t, k) => !!openSec[`${t.id}|${k}`];
+  const SecHead = ({ t, k, tag, label, n, add }) => (
+    <div className="inithead">
+      <button className="xlink sectoggle" aria-expanded={sec(t, k)} onClick={() => setOpenSec({ ...openSec, [`${t.id}|${k}`]: !sec(t, k) })}>
+        <span className="caret">{sec(t, k) ? '▾' : '▸'}</span> <span className={`kindtag ${tag}`}>{label}</span> <span className="meta">({n})</span>
+      </button>
+      {sec(t, k) && add}
+    </div>
+  );
   const pill = (text, tone, go) => <button className={`statechip pillbtn ${tone ? `tone-${tone}` : ''}`} onClick={go} title="Show the list">{text}</button>;
 
   if (!themes.length) {
@@ -152,13 +166,15 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
         const groups = realInits.length ? [...realInits, ...inits.filter((i) => i.is_default)] : inits;
         const outs = strategy.outcomes.filter((o) => o.theme_id === t.id);
         const under = items.filter((i) => i.theme_id === t.id);
-        const qRocks = under.filter((i) => i.kind === 'rock' && i.version_id === qv?.id);
+        const qRocks = under.filter((i) => i.kind === 'rock' && i.version_id === qv?.id && !i.archived);
         const ms = measures.filter((m) => m.theme_id === t.id).map((m) => ({ m, ...nowOf(m) }));
         const scored = ms.filter((x) => x.s !== null);
         const avg = scored.length ? Math.round((scored.reduce((a, x) => a + x.s, 0) / scored.length) * 10) / 10 : null;
         const codeCount = (c) => qRocks.filter((r) => r.status_code === c && r.state !== 'carried').length;
         const zoneCount = (z) => ms.filter((x) => x.z === z).length;
         const disagree = ms.some((x) => x.z === 'unacceptable') && qRocks.some((r) => ['R', 'Y'].includes(r.status_code));
+        const tIssues = items.filter((i) => i.kind === 'issue' && i.theme_id === t.id && isOpen(i));
+        const tHigh = tIssues.filter((i) => Number(i.priority) === 1).length;
         const rocksBy = (status) => () => onList('rocks', { theme: t.title, ...(status ? { status } : {}) });
         const measuresBy = (z) => () => onList('measures', { theme: t.title, ...(z ? { zone: z } : {}) });
         return (
@@ -178,11 +194,13 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
             <div className="rollup">
               <span className="statechip">{quarter.label}</span>
               {pill(`${qRocks.length} ${qRocks.length === 1 ? labels.rock.one.toLowerCase() : labels.rock.many.toLowerCase()}`, '', rocksBy())}
-              {codeCount('Y') > 0 && pill(`${codeCount('Y')} issues`, 'warn', rocksBy(CODES.Y.label))}
+              {codeCount('Y') > 0 && pill(`${codeCount('Y')} at risk`, 'warn', rocksBy(CODES.Y.label))}
               {codeCount('R') > 0 && pill(`${codeCount('R')} blocked`, 'bad', rocksBy(CODES.R.label))}
               {codeCount('C') > 0 && pill(`${codeCount('C')} complete`, 'done', rocksBy(CODES.C.label))}
               {pill(`${ms.length} ${ms.length === 1 ? labels.measure.one.toLowerCase() : labels.measure.many.toLowerCase()}${avg !== null ? ` · avg ${avg}` : ''}`, '', measuresBy())}
               {zoneCount('unacceptable') > 0 && pill(`${zoneCount('unacceptable')} ${ZONE_SHORT.unacceptable}`, 'bad', measuresBy(ZONE_SHORT.unacceptable))}
+              {pill(`${tIssues.length} open ${tIssues.length === 1 ? labels.issue.one.toLowerCase() : labels.issue.many.toLowerCase()}`, '', () => onList('issue', { themeId: t.id, themeTitle: t.title }))}
+              {tHigh > 0 && pill(`${tHigh} High`, 'bad', () => onList('issue', { themeId: t.id, themeTitle: t.title, priority: 'H' }))}
               {disagree && <span className="statechip tone-bad">The measures and the {labels.rock.many.toLowerCase()} disagree: that's the conversation</span>}
             </div>
             {outs.length > 0 && (
@@ -195,13 +213,10 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
                 ))}
               </ul>
             )}
-            {(ms.length > 0 || canStrategy) && (
-              <div className="measureblock">
-                <div className="inithead">
-                  <span className="kindtag k-measure">{labels.measure.many}</span>
-                  {canStrategy && <button className="xlink" onClick={() => onMeasure({ theme_id: t.id })}>+ {labels.measure.one}</button>}
-                </div>
-                {ms.map(({ m, v, z, s, tp }) => (
+            <div className="measureblock">
+              <SecHead t={t} k="m" tag="k-measure" label={labels.measure.many} n={ms.length}
+                add={canStrategy && <button className="xlink" onClick={() => onMeasure({ theme_id: t.id })}>+ {labels.measure.one}</button>} />
+              {sec(t, 'm') && ms.map(({ m, v, z, s, tp }) => (
                   <div key={m.id} className="msline">
                     <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
                     <span className="meta">{personName(ctx, m.owner_id)}</span>
@@ -210,15 +225,12 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
                     <TrendArrow now={tp?.now} prior={tp?.before} direction={m.direction} />
                   </div>
                 ))}
-              </div>
-            )}
-            <div className="measureblock">
-              <div className="inithead">
-                <span className="kindtag k-initiative">{labels.initiative.many}</span>
-                {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', { theme_id: t.id, version_id: yv?.id, year, title: '' })}>+ {labels.initiative.one}</button>}
-              </div>
             </div>
-            {groups.map((ini) => {
+            <div className="measureblock">
+              <SecHead t={t} k="i" tag="k-initiative" label={labels.initiative.many} n={realInits.length}
+                add={canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', { theme_id: t.id, version_id: yv?.id, year, title: '' })}>+ {labels.initiative.one}</button>} />
+            </div>
+            {sec(t, 'i') && groups.map((ini) => {
               const rocks = qRocks.filter((i) => i.initiative_id === ini.id && i.state !== 'carried');
               if (ini.is_default && realInits.length && !rocks.length) return null;
               return (
@@ -242,7 +254,10 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
                 </div>
               );
             })}
-            <LinkedItems ctx={ctx} to={{ theme: t.id }} show={['issue']} quiet />
+            <div className="measureblock">
+              <SecHead t={t} k="s" tag="k-issue" label={labels.issue.many} n={tIssues.length} add={null} />
+            </div>
+            {sec(t, 's') && <LinkedItems ctx={ctx} to={{ theme: t.id }} show={['issue']} />}
           </section>
         );
       })}

@@ -32,7 +32,7 @@ export const STATES = {
 // Issue priority, stored 1 to 3.
 export const PRIORITY = { 1: 'H', 2: 'M', 3: 'L' };
 export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
-export const isOpen = (i) => !CLOSED.has(i.state);
+export const isOpen = (i) => !CLOSED.has(i.state) && !i.archived;
 
 
 /** What you owe now: your open commitments due within a week or overdue. */

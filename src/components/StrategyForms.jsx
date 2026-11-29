@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmAction, useToast } from './ui.jsx';
-import { saveStrategy, deleteStrategy, createMeasure, updateMeasure } from '../lib/api.js';
+import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
+import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
 import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
 
 /**
@@ -41,17 +41,34 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
     if (table === 'outcomes') {
       if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?` }))) return;
       await deleteStrategy(table, f.id);
+    } else if (f.active === false) {
+      await saveStrategy(table, { id: f.id, active: true });
     } else {
       if (!(await confirmAction({ title: `Archive this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history, and Show archived brings it back into view.', action: 'Archive' }))) return;
       await saveStrategy(table, { id: f.id, active: false });
     }
     toast('Done.'); onSaved(); onClose();
   };
+  // Gone for good; whatever was attached stays, unattached. A theme's own
+  // catch-all initiative goes with it.
+  const destroy = async () => {
+    const how = await confirmDelete({ name: `this ${L.one.toLowerCase()}`, canArchive: f.active !== false });
+    if (how === 'archive') { await saveStrategy(table, { id: f.id, active: false }); toast('Archived.'); onSaved(); onClose(); return; }
+    if (how !== 'delete') return;
+    try {
+      if (table === 'themes') {
+        for (const i of (ctx.strategy?.initiatives ?? []).filter((x) => x.theme_id === f.id && x.is_default)) await deleteStrategy('initiatives', i.id);
+      }
+      await deleteStrategy(table, f.id);
+      toast('Deleted.'); onSaved(); onClose();
+    } catch (e) { setErr(e.message); }
+  };
 
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
-        {!isNew && <button className="btn ghost danger" onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
+        {!isNew && table !== 'outcomes' && <button className="btn ghost danger" onClick={destroy}>Delete</button>}
+        {!isNew && <button className={table === 'outcomes' ? 'btn ghost danger' : 'btn ghost'} onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save}>Save</button>
@@ -140,8 +157,14 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
+        {!isNew && <button className="btn ghost danger" onClick={async () => {
+          const how = await confirmDelete({ name: f.name, canArchive: f.active !== false });
+          if (how === 'archive') return save({ active: false });
+          if (how !== 'delete') return;
+          try { await deleteMeasure(measure.id); onSaved(); onClose(); } catch (e) { setErr(e.message); }
+        }}>Delete</button>}
         {!isNew && (f.active !== false
-          ? <button className="btn ghost danger" onClick={async () => {
+          ? <button className="btn ghost" onClick={async () => {
             if (await confirmAction({ title: `Archive ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Show archived brings it back into view.', action: 'Archive' })) save({ active: false });
           }}>Archive</button>
           : <button className="btn ghost" onClick={() => save({ active: true })}>Bring it back</button>)}
@@ -165,12 +188,14 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
             {(strategy?.themes ?? []).filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
         </div>
-        <div>
-          <label className="fl" htmlFor="ms-unit">Unit, optional</label>
-          <input id="ms-unit" type="text" className="field" value={f.unit ?? ''} onChange={set('unit')} placeholder="%, $M, people, days" />
-        </div>
       </div>
-      <div className="grid2">
+      <div className="grid3">
+        <div>
+          <label className="fl" htmlFor="ms-dir">Which way is better</label>
+          <select id="ms-dir" className="field" value={f.direction} onChange={set('direction')}>
+            <option value="up">Higher is better</option><option value="down">Lower is better</option>
+          </select>
+        </div>
         <div>
           <label className="fl" htmlFor="ms-rollup">Sum type</label>
           <select id="ms-rollup" className="field" value={f.rollup ?? 'last'} onChange={set('rollup')}>
@@ -180,10 +205,8 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
           </select>
         </div>
         <div>
-          <label className="fl" htmlFor="ms-dir">Which way is better</label>
-          <select id="ms-dir" className="field" value={f.direction} onChange={set('direction')}>
-            <option value="up">Higher is better</option><option value="down">Lower is better</option>
-          </select>
+          <label className="fl" htmlFor="ms-unit">Unit, optional</label>
+          <input id="ms-unit" type="text" className="field" value={f.unit ?? ''} onChange={set('unit')} placeholder="%, $M, people, days" />
         </div>
       </div>
       <p className="meta">The sum type sets how a quarter or a year adds up its weekly numbers on the Year and 3-year views.</p>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, confirmAction } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete } from './ui.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
@@ -141,8 +141,13 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     } catch (e) { setErr(e.message); setBusy(false); }
   };
 
+  const archive = async (on) => {
+    try { const saved = await saveItem(ctx.org.id, { id: item.id, archived: on }); onSaved?.(saved); onClose(); } catch (e) { setErr(e.message); }
+  };
   const remove = async () => {
-    if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?`, body: 'Its history goes with it. Closing it keeps the record instead.' }))) return;
+    const how = await confirmDelete({ name: `this ${L.one.toLowerCase()}`, canArchive: !item.archived });
+    if (how === 'archive') return archive(true);
+    if (how !== 'delete') return;
     try { await deleteItem(item.id); onSaved?.(null); onClose(); } catch (e) { setErr(e.message); }
   };
 
@@ -170,6 +175,9 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
       footer={<>
         {!isNew && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        {!isNew && (item.archived
+          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
+          : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>

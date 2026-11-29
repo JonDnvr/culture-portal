@@ -46,7 +46,7 @@ export async function listItems(orgId) {
 
 const ITEM_FIELDS = ['kind', 'level', 'team_id', 'title', 'body', 'owner_id', 'requested_by', 'theme_id', 'initiative_id',
   'parent_id', 'issue_type', 'period_kind', 'quarter_start', 'measure_id', 'target', 'done_means', 'state', 'track',
-  'outcome_reason', 'due_on', 'priority', 'version_id', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
+  'outcome_reason', 'due_on', 'priority', 'version_id', 'archived', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
 
 export async function saveItem(orgId, item) {
   const fields = {};

@@ -22,10 +22,12 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters, n
   const [kind, setKind] = useState('quarter');
   const [versionId, setVersionId] = useState(null);
   const [open, setOpen] = useState(null);
-  const [counted, setCounted] = useState(null);     // { ids, label, versionId } from a Year or 3-year count
+  const [counted, setCounted] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);     // { ids, label, versionId } from a Year or 3-year count
   const all = versionsOf(data, 'rocks', kind);
   const v = all.find((x) => x.id === versionId) ?? currentOf(data, 'rocks', kind);
   const rocks = (ctx.items ?? []).filter((i) => i.kind === 'rock');
+  const liveRocks = rocks.filter((r) => !r.archived);
 
   const weeksBy = useMemo(() => {
     const m = new Map();
@@ -70,9 +72,10 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters, n
         <p className="countedbar">Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>. <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
       )}
       {v && kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} v={v} weeksBy={weeksBy}
-        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id)}
+        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived))}
+        showArchived={showArchived} setShowArchived={setShowArchived}
         onCode={setCode} onOpen={setOpen} focus={focus?.id} filters={counted ? {} : filters} />}
-      {v && kind === 'year' && <YearView ctx={ctx} labels={labels} v={v} data={data} rocks={rocks} onEdit={onEdit} filters={filters} onCount={showCounted} />}
+      {v && kind === 'year' && <YearView ctx={ctx} labels={labels} v={v} data={data} rocks={liveRocks} onEdit={onEdit} filters={filters} onCount={showCounted} />}
       {v && kind === 'three_year' && <ThreeYearView ctx={ctx} labels={labels} v={v} data={data} onEdit={onEdit} filters={filters} onCount={showCounted} />}
 
       {open && (
@@ -103,7 +106,7 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 
 /* ------------------------------------------------------------ a quarter */
 
-function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters }) {
+function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived }) {
   const weeks = versionWeeks(v, ctx.org);
   const editable = v.status !== 'closed';
   // Any rock in an open version can be coded, unless it was carried forward.
@@ -155,9 +158,12 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={filters ?? {}}
         search={(r) => [r.title, r.done_means, themeOf(ctx, r.theme_id)?.title, initOf(ctx, r.initiative_id)?.title, personName(ctx, r.owner_id)].join(' ')}
         initialSort={{ key: 'theme', dir: 1 }}
-        rowProps={(r) => ({ id: `rock-${r.id}`, className: `${CLOSED.has(r.state) && r.state !== 'done' ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
+        rowProps={(r) => ({ id: `rock-${r.id}`, className: `${(CLOSED.has(r.state) && r.state !== 'done') || r.archived ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
         empty={`No ${labels.rock.many.toLowerCase()} in ${versionName(v, ctx.org)} yet.`}
-        extra={editable && <button className="xlink" onClick={() => onOpen({ seed: { kind: 'rock', level: 'org', version_id: v.id, due_on: fiscalOf(v, ctx.org).end } })}>+ {labels.rock.one}</button>} />
+        extra={<>
+          {editable && <button className="xlink" onClick={() => onOpen({ seed: { kind: 'rock', level: 'org', version_id: v.id, due_on: fiscalOf(v, ctx.org).end } })}>+ {labels.rock.one}</button>}
+          <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
+        </>} />
     </>
   );
 }
@@ -268,7 +274,7 @@ function ThreeYearView({ ctx, labels, v, data, onEdit, onCount }) {
   const fin = v.status === 'closed' ? (v.final?.themes ?? {}) : {};
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || fin[t.id]);
   const inits = ctx.strategy?.initiatives ?? [];
-  const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock');
+  const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock' && !r.archived);
   const yearInits = (t) => inits.filter((i) => i.theme_id === t.id && !i.is_default && i.version_id === yv?.id && i.state === 'open');
   // A theme now: the worst of its initiatives this year, from their rocks this quarter.
   const nowOf = (t) => rollup(yearInits(t).map((i) => {
