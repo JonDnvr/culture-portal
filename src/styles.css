@@ -1190,3 +1190,4 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .archivedhint{border-left:3px dashed var(--muted);padding-left:8px}
 .thdate{display:block;font-weight:400;font-size:10.5px;opacity:.75}
 .periodbar .execfilter .tabs{margin:0}
+.countedbar{margin:4px 0 10px;font-size:13px}
