@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { grantAward, updateAwardGrant } from '../lib/api.js';
 import { Modal, N, Avatar, Who, findPerson, useToast } from '../components/ui.jsx';
 import {
-  GoldStar, Crest, Seal, CairnDone, Medal, Lens, Nodes, Converge, FluencyBadge
+  GoldStar, Crest, Seal, CairnDone, Medal, Lens, Scroll, Nodes, Converge, FluencyBadge
 } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail } from '../components/badgeDetails.jsx';
 import { PostForm, ShareRecord } from './Connection.jsx';
@@ -229,11 +229,11 @@ function GroupWall({ ctx, team, setModal }) {
 
       <Section title="Name">
         {d.set.earned && (
-          <Trophy art={<Medal size={48} solid><Lens size={24} /></Medal>} kicker={`All ${ctx.term.Many}`}
+          <Trophy art={<Medal size={48} solid><Scroll size={24} /></Medal>} kicker={`All ${ctx.term.Many}`}
             title="The Full Set"
             meta={`All ${d.set.total} ${ctx.term.many} discussed and practiced · earned ${fmt(d.set.earnedAt)}`}
             onClick={() => setModal({ kind: 'info', title: 'The Full Set', kicker: `Name · all ${ctx.term.many}`,
-              art: <Medal size={56} solid><Lens size={28} /></Medal>,
+              art: <Medal size={56} solid><Scroll size={28} /></Medal>,
               status: `${name} · earned ${fmt(d.set.earnedAt)}`,
               how: `Every active ${ctx.term.one} has been discussed as ${ctx.term.One} of the Week and practiced through a ritual or a system at least once. It is earned on the day the last one was completed.` })} />
         )}

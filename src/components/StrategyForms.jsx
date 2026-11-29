@@ -42,7 +42,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?` }))) return;
       await deleteStrategy(table, f.id);
     } else {
-      if (!(await confirmAction({ title: `Retire this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history.', action: 'Retire' }))) return;
+      if (!(await confirmAction({ title: `Archive this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history, and Show archived brings it back into view.', action: 'Archive' }))) return;
       await saveStrategy(table, { id: f.id, active: false });
     }
     toast('Done.'); onSaved(); onClose();
@@ -51,7 +51,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
-        {!isNew && <button className="btn ghost danger" onClick={retire}>{table === 'outcomes' ? 'Delete' : 'Retire'}</button>}
+        {!isNew && <button className="btn ghost danger" onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save}>Save</button>
@@ -142,8 +142,8 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       footer={<>
         {!isNew && (f.active !== false
           ? <button className="btn ghost danger" onClick={async () => {
-            if (await confirmAction({ title: `Retire ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Show retired brings it back into view.', action: 'Retire' })) save({ active: false });
-          }}>Retire</button>
+            if (await confirmAction({ title: `Archive ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Show archived brings it back into view.', action: 'Archive' })) save({ active: false });
+          }}>Archive</button>
           : <button className="btn ghost" onClick={() => save({ active: true })}>Bring it back</button>)}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -189,7 +189,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       <p className="meta">The sum type sets how a quarter or a year adds up its weekly numbers on the Year and 3-year views.</p>
       <label className="fl" htmlFor="ms-note">How it is counted, optional</label>
       <input id="ms-note" type="text" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
-      <p className="meta">A measure runs until it is retired. Bands for each version, and the weekly numbers, are typed on the {L.many} tab.</p>
+      <p className="meta">A measure runs until it is archived. Bands for each version, and the weekly numbers, are typed on the {L.many} tab.</p>
       {!isNew && <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />}
     </Modal>
   );

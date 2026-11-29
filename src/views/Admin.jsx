@@ -259,7 +259,7 @@ export default function Admin({ ctx }) {
                 <div className="who2">
                   <Crest height={38} pips={Math.max(1, names.length)} />
                   <div>
-                    <div className="t">{a.name}{a.active === false ? ' (retired)' : ''}</div>
+                    <div className="t">{a.name}{a.active === false ? ' (archived)' : ''}</div>
                     <div className="s">
                       {names.join(' · ')} · {a.grantable_to === 'both' ? 'person or team' : a.grantable_to === 'team' ? 'teams' : 'people'}
                       {a.grant_cap ? ` · ${a.grant_cap} per leader per ${a.cap_period}` : ' · no limit'}
@@ -673,39 +673,22 @@ function AdminTabs({ tab, setTab, orgName, foot, isSuper }) {
  * organization is charged, whether it has paid, and the other organizations.
  */
 /** What Miles has cost each organization this month, against its allowance. */
-function MilesSpend({ allOrgs }) {
-  const [rows, setRows] = useState(null);
+function useMilesSpend(allOrgs) {
+  const [spend, setSpend] = useState({});
   useEffect(() => {
     if (!allOrgs?.length) return;
-    Promise.all(allOrgs.map((o) => getAiUsage(o.id).then((u) => ({ o, u })).catch(() => ({ o, u: null })))).then(setRows);
+    Promise.all(allOrgs.map((o) => getAiUsage(o.id).then((u) => [o.id, u]).catch(() => [o.id, null])))
+      .then((xs) => setSpend(Object.fromEntries(xs)));
   }, [allOrgs]);
-  // Amounts under a cent show four places, so a little use doesn't read as none.
-  const usd = (n) => (n === null || n === undefined ? '—' : `$${Number(n) > 0 && Number(n) < 0.01 ? Number(n).toFixed(4) : Number(n).toFixed(2)}`);
-  return (
-    <div className="panel" style={{ marginBottom: 16 }}>
-      <label className="fl">Miles this month</label>
-      {!rows ? <p className="meta">Loading…</p> : (
-        <table className="mtable ptable">
-          <thead><tr><th>Organization</th><th>Spent</th><th>Allowance</th><th>Left</th></tr></thead>
-          <tbody>
-            {rows.map(({ o, u }) => (
-              <tr key={o.id}>
-                <td className="name">{o.name}</td>
-                <td>{usd(u?.spent)}</td><td>{usd(u?.allowance)}</td>
-                <td>{u ? usd(Math.max(0, u.allowance - u.spent)) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <p className="meta">Counted from every Miles reply at the model's price per token. Allowances reset on the 1st.</p>
-    </div>
-  );
+  return spend;
 }
+// Amounts under a cent show four places, so a little use doesn't read as none.
+const usd = (n) => (n === null || n === undefined ? '—' : `$${Number(n) > 0 && Number(n) < 0.01 ? Number(n).toFixed(4) : Number(n).toFixed(2)}`);
 
 function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast }) {
   const { org, refreshOrgs, switchOrg, chooseOrg } = ctx;
   const [newOrg, setNewOrg] = useState(false);
+  const spend = useMilesSpend(allOrgs);
 
   if (!billing) return <div className="empty">Billing is not available for this organization.</div>;
   const today = billingToday();
@@ -715,7 +698,6 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
       <div className="btnrow" style={{ justifyContent: 'flex-end', marginTop: 0 }}>
         <button className="btn ghost small" onClick={chooseOrg}>Switch organization</button>
       </div>
-      <MilesSpend allOrgs={allOrgs} />
       <SuperBilling ctx={ctx} billing={billing} events={billingEvents} reload={reloadBilling} toast={toast} />
 
       <DefaultPrices toast={toast} />
@@ -725,6 +707,7 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
           <h2>All organizations</h2>
           <span className="note"><button className="btn small" onClick={() => setNewOrg(true)}>New organization</button></span>
         </div>
+        <p className="meta">Miles spending is counted from every reply at the model's price per token. Allowances reset on the 1st.</p>
         <div className="rowlist">
           {allOrgs.map((o) => {
             const st = accessState(o, today);
@@ -742,6 +725,9 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
                     {o.override_note && st.status === 'override' && <Tag type="plain">{o.override_note}</Tag>}
                     {o.has_example_content && <Tag type="plain">Example content</Tag>}
                   </div>
+                  {spend[o.id] && (
+                    <div className="s">Miles this month: {usd(spend[o.id].spent)} of {usd(spend[o.id].allowance)}, {usd(Math.max(0, spend[o.id].allowance - spend[o.id].spent))} left</div>
+                  )}
                 </div>
                 <div className="rowactions">
                   <button className="btn ghost small" disabled={o.id === org.id} onClick={() => switchOrg(o.id)}>
@@ -1264,7 +1250,7 @@ function AwardTypeForm({ award, values, onSave, onClose, toast }) {
       {award && (
         <label className="checkrow">
           <input type="checkbox" checked={!f.active} onChange={(e) => setF({ ...f, active: !e.target.checked })} />
-          <span>Retired: no longer given, but stays on every wall it is already on</span>
+          <span>Archived: no longer given, but stays on every wall it is already on</span>
         </label>
       )}
     </Modal>

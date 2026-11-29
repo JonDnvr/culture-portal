@@ -49,7 +49,7 @@ const STRATEGY_TOOLS = [
   },
   {
     name: 'propose_new_measure',
-    description: 'Propose a new measure: a number tracked weekly until retired, under a theme. Leaders, champions and admins confirm it. Bands per period are set on the Measures screen.',
+    description: 'Propose a new measure: a number tracked weekly until archived, under a theme. Leaders, champions and admins confirm it. Bands per period are set on the Measures screen.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {

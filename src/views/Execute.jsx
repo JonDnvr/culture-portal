@@ -7,7 +7,7 @@ import MeasuresView from './Measures.jsx';
 import RocksView from './Rocks.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
-import { currentOf, fiscalOf, versionName, latestIn, priorOf } from '../lib/versions.js';
+import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/versions.js';
 
 const LIST_KINDS = ['issue', 'commitment', 'decision'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
@@ -25,6 +25,7 @@ export default function Execute({ ctx }) {
   const [tab, setTab] = useState(r8 ? 'themes' : 'measures');
   const [scope, setScope] = useState('all');           // all | mine
   const [showClosed, setShowClosed] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
@@ -56,7 +57,7 @@ export default function Execute({ ctx }) {
     <div>
       {r8 && <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>}
       <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
-      <p className="lede">{r8 ? <>Where the work adds up. {labels.rock.many} are the work; {labels.measure.many} say whether it's impacting results.</> : <>The numbers that say whether it's working.</>}</p>
+      <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
 
       {r8 && <div className="tabs">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many}</button>
@@ -74,14 +75,16 @@ export default function Execute({ ctx }) {
             <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
               <option value="all">All</option><option value="mine">Mine</option>
             </select>
-            <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>
+            {tab === 'themes'
+              ? <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
+              : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
           </>
         )}
         {newButton()}
       </div>}
 
       {tab === 'themes' && (
-        <Themes ctx={ctx} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
+        <Themes ctx={ctx} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
           onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
@@ -110,15 +113,14 @@ export default function Execute({ ctx }) {
 
 // One card per theme: its owner and 3-year outcome, a rollup of this quarter,
 // its measures now, and this year's initiatives with this quarter's rocks.
-function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
-  const themes = strategy.themes.filter((t) => t.active);
+function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
+  const themes = strategy.themes.filter((t) => t.active || showArchived);
   const qv = currentOf(data, 'rocks', 'quarter');
   const yv = currentOf(data, 'rocks', 'year');
   const year = yv ? Number(yv.fiscal_start.slice(0, 4)) : new Date().getFullYear();
   const loose = items.filter((i) => ['rock', 'issue'].includes(i.kind) && !i.theme_id);
   const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
   const mv = currentOf(data, 'measures', 'quarter');
-  const mprior = priorOf(data, mv);
   const goalOf = (m) => (data.goals ?? []).find((g) => g.measure_id === m.id && g.version_id === mv?.id);
   const nowOf = (m) => {
     const vals = (data.values ?? []).filter((x) => x.measure_id === m.id);
@@ -126,7 +128,7 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
     const g = goalOf(m);
     return {
       v, z: g && v ? zone(v.value, g, m.direction) : null, s: g && v ? score(v.value, g, m.direction) : null,
-      pv: mprior ? latestIn(mprior, m.id, vals, ctx.org) : null
+      tp: trendPair(mv, m.id, vals, ctx.org)
     };
   };
   const pill = (text, tone, go) => <button className={`statechip pillbtn ${tone ? `tone-${tone}` : ''}`} onClick={go} title="Show the list">{text}</button>;
@@ -162,7 +164,7 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
         return (
           <section key={t.id} className="themecard">
             <div className="sectionhead">
-              <h2>{t.title}</h2>
+              <h2>{t.title}{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
               {canStrategy && (
                 <span className="note">
                   <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
@@ -199,13 +201,13 @@ function Themes({ ctx, labels, strategy, items, canStrategy, data, quarter, onMe
                   <span className="kindtag k-measure">{labels.measure.many}</span>
                   {canStrategy && <button className="xlink" onClick={() => onMeasure({ theme_id: t.id })}>+ {labels.measure.one}</button>}
                 </div>
-                {ms.map(({ m, v, z, s, pv }) => (
+                {ms.map(({ m, v, z, s, tp }) => (
                   <div key={m.id} className="msline">
                     <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
                     <span className="meta">{personName(ctx, m.owner_id)}</span>
                     <span className="msval">{v ? `${fmtNum(v.value)}${m.unit && m.unit.length <= 2 ? m.unit : ''}` : '—'}</span>
                     <ZoneChip z={z} s={s} onClick={() => onShowMeasure(m)} />
-                    <TrendArrow now={v?.value} prior={pv?.value} direction={m.direction} />
+                    <TrendArrow now={tp?.now} prior={tp?.before} direction={m.direction} />
                   </div>
                 ))}
               </div>

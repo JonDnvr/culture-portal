@@ -371,7 +371,7 @@ function Coverage({ ctx }) {
     <>
       <div className="tabs sub">
         <button className="tab" aria-pressed={view === 'system'} onClick={() => setView('system')}>By system</button>
-        <button className="tab" aria-pressed={view === 'rhythm'} onClick={() => setView('rhythm')}>By rhythm</button>
+        <button className="tab" aria-pressed={view === 'rhythm'} onClick={() => setView('rhythm')}>By ritual</button>
         {showCats && (
           <button className="tab" aria-pressed={view === 'category'} onClick={() => setView('category')}>By category</button>
         )}
