@@ -161,3 +161,4 @@ export const closeVersion = (versionId, closeDate, fiscalStart, name, final, dec
 export const reviseVersion = (versionId, final, name) => rpc('revise_version', { p_version: versionId, p_final: final, p_name: name ?? '' });
 export const renameVersion = (versionId, name) => rpc('rename_version', { p_version: versionId, p_name: name ?? '' });
 export const planAhead = (orgId, scope, kind) => rpc('plan_ahead', { p_org: orgId, p_scope: scope, p_kind: kind });
+export const setVersionArchived = (versionId, archived) => rpc('set_version_archived', { p_version: versionId, p_archived: archived });

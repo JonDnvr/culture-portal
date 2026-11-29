@@ -21,19 +21,17 @@ export const currentOf = (data, scope, kind) => versionsOf(data, scope, kind).fi
 /** The fiscal period a version counts as. */
 export const fiscalOf = (v, org) => describe(v.kind, v.fiscal_start, org);
 
+const fmtClose = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+
 /**
- * Its name: the one given, or the fiscal label. Two closes that count as the
- * same fiscal period, neither renamed, read "Q4 2026" and "Q4 2026 (2)".
+ * Its name: the one given, or the fiscal label it started as. A closed
+ * version carries its close date, since closes need not follow the fiscal
+ * cycle: "Q4 2026 · closed Nov 28, 2026".
  */
-export function versionName(v, org, all = []) {
+export function versionName(v, org, _all, { withDate = true } = {}) {
   if (!v) return '';
-  if (v.name) return v.name;
-  const label = fiscalOf(v, org).label;
-  if (v.status !== 'closed') return label;
-  const twins = all.filter((x) => x.status === 'closed' && !x.name && x.kind === v.kind && x.scope === v.scope && x.fiscal_start === v.fiscal_start)
-    .sort((a, b) => String(a.closed_at).localeCompare(String(b.closed_at)));
-  const n = twins.findIndex((x) => x.id === v.id);
-  return n > 0 ? `${label} (${n + 1})` : label;
+  const base = v.name || fiscalOf(v, org).label;
+  return v.status === 'closed' && withDate ? `${base} · closed ${fmtClose(v.ends_on)}` : base;
 }
 
 /**
@@ -58,10 +56,10 @@ export function versionWeeks(v, org) {
 /** The planned end has passed: suggest a close, don't require one. */
 export const overdue = (v, org) => v?.status === 'current' && fiscalOf(v, org).end < todayISO();
 
-/** The version closed just before this one, for the prior column and the trend. */
+/** The version closed just before this one, for the prior column and the trend. Archived ones are skipped. */
 export function priorOf(data, v) {
   if (!v) return null;
-  const closed = versionsOf(data, v.scope, v.kind).filter((x) => x.status === 'closed' && x.id !== v.id
+  const closed = versionsOf(data, v.scope, v.kind).filter((x) => x.status === 'closed' && !x.archived && x.id !== v.id
     && (v.status !== 'closed' || String(x.ends_on) < String(v.ends_on) || (x.ends_on === v.ends_on && String(x.closed_at) < String(v.closed_at))));
   return closed[closed.length - 1] ?? null;
 }
@@ -77,24 +75,18 @@ export function fiscalForClose(kind, closeDate, org) {
 
 /**
  * The trailing closes of a smaller horizon for a Year or 3-year view: the
- * last n fiscal quarters (or years), newest first, each with the close that
- * counts as it (the most recently closed when there are two), or none.
+ * last n closed quarters (or years), newest first, in the order they closed.
+ * Closes need not follow the fiscal cycle and two can fall in one period;
+ * each shows with its close date. Archived ones are left out. For a closed
+ * Year or 3-year version, only closes up to its own close date count.
  */
 export function trailingCloses(data, scope, v, n, org) {
   const sub = v.kind === 'three_year' ? 'year' : 'quarter';
-  const anchor = v.status === 'closed'
-    ? fiscalOf(v, org).end
-    : addDays((currentOf(data, scope, sub) ?? { fiscal_start: todayISO() }).fiscal_start, -1);
-  let p = periodOf(sub, anchor, org);
-  const out = [];
-  const all = versionsOf(data, scope, sub);
-  for (let i = 0; i < n; i += 1) {
-    const closes = all.filter((x) => x.status === 'closed' && x.fiscal_start === p.start)
-      .sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)));
-    out.push({ period: p, version: closes[0] ?? null, label: closes[0] ? versionName(closes[0], org, all) : p.short });
-    p = shift(p, -1, org);
-  }
-  return out;
+  return versionsOf(data, scope, sub)
+    .filter((x) => x.status === 'closed' && !x.archived && (v.status !== 'closed' || String(x.ends_on) <= String(v.ends_on)))
+    .sort((a, b) => String(b.ends_on).localeCompare(String(a.ends_on)) || String(b.closed_at).localeCompare(String(a.closed_at)))
+    .slice(0, n)
+    .map((x) => ({ key: x.id, version: x, label: versionName(x, org, null, { withDate: false }), date: fmtClose(x.ends_on) }));
 }
 
 /** A measure's latest number in a version: its final value once closed. */

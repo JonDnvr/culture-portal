@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StateChip, personName, fmtDay, today, STATES, sessionOf, PRIORITY } from './items.jsx';
+import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
 import { Owner8 } from './PeriodBar.jsx';
 
 /**
@@ -113,8 +113,10 @@ function columnsFor(kind, ctx, labels, onOpen) {
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
-    { key: 'source', label: 'From', value: (i) => sessionOf(ctx, i.source_iteration_id) ?? (i.source === 'coach' ? 'Miles' : ''), filter: true }
+    { key: 'linked', label: 'Linked', value: (i) => linkedCount(i), title: 'Decisions and commitments linked to it' }
   ];
+  // What hangs off it: decisions that solve an issue, commitments toward it.
+  const linkedCount = (i) => items.filter((x) => x.parent_id === i.id && ['decision', 'commitment'].includes(x.kind)).length;
   const status = { key: 'status', label: 'Status', value: statusText, show: (i) => <StateChip item={i} />, filter: true };
   const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
   if (kind === 'issue') {
@@ -135,8 +137,8 @@ function columnsFor(kind, ctx, labels, onOpen) {
       title, owner('Owner'),
       { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '', show: (i) => fmtDay(i.due_on) },
       status,
-      { key: 'parent', label: 'Toward', value: parentTitle, filter: true },
-      ...created
+      { key: 'parent', label: 'Toward', value: (i) => parentTitle(i) || (ctx.measures ?? []).find((m) => m.id === i.measure_id)?.name || '', filter: true },
+      ...created.filter((c) => c.key !== 'linked')
     ];
   }
   return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true }, status, ...created];

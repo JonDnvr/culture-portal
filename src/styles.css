@@ -1183,3 +1183,10 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .linkedset .fl{margin-top:0}
 .linkedtable{width:100%}
 .themecard .linked{margin-top:10px}
+.linkedhead{display:flex;align-items:baseline;gap:10px}
+.pencil{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 4px;margin-left:4px;vertical-align:middle}
+.pencil:hover{color:var(--ink)}
+.statechip.st-archived{color:var(--muted);border-style:dashed;border-color:currentColor;font-style:italic}
+.archivedhint{border-left:3px dashed var(--muted);padding-left:8px}
+.thdate{display:block;font-weight:400;font-size:10.5px;opacity:.75}
+.periodbar .execfilter .tabs{margin:0}

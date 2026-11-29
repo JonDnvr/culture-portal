@@ -158,7 +158,7 @@ What they have so far: ${JSON.stringify(form).slice(0, 3000)}`;
 async function buildContext(db: any, orgId: string, userId: string, mem: any, page: any) {
   const since90 = new Date(Date.now() - 90 * DAY).toISOString();
   const [org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
-    items, themes, initiatives, people, measures, mValues, mGoals, qStart] = await Promise.all([
+    items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes] = await Promise.all([
     db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
@@ -180,7 +180,10 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('measures').select('id, name, unit, direction, theme_id, owner_id, note').eq('org_id', orgId).eq('active', true).order('position'),
     db.from('measure_values').select('measure_id, week_ending, value').eq('org_id', orgId).order('week_ending', { ascending: false }).limit(600),
     db.from('measure_goals').select('measure_id, kind, starts_on, version_id, threshold, target, stretch').eq('org_id', orgId),
-    db.from('period_versions').select('id').eq('org_id', orgId).eq('scope', 'measures').eq('kind', 'quarter').eq('status', 'current').maybeSingle()
+    db.from('period_versions').select('id').eq('org_id', orgId).eq('scope', 'measures').eq('kind', 'quarter').eq('status', 'current').maybeSingle(),
+    // Closed, not archived: an archived close is left out of what Miles reads.
+    db.from('period_versions').select('id, name, kind, fiscal_start, ends_on, final').eq('org_id', orgId).eq('scope', 'measures')
+      .eq('status', 'closed').eq('archived', false).order('ends_on', { ascending: false }).limit(8)
   ]);
 
   const o = org.data ?? {};
@@ -287,6 +290,9 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     const bits = [`  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}`];
     if (latest) bits.push(`latest ${latest.value} (week ending ${latest.week_ending})`);
     if (vs.length > 1) bits.push(`earlier ${vs.slice(1).map((v: any) => v.value).join(', ')}`);
+    const past = (closes.data ?? []).filter((c: any) => c.final?.measures?.[m.id]?.value != null)
+      .map((c: any) => `${c.name || `${c.kind} from ${c.fiscal_start}`} closed ${c.ends_on}: ${c.final.measures[m.id].value}`);
+    if (past.length) bits.push(`final values at past closes ${past.join('; ')}`);
     if (g) {
       bits.push(`this quarter's bands threshold ${g.threshold} / target ${g.target} / stretch ${g.stretch}`);
       const z = latest ? zoneOf(Number(latest.value), g, m.direction) : null;

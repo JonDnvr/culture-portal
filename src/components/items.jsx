@@ -505,12 +505,29 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
   });
   if (quiet && lists.every((l) => !l.rows.length)) return null;
   const days = (i) => Math.max(0, Math.round((Date.now() - new Date(i.created_at)) / 86400000));
+  // A new one starts already linked to what you're viewing.
+  const themeOfThing = () => {
+    if (k === 'theme') return id;
+    if (k === 'initiative') return (ctx.strategy?.initiatives ?? []).find((x) => x.id === id)?.theme_id ?? null;
+    if (k === 'measure') return (ctx.measures ?? []).find((x) => x.id === id)?.theme_id ?? null;
+    return all.find((x) => x.id === id)?.theme_id ?? null;
+  };
+  const seedFor = (kind) => {
+    const seed = { kind, level: 'org', theme_id: themeOfThing() };
+    if (k === 'initiative') seed.initiative_id = id;
+    else if (k === 'measure') seed.measure_id = id;
+    else if (k !== 'theme') seed.parent_id = id;
+    return seed;
+  };
 
   return (
     <div className="linked">
       {lists.map(({ kind, rows }) => (
         <div key={kind} className="linkedset">
-          <div className="fl">{kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} ({rows.length})</div>
+          <div className="linkedhead">
+            <span className="fl">{kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} ({rows.length})</span>
+            <button type="button" className="xlink" onClick={() => setOpen({ seed: seedFor(kind) })}>+ {labels[kind].one}</button>
+          </div>
           {!rows.length
             ? <p className="meta">None yet.</p>
             : (
@@ -549,7 +566,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
             )}
         </div>
       ))}
-      {open && <ItemDialog ctx={ctx} item={open} strategy={ctx.strategy} items={ctx.items}
+      {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
         onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
     </div>
   );

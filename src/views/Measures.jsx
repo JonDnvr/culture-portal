@@ -70,7 +70,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
   // History columns, newest first.
   const hist = !v ? [] : kind === 'quarter'
     ? versionWeeks(v, ctx.org).map((w) => ({ key: w, label: fmtWeek(w), week: w }))
-    : trailingCloses(data, 'measures', v, kind === 'year' ? 4 : 3, ctx.org).map((c) => ({ key: c.period.start, label: c.label, close: c.version }));
+    : trailingCloses(data, 'measures', v, kind === 'year' ? 4 : 3, ctx.org).map((c) => ({ key: c.key, label: c.label, date: c.date, close: c.version }));
 
   const facts = (m) => {
     const vals = valuesBy.get(m.id) ?? [];
@@ -93,13 +93,13 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     { key: 'zone', label: 'Zone', value: (r) => (r._.z ? ZONE_SHORT[r._.z] : ''), sort: (r) => (r._.s ?? ''), filter: true, show: (r) => <ZoneChip z={r._.z} s={r._.s} /> },
     { key: 'trend', label: 'Trend', value: (r) => (r._.latest && r._.pv ? (Number(r._.latest.value) - Number(r._.pv.value)) * (r.direction === 'down' ? -1 : 1) : ''),
       show: (r) => <TrendArrow now={r._.latest?.value} prior={r._.pv?.value} direction={r.direction} /> },
-    { key: 'prior', label: prior ? versionName(prior, ctx.org, all) : 'Prior', value: (r) => (r._.pv ? Number(r._.pv.value) : ''), show: (r) => (r._.pv ? fmtNum(r._.pv.value) : <span className="gap">&mdash;</span>) },
+    { key: 'prior', label: prior ? versionName(prior, ctx.org, all, { withDate: false }) : 'Prior', value: (r) => (r._.pv ? Number(r._.pv.value) : ''), show: (r) => (r._.pv ? fmtNum(r._.pv.value) : <span className="gap">&mdash;</span>) },
     ...['threshold', 'target', 'stretch'].map((f) => ({
       key: f, label: f[0].toUpperCase() + f.slice(1), value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
       show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
     })),
     ...hist.map((c, i) => ({
-      key: `h-${c.key}`, label: `${c.label}${i === 0 ? ' →' : ''}`, th: i === 0 && v?.status === 'current' ? 'nowcol' : '', td: i === 0 && v?.status === 'current' ? 'nowcol' : '',
+      key: `h-${c.key}`, label: c.date ? <>{c.label}{i === 0 ? ' →' : ''}<span className="thdate">closed {c.date}</span></> : `${c.label}${i === 0 ? ' →' : ''}`, th: i === 0 && v?.status === 'current' ? 'nowcol' : '', td: i === 0 && v?.status === 'current' ? 'nowcol' : '',
       value: (r) => {
         const x = c.week ? r._.vals.find((y) => y.week_ending === c.week)?.value : c.close?.final?.measures?.[r.id]?.value;
         return x === null || x === undefined || x === '' ? '' : Number(x);

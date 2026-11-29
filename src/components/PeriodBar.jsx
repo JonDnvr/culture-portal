@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Modal, useToast } from './ui.jsx';
-import { closeVersion, reviseVersion, renameVersion, planAhead } from '../lib/api.js';
+import { closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
   KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus
 } from '../lib/periods.js';
 import {
-  versionsOf, versionName, fiscalOf, overdue, fiscalForClose, latestIn, currentOf
+  versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf
 } from '../lib/versions.js';
 import { labelsFor, personName } from './items.jsx';
 
@@ -14,6 +14,7 @@ const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefin
 /** Where a version stands, in a few words. */
 export function versionState(v, org) {
   if (!v) return { key: 'none', label: '' };
+  if (v.status === 'closed' && v.archived) return { key: 'archived', label: `Archived · closed ${fmtDate(v.ends_on)}` };
   if (v.status === 'closed') return { key: 'closed', label: `Closed ${fmtDate(v.ends_on)}${v.revised_at ? ', revised' : ''}` };
   if (v.status === 'ahead') return { key: 'ahead', label: 'Ahead, for planning' };
   return { key: overdue(v, org) ? 'ended' : 'current', label: overdue(v, org) ? `Current; ${fiscalOf(v, org).label} ended ${fmtDate(fiscalOf(v, org).end)}` : `Current since ${fmtDate(v.starts_on)}` };
@@ -40,6 +41,9 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
   const ahead = async () => {
     try { const id = await planAhead(ctx.org.id, scope, kind); await onChanged(); setVersionId(id); } catch (e) { toast(e.message); }
   };
+  const archive = async () => {
+    try { await setVersionArchived(version.id, !version.archived); await onChanged(); } catch (e) { toast(e.message); }
+  };
   const rename = async () => {
     try { await renameVersion(version.id, renaming.trim()); setRenaming(null); await onChanged(); } catch (e) { toast(e.message); }
   };
@@ -47,9 +51,11 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
   return (
     <div className="periodbar">
       <div className="execfilter">
-        <select className="field inline" aria-label="Horizon" value={kind} onChange={(e) => { setKind(e.target.value); setVersionId(null); }}>
-          {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-        </select>
+        <div className="tabs sub" role="group" aria-label="Horizon">
+          {KINDS.map((k) => (
+            <button key={k} className="tab" aria-pressed={kind === k} onClick={() => { setKind(k); setVersionId(null); }}>{KIND_LABEL[k]}</button>
+          ))}
+        </div>
         {newButton}
       </div>
       {version && (
@@ -62,27 +68,36 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
               <button className="btn small">Save</button>
               <button type="button" className="xlink" onClick={() => setRenaming(null)}>Cancel</button>
             </form>
-            : <span className="periodlabel">{versionName(version, ctx.org, all)}
-              {lead && <button className="xlink renamebtn" title="Rename this version" onClick={() => setRenaming(version.name ?? '')}>Rename</button>}
+            : <span className="periodlabel">{versionName(version, ctx.org, all, { withDate: false })}
+              {lead && <button className="pencil" title="Rename this version" aria-label="Rename this version" onClick={() => setRenaming(version.name ?? '')}><Pencil /></button>}
             </span>}
           <button className="btn ghost small" disabled={at >= all.length - 1} onClick={() => setVersionId(all[at + 1].id)} aria-label="Later version">›</button>
-          <span className={`statechip ${st.key === 'closed' ? 'st-closed' : st.key === 'ended' ? 'st-warn' : st.key === 'current' ? 'st-good' : ''}`}>{st.label}</span>
+          <span className={`statechip ${st.key === 'archived' ? 'st-archived' : st.key === 'closed' ? 'st-closed' : st.key === 'ended' ? 'st-warn' : st.key === 'current' ? 'st-good' : ''}`}>{st.label}</span>
           {version.status !== 'current' && <button className="xlink" onClick={() => setVersionId(null)}>Back to current</button>}
           {closed.length > 0 && (
             <select className="field inline" aria-label="Closed versions" value="" onChange={(e) => e.target.value && setVersionId(e.target.value)}>
               <option value="">History ({closed.length})</option>
-              {closed.map((v) => <option key={v.id} value={v.id}>{versionName(v, ctx.org, all)} · closed {fmtDate(v.ends_on)}</option>)}
+              {closed.map((v) => <option key={v.id} value={v.id}>{versionName(v, ctx.org, all)}{v.archived ? ' (archived)' : ''}</option>)}
             </select>
           )}
           <span className="barbtns">
             {lead && version.status === 'current' && !hasAhead && <button className="btn ghost small" onClick={ahead}>Plan ahead</button>}
             {lead && version.status === 'current' && <button className="btn small" onClick={() => setDialog('close')}>Close {what}</button>}
             {lead && version.status === 'closed' && <button className="btn ghost small" onClick={() => setDialog('revise')}>Revise close</button>}
+            {lead && version.status === 'closed' && (
+              <button className="btn ghost small" onClick={archive}
+                title={version.archived ? 'Show it again in the trailing closes and to Miles' : 'Keep it in History, but leave it out of the trailing closes on Year and 3-year views and out of what Miles reads'}>
+                {version.archived ? 'Unarchive' : 'Archive'}
+              </button>
+            )}
           </span>
         </div>
       )}
       {version?.status === 'current' && overdue(version, ctx.org) && (
         <p className="meta closehint">{fiscalOf(version, ctx.org).label} ended {fmtDate(fiscalOf(version, ctx.org).end)}. Close it when you're ready{lead ? '' : '; a leader, champion or admin closes it'}. Nothing is locked until then.</p>
+      )}
+      {version?.status === 'closed' && version.archived && (
+        <p className="meta closehint archivedhint">Archived. It stays here in History, but it is left out of the trailing closes on Year and 3-year views and out of what Miles reads. Unarchive brings it back.</p>
       )}
       {version?.status === 'ahead' && (
         <p className="meta closehint">Planning only. This goes live when {versionName(currentOf(data, scope, kind), ctx.org, all)} closes.</p>
@@ -146,20 +161,11 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
   const planned = fiscalOf(v, ctx.org);
   const today = todayISO();
   const [date, setDate] = useState(today > planned.end ? planned.end : today);
-  const [fiscal, setFiscal] = useState(null);
   const [name, setName] = useState(v.name ?? '');
   const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (id, k, val) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: val } : r)));
-  const counted = fiscal ?? (date ? fiscalForClose(v.kind, date, ctx.org).start : planned.start);
-  const choices = (() => {
-    const base = fiscalForClose(v.kind, date || today, ctx.org);
-    const out = [-2, -1, 0, 1].map((n) => shift(base, n, ctx.org));
-    if (!out.some((p) => p.start === planned.start)) out.push(planned);
-    return out.sort((a, b) => a.start.localeCompare(b.start));
-  })();
-
   const build = () => {
     if (scope === 'measures') {
       const measures = {};
@@ -207,7 +213,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
     try { [final, decisions] = build(); } catch (e) { setErr(e.message); return; }
     setBusy(true);
     try {
-      if (closing) await closeVersion(v.id, date, counted, name, final, decisions);
+      if (closing) await closeVersion(v.id, date, v.fiscal_start, name, final, decisions);
       else await reviseVersion(v.id, final, name);
       await onDone();
     } catch (e) { setErr(e.message); setBusy(false); }
@@ -215,7 +221,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
 
   const what = scope === 'measures' ? labels.measure : v.kind === 'quarter' ? labels.rock : v.kind === 'year' ? labels.initiative : labels.theme;
   const next = closing ? (versionsOf(data, scope, v.kind).find((x) => x.status === 'ahead')) : null;
-  const nextName = next ? versionName(next, ctx.org) : describeNext(v, counted, ctx.org);
+  const nextName = next ? versionName(next, ctx.org) : describeNext(v, v.fiscal_start, ctx.org);
 
   return (
     <Modal title={closing ? `Close ${what.many.toLowerCase()} for ${versionName(v, ctx.org, data.versions)}` : `Revise the close of ${versionName(v, ctx.org, data.versions)}`}
@@ -231,25 +237,17 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
             {scope === 'measures' && ' Bands copy forward as a starting point.'} Later, only the final {scope === 'measures' ? 'values' : 'statuses'} and the name can be revised.</>
           : <>Only the final {scope === 'measures' ? 'values' : 'statuses'} and the name change. Everything else stays as it closed.</>}
       </p>
-      <div className={closing ? 'grid3' : 'grid2'}>
+      <div className="grid2">
         {closing && (
           <div>
             <label className="fl" htmlFor="cl-date">Close date</label>
             <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} onChange={(e) => { setDate(e.target.value); setFiscal(null); }} />
           </div>
         )}
-        {closing && (
-          <div>
-            <label className="fl" htmlFor="cl-fiscal">Counts as</label>
-            <select id="cl-fiscal" className="field" value={counted} onChange={(e) => setFiscal(e.target.value)}>
-              {choices.map((p) => <option key={p.start} value={p.start}>{p.label} ({fmtDate(p.start)} to {fmtDate(p.end)})</option>)}
-            </select>
-          </div>
-        )}
         <div>
           <label className="fl" htmlFor="cl-name">Name, optional</label>
           <input id="cl-name" type="text" className="field" value={name} onChange={(e) => setName(e.target.value)}
-            placeholder={choices.find((p) => p.start === counted)?.label ?? planned.label} />
+            placeholder={planned.label} />
         </div>
       </div>
 
@@ -434,4 +432,13 @@ export function Owner8({ ctx, id }) {
   const n = personName(ctx, id);
   if (!n) return <span className="gap">&mdash;</span>;
   return <span className="owner8" title={n}>{n.length > 8 ? n.slice(0, 8) : n}</span>;
+}
+
+/** A small pencil, for renaming. */
+function Pencil() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
+    </svg>
+  );
 }
