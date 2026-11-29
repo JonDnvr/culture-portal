@@ -86,7 +86,7 @@ const NAV = [
   { id: 'home', label: 'Home', short: 'Home', sub: 'This week', roles: ALL_ROLES },
   { id: 'clarity', label: 'Name', short: 'Name', sub: (t) => `The ${t.many}`, roles: ALL_ROLES },
   { id: 'cadence', label: 'Practice', short: 'Practice', sub: 'Rituals, systems', roles: ALL_ROLES },
-  { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Themes to commitments', roles: ALL_ROLES },
+  { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Work & results', roles: ALL_ROLES },
   { id: 'connection', label: 'Recognize', short: 'Recognize', sub: 'Recognition, stories', roles: ALL_ROLES },
   { id: 'conviction', label: 'Survey', short: 'Survey', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
 ];
