@@ -189,7 +189,7 @@ function YearView({ ctx, labels, v, data, rocks, onEdit, filters }) {
       key: 'now', label: `${versionName(qv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (i) => label(nowOf(i)), show: (i) => <Status s={nowOf(i)} />
     }] : []),
     ...closes.map((c, k) => ({
-      key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">closed {c.date}</span></>,
+      key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></>,
       value: (i) => (c.version ? label(atClose(i, c.version)) : ''),
       show: (i) => (c.version ? <Status s={atClose(i, c.version)} /> : null)
     }))
@@ -239,7 +239,7 @@ function ThreeYearView({ ctx, labels, v, data, onEdit }) {
       key: 'now', label: `${versionName(yv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (t) => INIT_STATUS[nowOf(t)]?.label ?? '', show: (t) => <Status s={nowOf(t)} />
     }] : []),
     ...closes.map((c, k) => ({
-      key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">closed {c.date}</span></>,
+      key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></>,
       value: (t) => (c.version ? INIT_STATUS[atClose(t, c.version)]?.label ?? '' : ''),
       show: (t) => (c.version ? <Status s={atClose(t, c.version)} /> : null)
     }))

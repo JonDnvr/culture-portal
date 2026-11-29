@@ -320,11 +320,16 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         </div>
       )}
 
-      <label className="fl" htmlFor="it-behavior">{ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1)} it serves, optional</label>
-      <select id="it-behavior" className="field" value={f.behavior_ids?.[0] ?? ''} onChange={(e) => setF({ ...f, behavior_ids: e.target.value ? [e.target.value] : [] })}>
-        <option value="">None</option>
-        {(ctx.behaviors ?? []).filter((b) => !b.archived).map((b) => <option key={b.id} value={b.id}>{String(b.number).padStart(2, '0')} {b.title}</option>)}
-      </select>
+      {['decision', 'commitment'].includes(f.kind) && (
+        <>
+          <label className="fl" htmlFor="it-behavior">{ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1)} it practices, optional</label>
+          <select id="it-behavior" className="field" value={f.behavior_ids?.[0] ?? ''} onChange={(e) => setF({ ...f, behavior_ids: e.target.value ? [e.target.value] : [] })}>
+            <option value="">None</option>
+            {(ctx.behaviors ?? []).filter((b) => !b.archived).map((b) => <option key={b.id} value={b.id}>{String(b.number).padStart(2, '0')} {b.title}</option>)}
+          </select>
+          <p className="meta">Counts as practiced when {f.kind === 'commitment' ? 'this commitment is done' : `the ${labels.issue.one.toLowerCase()} it solves is closed`}.</p>
+        </>
+      )}
 
       <label className="fl" htmlFor="it-level">Who can see it</label>
       <select id="it-level" className="field" value={f.level} onChange={set('level')}>

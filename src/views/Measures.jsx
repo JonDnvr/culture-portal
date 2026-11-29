@@ -99,7 +99,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
       show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
     })),
     ...hist.map((c, i) => ({
-      key: `h-${c.key}`, label: c.date ? <>{c.label}{i === 0 ? ' →' : ''}<span className="thdate">closed {c.date}</span></> : `${c.label}${i === 0 ? ' →' : ''}`, th: i === 0 && v?.status === 'current' ? 'nowcol' : '', td: i === 0 && v?.status === 'current' ? 'nowcol' : '',
+      key: `h-${c.key}`, label: c.date ? <>{c.label}{i === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></> : `${c.label}${i === 0 ? ' →' : ''}`, th: i === 0 && v?.status === 'current' ? 'nowcol' : '', td: i === 0 && v?.status === 'current' ? 'nowcol' : '',
       value: (r) => {
         const x = c.week ? r._.vals.find((y) => y.week_ending === c.week)?.value : c.close?.final?.measures?.[r.id]?.value;
         return x === null || x === undefined || x === '' ? '' : Number(x);

@@ -9,12 +9,12 @@ import {
 } from '../lib/versions.js';
 import { labelsFor, personName } from './items.jsx';
 
-const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: '2-digit' }) : '');
 
 /** Where a version stands, in a few words. */
 export function versionState(v, org) {
   if (!v) return { key: 'none', label: '' };
-  if (v.status === 'closed' && v.archived) return { key: 'archived', label: `Archived · closed ${fmtDate(v.ends_on)}` };
+  if (v.status === 'closed' && v.archived) return { key: 'archived', label: `Archived · ${fmtDate(v.ends_on)}` };
   if (v.status === 'closed') return { key: 'closed', label: `Closed ${fmtDate(v.ends_on)}${v.revised_at ? ', revised' : ''}` };
   if (v.status === 'ahead') return { key: 'ahead', label: 'Ahead, for planning' };
   return { key: overdue(v, org) ? 'ended' : 'current', label: overdue(v, org) ? `Current; ${fiscalOf(v, org).label} ended ${fmtDate(fiscalOf(v, org).end)}` : `Current since ${fmtDate(v.starts_on)}` };

@@ -21,17 +21,17 @@ export const currentOf = (data, scope, kind) => versionsOf(data, scope, kind).fi
 /** The fiscal period a version counts as. */
 export const fiscalOf = (v, org) => describe(v.kind, v.fiscal_start, org);
 
-const fmtClose = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const fmtClose = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: '2-digit' }) : '');
 
 /**
  * Its name: the one given, or the fiscal label it started as. A closed
  * version carries its close date, since closes need not follow the fiscal
- * cycle: "Q4 2026 · closed Nov 28, 2026".
+ * cycle: "Q4 2026 · Nov 28, 26".
  */
 export function versionName(v, org, _all, { withDate = true } = {}) {
   if (!v) return '';
   const base = v.name || fiscalOf(v, org).label;
-  return v.status === 'closed' && withDate ? `${base} · closed ${fmtClose(v.ends_on)}` : base;
+  return v.status === 'closed' && withDate ? `${base} · ${fmtClose(v.ends_on)}` : base;
 }
 
 /**

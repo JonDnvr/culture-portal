@@ -298,7 +298,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
           const x = byRef(rows, ref);
           return x ? (x.name ?? x.title) : m;
         });
-      if (tagged.size) row.behavior_ids = [...tagged];
+      if (tagged.size && ['decision', 'commitment'].includes(a.kind)) row.behavior_ids = [...tagged];
     }
     const who = owner ? `, owned by ${owner.display_name}` : '';
     return {

@@ -226,6 +226,31 @@ export function practicedByBehavior(iterations, behaviors, sessionId, scope, rec
   }));
 }
 
+/**
+ * Commitments and decisions tied to a behavior count as practice once closed:
+ * a commitment when it is done, a decision when the issue it solves is
+ * closed. Each becomes a practice run dated when that happened, on the
+ * owner's team.
+ */
+export function itemPractice(items, people) {
+  const teamOf = Object.fromEntries((people ?? []).map((p) => [p.user_id, p.team_id]));
+  const byId = new Map((items ?? []).map((i) => [i.id, i]));
+  const out = [];
+  for (const i of items ?? []) {
+    if (!(i.behavior_ids ?? []).length) continue;
+    let at = null;
+    if (i.kind === 'commitment' && i.state === 'done') at = i.closed_at;
+    if (i.kind === 'decision') {
+      const issue = byId.get(i.parent_id);
+      if (issue && ['solved', 'dropped', 'done'].includes(issue.state)) at = issue.closed_at;
+    }
+    if (!at) continue;
+    out.push({ id: `item-${i.id}`, item: i, held_at: at, behavior_ids: i.behavior_ids, system_category_id: 'item',
+      team_id: i.team_id ?? teamOf[i.owner_id] ?? null, is_draft: false });
+  }
+  return out;
+}
+
 /* --------------------------------------------------------------- connection */
 
 /**
