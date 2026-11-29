@@ -52,9 +52,6 @@ Deno.serve(async (req) => {
       if (isAdmin) orgId = String(input.org_id);
     }
     if (!orgId) return json({ error: 'Your account is not attached to an organization.' }, 403);
-    // Miles is switched on per organization (with Execute).
-    const { data: sw } = await asUser.from('organizations').select('execute_enabled').eq('id', orgId).maybeSingle();
-    if (!sw?.execute_enabled) return json({ error: "Miles isn't on for this organization yet." }, 403);
 
     const { data: usage } = await asUser.rpc('ai_usage', { p_org: orgId });
     checkAllowance(usage as Usage);

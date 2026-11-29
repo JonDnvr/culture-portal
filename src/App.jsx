@@ -328,8 +328,8 @@ function App() {
   // The role comes from the membership record. Nobody picks their own.
   const role = org.role;
   const isSuper = !!org.isSuper;
-  // Execute and Miles are switched on per org. With the switch off, the org
-  // keeps its measures under "Measures" and sees no themes, rocks, items or Miles.
+  // Execute is switched on per org. With the switch off, the org keeps its
+  // measures under "Measures" and sees no themes, rocks or items. Miles is always on.
   const r8 = !!org.execute_enabled;
   const nav = NAV.filter((n) => n.roles.includes(role))
     .map((n) => (n.id === 'execute' && !r8 ? { ...n, label: 'Measures', short: 'Measures', sub: 'Is it working?' } : n));
@@ -421,7 +421,7 @@ function App() {
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} />
-          {r8 && <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />}
+          <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
         </div>
       </header>
       <div className="frame">
@@ -454,7 +454,7 @@ function App() {
           </div>
         </main>
       </div>
-      {milesOpen && r8 && (
+      {milesOpen && (
         <Suspense fallback={null}>
           <MilesPanel ctx={ctx} page={{ view, behaviorId, detail }} draft={milesDraft} onClose={() => { setMilesOpen(false); setMilesDraft(null); }} />
         </Suspense>
