@@ -147,7 +147,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   };
 
   const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
-  const NEW_KINDS = [...KIND_ORDER, ...(ctx.canLead ? ['measure', 'theme'] : [])];
+  // With Execute off for the org, only measures can be made here.
+  const NEW_KINDS = !ctx.org?.execute_enabled ? ['measure'] : [...KIND_ORDER, ...(ctx.canLead ? ['measure', 'theme'] : [])];
   const kindTabs = isNew && (
     <div className="tabs sub" role="group" aria-label="Kind">
       {NEW_KINDS.map((k) => (

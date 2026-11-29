@@ -8,7 +8,8 @@ alter table organizations add column if not exists execute_enabled boolean not n
 create or replace function organizations_guard_switch()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.execute_enabled is distinct from old.execute_enabled and not is_platform_admin() then
+  -- Direct SQL (no signed-in user) is the platform's own; anyone signed in must be the super user.
+  if new.execute_enabled is distinct from old.execute_enabled and auth.uid() is not null and not is_platform_admin() then
     new.execute_enabled := old.execute_enabled;
   end if;
   return new;
