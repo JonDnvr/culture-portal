@@ -144,10 +144,10 @@ function columnsFor(kind, ctx, labels, onOpen) {
   return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true }, status, ...created];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra }) {
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters }) {
   const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen), [kind, ctx, labels]);
   return (
-    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable"
+    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable" filters={filters ?? {}}
       search={(r) => [r.title, r.body].join(' ')}
       initialSort={{ key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
   );

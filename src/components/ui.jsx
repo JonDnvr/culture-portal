@@ -259,12 +259,43 @@ export function confirmAction({ title, body = 'This cannot be undone.', action =
   });
 }
 
+/**
+ * Delete for good, only once the word Delete is typed, with archiving offered
+ * instead. Resolves 'delete', 'archive' or false.
+ *
+ *   const how = await confirmDelete({ name: 'Q4 hiring', canArchive: true });
+ */
+export function confirmDelete({ name, canArchive = true }) {
+  return new Promise((resolve) => {
+    if (showConfirm) showConfirm({ typed: true, name, canArchive, resolve });
+    else resolve(window.prompt(`Type Delete to delete ${name} for good.`) === 'Delete' ? 'delete' : false);
+  });
+}
+
 /** Mounted once, in the app shell. */
 export function ConfirmHost() {
   const [c, setC] = useState(null);
-  useEffect(() => { showConfirm = setC; return () => { showConfirm = null; }; }, []);
+  const [word, setWord] = useState('');
+  useEffect(() => { showConfirm = (x) => { setWord(''); setC(x); }; return () => { showConfirm = null; }; }, []);
   if (!c) return null;
   const done = (yes) => { setC(null); c.resolve(yes); };
+  if (c.typed) {
+    return (
+      <Modal title={`Delete ${c.name}?`} onClose={() => done(false)}
+        footer={<>
+          <button className="btn ghost" onClick={() => done(false)}>Cancel</button>
+          {c.canArchive && <button className="btn ghost" onClick={() => done('archive')} autoFocus>Archive instead</button>}
+          <button className="btn danger" disabled={word.trim() !== 'Delete'} onClick={() => done('delete')}>Delete for good</button>
+        </>}>
+        <p className="confirmbody">
+          Deleting removes it completely and can't be undone. Anything attached to it stays, but is no longer attached.
+          {c.canArchive ? ' Archiving keeps it and its history, out of view until you show archived.' : ''}
+        </p>
+        <label className="fl" htmlFor="del-word">Type Delete to confirm</label>
+        <input id="del-word" className="field" value={word} onChange={(e) => setWord(e.target.value)} autoComplete="off" />
+      </Modal>
+    );
+  }
   return (
     <Modal title={c.title} onClose={() => done(false)}
       footer={<>
