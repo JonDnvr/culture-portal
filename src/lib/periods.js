@@ -159,14 +159,16 @@ export const CODES = {
   G: { label: 'On sched', tone: 'good' },
   Y: { label: 'Issues', tone: 'warn' },
   R: { label: 'Blocked', tone: 'bad' },
-  C: { label: 'Complete', tone: 'done' }
+  C: { label: 'Complete', tone: 'done' },
+  D: { label: 'Dropped', tone: 'muted' }
 };
-export const CODE_ORDER = ['G', 'Y', 'R', 'C'];
+export const CODE_ORDER = ['G', 'Y', 'R', 'C', 'D'];
 
 /** An initiative's status, from the rocks under it this quarter. */
 export function initiativeStatus(rocks) {
-  if (!rocks.length) return 'none';
-  const codes = rocks.map((r) => r.status_code);
+  // Dropped rocks don't count toward the status.
+  const codes = rocks.map((r) => r.status_code).filter((c) => c !== 'D');
+  if (!codes.length) return 'none';
   if (codes.includes('R')) return 'off';
   if (codes.includes('Y')) return 'risk';
   if (codes.every((c) => c === 'C')) return 'done';

@@ -121,7 +121,7 @@ export const TOOLS = [
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },
-        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C'], description: "A rock's code for this week." },
+        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for this week: G on schedule, Y issues, R blocked, C complete, D dropped." },
         theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' }
       },
       required: ['item_ref']

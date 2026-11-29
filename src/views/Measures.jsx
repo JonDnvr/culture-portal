@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useToast } from '../components/ui.jsx';
+import { useToast, confirmAction } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
 import { labelsFor, personName } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
@@ -51,6 +51,21 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     typed.current[`${m.id}|${v.id}`] = next;
     setTyped((n) => n + 1);
     try { await saveMeasureGoal(ctx.org.id, m.id, v.id, next); await reload(); } catch (e) { toast(e.message); }
+  };
+  // Copy the bands down a level: this quarter's into the year, this year's into the 3-year view.
+  const src = kind === 'year' ? currentOf(data, 'measures', 'quarter') : kind === 'three_year' ? currentOf(data, 'measures', 'year') : null;
+  const copyBands = async () => {
+    if (!src || !v) return;
+    const from = (data.goals ?? []).filter((g) => g.version_id === src.id && [g.threshold, g.target, g.stretch].some((x) => x !== null && x !== undefined));
+    if (!from.length) { toast(`${versionName(src, ctx.org)} has no bands to copy.`); return; }
+    const has = new Set((data.goals ?? []).filter((g) => g.version_id === v.id && [g.threshold, g.target, g.stretch].some((x) => x !== null && x !== undefined)).map((g) => g.measure_id));
+    if (has.size && !(await confirmAction({ title: `Replace bands in ${versionName(v, ctx.org)}?`,
+      body: `${has.size} ${has.size === 1 ? 'measure already has' : 'measures already have'} bands here. Copying replaces them with the ones from ${versionName(src, ctx.org)}.`, action: 'Copy and replace' }))) return;
+    try {
+      for (const g of from) await saveMeasureGoal(ctx.org.id, g.measure_id, v.id, { threshold: g.threshold, target: g.target, stretch: g.stretch });
+      typed.current = {};
+      await reload(); toast(`Copied ${from.length} ${from.length === 1 ? 'measure' : 'measures'}' bands from ${versionName(src, ctx.org)}.`);
+    } catch (e) { toast(e.message); }
   };
   const saveValue = async (m, week, val) => {
     try { await saveMeasureValue(ctx.org.id, m.id, week, val); await reload(); } catch (e) { toast(e.message); }
@@ -116,11 +131,11 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
 
   const cols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}<span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
-      show: (r) => { const x = sumUp(r, roll.thisV); return x === null ? <span className="gap">&mdash;</span> : fmtNum(x); } },
+      show: (r) => { const x = sumUp(r, roll.thisV); return x === null ? <span className="gap">&mdash;</span> : <>{fmtNum(x)}{r.unit && <div className="s">{r.unit}</div>}</>; } },
     { key: 'zone', label: 'Zone', filter: true,
       value: (r) => { const x = sumUp(r, roll.thisV); const z = r._.goal && x !== null ? zone(x, r._.goal, r.direction) : null; return z ? ZONE_SHORT[z] : ''; },
       sort: (r) => { const x = sumUp(r, roll.thisV); return r._.goal && x !== null ? score(x, r._.goal, r.direction) ?? '' : ''; },
@@ -142,12 +157,13 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     }))
   ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),
-      show: (r) => (r._.latest ? <>{fmtNum(r._.latest.value)}{!r._.latest.final && <div className="s">{fmtWeek(r._.latest.week_ending)}</div>}</> : <span className="gap">&mdash;</span>) },
-    { key: 'zone', label: 'Zone', value: (r) => (r._.z ? ZONE_SHORT[r._.z] : ''), sort: (r) => (r._.s ?? ''), filter: true, show: (r) => <ZoneChip z={r._.z} s={r._.s} /> },
+      show: (r) => (r._.latest ? <>{fmtNum(r._.latest.value)}{r.unit && <div className="s">{r.unit}</div>}</> : <span className="gap">&mdash;</span>) },
+    { key: 'zone', label: 'Zone', value: (r) => (r._.z ? ZONE_SHORT[r._.z] : ''), sort: (r) => (r._.s ?? ''), filter: true,
+      show: (r) => <><ZoneChip z={r._.z} s={r._.s} />{r._.latest && !r._.latest.final && <div className="s">{fmtWeek(r._.latest.week_ending)}</div>}</> },
     { key: 'trend', label: 'Trend', value: (r) => (r._.tp ? (r._.tp.now - r._.tp.before) * (r.direction === 'down' ? -1 : 1) : ''),
       show: (r) => <TrendArrow now={r._.tp?.now} prior={r._.tp?.before} direction={r.direction} /> },
     { key: 'prior', label: prior ? versionName(prior, ctx.org, all, { withDate: false }) : 'Prior', value: (r) => (r._.pv ? Number(r._.pv.value) : ''), show: (r) => (r._.pv ? fmtNum(r._.pv.value) : <span className="gap">&mdash;</span>) },
@@ -183,7 +199,10 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
           initialSort={{ key: 'theme', dir: 1 }}
           rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
-          extra={<label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>} />
+          extra={<>
+            {canBands && src && <button className="xlink" onClick={copyBands}>Copy bands from {versionName(src, ctx.org, null, { withDate: false })}</button>}
+            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
+          </>} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
     </div>

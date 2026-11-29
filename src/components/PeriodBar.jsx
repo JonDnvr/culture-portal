@@ -130,7 +130,7 @@ function finalRows(ctx, scope, v, data) {
       .map((r) => {
         const prev = v.final?.rocks?.[r.id];
         const code = prev?.code ?? r.status_code ?? (r.state === 'done' ? 'C' : '');
-        return { id: r.id, r, open: OPEN(r.state), code, disposition: code === 'C' ? 'done' : 'carry' };
+        return { id: r.id, r, open: OPEN(r.state), code, disposition: code === 'C' ? 'done' : code === 'D' ? 'drop' : 'carry' };
       });
   }
   if (v.kind === 'year') {
@@ -420,7 +420,7 @@ export function TrendArrow({ now, prior, direction = 'up' }) {
   const a = now === null || now === undefined || now === '' ? null : Number(now);
   const b = prior === null || prior === undefined || prior === '' ? null : Number(prior);
   if (a === null || b === null) return <span className="gap">&mdash;</span>;
-  if (a === b) return <span className="tarrow t-flat" title="No change" aria-label="No change">&#9644;</span>;
+  if (a === b) return <span className="tarrow t-flat" title="No change" aria-label="No change">&#9654;</span>;
   const up = a > b;
   const better = direction === 'down' ? !up : up;
   const word = better ? 'Improving' : 'Declining';
