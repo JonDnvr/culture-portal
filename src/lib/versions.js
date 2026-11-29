@@ -65,15 +65,6 @@ export function priorOf(data, v) {
 }
 
 /**
- * The fiscal period a close date counts as, by default: the one holding the
- * date, unless the date is early in a period (a late close of the last one).
- */
-export function fiscalForClose(kind, closeDate, org) {
-  const grace = { quarter: 30, year: 90, three_year: 180 }[kind];
-  return periodOf(kind, addDays(closeDate, -grace), org);
-}
-
-/**
  * The trailing closes of a smaller horizon for a Year or 3-year view: the
  * last n closed quarters (or years), newest first, in the order they closed.
  * Closes need not follow the fiscal cycle and two can fall in one period;

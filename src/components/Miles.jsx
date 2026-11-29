@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
+export { MilesButton } from './MilesButton.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
@@ -14,15 +15,6 @@ import { weekEnding, todayISO, CODES } from '../lib/periods.js';
  * Miles starts from the page you're on, so on a behavior you can just ask
  * about "this one".
  */
-export function MilesButton({ open, onToggle, name = 'Miles' }) {
-  return (
-    <button className="topbtn milesbtn" aria-expanded={open} aria-controls="miles-panel" onClick={onToggle}
-      title={`Ask ${name}, your culture coach`}>
-      <span className="milesmark" aria-hidden="true">M</span>
-      <span className="tlabel">{name}</span>
-    </button>
-  );
-}
 
 // [[b:3]] and [[r:R2]] in an answer become links into the portal. They are
 // written as links to a placeholder address so the shared formatter keeps

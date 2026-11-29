@@ -6,6 +6,7 @@ const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
 const Execute = lazy(() => import('./views/Execute.jsx'));
+// (Execute, the trophy wall and Commitments are also fetched when idle; see SCREENS.)
 const MyCommitments = lazy(() => import('./views/Commitments.jsx'));
 import {
   getSession, onAuthChange, signOut,
@@ -18,22 +19,63 @@ import {
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
 import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost } from './components/ui.jsx';
-import { DraftsDialog, draftCount } from './views/RecordEditor.jsx';
+// The drafts dialog pulls in every record form; it loads when opened.
+const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
+const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
-import Clarity from './views/Clarity.jsx';
-import Behavior from './views/Behavior.jsx';
-import Cadence from './views/Cadence.jsx';
-import Connection, { ShareHost } from './views/Connection.jsx';
-import { StoryPage, RecognitionPage, IterationPage, RitualPage, PlacementPage } from './views/Details.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
-import { MilesButton } from './components/Miles.jsx';
-import { labelsFor, owedCount } from './components/items.jsx';
-const MilesPanel = lazy(() => import('./components/Miles.jsx'));
-import SignIn, { SetNewPassword } from './views/SignIn.jsx';
+import { MilesButton } from './components/MilesButton.jsx';
+import { labelsFor, owedCount } from './lib/itemCore.js';
+
+// Every other screen loads on first visit, and is fetched in the background
+// once the portal is idle, so moving between screens stays instant.
+const SCREENS = {
+  clarity: () => import('./views/Clarity.jsx'),
+  behavior: () => import('./views/Behavior.jsx'),
+  cadence: () => import('./views/Cadence.jsx'),
+  connection: () => import('./views/Connection.jsx'),
+  details: () => import('./views/Details.jsx'),
+  miles: () => import('./components/Miles.jsx'),
+  execute: () => import('./views/Execute.jsx'),
+  wall: () => import('./views/TrophyWall.jsx'),
+  commitments: () => import('./views/Commitments.jsx')
+};
+const Clarity = lazy(SCREENS.clarity);
+const Behavior = lazy(SCREENS.behavior);
+const Cadence = lazy(SCREENS.cadence);
+const Connection = lazy(SCREENS.connection);
+const MilesPanel = lazy(SCREENS.miles);
+const detailPage = (name) => lazy(() => SCREENS.details().then((m) => ({ default: m[name] })));
+const StoryPage = detailPage('StoryPage');
+const RecognitionPage = detailPage('RecognitionPage');
+const IterationPage = detailPage('IterationPage');
+const RitualPage = detailPage('RitualPage');
+const PlacementPage = detailPage('PlacementPage');
+const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const SignIn = lazy(() => import('./views/SignIn.jsx'));
+const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
+function prefetchScreens() {
+  const go = () => Object.values(SCREENS).forEach((load) => load().catch(() => {}));
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 2500);
+}
+
+/** Opens the share dialog when a story or recognition asks for it; the dialog loads then. */
+function ShareHost({ ctx }) {
+  const [open, setOpen] = useState(null);
+  const toast = useToast();
+  useEffect(() => {
+    const on = (e) => setOpen(e.detail);
+    window.addEventListener('cp-share', on);
+    return () => window.removeEventListener('cp-share', on);
+  }, []);
+  if (!open) return null;
+  return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
+}
 
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
 const EDITORS = ['admin', 'champion', 'owner'];
@@ -150,6 +192,8 @@ function App() {
   const [milesDraft, setMilesDraft] = useState(null);
   const [draftTarget, setDraftTarget] = useState(null);
   useEffect(() => { document.body.classList.toggle('miles-open', milesOpen); }, [milesOpen]);
+  // Once someone is signed in to an organization, fetch the other screens while idle.
+  useEffect(() => { if (session && org) prefetchScreens(); }, [!!session, !!org]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -255,13 +299,13 @@ function App() {
     }));
   }, [org]);
 
-  if (!session) { navRef.current = null; return <><SignIn /><ConfirmHost /></>; }
+  if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
-    <SetNewPassword onDone={() => {
+    <Suspense fallback={null}><SetNewPassword onDone={() => {
       setRecovering(false);
       // Drop the reset markers so a reload does not ask again.
       window.history.replaceState(null, '', window.location.pathname);
-    }} />
+    }} /></Suspense>
   );
   if (error) return (
     <div className="pad">
@@ -412,7 +456,7 @@ function App() {
         </Suspense>
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
-      {draftsOpen && <DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} />}
+      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />
