@@ -20,7 +20,9 @@ const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
  */
 export default function Execute({ ctx }) {
   const labels = labelsFor(ctx.org);
-  const [tab, setTab] = useState('themes');
+  // With Execute switched off for the org, only its measures show.
+  const r8 = !!ctx.org.execute_enabled;
+  const [tab, setTab] = useState(r8 ? 'themes' : 'measures');
   const [scope, setScope] = useState('all');           // all | mine
   const [showClosed, setShowClosed] = useState(false);
   const [open, setOpen] = useState(null);
@@ -52,11 +54,11 @@ export default function Execute({ ctx }) {
 
   return (
     <div>
-      <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>
-      <h1 className="pagetitle">Execute</h1>
-      <p className="lede">Where the work adds up. {labels.rock.many} are the work; {labels.measure.many} say whether it's impacting results.</p>
+      {r8 && <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>}
+      <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
+      <p className="lede">{r8 ? <>Where the work adds up. {labels.rock.many} are the work; {labels.measure.many} say whether it's impacting results.</> : <>The numbers that say whether it's working.</>}</p>
 
-      <div className="tabs">
+      {r8 && <div className="tabs">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many}</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many}</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many}</button>
@@ -65,7 +67,7 @@ export default function Execute({ ctx }) {
             {labels[k].many} ({visible.filter((i) => i.kind === k).length})
           </button>
         ))}
-      </div>
+      </div>}
       {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
         {!['measures', 'rocks'].includes(tab) && (
           <>

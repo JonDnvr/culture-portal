@@ -1387,8 +1387,20 @@ function ItemNames({ ctx, toast }) {
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
 
+  // Super user only: Execute and Miles, switched on per organization.
+  const toggleExecute = async (on) => {
+    try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute and Miles are on for this organization.' : 'Execute and Miles are off for this organization.'); }
+    catch (e) { toast(e.message); }
+  };
+
   return (
     <div className="panel">
+      {ctx.isSuper && (
+        <label className="toggle" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggleExecute(e.target.checked)} />
+          <span><b>Execute and Miles are on for this organization.</b> Only the super user sees this. Off, the organization keeps its measures and sees no themes, rocks, items or Miles.</span>
+        </label>
+      )}
       <label className="fl">What you call each part of Execute</label>
       {Object.entries(DEFAULT_LABELS).map(([k, [one, many]]) => (
         <div className="tworow" key={k} style={{ marginBottom: 6 }}>
