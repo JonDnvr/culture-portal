@@ -679,7 +679,8 @@ function MilesSpend({ allOrgs }) {
     if (!allOrgs?.length) return;
     Promise.all(allOrgs.map((o) => getAiUsage(o.id).then((u) => ({ o, u })).catch(() => ({ o, u: null })))).then(setRows);
   }, [allOrgs]);
-  const usd = (n) => (n === null || n === undefined ? '—' : `$${Number(n).toFixed(2)}`);
+  // Amounts under a cent show four places, so a little use doesn't read as none.
+  const usd = (n) => (n === null || n === undefined ? '—' : `$${Number(n) > 0 && Number(n) < 0.01 ? Number(n).toFixed(4) : Number(n).toFixed(2)}`);
   return (
     <div className="panel" style={{ marginBottom: 16 }}>
       <label className="fl">Miles this month</label>
