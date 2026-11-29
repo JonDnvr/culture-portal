@@ -207,8 +207,8 @@ export function FluencyRing({ done, of = 5, size = 48 }) {
 
 /** Ring while in progress, wash medal at Foundation Fluent, solid at Fully Fluent. */
 export function FluencyBadge({ f, size = 48 }) {
-  if (f.full) return <Medal size={size} solid><Lens size={Math.round(size * 0.48)} /></Medal>;
-  if (f.fluent) return <Medal size={size}><Lens size={Math.round(size * 0.48)} /></Medal>;
+  if (f.full) return <Medal size={size} solid><Scroll size={Math.round(size * 0.48)} /></Medal>;
+  if (f.fluent) return <Medal size={size}><Scroll size={Math.round(size * 0.48)} /></Medal>;
   return <FluencyRing done={f.done} of={f.of ?? 5} size={size} />;
 }
 

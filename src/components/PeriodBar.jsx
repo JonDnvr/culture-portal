@@ -82,7 +82,7 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
           )}
           <span className="barbtns">
             {lead && version.status === 'current' && !hasAhead && <button className="btn ghost small" onClick={ahead}>Plan ahead</button>}
-            {lead && version.status === 'current' && <button className="btn small" onClick={() => setDialog('close')}>Close {what}</button>}
+            {lead && version.status === 'current' && <button className="btn small" onClick={() => setDialog('close')}>Close this period</button>}
             {lead && version.status === 'closed' && <button className="btn ghost small" onClick={() => setDialog('revise')}>Revise close</button>}
             {lead && version.status === 'closed' && (
               <button className="btn ghost small" onClick={archive}
@@ -224,7 +224,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
   const nextName = next ? versionName(next, ctx.org) : describeNext(v, v.fiscal_start, ctx.org);
 
   return (
-    <Modal title={closing ? `Close ${what.many.toLowerCase()} for ${versionName(v, ctx.org, data.versions)}` : `Revise the close of ${versionName(v, ctx.org, data.versions)}`}
+    <Modal title={closing ? `Close this period: ${versionName(v, ctx.org, data.versions)}` : `Revise the close of ${versionName(v, ctx.org, data.versions)}`}
       onClose={onClose} wide
       footer={<>
         {err && <p className="err footerr" role="alert">{err}</p>}

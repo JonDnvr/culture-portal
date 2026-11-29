@@ -152,6 +152,20 @@ const Status = ({ s }) => (s && INIT_STATUS[s]
   : <span className="gap">&mdash;</span>);
 const STATE_WORD = { done: 'Done', dropped: 'Dropped', carried: 'Carried forward' };
 
+// A rock counts as complete when it closed as done or its last code is Complete.
+const isDone = (r, cv) => {
+  const f = cv?.final?.rocks?.[r.id];
+  return (f?.state ?? r.state) === 'done' || (f?.code ?? r.status_code) === 'C';
+};
+// How many rocks and what share of them is complete, as two columns.
+const countCols = (key, label, list, cv, nowcol) => [
+  { key: `${key}-n`, label: <>{label}<span className="thdate">{'# rocks'}</span></>, th: nowcol ? 'nowcol' : undefined, td: nowcol ? 'nowcol' : undefined,
+    value: (x) => (list(x) ? list(x).length : ''), show: (x) => (list(x)?.length ? list(x).length : <span className="gap">&mdash;</span>) },
+  { key: `${key}-p`, label: <>{label}<span className="thdate">% complete</span></>, th: nowcol ? 'nowcol' : undefined, td: nowcol ? 'nowcol' : undefined,
+    value: (x) => { const l = list(x); return l?.length ? Math.round((l.filter((r) => isDone(r, cv)).length / l.length) * 100) : ''; },
+    show: (x) => { const l = list(x); return l?.length ? `${Math.round((l.filter((r) => isDone(r, cv)).length / l.length) * 100)}%` : <span className="gap">&mdash;</span>; } }
+];
+
 /* ------------------------------------------------------------ a year */
 
 // Laid out like a quarter: the initiative and its key fields, then its status
@@ -159,17 +173,24 @@ const STATE_WORD = { done: 'Done', dropped: 'Dropped', carried: 'Carried forward
 function YearView({ ctx, labels, v, data, rocks, onEdit, filters }) {
   const qv = currentOf(data, 'rocks', 'quarter');
   const closes = trailingCloses(data, 'rocks', v, 4, ctx.org);
-  const inits = (ctx.strategy?.initiatives ?? []).filter((i) => !i.is_default && i.version_id === v.id);
-  const nowRocks = (ini) => rocks.filter((r) => r.initiative_id === ini.id && r.version_id === qv?.id && !['carried', 'dropped'].includes(r.state));
+  const allInits = ctx.strategy?.initiatives ?? [];
+  const loose = new Set(allInits.filter((i) => i.is_default).map((i) => i.id));
+  // Rocks with no initiative of their own report as one more row.
+  const NONE = { id: '__none', title: `No ${labels.initiative.one.toLowerCase()}`, none: true, state: 'open' };
+  const inits = [...allInits.filter((i) => !i.is_default && i.version_id === v.id), NONE];
+  const under = (ini) => (r) => (ini.none ? !r.initiative_id || loose.has(r.initiative_id) : r.initiative_id === ini.id);
+  const nowRocks = (ini) => rocks.filter((r) => under(ini)(r) && r.version_id === qv?.id && !['carried', 'dropped'].includes(r.state));
+  const closeRocks = (ini, cv) => rocks.filter((r) => under(ini)(r) && r.version_id === cv.id && (cv.final?.rocks?.[r.id]?.state ?? r.state) !== 'dropped');
   const nowOf = (ini) => { const s = initiativeStatus(nowRocks(ini)); return s === 'none' ? null : s; };
   const statusOf = (ini) => {
+    if (ini.none) return nowOf(ini);
     if (v.status === 'closed') return v.final?.initiatives?.[ini.id]?.status ?? null;
     if (ini.state !== 'open') return ini.state === 'done' ? 'done' : null;
     return nowOf(ini);
   };
   // An initiative's status at a quarter close, from its rocks' final codes then.
   const atClose = (ini, cv) => {
-    const s = initiativeStatus(rocks.filter((r) => r.initiative_id === ini.id && r.version_id === cv.id)
+    const s = initiativeStatus(rocks.filter((r) => under(ini)(r) && r.version_id === cv.id)
       .map((r) => ({ status_code: cv.final?.rocks?.[r.id]?.code ?? r.status_code })));
     return s === 'none' ? null : s;
   };
@@ -178,21 +199,20 @@ function YearView({ ctx, labels, v, data, rocks, onEdit, filters }) {
 
   const cols = [
     { key: 'title', label: labels.initiative.one, value: (i) => i.title, th: 'sticky', td: 'sticky name',
-      show: (i) => <>{ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
+      show: (i) => <>{i.none ? <i>{i.title}</i> : ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
     { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
     { key: 'status', label: 'Status', value: (i) => label(statusOf(i)) || STATE_WORD[i.state] || '', filter: true,
       show: (i) => (statusOf(i) ? <Status s={statusOf(i)} /> : <span className="meta">{STATE_WORD[i.state] ?? 'No status'}</span>) },
-    { key: 'rocks', label: labels.rock.many, value: (i) => nowRocks(i).length },
     { key: 'done', label: 'Done looks like', value: (i) => i.done_means ?? '', td: 's' },
     ...(showNow ? [{
       key: 'now', label: `${versionName(qv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (i) => label(nowOf(i)), show: (i) => <Status s={nowOf(i)} />
-    }] : []),
-    ...closes.map((c, k) => ({
+    }, ...countCols('now', 'Current', nowRocks, null, true)] : []),
+    ...closes.flatMap((c, k) => [{
       key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></>,
       value: (i) => (c.version ? label(atClose(i, c.version)) : ''),
       show: (i) => (c.version ? <Status s={atClose(i, c.version)} /> : null)
-    }))
+    }, ...countCols(`c-${c.key}`, c.label, (i) => (c.version ? closeRocks(i, c.version) : null), c.version)])
   ];
 
   return (
@@ -225,6 +245,9 @@ function ThreeYearView({ ctx, labels, v, data, onEdit }) {
   // A theme at a year close, from its initiatives' final statuses then.
   const atClose = (t, cv) => rollup(inits.filter((i) => i.theme_id === t.id && i.version_id === cv.id).map((i) => cv.final?.initiatives?.[i.id]?.status));
   const showNow = v.status === 'current' && yv;
+  // A theme's rocks in a year: the quarters that start inside it.
+  const yearRocks = (t, yr) => (yr ? rocks.filter((r) => r.theme_id === t.id && r.state !== 'dropped' && r.quarter_start
+    && r.quarter_start >= yr.starts_on && (yr.status !== 'closed' || r.quarter_start <= yr.ends_on)) : null);
   const label = (s) => (v.status === 'closed' ? THEME_STATUS[s] : INIT_STATUS[s]?.label) ?? '';
 
   const cols = [
@@ -237,12 +260,12 @@ function ThreeYearView({ ctx, labels, v, data, onEdit }) {
     { key: 'outcome', label: 'Success outcome (3-year)', value: (t) => (fin[t.id]?.success_outcome ?? t.success_outcome) || '', td: 's' },
     ...(showNow ? [{
       key: 'now', label: `${versionName(yv, ctx.org)} →`, th: 'nowcol', td: 'nowcol', value: (t) => INIT_STATUS[nowOf(t)]?.label ?? '', show: (t) => <Status s={nowOf(t)} />
-    }] : []),
-    ...closes.map((c, k) => ({
+    }, ...countCols('now', 'Current', (t) => yearRocks(t, yv), null, true)] : []),
+    ...closes.flatMap((c, k) => [{
       key: `c-${c.key}`, label: <>{c.label}{!showNow && k === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></>,
       value: (t) => (c.version ? INIT_STATUS[atClose(t, c.version)]?.label ?? '' : ''),
       show: (t) => (c.version ? <Status s={atClose(t, c.version)} /> : null)
-    }))
+    }, ...countCols(`c-${c.key}`, c.label, (t) => (c.version ? yearRocks(t, c.version) : null), null)])
   ];
 
   return (

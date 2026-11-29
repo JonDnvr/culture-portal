@@ -81,6 +81,22 @@ export function trailingCloses(data, scope, v, n, org) {
 }
 
 /** A measure's latest number in a version: its final value once closed. */
+/**
+ * The two numbers a trend arrow compares: the newest number in the version and
+ * the one before it, which may be an earlier week of the same version or the
+ * newest number before it started. Null when there are fewer than two.
+ */
+export function trendPair(v, measureId, values, org) {
+  if (!v) return null;
+  const w = windowOf(v, org);
+  const xs = values.filter((x) => x.measure_id === measureId && x.value !== null && x.value !== '' && x.week_ending <= w.end)
+    .sort((a, b) => b.week_ending.localeCompare(a.week_ending));
+  const now = latestIn(v, measureId, values, org);
+  if (!now) return null;
+  const before = xs.find((x) => x.week_ending < now.week_ending);
+  return before ? { now: Number(now.value), before: Number(before.value) } : null;
+}
+
 export function latestIn(v, measureId, values, org) {
   if (!v) return null;
   if (v.status === 'closed') {

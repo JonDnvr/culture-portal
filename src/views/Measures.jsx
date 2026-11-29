@@ -6,8 +6,7 @@ import { DataTable } from '../components/ItemTable.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8 } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
-  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn
-} from '../lib/versions.js';
+  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair } from '../lib/versions.js';
 
 /**
  * Measures, one horizon and one version at a time: a quarter's goal, a
@@ -22,7 +21,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
   const [versionId, setVersionId] = useState(null);
-  const [showRetired, setShowRetired] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const all = versionsOf(data, 'measures', kind);
   const v = all.find((x) => x.id === versionId) ?? currentOf(data, 'measures', kind);
   const prior = priorOf(data, v);
@@ -64,7 +63,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
 
   const themes = ctx.strategy?.themes ?? [];
   const themeTitle = (m) => themes.find((t) => t.id === m.theme_id)?.title ?? '';
-  const measures = (ctx.measures ?? []).filter((m) => m.active !== false || showRetired);
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false || showArchived);
   const horizonName = { quarter: 'goal', year: 'target', three_year: 'outcome' }[kind];
 
   // History columns, newest first.
@@ -77,7 +76,8 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     const latest = latestIn(v, m.id, vals, ctx.org);
     const goal = goalOf(m);
     const pv = prior ? latestIn(prior, m.id, vals, ctx.org) : null;
-    return { vals, latest, goal, pv,
+    const tp = trendPair(v, m.id, vals, ctx.org);
+    return { vals, latest, goal, pv, tp,
       z: goal && latest ? zone(latest.value, goal, m.direction) : null, s: goal && latest ? score(latest.value, goal, m.direction) : null };
   };
   const rows = measures.map((m) => ({ ...m, title: m.name, _: facts(m) }));
@@ -103,6 +103,11 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     if (m.rollup === 'avg') return Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100;
     return xs[0];
   };
+  // Trend: the two newest numbers shown in the row, whichever columns they're in.
+  const rollTrend = (m) => {
+    const xs = [roll.thisV, ...roll.priors.map((c) => c.version)].map((ver) => sumUp(m, ver)).filter((x) => x !== null);
+    return xs.length >= 2 ? xs : null;
+  };
   const head = (ver, caption) => (ver
     ? <>{versionName(ver, ctx.org, null, { withDate: false })}<span className="thdate">{caption}</span></>
     : caption);
@@ -111,7 +116,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
 
   const cols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}<span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · retired</span> : null}</> },
+      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}<span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
@@ -121,8 +126,8 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
       sort: (r) => { const x = sumUp(r, roll.thisV); return r._.goal && x !== null ? score(x, r._.goal, r.direction) ?? '' : ''; },
       show: (r) => { const x = sumUp(r, roll.thisV); const g = r._.goal; return <ZoneChip z={g && x !== null ? zone(x, g, r.direction) : null} s={g && x !== null ? score(x, g, r.direction) : null} />; } },
     { key: 'trend', label: 'Trend',
-      value: (r) => { const a = sumUp(r, roll.thisV), b = sumUp(r, roll.priors[0]?.version); return a !== null && b !== null ? (a - b) * (r.direction === 'down' ? -1 : 1) : ''; },
-      show: (r) => <TrendArrow now={sumUp(r, roll.thisV)} prior={sumUp(r, roll.priors[0]?.version)} direction={r.direction} /> },
+      value: (r) => { const t = rollTrend(r); return t ? (t[0] - t[1]) * (r.direction === 'down' ? -1 : 1) : ''; },
+      show: (r) => { const t = rollTrend(r); return <TrendArrow now={t?.[0]} prior={t?.[1]} direction={r.direction} />; } },
     ...[0, 1, 2, 3].map((i) => {
       const c = roll.priors[i];
       return {
@@ -137,14 +142,14 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
     }))
   ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}{r.active === false ? <span className="meta"> · retired</span> : null}</> },
+      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.unit ? <span className="meta"> · {r.unit}</span> : null}{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),
       show: (r) => (r._.latest ? <>{fmtNum(r._.latest.value)}{!r._.latest.final && <div className="s">{fmtWeek(r._.latest.week_ending)}</div>}</> : <span className="gap">&mdash;</span>) },
     { key: 'zone', label: 'Zone', value: (r) => (r._.z ? ZONE_SHORT[r._.z] : ''), sort: (r) => (r._.s ?? ''), filter: true, show: (r) => <ZoneChip z={r._.z} s={r._.s} /> },
-    { key: 'trend', label: 'Trend', value: (r) => (r._.latest && r._.pv ? (Number(r._.latest.value) - Number(r._.pv.value)) * (r.direction === 'down' ? -1 : 1) : ''),
-      show: (r) => <TrendArrow now={r._.latest?.value} prior={r._.pv?.value} direction={r.direction} /> },
+    { key: 'trend', label: 'Trend', value: (r) => (r._.tp ? (r._.tp.now - r._.tp.before) * (r.direction === 'down' ? -1 : 1) : ''),
+      show: (r) => <TrendArrow now={r._.tp?.now} prior={r._.tp?.before} direction={r.direction} /> },
     { key: 'prior', label: prior ? versionName(prior, ctx.org, all, { withDate: false }) : 'Prior', value: (r) => (r._.pv ? Number(r._.pv.value) : ''), show: (r) => (r._.pv ? fmtNum(r._.pv.value) : <span className="gap">&mdash;</span>) },
     ...['threshold', 'target', 'stretch'].map((f) => ({
       key: f, label: f[0].toUpperCase() + f.slice(1), value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
@@ -178,7 +183,7 @@ export default function MeasuresView({ ctx, data, reload, onMeasure, focus, filt
           initialSort={{ key: 'theme', dir: 1 }}
           rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
-          extra={<label className="toggle small"><input type="checkbox" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} /> Show retired</label>} />
+          extra={<label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
     </div>
