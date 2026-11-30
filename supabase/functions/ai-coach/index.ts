@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
             if (more) detailGiven = true;
             return `${s.prompt}${more}\n\nNow answer the person. Don't mention this playbook.`;
           }
-          if (actions.length >= 5) return 'Not shown: five proposals is the limit for one reply.';
+          if (actions.length >= 10) return 'Not shown: ten proposals is the limit for one reply. Say how many are left.';
           const a = resolveTool(name, args, context);
           actions.push(a);
           return `Shown to the person as a card: "${a.summary}". Nothing changes until they press Save.`;
@@ -164,8 +164,9 @@ Deno.serve(async (req) => {
 // are never listed by name: activity is counted by behavior, ritual or team.
 async function buildContext(db: any, orgId: string, userId: string, mem: any, page: any) {
   const since90 = new Date(Date.now() - 90 * DAY).toISOString();
-  const [org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
+  const [outcomes, org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
     items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes, liveVersions, itemEvents, itemWeeks] = await Promise.all([
+    db.from('outcomes').select('theme_id, title').eq('org_id', orgId),
     db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
@@ -181,7 +182,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('award_types').select('name, description').eq('org_id', orgId).eq('active', true),
     db.from('items').select('id, kind, title, state, track, status_code, quarter_start, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level, version_id, archived, priority, measure_id, done_means, created_at')
       .eq('org_id', orgId).eq('is_draft', false).order('due_on', { ascending: true, nullsFirst: false }).limit(300),
-    db.from('themes').select('id, title, description, owner_id').eq('org_id', orgId).eq('active', true).order('position'),
+    db.from('themes').select('id, title, description, owner_id, success_outcome').eq('org_id', orgId).eq('active', true).order('position'),
     db.from('initiatives').select('id, theme_id, title, year, is_default, owner_id, state, version_id, done_means').eq('org_id', orgId).eq('active', true),
     db.rpc('org_people', { p_org: orgId }),
     db.from('measures').select('id, name, unit, direction, theme_id, owner_id, note, rollup').eq('org_id', orgId).eq('active', true).order('position'),
@@ -314,6 +315,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   };
   for (const t of T) {
     lines.push(`[[t:${iRef(t.id)}]] ${t.title}, owner ${who(t.owner_id)}${t.description ? `: ${t.description}` : ''}`);
+    if (t.success_outcome) lines.push(`  3-year outcome (what success looks like in three years): ${t.success_outcome}`);
+    for (const o of (outcomes.data ?? []).filter((o: any) => o.theme_id === t.id)) lines.push(`  outcome: ${o.title}`);
     for (const m of M.filter((m: any) => m.theme_id === t.id)) lines.push(measureLine(m));
     for (const n of INI.filter((n: any) => n.theme_id === t.id && !n.is_default)) lines.push(`  [[n:${iRef(n.id)}]] ${n.title} (${n.year}), owner ${who(n.owner_id)}`);
   }
@@ -394,7 +397,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
     behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
-    thisWeekCodes: twCode
+    thisWeekCodes: twCode, versions: liveVersions.data ?? [], goals: GOALS
   };
 }
 

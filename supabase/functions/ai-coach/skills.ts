@@ -118,7 +118,9 @@ Bands, per version: threshold is the floor you'd accept, target is the plan, str
 - 3-year bands are compared with the current year added up the same way: with Sum a year's total; with Avg or Last a weekly level.
 Say which scale you mean when you suggest numbers.
 
-When creating one, ask only for what's missing (name, owner, unit, which way is better, sum type, how it's counted, theme), check it back in one line, then call propose_new_measure with the sum type. Bands are typed on the Measures screen, or copied down from the longer horizon with "Copy bands from"; say so. There's no card for bands, so never offer one.`
+When creating one, ask only for what's missing (name, owner, unit, which way is better, sum type, how it's counted, theme), check it back in one line, then call propose_new_measure with the sum type. Setting bands: propose them as cards. For an existing measure use propose_measure_bands (one card per measure and horizon); for a new measure put them in propose_new_measure's bands. People can also type them on the Measures screen or copy them down with "Copy bands from".
+
+From a theme's 3-year outcome: when asked to set up measures from outcomes, read each theme's "3-year outcome" and outcome lines in the record. For each number in them (for example "$5M ARR with 40 active clients" gives ARR and active clients), check whether a measure already tracks it; if not, propose one with a unit and sum type that fit (a level like ARR or client count is Last). Use the outcome's number as the 3-year target. Suggest a threshold and stretch around it (for example threshold about 80% of target and stretch about 120% for higher-is-better), say they're your suggestion, and put all three in the 3-year bands. Mind the scale: 3-year bands are compared with this year added up by sum type, so with Last they're the level itself. Check the list back in a line or two before proposing, unless they've told you to go ahead.`
   },
   {
     id: 'write_culture',
