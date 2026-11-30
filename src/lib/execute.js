@@ -72,7 +72,10 @@ export async function listItemEvents(itemId) {
   ]);
   if (ev.error) throw ev.error;
   const codes = (wk.data ?? []).map((w) => ({ id: `w-${w.id}`, kind: 'code', from_val: w.week_ending, to_val: w.code, by: w.set_by, at: w.set_at, via: 'portal' }));
-  return [...(ev.data ?? []), ...codes].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  // Newest first; at the same moment, "created" goes last and later weeks first.
+  return [...(ev.data ?? []), ...codes].sort((a, b) => String(b.at).localeCompare(String(a.at))
+    || (a.kind === 'created') - (b.kind === 'created')
+    || String(b.kind === 'code' ? b.from_val : '').localeCompare(String(a.kind === 'code' ? a.from_val : '')));
 }
 
 export async function getFollowThrough(orgId) {
