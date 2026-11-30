@@ -229,7 +229,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
       footer={<>
         {err && <p className="err footerr" role="alert">{err}</p>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Saving…' : closing ? 'Close and archive' : 'Save revision'}</button>
+        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Saving…' : closing ? 'Close this period' : 'Save revision'}</button>
       </>}>
       <p className="meta">
         {closing

@@ -67,7 +67,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
-        {!isNew && table !== 'outcomes' && <button className="btn ghost danger" onClick={destroy}>Delete</button>}
+        {!isNew && table !== 'outcomes' && ctx.canEdit && <button className="btn ghost danger" onClick={destroy}>Delete</button>}
         {!isNew && <button className={table === 'outcomes' ? 'btn ghost danger' : 'btn ghost'} onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -157,7 +157,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
-        {!isNew && <button className="btn ghost danger" onClick={async () => {
+        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={async () => {
           const how = await confirmDelete({ name: f.name, canArchive: f.active !== false });
           if (how === 'archive') return save({ active: false });
           if (how !== 'delete') return;

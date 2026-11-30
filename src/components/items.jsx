@@ -57,8 +57,8 @@ export function StateChip({ item }) {
   } else if (item.kind === 'commitment' && isOpen(item) && item.due_on && item.due_on < today()) {
     text = 'Overdue'; cls = 'st-bad';
   } else if (item.kind === 'rock' && isOpen(item) && item.status_code) {
-    text = { G: 'On sched', Y: 'Issues', R: 'Blocked', C: 'Complete' }[item.status_code];
-    cls = { G: 'st-good', Y: 'st-warn', R: 'st-bad', C: 'st-closed' }[item.status_code];
+    text = { G: 'On sched', Y: 'At risk', R: 'Blocked', C: 'Complete', D: 'Dropped' }[item.status_code];
+    cls = { G: 'st-good', Y: 'st-warn', R: 'st-bad', C: 'st-closed', D: 'st-closed' }[item.status_code];
   }
   return <span className={`statechip ${cls}`}>{text}</span>;
 }
@@ -174,7 +174,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   return (
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
       footer={<>
-        {!isNew && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
         {!isNew && (item.archived
           ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
           : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}

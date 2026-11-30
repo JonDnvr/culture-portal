@@ -42,7 +42,11 @@ export default function Execute({ ctx }) {
   const qv = currentOf(data, 'rocks', 'quarter');
   const quarter = qv ? { ...fiscalOf(qv, ctx.org), label: versionName(qv, ctx.org) } : { label: '' };
 
-  const mineOrAll = useMemo(() => items.filter((i) => scope === 'all' || i.owner_id === ctx.userId || i.created_by === ctx.userId), [items, scope, ctx.userId]);
+  // Whose: all, mine (owned or created), or one owner's.
+  const whose = (ownerId, createdBy) => scope === 'all' || (scope === 'mine' ? ownerId === ctx.userId || createdBy === ctx.userId : ownerId === scope);
+  const mineOrAll = useMemo(() => items.filter((i) => whose(i.owner_id, i.created_by)), [items, scope, ctx.userId]);
+  const owners = [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id !== ctx.userId)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   const visible = useMemo(() => mineOrAll.filter((i) => showClosed || isOpen(i)), [mineOrAll, showClosed]);
 
   const newItem = (seed) => setOpen({ seed });
@@ -69,12 +73,18 @@ export default function Execute({ ctx }) {
           </button>
         ))}
       </div>}
+      {tab !== 'themes' && (
+        <div className="execfilter">
+          <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
+            <option value="all">All</option><option value="mine">Mine</option>
+            {owners.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+          </select>
+          {['measures', 'rocks'].includes(tab) && <span className="meta">Owner</span>}
+        </div>
+      )}
       {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
         {!['measures', 'rocks'].includes(tab) && (
           <>
-            <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
-              <option value="all">All</option><option value="mine">Mine</option>
-            </select>
             {tab === 'themes'
               ? <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
               : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
@@ -90,8 +100,8 @@ export default function Execute({ ctx }) {
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
         const rows = visible.filter((i) => i.kind === tab && (!f.themeId || i.theme_id === f.themeId));
@@ -166,7 +176,7 @@ function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data,
         const groups = realInits.length ? [...realInits, ...inits.filter((i) => i.is_default)] : inits;
         const outs = strategy.outcomes.filter((o) => o.theme_id === t.id);
         const under = items.filter((i) => i.theme_id === t.id);
-        const qRocks = under.filter((i) => i.kind === 'rock' && i.version_id === qv?.id && !i.archived);
+        const qRocks = (ctx.items ?? []).filter((i) => i.theme_id === t.id && i.kind === 'rock' && i.version_id === qv?.id && !i.archived && i.state !== 'dropped');
         const ms = measures.filter((m) => m.theme_id === t.id).map((m) => ({ m, ...nowOf(m) }));
         const scored = ms.filter((x) => x.s !== null);
         const avg = scored.length ? Math.round((scored.reduce((a, x) => a + x.s, 0) / scored.length) * 10) / 10 : null;
