@@ -164,16 +164,22 @@ export const CODES = {
 };
 export const CODE_ORDER = ['G', 'Y', 'R', 'C', 'D'];
 
-/** An initiative's status, from the rocks under it this quarter. */
+/**
+ * An initiative's status, from the rocks under it this quarter. Any R is off
+ * track; any Y, or a rock with no weekly report yet, is at risk; otherwise on
+ * track. Rocks all complete for the quarter are still on track: Complete is
+ * only for an initiative closed as done. Dropped rocks don't count.
+ */
+const codeOf = (r) => r.status_code ?? (r.state === 'done' ? 'C' : null);
 export function initiativeStatus(rocks) {
-  // Dropped rocks don't count toward the status.
-  const codes = rocks.map((r) => r.status_code).filter((c) => c !== 'D');
+  const codes = rocks.map(codeOf).filter((c) => c !== 'D');
   if (!codes.length) return 'none';
   if (codes.includes('R')) return 'off';
-  if (codes.includes('Y')) return 'risk';
-  if (codes.every((c) => c === 'C')) return 'done';
+  if (codes.includes('Y') || codes.includes(null)) return 'risk';
   return 'on';
 }
+/** Every rock (not dropped) is complete: a close can suggest closing the initiative as done. */
+export const allComplete = (rocks) => { const c = rocks.map(codeOf).filter((x) => x !== 'D'); return c.length > 0 && c.every((x) => x === 'C'); };
 export const INIT_STATUS = {
   none: { label: 'No rocks', tone: 'muted' }, off: { label: 'Off track', tone: 'bad' },
   risk: { label: 'At risk', tone: 'warn' }, on: { label: 'On track', tone: 'good' }, done: { label: 'Complete', tone: 'done' }

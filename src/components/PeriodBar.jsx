@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, useToast } from './ui.jsx';
 import { closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
-  KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus
+  KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus, allComplete
 } from '../lib/periods.js';
 import {
   versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf
@@ -139,7 +139,7 @@ function finalRows(ctx, scope, v, data) {
       const prev = v.final?.initiatives?.[ini.id];
       const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock' && r.initiative_id === ini.id && r.version_id === q?.id && !['carried', 'dropped'].includes(r.state));
       const s = initiativeStatus(rocks);
-      return { id: ini.id, ini, open: ini.state === 'open', status: prev?.status ?? (ini.state === 'done' ? 'done' : s === 'none' ? '' : s), disposition: s === 'done' ? 'done' : 'carry' };
+      return { id: ini.id, ini, open: ini.state === 'open', status: prev?.status ?? (ini.state === 'done' ? 'done' : s === 'none' ? '' : s), disposition: allComplete(rocks) ? 'done' : 'carry' };
     });
   }
   return (ctx.strategy?.themes ?? []).filter((t) => t.active || v.final?.themes?.[t.id]).map((t) => {
