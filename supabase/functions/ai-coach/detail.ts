@@ -115,7 +115,7 @@ export function statusDetail(d: {
       const a = Number(vs[0].value), b = Number(vs[1].value);
       trend = a === b ? 'flat' : ((a > b) === (m.direction !== 'down') ? 'improving' : 'worsening');
     }
-    L.push(`  "${m.name}" | ${m.rollup ?? 'last'} | ${vs.slice(0, 13).map((v) => `${md(v.week_ending)} ${v.value}`).join(', ') || 'no numbers yet'}`
+    L.push(`  [[m:${ref(m.id)}]] "${m.name}" | ${m.rollup ?? 'last'} | ${vs.slice(0, 13).map((v) => `${md(v.week_ending)} ${v.value}`).join(', ') || 'no numbers yet'}`
       + ` | ${z ? ZONE[z] : g ? 'no number yet' : 'no bands this quarter'}${g ? ` (bands ${g.threshold}/${g.target}/${g.stretch})` : ''} | ${trend} | owner ${d.who(m.owner_id)}`);
   }
 

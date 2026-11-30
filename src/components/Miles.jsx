@@ -24,7 +24,7 @@ const REF_HOST = 'https://miles.ref/';
 function withLinks(text, ctx) {
   const byNum = new Map((ctx.behaviors ?? []).map((b) => [Number(b.number), b]));
   const find = (rows, ref) => ref.length >= 6 && (rows ?? []).find((x) => String(x.id).startsWith(ref.toLowerCase()));
-  return String(text ?? '').replace(/\[\[(b|r|i|t|n):\s*([A-Za-z0-9]+)\]\]/g, (m, kind, ref) => {
+  return String(text ?? '').replace(/\[\[(b|r|i|t|n|m):\s*([A-Za-z0-9]+)\]\]/g, (m, kind, ref) => {
     if (kind === 'b') {
       const b = byNum.get(Number(ref));
       return b ? `[${String(b.number).padStart(2, '0')} ${b.title}](${REF_HOST}b/${b.id})` : m;
@@ -36,6 +36,10 @@ function withLinks(text, ctx) {
     if (kind === 'i') {
       const i = find(ctx.items, ref);
       return i ? `[${i.title}](${REF_HOST}i/${i.id})` : 'an item you can no longer see';
+    }
+    if (kind === 'm') {
+      const x = find(ctx.measures, ref);
+      return x ? `[${x.name}](${REF_HOST}m/${x.id})` : m;
     }
     const s = find(kind === 't' ? ctx.strategy?.themes : ctx.strategy?.initiatives, ref);
     return s ? `[${s.title}](${REF_HOST}x/${s.id})` : m;
@@ -312,7 +316,16 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     const [kind, id] = a.href.slice(REF_HOST.length).split('/');
     if (kind === 'b') ctx.openBehavior(id);
     if (kind === 'r') ctx.openRecord('ritual', id);
-    if (kind === 'i') { const it = (ctx.items ?? []).find((x) => x.id === id); if (it) setOpenItem(it); return; }
+    // A rock opens the quarter list showing just it, where its codes are entered; other items open their window.
+    if (kind === 'i') {
+      const it = (ctx.items ?? []).find((x) => x.id === id);
+      if (it?.kind === 'rock') ctx.goto('execute', { execute: { tab: 'rocks', only: { ids: [it.id], label: it.title } } });
+      else if (it) { setOpenItem(it); return; }
+    }
+    if (kind === 'm') {
+      const x = (ctx.measures ?? []).find((y) => y.id === id);
+      if (x) ctx.goto('execute', { execute: { tab: 'measures', only: { ids: [x.id], label: x.name } } });
+    }
     if (kind === 'x') ctx.goto('execute');
     if (window.matchMedia('(max-width:540px)').matches) onClose();
   };

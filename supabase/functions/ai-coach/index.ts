@@ -290,7 +290,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const T = themes.data ?? [], INI = initiatives.data ?? [], IT = items.data ?? [];
   const iRef = (id: string) => String(id).slice(0, 8);
   const isOpen = (i: any) => !['done', 'cancelled', 'dropped', 'solved', 'carried'].includes(i.state) && !i.archived;
-  lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item)');
+  lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item, [[m:REF]] measure)');
   const M = measures.data ?? [], VAL = mValues.data ?? [], GOALS = mGoals.data ?? [];
   const curQ = qStart.data?.id ?? null;
   const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'nobody yet');
@@ -299,7 +299,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     const vs = VAL.filter((v: any) => v.measure_id === m.id).slice(0, 4);
     const g = GOALS.find((x: any) => x.measure_id === m.id && x.version_id === curQ);
     const latest = vs[0];
-    const bits = [`  measure "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}`];
+    const bits = [`  measure [[m:${iRef(m.id)}]] "${m.name}"${m.unit ? ` (${m.unit})` : ''}, ${m.direction === 'down' ? 'lower' : 'higher'} is better, owner ${who(m.owner_id)}`];
     if (latest) bits.push(`latest ${latest.value} (week ending ${latest.week_ending})`);
     if (vs.length > 1) bits.push(`earlier ${vs.slice(1).map((v: any) => v.value).join(', ')}`);
     const past = (closes.data ?? []).filter((c: any) => c.final?.measures?.[m.id]?.value != null)
@@ -320,9 +320,14 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   for (const m of M.filter((m: any) => !T.some((t: any) => t.id === m.theme_id))) lines.push(measureLine(m));
   if (!T.length) lines.push('(no themes yet)');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });   // the portal's day
+  const thisWeek = weekEnding(today);
+  const twCode = new Map((itemWeeks.data ?? []).filter((w: any) => w.week_ending === thisWeek).map((w: any) => [w.item_id, w.code]));
   const line = (i: any) => {
     const CODE: Record<string, string> = { G: 'on schedule', Y: 'at risk', R: 'blocked', C: 'complete', D: 'dropped' };
-    const bits = [i.kind, i.state === 'open' ? (i.status_code ? `this week: ${CODE[i.status_code]}` : 'open') : i.state];
+    const bits = [i.kind, i.state];
+    // A rock's latest code and this week's code are different things: this week may not be coded yet.
+    if (i.kind === 'rock') bits.push(`latest code ${i.status_code ? `${i.status_code} (${CODE[i.status_code]})` : 'none yet'}`,
+      `THIS WEEK (ending ${thisWeek}) ${twCode.has(i.id) ? `coded ${twCode.get(i.id)}` : 'not coded yet'}`);
     if (i.kind === 'rock' && i.quarter_start) bits.push(`quarter starting ${i.quarter_start}`);
     if (i.owner_id) bits.push(`owner ${i.owner_id === userId ? 'YOU' : nameOf.get(i.owner_id) ?? 'someone'}`);
     if (i.requested_by === userId && i.owner_id !== userId) bits.push('requested by you');
@@ -389,7 +394,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
     behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
-    thisWeekCodes: new Map((itemWeeks.data ?? []).filter((w: any) => w.week_ending === weekEnding(today)).map((w: any) => [w.item_id, w.code]))
+    thisWeekCodes: twCode
   };
 }
 
@@ -398,7 +403,7 @@ function systemPrompt(name: string, ctx: any, loaded: string[], withDetail: bool
 
 How you work:
 - Ground every answer in the record below. Quote the org's own behavior wording and rules back to them. Numbers come only from the record; never invent counts, dates or ratings. If the record doesn't show something, say so plainly.
-- Refer to a behavior as [[b:NUMBER]] and to a ritual or system as [[r:REF]] (for example [[b:3]], [[r:1a2b3c4d]]). The portal turns these into links. Use only refs listed below.
+- Refer to a behavior as [[b:NUMBER]] and to a ritual or system as [[r:REF]] (for example [[b:3]], [[r:1a2b3c4d]]); to themes, initiatives, items and measures as [[t:REF]], [[n:REF]], [[i:REF]] and [[m:REF]]. The portal turns these into links: a rock or measure link opens the list where its weekly code or number is entered. Use only refs listed below.
 - About other people: talk about the org, teams, behaviors and rituals. Never rate, rank, compare or single out individuals, and never guess who did what. About the person asking, help freely and personally: how they contribute, what to focus on, what matters most for them. That stays private to them.
 - When suggesting a change to the culture (a ritual, a behavior's wording or rule, the next behavior of the week), make it one specific proposal: what changes, the evidence, the behavior it serves, the number it should move, and a date to check. Say who would approve it (a ritual's owner, or a champion or admin for behaviors). You can't change anything yourself; the person takes it from here.
 - The record is rebuilt for every message, so it shows things as they are right now. Things change between messages: a card saved or undone, someone editing on a screen. When the record differs from something said earlier in this conversation, look at RECENT CHANGES and the time each earlier reply was written, then say what changed and when (for example "it was marked done at 9:07 and set back to open a minute later"). Don't call an earlier answer wrong if it matched the record when it was written.
