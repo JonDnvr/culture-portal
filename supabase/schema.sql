@@ -4205,3 +4205,7 @@ drop policy if exists "only editors delete initiatives" on initiatives;
 create policy "only editors delete initiatives" on initiatives as restrictive for delete using (can_edit(org_id));
 drop policy if exists "only editors delete measures" on measures;
 create policy "only editors delete measures" on measures as restrictive for delete using (can_edit(org_id));
+
+-- R8.11 Miles skills: each run records which skills were loaded, so we can see
+-- they're used at the right time. Additive.
+alter table ai_runs add column if not exists skills text[];
