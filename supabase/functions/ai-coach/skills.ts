@@ -38,19 +38,20 @@ At a close, the same rules use the final codes saved when that quarter or year c
 
 Measures: each version (quarter, year, 3-year) has bands: threshold, target and stretch. Zone: short of threshold is Unacceptable (Unacc), threshold to target Satisfactory (Sat), target to stretch Good, past stretch Great. "Which way is better" flips the comparison for lower-is-better measures.
 Sum type sets how a quarter or year adds up its weeks on the Year and 3-year views: Avg (average of the weeks), Sum (weeks added together) or Last (the latest week).
+Which number a zone uses: the Quarter view compares the latest week with the quarter's bands; the Year view compares this quarter, added up by sum type, with the year's bands; the 3-year view compares this year, added up, with the 3-year bands.
 Trend compares the two newest numbers shown: on the Quarter view the newest week against the one before; on Year and 3-year views the two newest periods.
 Rocks "# and %C": how many rocks were counted and what share is complete (done or coded C). Dropped rocks aren't counted.
 
 Versions: each horizon has a current version, can have one planned ahead, and keeps its closes. Closing a period locks its numbers and codes and keeps it counting in results. Revise close changes a close. Archiving a close removes it from the trailing columns and from what you read.
 
-How to answer: use the STATUS DETAIL in the record, which is worked out with these rules. Name the specific rocks, codes and numbers behind a status ("Off track because 'Hire VP Sales' was coded R on 11/27"). If the record doesn't show something, say so.`
+How to answer: use the STATUS DETAIL in the record, which is worked out with these rules. Name the specific rocks, codes and numbers behind a status ("Off track because 'Hire VP Sales' was coded R on 11/27"). Always give the week a code was reported; call it "this week" only when it's from the latest week. When a rock hasn't been reported for weeks, say so: it's part of why the status reads the way it does. Lead with the answer in a sentence, then the evidence; skip anything that doesn't bear on the question. If the record doesn't show something, say so.`
   },
   {
     id: 'weekly_update',
     title: 'Weekly update',
     when: 'A weekly update, status report, meeting prep or agenda, "what changed", "what needs attention", or "what should I focus on this week".',
     needs: ['execute'],
-    words: /\b(weekly|this week|last week|meeting|agenda|update|status report|what changed|what needs attention|catch me up|prep)\b/i,
+    words: /\b(weekly (update|report|meeting|review)|status (update|report)|my update|(prep|prepare|preparing)\b.*\b(meeting|update|review)|meeting (prep|agenda)|agenda|what changed|what needs attention|catch me up|focus on this week|this week'?s (update|priorities))\b/i,
     prompt: `SKILL: WEEKLY UPDATE. Build a short, honest weekly update from the record. Use only what's in the STATUS DETAIL; don't pad.
 
 If they ask about "my" update, cover only items owned by YOU. Otherwise cover the whole org they can see.
@@ -69,7 +70,7 @@ Keep it under about 15 lines. Plain bullets, no headings beyond the parts above 
     title: 'Closing and planning a period',
     when: 'Closing a quarter or year, carrying or dropping rocks, or planning next quarter\'s rocks and bands.',
     needs: ['execute'],
-    words: /\b(close|closing|end of (the )?(quarter|year)|next quarter|plan(ning)? (the |next )?(quarter|year)|carry|roll ?over|new rocks|q[1-4] (rocks|plan))\b/i,
+    words: /\b(clos(e|ing) (out )?(the |this |our )?(quarter|year|period|q[1-4])|end of (the )?(quarter|year)|next quarter|plan(ning)? (the |our |next )?(quarter|year)|carry (it |them )?(forward|over)|roll ?over|new rocks|q[1-4] (rocks|plan))\b/i,
     prompt: `SKILL: CLOSING AND PLANNING A PERIOD.
 
 Closing: a leader, champion or admin closes a period with the "Close this period" button on Rocks or Measures. Closing locks that period's codes and numbers; it still counts in results. You can't close it yourself: walk them through it.
@@ -85,9 +86,9 @@ Bands for next quarter: suggest threshold, target and stretch per measure from i
     when: 'Solving a problem or issue, deciding something, or turning a decision into commitments.',
     needs: ['execute'],
     words: /\b(issue|problem|stuck|blocker|solve|decid|decision|root cause|what should we do)\b/i,
-    prompt: `SKILL: WORKING AN ISSUE. Help the person move one issue to a decision and commitments, one step at a time. Ask before moving to the next step.
+    prompt: `SKILL: WORKING AN ISSUE. Help the person move one issue to a decision and commitments, one step at a time. Each reply does one step and ends with one question; wait for the answer before the next step.
 
-1. Name it: restate the real problem in one sentence. If what they describe is a symptom, ask "why" once or twice to get to the cause. Check whether it's already an open issue in the record; if so, use it.
+1. Name it: restate the real problem in one sentence. Check whether it's already an open issue in the record; if so, use it. Unless the cause is already plain from what they said or the record, stop here and ask what's behind it (one or two "why" questions). Don't list options yet.
 2. Options: give 2 or 3 real options, each with its main cost or risk in a line. Say which you'd pick and why, from the record (the rock, measure or theme it touches).
 3. Decide: when they choose, propose the decision as a card (propose_new_item, kind decision, parent_ref the issue).
 4. Commit: propose the commitments that carry it out (propose_new_item, kind commitment, parent_ref the decision or issue), each with one owner, a date and what done means.
@@ -101,7 +102,7 @@ Don't solve it for them in one message; the conversation is the point.`
     title: 'Designing a measure',
     when: 'Creating or improving a measure, choosing its sum type, or setting threshold, target and stretch bands.',
     needs: ['execute'],
-    words: /\b(measure|kpi|metric|scorecard|bands?|threshold|stretch|sum type|avg|average)\b/i,
+    words: /\b(measures?|kpis?|metrics?|scorecard|threshold|stretch|sum type)\b/i,
     prompt: `SKILL: DESIGNING A MEASURE.
 
 A good measure: one number, counted the same way every week, with one owner, a unit and a clear "which way is better". Prefer numbers the team can move this quarter (leading, like qualified meetings held) alongside results (lagging, like revenue). Say how it's counted in one line.
@@ -111,9 +112,13 @@ Sum type, for the Year and 3-year views:
 - Avg for rates, scores and percentages: on-time %, NPS, retention %.
 - Last for levels and balances that stand at a point: headcount, cash, pipeline value, members.
 
-Bands, per version: threshold is the floor you'd accept, target is the plan, stretch is a great result. Base them on recent numbers when there are some. Keep a year's bands consistent with the quarter's by sum type: with Sum, a year's bands are about four quarters' worth; with Avg or Last, they're about the same level as a quarter's, moved by the year's plan.
+Bands, per version: threshold is the floor you'd accept, target is the plan, stretch is a great result. Base them on recent numbers when there are some. What each version's bands are compared with, on the screens:
+- Quarter bands are compared with the latest WEEK's number, so they're on a weekly scale for every sum type.
+- Year bands are compared with the current quarter added up by its sum type ("This Q"): with Sum that's a quarter's total (about 13 weeks' worth); with Avg or Last it's a weekly level.
+- 3-year bands are compared with the current year added up the same way: with Sum a year's total; with Avg or Last a weekly level.
+Say which scale you mean when you suggest numbers.
 
-When creating one, ask only for what's missing (name, owner, unit, which way is better, how it's counted, theme), check it back in one line, then call propose_new_measure. Bands are typed on the Measures screen, or copied down from the longer horizon with "Copy bands from"; say so.`
+When creating one, ask only for what's missing (name, owner, unit, which way is better, sum type, how it's counted, theme), check it back in one line, then call propose_new_measure with the sum type. Bands are typed on the Measures screen, or copied down from the longer horizon with "Copy bands from"; say so. There's no card for bands, so never offer one.`
   },
   {
     id: 'write_culture',

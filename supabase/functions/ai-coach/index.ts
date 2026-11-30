@@ -62,12 +62,18 @@ Deno.serve(async (req) => {
     // The conversation: an existing one of yours, or a new one.
     let threadId: string | null = input.thread_id ? String(input.thread_id) : null;
     let history: Msg[] = [];
+    let sticky: string[] = [];   // skills the conversation already uses
     if (threadId) {
       const { data: t } = await asUser.from('coach_threads').select('id').eq('id', threadId).maybeSingle();
       if (!t) return json({ error: 'That conversation is not yours or no longer exists.' }, 404);
-      const { data: msgs } = await asUser.from('coach_messages').select('role, content, actions')
+      const { data: msgs } = await asUser.from('coach_messages').select('role, content, actions, ai_run_id')
         .eq('thread_id', threadId).order('created_at', { ascending: false }).limit(HISTORY);
       // Cards from earlier replies, and what the person did with them.
+      const lastRun = (msgs ?? []).find((m: any) => m.role === 'assistant' && m.ai_run_id)?.ai_run_id;
+      if (lastRun) {
+        const { data: run } = await svc.from('ai_runs').select('skills').eq('id', lastRun).maybeSingle();
+        sticky = Array.isArray(run?.skills) ? run.skills : [];
+      }
       history = (msgs ?? []).reverse().map((m: any) => ({
         role: m.role,
         content: m.content + (Array.isArray(m.actions) && m.actions.length
@@ -77,7 +83,7 @@ Deno.serve(async (req) => {
 
     const context = await buildContext(asUser, orgId, user.id, mem, input.page);
     // Skills: the ones the page and the question call for load now; Miles can load more.
-    const loaded: string[] = autoSkills(input.page, message);
+    const loaded: string[] = [...new Set([...autoSkills(input.page, message), ...sticky])].filter((id) => skillById(id)).slice(0, 4);
     const needsDetail = (ids: string[]) => ids.some((id) => skillById(id)?.needs.includes('execute'));
     let detailGiven = needsDetail(loaded);
     const system = systemPrompt(coachName, context, loaded, detailGiven);

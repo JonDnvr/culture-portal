@@ -69,7 +69,13 @@ export function statusDetail(d: {
   const rockLine = (r: any) => {
     const hist = weeks.slice(0, 6).map((w) => `${md(w)} ${codes.get(`${r.id}|${w}`) ?? '-'}`).join(', ');
     const c = codeOf(r);
-    return `    rock [[i:${ref(r.id)}]] ${r.title} | owner ${d.who(r.owner_id)} | now ${c ? `${c} (${CODE[c]})` : 'no report yet'}${r.state === 'done' ? ', done' : ''}`
+    // The week of the latest code, and how many due weeks have gone unreported since.
+    const lastW = weeks.find((w) => codes.get(`${r.id}|${w}`));
+    const missed = lastW && r.state !== 'done' ? weeks.filter((w) => w > lastW && w !== thisWeek).length : 0;
+    const now = c
+      ? `latest code ${c} (${CODE[c]})${lastW ? ` reported week ending ${md(lastW)}` : ''}${missed ? `, NOT REPORTED for the ${missed} week(s) since` : ''}`
+      : 'no weekly report yet';
+    return `    rock [[i:${ref(r.id)}]] ${r.title} | owner ${d.who(r.owner_id)} | ${now}${r.state === 'done' ? ', done' : ''}`
       + ` | weeks newest first: ${hist || 'none yet'} | weeks off ${weeksOff(r)}${r.due_on ? ` | due ${r.due_on}` : ''}${r.done_means ? ` | done means: ${r.done_means}` : ''}`;
   };
 
@@ -107,7 +113,7 @@ export function statusDetail(d: {
       const a = Number(vs[0].value), b = Number(vs[1].value);
       trend = a === b ? 'flat' : ((a > b) === (m.direction !== 'down') ? 'improving' : 'worsening');
     }
-    L.push(`  "${m.name}" | ${m.rollup ?? 'last'} | ${vs.slice(0, 6).map((v) => `${md(v.week_ending)} ${v.value}`).join(', ') || 'no numbers yet'}`
+    L.push(`  "${m.name}" | ${m.rollup ?? 'last'} | ${vs.slice(0, 13).map((v) => `${md(v.week_ending)} ${v.value}`).join(', ') || 'no numbers yet'}`
       + ` | ${z ? ZONE[z] : g ? 'no number yet' : 'no bands this quarter'}${g ? ` (bands ${g.threshold}/${g.target}/${g.stretch})` : ''} | ${trend} | owner ${d.who(m.owner_id)}`);
   }
 
@@ -134,7 +140,11 @@ export function statusDetail(d: {
     L.push('', 'DECISIONS IN THE LAST 30 DAYS:');
     for (const x of decisions) L.push(`  [[i:${ref(x.id)}]] ${x.title}${x.parent_id && title(x.parent_id) ? ` | solves "${title(x.parent_id)}"` : ''}`);
   }
-  const won = rocks.filter((r) => codes.get(`${r.id}|${thisWeek}`) === 'C' || codes.get(`${r.id}|${addDays(thisWeek, -7)}`) === 'C');
-  if (won.length) L.push('', `ROCKS COMPLETED IN THE LAST TWO WEEKS: ${won.map((r) => `"${r.title}"`).join(', ')}`);
+  // Wins: completed in this week or the two reported weeks before it.
+  const recent = [thisWeek, addDays(thisWeek, -7), addDays(thisWeek, -14)];
+  const won = rocks.filter((r) => recent.some((w) => codes.get(`${r.id}|${w}`) === 'C'));
+  if (won.length) L.push('', `ROCKS COMPLETED IN THE LAST TWO WEEKS: ${won.map((r) => `"${r.title}" (${md(recent.find((w) => codes.get(`${r.id}|${w}`) === 'C')!)})`).join(', ')}`);
+  const earlier = rocks.filter((r) => r.state === 'done' && !won.includes(r));
+  if (earlier.length) L.push(`ROCKS COMPLETED EARLIER THIS QUARTER: ${earlier.map((r) => `"${r.title}"`).join(', ')}`);
   return L.join('\n');
 }

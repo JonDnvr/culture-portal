@@ -124,7 +124,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   });
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  useMilesFill(ctx, isNew ? 'measure' : null, f, (x) => setF((cur) => ({ ...cur, ...pick(x, ['name', 'note', 'unit', 'direction', 'owner_id', 'theme_id']) })));
+  useMilesFill(ctx, isNew ? 'measure' : null, f, (x) => setF((cur) => ({ ...cur, ...pick(x, ['name', 'note', 'unit', 'direction', 'rollup', 'owner_id', 'theme_id']) })));
 
   const save = async (patch = {}) => {
     setErr('');
