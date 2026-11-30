@@ -41,9 +41,9 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
   };
 
   // A Year or 3-year count opens the quarter page with just those rocks.
-  const showCounted = (list, label) => {
+  const showCounted = (list, label, picked = false) => {
     const newest = [...list].sort((a, b) => (b.quarter_start ?? '').localeCompare(a.quarter_start ?? ''))[0];
-    setCounted({ ids: list.map((r) => r.id), label });
+    setCounted({ ids: list.map((r) => r.id), label, picked });
     setKind('quarter'); setVersionId(newest?.version_id ?? null);
   };
   useEffect(() => { if (kind !== 'quarter') setCounted(null); }, [kind]);
@@ -51,7 +51,7 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
   useEffect(() => {
     if (!only?.ids?.length) return;
     const list = rocks.filter((r) => only.ids.includes(r.id));
-    if (list.length) showCounted(list, only.label);
+    if (list.length) showCounted(list, only.label, true);
   }, [only, rocks.length]);
 
   // Opened from a theme card: go to the rock's version and bring it into view.
@@ -75,7 +75,7 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
       </p>
 
       {v && kind === 'quarter' && counted && (
-        <p className="countedbar">Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>. <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
+        <p className="countedbar">{counted.picked ? <>Showing <b>{counted.label}</b>.</> : <>Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>.</>} <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
       )}
       {v && kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} v={v} weeksBy={weeksBy}
         rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived) && whose(r.owner_id, r.created_by))}

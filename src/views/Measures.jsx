@@ -200,7 +200,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
       {only?.ids?.length > 0 && (
-        <p className="countedbar">Showing <b>{only.label}</b>. Type this week's number in the first week column. <button className="xlink" onClick={onShowAll}>Show all</button></p>
+        <p className="countedbar">Showing <b>{only.label}</b>. <button className="xlink" onClick={onShowAll}>Show all</button></p>
       )}
       {v && (
         <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={filters ?? {}}
