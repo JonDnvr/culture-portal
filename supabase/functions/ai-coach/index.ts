@@ -26,6 +26,11 @@ const json = (body: unknown, status = 200) =>
 const DAY = 86400000;
 const MAX_MESSAGE = 4000;
 const HISTORY = 16;
+// What happened to an earlier card, in words Miles can't misread.
+const CARD_STATUS: Record<string, string> = {
+  proposed: 'not saved', saved: 'saved, the change was made', used: 'put into the form',
+  undone: 'saved then undone, so the change is NOT in place', declined: 'declined'
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -77,7 +82,7 @@ Deno.serve(async (req) => {
       history = (msgs ?? []).reverse().map((m: any) => ({
         role: m.role,
         content: m.content + (Array.isArray(m.actions) && m.actions.length
-          ? '\n\n[Cards shown: ' + m.actions.map((a: any) => `${a.summary} (${a.status})`).join('; ') + ']' : '')
+          ? '\n\n[Cards shown: ' + m.actions.map((a: any) => `${a.summary} (${CARD_STATUS[a.status] ?? 'not saved'})`).join('; ') + ']' : '')
       }));
     }
 
