@@ -40,6 +40,7 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
       <button className="sorthead" onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? -s.dir : 1 }))}>
         {c.label}{sort.key === c.key ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}
       </button>
+      {c.below}
     </th>
   );
   const active = q || Object.values(filters).some(Boolean);
@@ -49,7 +50,7 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
       <div className="tablefilters">
         <input type="search" className="field inline" placeholder={`Search ${noun}`} value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        {cols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key])).map((c) => (
+        {cols.filter((c) => c.filter && (choices[c.key]?.length || filters[c.key])).map((c) => (
           <select key={c.key} className="field inline" aria-label={`Filter by ${c.label}`} value={filters[c.key] ?? ''}
             onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })}>
             <option value="">{c.label}: all</option>
@@ -118,7 +119,7 @@ function columnsFor(kind, ctx, labels, onOpen) {
   // What hangs off it: decisions that solve an issue, commitments toward it.
   const linkedCount = (i) => items.filter((x) => x.parent_id === i.id && ['decision', 'commitment'].includes(x.kind)).length;
   const status = { key: 'status', label: 'Status', value: statusText, show: (i) => <StateChip item={i} />, filter: true };
-  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
+  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
   if (kind === 'issue') {
     return [
       title,

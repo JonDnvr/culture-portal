@@ -157,7 +157,7 @@ export const fmtNum = (x) => {
 
 export const CODES = {
   G: { label: 'On sched', tone: 'good' },
-  Y: { label: 'Risk', tone: 'warn' },
+  Y: { label: 'At risk', tone: 'warn' },
   R: { label: 'Blocked', tone: 'bad' },
   C: { label: 'Complete', tone: 'done' },
   D: { label: 'Dropped', tone: 'muted' }

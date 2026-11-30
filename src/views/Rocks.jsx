@@ -16,7 +16,7 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
  * quarter closes; a 3-year period's themes with the current year and the last
  * three year closes. A closed version shows each final status as it closed.
  */
-export default function RocksView({ ctx, data, reload, onEdit, focus, filters, newButton }) {
+export default function RocksView({ ctx, whose = () => true, data, reload, onEdit, focus, filters, newButton }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -63,7 +63,7 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters, n
         {!v ? '' : kind === 'quarter'
           ? (v.status === 'closed' ? <>Final statuses as {versionName(v, ctx.org, all)} closed, with its weekly codes.</>
             : v.status === 'ahead' ? <>Plan {labels.rock.many.toLowerCase()} for {versionName(v, ctx.org, all)}. Codes start once it goes live.</>
-              : <>Pick each week's code: <b>G</b> on schedule, <b>Y</b> issues, <b>R</b> blocked, <b>C</b> complete, <b>D</b> dropped. The latest code is the {labels.rock.one.toLowerCase()}'s status.</>)
+              : <>Pick each week's code: <b>G</b> on schedule, <b>Y</b> at risk, <b>R</b> blocked, <b>C</b> complete, <b>D</b> dropped. The latest code is the {labels.rock.one.toLowerCase()}'s status.</>)
           : kind === 'year' ? <>{labels.initiative.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last four quarter closes.</>
             : <>{labels.theme.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last three year closes.</>}
       </p>
@@ -72,7 +72,7 @@ export default function RocksView({ ctx, data, reload, onEdit, focus, filters, n
         <p className="countedbar">Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>. <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
       )}
       {v && kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} v={v} weeksBy={weeksBy}
-        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived))}
+        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived) && whose(r.owner_id, r.created_by))}
         showArchived={showArchived} setShowArchived={setShowArchived}
         onCode={setCode} onOpen={setOpen} focus={focus?.id} filters={counted ? {} : filters} />}
       {v && kind === 'year' && <YearView ctx={ctx} labels={labels} v={v} data={data} rocks={liveRocks} onEdit={onEdit} filters={filters} onCount={showCounted} />}
@@ -132,7 +132,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       show: (r) => <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}</> },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true },
-    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'status', label: 'Status', value: (r) => rockStatus(r, v)[1], filter: true, sort: (r) => { const c = r.status_code; return c ? CODE_ORDER.indexOf(c) : 9; },
       show: (r) => { const [tone, label] = rockStatus(r, v); return <StatusChip tone={tone}>{label}</StatusChip>; } },
     { key: 'off', label: 'Wks off', value: offWeeks },
