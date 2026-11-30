@@ -4,8 +4,11 @@ export { MilesButton } from './MilesButton.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
-  saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior
+  saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal
 } from '../lib/api.js';
+
+// Bands live with the Execute screen's period data; tell it to reload.
+const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
 import { ItemDialog, labelsFor, personName, fmtDay } from './items.jsx';
 import { weekEnding, todayISO, CODES } from '../lib/periods.js';
 
@@ -104,11 +107,16 @@ async function saveAction(ctx, a, refresh = true) {
   if (a.type === 'behavior') { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await after(ctx.reload); return saved(); }
   if (a.type === 'ritual') { await updateRitualField(a.id, a.field, a.to); await after(ctx.reload); return saved(); }
   if (a.type === 'item_update') { await applyItem(ctx, a.id, a.changes); await after(ctx.refreshItems); return saved(); }
+  if (a.type === 'bands') { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.bands); periodsChanged(); return saved(); }
   let created = null;
   if (a.type === 'item_new') created = await saveItem(ctx.org.id, a.row);
   else if (a.type === 'theme_new') created = await saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length });
   else if (a.type === 'initiative_new') created = await saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id });
-  else if (a.type === 'measure_new') created = await createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length });
+  else if (a.type === 'measure_new') {
+    created = await createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length });
+    for (const g of a.goals ?? []) if (created?.id) await saveMeasureGoal(ctx.org.id, created.id, g.versionId, g.bands);
+    if (a.goals?.length) periodsChanged();
+  }
   else if (a.type === 'behavior_new') {
     const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
     created = await createBehavior(ctx.org.id, { ...a.row, number });
@@ -142,7 +150,8 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'item_new') return run(async () => { await deleteItem(a.createdId); await ctx.refreshItems(); }, 'undone');
     if (a.type === 'theme_new') return run(async () => { await deleteStrategy('themes', a.createdId); await ctx.refreshItems(); }, 'undone');
     if (a.type === 'initiative_new') return run(async () => { await deleteStrategy('initiatives', a.createdId); await ctx.refreshItems(); }, 'undone');
-    if (a.type === 'measure_new') return run(async () => { await deleteMeasure(a.createdId); await ctx.refreshItems(); }, 'undone');
+    if (a.type === 'measure_new') return run(async () => { await deleteMeasure(a.createdId); await ctx.refreshItems(); periodsChanged(); }, 'undone');
+    if (a.type === 'bands') return run(async () => { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.before); periodsChanged(); }, 'undone');
     if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
   };
 
@@ -152,6 +161,7 @@ function ActionCard({ ctx, action, onChange }) {
   const NEW_HEAD = { theme_new: labels.theme.one, initiative_new: labels.initiative.one, measure_new: labels.measure.one, behavior_new: ctx.term?.One ?? 'Behavior' };
   const head = NEW_HEAD[a.type] ? `New ${NEW_HEAD[a.type].toLowerCase()}`
     : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
+    : a.type === 'bands' ? `${labels.measure.one} bands: ${a.label}`
     : a.type === 'item_update' ? `${labels[a.kind]?.one ?? 'Item'}: ${a.label}`
       : `${a.label} · ${a.fieldName}`;
 
@@ -178,7 +188,19 @@ function ActionCard({ ctx, action, onChange }) {
           {a.row.hard_rule && <li><span className="meta">Rule</span> {a.row.hard_rule}</li>}
           {a.row.failure_state && <li><span className="meta">Failure looks like</span> {a.row.failure_state}</li>}
           {a.row.note && <li><span className="meta">Counted</span> {a.row.note}</li>}
+          {a.row.rollup && <li><span className="meta">Sum type</span> {{ avg: 'Avg', sum: 'Sum', last: 'Last' }[a.row.rollup]}</li>}
+          {(a.goals ?? []).map((g) => (
+            <li key={g.versionId}><span className="meta">Bands, {g.versionLabel}</span> {g.bands.threshold ?? '–'} / {g.bands.target ?? '–'} / {g.bands.stretch ?? '–'}</li>
+          ))}
           {a.row.owner_id && <li><span className="meta">Owner</span> {personName(ctx, a.row.owner_id)}</li>}
+        </ul>
+      )}
+      {a.type === 'bands' && (
+        <ul className="mchanges">
+          <li><span className="meta">Version</span> {a.versionLabel}</li>
+          {['threshold', 'target', 'stretch'].map((k) => (
+            <li key={k}><span className="meta">{k[0].toUpperCase() + k.slice(1)}</span> {a.before[k] !== a.bands[k] ? <><del>{a.before[k] ?? 'none'}</del> → <ins>{a.bands[k] ?? 'none'}</ins></> : (a.bands[k] ?? 'none')}</li>
+          ))}
         </ul>
       )}
       {a.type === 'item_new' && (

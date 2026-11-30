@@ -38,6 +38,8 @@ export default function Execute({ ctx }) {
   const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
   const goTab = (t) => { setTab(t); setFocus({}); setFilters({}); setOnly(null); };
   useEffect(() => { reload(); }, [ctx.org.id]);
+  // Miles saved bands: show them.
+  useEffect(() => { const f = () => reload(); window.addEventListener('cp:periods-changed', f); return () => window.removeEventListener('cp:periods-changed', f); }, [ctx.org.id]);
 
   const items = ctx.items ?? [];
   const strategy = ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] };

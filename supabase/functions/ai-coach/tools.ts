@@ -49,7 +49,7 @@ const STRATEGY_TOOLS = [
   },
   {
     name: 'propose_new_measure',
-    description: 'Propose a new measure: a number tracked weekly until archived, under a theme. Leaders, champions and admins confirm it. Bands per period are set on the Measures screen.',
+    description: 'Propose a new measure: a number tracked weekly until archived, under a theme. Leaders, champions and admins confirm it. It can carry bands (threshold, target, stretch) for the current quarter, year or 3-year version, saved with it.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -59,9 +59,34 @@ const STRATEGY_TOOLS = [
         direction: { type: 'string', enum: ['up', 'down'], description: 'up when higher is better.' },
         note: { type: 'string', description: 'How it is counted.' },
         rollup: { type: 'string', enum: ['sum', 'avg', 'last'], description: 'Sum type: sum for counts and flows, avg for rates and scores, last for levels and balances.' },
-        owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' }
+        owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' },
+        bands: {
+          type: 'array', description: 'Optional bands to set with it, one per horizon.',
+          items: {
+            type: 'object', additionalProperties: false,
+            properties: {
+              horizon: { type: 'string', enum: ['quarter', 'year', 'three_year'] },
+              threshold: { type: 'number' }, target: { type: 'number' }, stretch: { type: 'number' }
+            },
+            required: ['horizon']
+          }
+        }
       },
       required: ['name']
+    }
+  },
+  {
+    name: 'propose_measure_bands',
+    description: "Propose bands (threshold, target, stretch) for an existing measure in one horizon: the current quarter, year or 3-year version, or the one planned ahead. Leaders, champions and admins confirm it. Leave out a band to keep its current value.",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        measure_ref: { type: 'string', description: 'The REF in [[m:REF]].' },
+        horizon: { type: 'string', enum: ['quarter', 'year', 'three_year'] },
+        which: { type: 'string', enum: ['current', 'ahead'], description: 'current by default; ahead for the version planned next.' },
+        threshold: { type: 'number' }, target: { type: 'number' }, stretch: { type: 'number' }
+      },
+      required: ['measure_ref', 'horizon']
     }
   },
   {
@@ -163,7 +188,7 @@ export function editRules(ctx: any) {
     ctx.canLead ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : null,
     ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
-  return `- Making changes: you can't save anything yourself. When the person clearly asks for a change, or agrees to one you suggested, call the matching propose_ tool. It appears as a card they confirm with Save, and Undo stays available after. Propose only what they asked for, one tool call per change. When they ask for several changes at once ("mark all my commitments done"), call the tool once for each item in the same reply, up to five, and say in one line what the cards do; if there are more than five, do the first five and say how many are left. Make a fresh card for every item the request covers, even if an earlier card in the conversation covered it, unless the record shows the change is already in place. If something essential is missing or ambiguous (which behavior, which item, a date), ask first instead of guessing.
+  return `- Making changes: you can't save anything yourself. When the person clearly asks for a change, or agrees to one you suggested, call the matching propose_ tool. It appears as a card they confirm with Save, and Undo stays available after. Propose only what they asked for, one tool call per change. When they ask for several changes at once ("mark all my commitments done"), call the tool once for each item in the same reply, up to ten, and say in one line what the cards do; if there are more than ten, do the first ten and say how many are left. Make a fresh card for every item the request covers, even if an earlier card in the conversation covered it, unless the record shows the change is already in place. If something essential is missing or ambiguous (which behavior, which item, a date), ask first instead of guessing.
 - Weekly rock codes: a rock's THIS WEEK code is its own entry, separate from its latest code. When asked to code rocks for this week (set them all to G, carry their latest codes forward), make a card for every rock the request covers whose THIS WEEK is not coded yet or is coded differently, even when its latest code already matches. Never skip a rock because an earlier week has the same code.
 - This person (role: ${ctx.role}) can: ${can}. If they ask for something outside that, don't call a tool; say who can (a champion or admin for behaviors and rituals, the item's owner for an item).`;
 }
@@ -334,6 +359,32 @@ export function resolveTool(name: string, a: any, ctx: any) {
     return { type: 'initiative_new', row, label: title, themeTitle: t.title, summary: `New initiative under ${t.title}: ${short(title)}`, status: 'proposed' };
   }
 
+  const HORIZON: Record<string, string> = { quarter: 'quarter', year: 'year', three_year: '3-year' };
+  const versionOf = (horizon: string, which = 'current') => {
+    const v = (ctx.versions ?? []).find((x: any) => x.scope === 'measures' && x.kind === horizon && x.status === which);
+    if (!v) throw new Error(`There is no ${which === 'ahead' ? 'planned-ahead' : 'current'} ${HORIZON[horizon] ?? horizon} version for measures. ${which === 'ahead' ? 'Plan one ahead on the Measures screen first.' : ''}`);
+    return v;
+  };
+  const bandsOf = (b: any) => {
+    const out: Record<string, number> = {};
+    for (const k of ['threshold', 'target', 'stretch']) if (b?.[k] !== undefined && b?.[k] !== null && !Number.isNaN(Number(b[k]))) out[k] = Number(b[k]);
+    return out;
+  };
+
+  if (name === 'propose_measure_bands') {
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins set bands.');
+    const m = byRef(ctx.measures, a.measure_ref);
+    if (!m) throw new Error('That measure reference is not in the record.');
+    const v = versionOf(a.horizon, a.which === 'ahead' ? 'ahead' : 'current');
+    const was = (ctx.goals ?? []).find((g: any) => g.measure_id === m.id && g.version_id === v.id) ?? {};
+    const before = { threshold: was.threshold ?? null, target: was.target ?? null, stretch: was.stretch ?? null };
+    const bands = { ...before, ...bandsOf(a) };
+    if (['threshold', 'target', 'stretch'].every((k) => (bands as any)[k] === (before as any)[k])) throw new Error('Nothing would change.');
+    const label = v.name || `${HORIZON[a.horizon]} from ${v.fiscal_start}`;
+    return { type: 'bands', measureId: m.id, versionId: v.id, label: m.name, versionLabel: label, direction: m.direction, bands, before,
+      summary: `${short(m.name)}: ${HORIZON[a.horizon]} bands ${bands.threshold ?? '–'} / ${bands.target ?? '–'} / ${bands.stretch ?? '–'}`, status: 'proposed' };
+  }
+
   if (name === 'propose_new_measure') {
     if (!ctx.canLead) throw new Error('Only leaders, champions and admins create measures.');
     const n = String(a.name ?? '').trim();
@@ -342,7 +393,12 @@ export function resolveTool(name: string, a: any, ctx: any) {
     if (a.theme_ref && !t) throw new Error('That theme reference is not in the record.');
     const o = ownerOf(a.owner_name);
     const row = { name: n, theme_id: t?.id ?? null, unit: a.unit ?? null, direction: a.direction === 'down' ? 'down' : 'up', rollup: ['sum', 'avg', 'last'].includes(a.rollup) ? a.rollup : 'last', note: a.note ?? null, owner_id: o?.user_id ?? ctx.userId };
-    return { type: 'measure_new', row, label: n, themeTitle: t?.title ?? null, summary: `New measure: ${short(n)}`, status: 'proposed' };
+    // Bands that come with it, per horizon, for the current versions.
+    const goals = (Array.isArray(a.bands) ? a.bands : []).map((b: any) => {
+      const v = versionOf(b.horizon);
+      return { versionId: v.id, horizon: b.horizon, versionLabel: v.name || HORIZON[b.horizon], bands: { threshold: null, target: null, stretch: null, ...bandsOf(b) } };
+    }).filter((g: any) => Object.values(g.bands).some((x) => x !== null));
+    return { type: 'measure_new', row, goals, label: n, themeTitle: t?.title ?? null, summary: `New measure: ${short(n)}${goals.length ? ' with bands' : ''}`, status: 'proposed' };
   }
 
   if (name === 'propose_new_behavior') {
