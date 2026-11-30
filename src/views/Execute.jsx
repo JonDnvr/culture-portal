@@ -205,7 +205,6 @@ function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy
               {pill(`${qRocks.length} ${qRocks.length === 1 ? labels.rock.one.toLowerCase() : labels.rock.many.toLowerCase()}`, '', rocksBy())}
               {codeCount('Y') > 0 && pill(`${codeCount('Y')} at risk`, 'warn', rocksBy(CODES.Y.label))}
               {codeCount('R') > 0 && pill(`${codeCount('R')} blocked`, 'bad', rocksBy(CODES.R.label))}
-              {codeCount('C') > 0 && pill(`${codeCount('C')} complete`, 'done', rocksBy(CODES.C.label))}
               {pill(`${ms.length} ${ms.length === 1 ? labels.measure.one.toLowerCase() : labels.measure.many.toLowerCase()}${avg !== null ? ` · avg ${avg}` : ''}`, '', measuresBy())}
               {zoneCount('unacceptable') > 0 && pill(`${zoneCount('unacceptable')} ${ZONE_SHORT.unacceptable}`, 'bad', measuresBy(ZONE_SHORT.unacceptable))}
               {pill(`${tIssues.length} open ${tIssues.length === 1 ? labels.issue.one.toLowerCase() : labels.issue.many.toLowerCase()}`, '', () => onList('issue', { themeId: t.id, themeTitle: t.title }))}
