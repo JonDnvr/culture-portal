@@ -89,6 +89,33 @@ async function applyItem(ctx, id, changes) {
   if (code !== undefined) await setItemWeek(ctx.org.id, id, weekEnding(todayISO()), code || null);
 }
 
+/**
+ * Makes one proposed change as you and returns the card as saved (with the
+ * new record's id, so Undo can remove it). `refresh` false leaves reloading
+ * the screens to the caller, as Save all does once at the end.
+ */
+async function saveAction(ctx, a, refresh = true) {
+  const after = async (fn) => { if (refresh) await fn(); };
+  const saved = (extra = {}) => ({ ...a, ...extra, status: 'saved' });
+  if (a.type === 'behavior') { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await after(ctx.reload); return saved(); }
+  if (a.type === 'ritual') { await updateRitualField(a.id, a.field, a.to); await after(ctx.reload); return saved(); }
+  if (a.type === 'item_update') { await applyItem(ctx, a.id, a.changes); await after(ctx.refreshItems); return saved(); }
+  let created = null;
+  if (a.type === 'item_new') created = await saveItem(ctx.org.id, a.row);
+  else if (a.type === 'theme_new') created = await saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length });
+  else if (a.type === 'initiative_new') created = await saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id });
+  else if (a.type === 'measure_new') created = await createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length });
+  else if (a.type === 'behavior_new') {
+    const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
+    created = await createBehavior(ctx.org.id, { ...a.row, number });
+    await after(ctx.reload);
+    return saved({ createdId: created?.id });
+  } else throw new Error("This card can't be saved.");
+  await after(ctx.refreshItems);
+  return saved({ createdId: created?.id });
+}
+const needsReload = (a) => ['behavior', 'ritual', 'behavior_new'].includes(a.type);
+
 /** One proposed change: Save makes it as you; Undo puts it back. */
 function ActionCard({ ctx, action, onChange }) {
   const [busy, setBusy] = useState(false);
@@ -100,23 +127,9 @@ function ActionCard({ ctx, action, onChange }) {
   };
   const a = action;
 
-  const apply = () => {
-    if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.to, a.from); await ctx.reload(); }, 'saved');
-    if (a.type === 'ritual') return run(async () => { await updateRitualField(a.id, a.field, a.to); await ctx.reload(); }, 'saved');
-    if (a.type === 'item_update') return run(async () => { await applyItem(ctx, a.id, a.changes); await ctx.refreshItems(); }, 'saved');
-    // Anything new is created as you; its id is kept so Undo can remove it.
-    const create = (fn, after) => {
-      let created = null;
-      return run(async () => { created = await fn(); await after(); }, 'saved').then(() => created && onChange({ ...a, status: 'saved', createdId: created.id }));
-    };
-    if (a.type === 'item_new') return create(() => saveItem(ctx.org.id, a.row), ctx.refreshItems);
-    if (a.type === 'theme_new') return create(() => saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length }), ctx.refreshItems);
-    if (a.type === 'initiative_new') return create(() => saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id }), ctx.refreshItems);
-    if (a.type === 'measure_new') return create(() => createMeasure(ctx.org.id, { ...a.row, position: (ctx.measures ?? []).length }), ctx.refreshItems);
-    if (a.type === 'behavior_new') {
-      const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
-      return create(() => createBehavior(ctx.org.id, { ...a.row, number }), ctx.reload);
-    }
+  const apply = async () => {
+    setBusy(true); setErr('');
+    try { onChange(await saveAction(ctx, a)); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const undo = () => {
     if (a.type === 'behavior') return run(async () => { await updateBehaviorField(ctx.org.id, a.id, a.field, a.from, a.to); await ctx.reload(); }, 'undone');
@@ -274,6 +287,23 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     setMessages((m) => m.map((x) => (x.id === msg.id ? { ...x, actions } : x)));
     setMilesActions(msg.id, actions).catch(() => {});
   };
+  // Save all: every card still waiting, in order; the screens reload once at the end.
+  const [savingAll, setSavingAll] = useState(null);
+  const [saveAllErr, setSaveAllErr] = useState({});
+  const saveAll = async (msg) => {
+    setSavingAll(msg.id); setSaveAllErr((e) => ({ ...e, [msg.id]: '' }));
+    const actions = [...(msg.actions ?? [])];
+    const failed = [];
+    for (let k = 0; k < actions.length; k++) {
+      if (actions[k].status !== 'proposed') continue;
+      try { actions[k] = await saveAction(ctx, actions[k], false); } catch (e) { failed.push(`${actions[k].summary ?? 'A card'}: ${e.message}`); }
+    }
+    await Promise.all([ctx.refreshItems?.(), actions.some(needsReload) ? ctx.reload?.() : null]).catch(() => {});
+    setMessages((m) => m.map((x) => (x.id === msg.id ? { ...x, actions } : x)));
+    setMilesActions(msg.id, actions).catch(() => {});
+    if (failed.length) setSaveAllErr((e) => ({ ...e, [msg.id]: `Not saved: ${failed.join('; ')}` }));
+    setSavingAll(null);
+  };
 
   const follow = (e) => {
     const a = e.target.closest('a');
@@ -334,6 +364,15 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
             {m.role === 'assistant' && (m.actions ?? []).map((a, k) => (
               <ActionCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
             ))}
+            {m.role === 'assistant' && (m.actions ?? []).filter((a) => a.status === 'proposed').length >= 2 && (
+              <div className="msaveall">
+                <button className="btn small" onClick={() => saveAll(m)} disabled={savingAll === m.id}>
+                  {savingAll === m.id ? 'Saving…' : `Save all (${m.actions.filter((a) => a.status === 'proposed').length})`}
+                </button>
+                <span className="meta">Each one can still be undone on its card.</span>
+              </div>
+            )}
+            {saveAllErr[m.id] && <p className="milesErr">{saveAllErr[m.id]}</p>}
             {m.role === 'assistant' && !String(m.id).startsWith('local') && (
               <div className="mrate">
                 <button aria-pressed={m.rating === 1} title="Helpful" onClick={() => rate(m, 1)}>👍</button>
