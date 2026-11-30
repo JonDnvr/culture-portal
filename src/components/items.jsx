@@ -4,6 +4,7 @@ import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
+import { CODES } from '../lib/periods.js';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -346,7 +347,10 @@ function HistoryLine({ ctx, e }) {
     owner: `handed it from ${personName(ctx, e.from_val) || 'nobody'} to ${personName(ctx, e.to_val) || 'nobody'}`,
     track: `marked it ${e.to_val === 'on' ? 'on track' : e.to_val === 'off' ? 'off track' : 'not set'}`,
     title: `renamed it from "${e.from_val}"`,
-    body: 'edited the details'
+    body: 'edited the details',
+    archived: e.to_val === 'true' ? 'archived it' : 'unarchived it',
+    priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
+    code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
   return <div className="meta histline">{when} · {who} {text}{via}</div>;
 }

@@ -64,10 +64,15 @@ export async function deleteItem(id) {
   if (error) throw friendly(error, 'Only its creator or an admin can delete it.');
 }
 
+/** An item's history, newest first. A rock's weekly codes are part of it. */
 export async function listItemEvents(itemId) {
-  const { data, error } = await supabase.from('item_events').select('*').eq('item_id', itemId).order('at');
-  if (error) throw error;
-  return data;
+  const [ev, wk] = await Promise.all([
+    supabase.from('item_events').select('*').eq('item_id', itemId),
+    supabase.from('item_weeks').select('id, week_ending, code, set_by, set_at').eq('item_id', itemId)
+  ]);
+  if (ev.error) throw ev.error;
+  const codes = (wk.data ?? []).map((w) => ({ id: `w-${w.id}`, kind: 'code', from_val: w.week_ending, to_val: w.code, by: w.set_by, at: w.set_at, via: 'portal' }));
+  return [...(ev.data ?? []), ...codes].sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 export async function getFollowThrough(orgId) {
