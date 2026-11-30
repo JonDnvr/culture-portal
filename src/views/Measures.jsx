@@ -16,7 +16,7 @@ import {
  * the left: weeks in a quarter, the last four quarter closes in a year, the
  * last three year closes in a 3-year view.
  */
-export default function MeasuresView({ ctx, whose = () => true, data, reload, onMeasure, focus, filters, newButton }) {
+export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -101,7 +101,7 @@ export default function MeasuresView({ ctx, whose = () => true, data, reload, on
     return { vals, latest, goal, pv, tp,
       z: goal && latest ? zone(latest.value, goal, m.direction) : null, s: goal && latest ? score(latest.value, goal, m.direction) : null };
   };
-  const rows = measures.filter((m) => whose(m.owner_id, m.created_by)).map((m) => ({ ...m, title: m.name, _: facts(m) }));
+  const rows = measures.filter((m) => (only?.ids?.length ? only.ids.includes(m.id) : whose(m.owner_id, m.created_by))).map((m) => ({ ...m, title: m.name, _: facts(m) }));
 
   // Year and 3-year views: this quarter (or year) and the four before it, each
   // summed up from its own weeks by the measure's sum type.
@@ -199,6 +199,9 @@ export default function MeasuresView({ ctx, whose = () => true, data, reload, on
               : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum or Last).'}
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
+      {only?.ids?.length > 0 && (
+        <p className="countedbar">Showing <b>{only.label}</b>. Type this week's number in the first week column. <button className="xlink" onClick={onShowAll}>Show all</button></p>
+      )}
       {v && (
         <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={filters ?? {}}
           search={(r) => [r.name, r.note, themeTitle(r), personName(ctx, r.owner_id)].join(' ')}

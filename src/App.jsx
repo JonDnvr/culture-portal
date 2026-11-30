@@ -366,6 +366,7 @@ function App() {
     goto: (v, hint) => {
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.__cpAdminTab = hint?.tab ?? null;
+      window.__cpExecute = hint?.execute ?? null;   // { tab, only: { ids, label } } from a Miles link
       window.scrollTo(0, 0);
     },
     // Back returns to wherever you came from, however deep the chain went.

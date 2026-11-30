@@ -16,7 +16,7 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
  * quarter closes; a 3-year period's themes with the current year and the last
  * three year closes. A closed version shows each final status as it closed.
  */
-export default function RocksView({ ctx, whose = () => true, data, reload, onEdit, focus, filters, newButton }) {
+export default function RocksView({ ctx, only, whose = () => true, data, reload, onEdit, focus, filters, newButton }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -47,6 +47,12 @@ export default function RocksView({ ctx, whose = () => true, data, reload, onEdi
     setKind('quarter'); setVersionId(newest?.version_id ?? null);
   };
   useEffect(() => { if (kind !== 'quarter') setCounted(null); }, [kind]);
+  // From a Miles link: just those rocks, in their quarter, ready to code.
+  useEffect(() => {
+    if (!only?.ids?.length) return;
+    const list = rocks.filter((r) => only.ids.includes(r.id));
+    if (list.length) showCounted(list, only.label);
+  }, [only, rocks.length]);
 
   // Opened from a theme card: go to the rock's version and bring it into view.
   useEffect(() => {

@@ -22,7 +22,10 @@ export default function Execute({ ctx }) {
   const labels = labelsFor(ctx.org);
   // With Execute switched off for the org, only its measures show.
   const r8 = !!ctx.org.execute_enabled;
-  const [tab, setTab] = useState(r8 ? 'themes' : 'measures');
+  // Opened from a Miles link: a tab, and the rows to show there.
+  const [hint] = useState(() => { const h = window.__cpExecute; window.__cpExecute = null; return h ?? null; });
+  const [tab, setTab] = useState(hint?.tab && (r8 || hint.tab === 'measures') ? hint.tab : r8 ? 'themes' : 'measures');
+  const [only, setOnly] = useState(hint?.only ?? null);
   const [scope, setScope] = useState('all');           // all | mine
   const [showClosed, setShowClosed] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -33,7 +36,7 @@ export default function Execute({ ctx }) {
   const [focus, setFocus] = useState({});        // { measure } or { rock } opened from a theme card
   const [filters, setFilters] = useState({});    // { measures: {...}, rocks: {...} } from a theme card's pills
   const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
-  const goTab = (t) => { setTab(t); setFocus({}); setFilters({}); };
+  const goTab = (t) => { setTab(t); setFocus({}); setFilters({}); setOnly(null); };
   useEffect(() => { reload(); }, [ctx.org.id]);
 
   const items = ctx.items ?? [];
@@ -104,8 +107,8 @@ export default function Execute({ ctx }) {
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
         const rows = visible.filter((i) => i.kind === tab && (!f.themeId || i.theme_id === f.themeId));
