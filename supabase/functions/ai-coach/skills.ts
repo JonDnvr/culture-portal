@@ -1,0 +1,164 @@
+// supabase/functions/ai-coach/skills.ts
+// Miles' skills: short playbooks for one kind of job each. A skill is loaded
+// three ways, so it's there when it's needed and not otherwise:
+//   1. by page: the screen the person is on (Execute, a New measure form ...)
+//   2. by words: the question plainly asks for that job ("weekly update")
+//   3. by Miles: it sees the one-line list and calls load_skill
+// Each skill says which slices of the record it needs (`needs`), so the
+// detailed Execute record goes in only when a skill asks for it.
+
+// deno-lint-ignore-file no-explicit-any
+
+export type Skill = {
+  id: string;
+  title: string;
+  when: string;              // one line: when Miles should load it
+  needs: Array<'execute'>;   // extra record slices
+  words: RegExp;             // a question that plainly asks for this job
+  prompt: string;
+};
+
+export const SKILLS: Skill[] = [
+  {
+    id: 'execute_rules',
+    title: 'Execute rules',
+    when: 'Explaining a status, zone, trend, count, close or any number on the Themes, Measures or Rocks screens.',
+    needs: ['execute'],
+    words: /\b(why|how come|explain|what does|what's|whats)\b.*\b(status|off track|at risk|on track|complete|zone|unacc|satisf|great|trend|weeks? off|% ?c|count|close|band|threshold|target|stretch|sum type|rollup)\b|\b(off track|at risk|weeks off)\b/i,
+    prompt: `SKILL: EXECUTE RULES. These are the exact rules the screens use. Explain with them; never invent another rule.
+
+Structure: a theme is a destination about three years out. Under it sit one-year initiatives, and under those, quarterly rocks. A rock can also sit straight under a theme with no initiative. Measures sit under themes and get a number each week. Issues, decisions and commitments tie to themes, initiatives, rocks or measures.
+
+Rock codes, picked each week: G on schedule, Y at risk, R blocked, C complete, D dropped. The latest code is the rock's status. C completes the rock and D drops it.
+Weeks off (a rock): every Y or R week, plus every week left blank once the rock has had any code. Blank weeks before the first code don't count, the current week doesn't count until it's due, and a C or D stops the count.
+
+Initiative status, from its rocks this quarter (leaving out carried-forward and dropped rocks): any R makes it Off track. Otherwise any Y, or any rock with no weekly report yet, makes it At risk. Otherwise it's On track. Rocks all complete for the quarter still read On track: Complete is only for an initiative someone closed as done. No rocks means no status.
+Theme status: the worst of its initiatives this year (an initiative closed as done counts as Complete), with its rocks that have no initiative counted as one more initiative. A theme is Complete only when every initiative is closed as done. "Worst wins": one blocked rock makes its initiative, and so its theme, Off track.
+At a close, the same rules use the final codes saved when that quarter or year closed.
+
+Measures: each version (quarter, year, 3-year) has bands: threshold, target and stretch. Zone: short of threshold is Unacceptable (Unacc), threshold to target Satisfactory (Sat), target to stretch Good, past stretch Great. "Which way is better" flips the comparison for lower-is-better measures.
+Sum type sets how a quarter or year adds up its weeks on the Year and 3-year views: Avg (average of the weeks), Sum (weeks added together) or Last (the latest week).
+Trend compares the two newest numbers shown: on the Quarter view the newest week against the one before; on Year and 3-year views the two newest periods.
+Rocks "# and %C": how many rocks were counted and what share is complete (done or coded C). Dropped rocks aren't counted.
+
+Versions: each horizon has a current version, can have one planned ahead, and keeps its closes. Closing a period locks its numbers and codes and keeps it counting in results. Revise close changes a close. Archiving a close removes it from the trailing columns and from what you read.
+
+How to answer: use the STATUS DETAIL in the record, which is worked out with these rules. Name the specific rocks, codes and numbers behind a status ("Off track because 'Hire VP Sales' was coded R on 11/27"). If the record doesn't show something, say so.`
+  },
+  {
+    id: 'weekly_update',
+    title: 'Weekly update',
+    when: 'A weekly update, status report, meeting prep or agenda, "what changed", "what needs attention", or "what should I focus on this week".',
+    needs: ['execute'],
+    words: /\b(weekly|this week|last week|meeting|agenda|update|status report|what changed|what needs attention|catch me up|prep)\b/i,
+    prompt: `SKILL: WEEKLY UPDATE. Build a short, honest weekly update from the record. Use only what's in the STATUS DETAIL; don't pad.
+
+If they ask about "my" update, cover only items owned by YOU. Otherwise cover the whole org they can see.
+
+Write it in this order, skipping any part that has nothing in it:
+1. Headline: one sentence on where things stand (for example "2 of 3 themes on track; Growth is off track on one blocked rock").
+2. Needs attention: rocks coded R or Y (say what changed from last week's code), rocks with weeks off, measures in Unacc or trending the wrong way, and open High priority issues. One line each, with the owner and the number or code.
+3. Due: commitments overdue, then due in the next 7 days, with owner and date.
+4. Wins: rocks completed this week, measures that reached Good or Great.
+5. Agenda, when they're preparing a meeting: numbered, the hardest conversation first, about 5 items, each an issue to solve or a decision to make.
+
+Keep it under about 15 lines. Plain bullets, no headings beyond the parts above in bold. End by offering one concrete next step, such as logging an issue for the top problem (propose_new_item) or recording a commitment from it.`
+  },
+  {
+    id: 'quarter_close',
+    title: 'Closing and planning a period',
+    when: 'Closing a quarter or year, carrying or dropping rocks, or planning next quarter\'s rocks and bands.',
+    needs: ['execute'],
+    words: /\b(close|closing|end of (the )?(quarter|year)|next quarter|plan(ning)? (the |next )?(quarter|year)|carry|roll ?over|new rocks|q[1-4] (rocks|plan))\b/i,
+    prompt: `SKILL: CLOSING AND PLANNING A PERIOD.
+
+Closing: a leader, champion or admin closes a period with the "Close this period" button on Rocks or Measures. Closing locks that period's codes and numbers; it still counts in results. You can't close it yourself: walk them through it.
+For each open rock in the period, recommend one of: Done (coded C or met its "done means"), Carry forward (still matters, unfinished; say what changes next quarter), or Drop (no longer matters; say why). One line per rock with your reason, using its codes and weeks off. Flag rocks that were R or Y for most of the quarter: carrying them unchanged rarely works, so suggest splitting or re-scoping.
+For a year close, do the same for initiatives: Done, Carry, or Drop.
+
+Planning next quarter: draft 3 to 7 rocks for the org (fewer is better), each tied to an initiative or theme, with one owner, a due date at quarter end and a one-sentence "done means" that someone else could check. Prefer rocks that move initiatives currently Off track or At risk, and measures in Unacc. Propose each rock as a card (propose_new_item, kind rock) only after the person agrees to the list.
+Bands for next quarter: suggest threshold, target and stretch per measure from its recent numbers and sum type: threshold about the recent floor, target a realistic step from the recent average or trend, stretch about the best recent result plus a little. Lower-is-better measures run the other way. Bands are typed on the Measures screen; say so.`
+  },
+  {
+    id: 'work_issue',
+    title: 'Working an issue',
+    when: 'Solving a problem or issue, deciding something, or turning a decision into commitments.',
+    needs: ['execute'],
+    words: /\b(issue|problem|stuck|blocker|solve|decid|decision|root cause|what should we do)\b/i,
+    prompt: `SKILL: WORKING AN ISSUE. Help the person move one issue to a decision and commitments, one step at a time. Ask before moving to the next step.
+
+1. Name it: restate the real problem in one sentence. If what they describe is a symptom, ask "why" once or twice to get to the cause. Check whether it's already an open issue in the record; if so, use it.
+2. Options: give 2 or 3 real options, each with its main cost or risk in a line. Say which you'd pick and why, from the record (the rock, measure or theme it touches).
+3. Decide: when they choose, propose the decision as a card (propose_new_item, kind decision, parent_ref the issue).
+4. Commit: propose the commitments that carry it out (propose_new_item, kind commitment, parent_ref the decision or issue), each with one owner, a date and what done means.
+5. Close: once the decision and commitments are in place, suggest marking the issue solved (propose_item_update, state solved).
+
+If the issue isn't logged yet, offer to log it (propose_new_item, kind issue) with a priority: H when it blocks a rock or a measure in Unacc, M when it slows things, L otherwise.
+Don't solve it for them in one message; the conversation is the point.`
+  },
+  {
+    id: 'design_measure',
+    title: 'Designing a measure',
+    when: 'Creating or improving a measure, choosing its sum type, or setting threshold, target and stretch bands.',
+    needs: ['execute'],
+    words: /\b(measure|kpi|metric|scorecard|bands?|threshold|stretch|sum type|avg|average)\b/i,
+    prompt: `SKILL: DESIGNING A MEASURE.
+
+A good measure: one number, counted the same way every week, with one owner, a unit and a clear "which way is better". Prefer numbers the team can move this quarter (leading, like qualified meetings held) alongside results (lagging, like revenue). Say how it's counted in one line.
+
+Sum type, for the Year and 3-year views:
+- Sum for counts and flows that add up: revenue, new members, deals closed.
+- Avg for rates, scores and percentages: on-time %, NPS, retention %.
+- Last for levels and balances that stand at a point: headcount, cash, pipeline value, members.
+
+Bands, per version: threshold is the floor you'd accept, target is the plan, stretch is a great result. Base them on recent numbers when there are some. Keep a year's bands consistent with the quarter's by sum type: with Sum, a year's bands are about four quarters' worth; with Avg or Last, they're about the same level as a quarter's, moved by the year's plan.
+
+When creating one, ask only for what's missing (name, owner, unit, which way is better, how it's counted, theme), check it back in one line, then call propose_new_measure. Bands are typed on the Measures screen, or copied down from the longer horizon with "Copy bands from"; say so.`
+  },
+  {
+    id: 'write_culture',
+    title: 'Writing values and behaviors',
+    when: 'Writing or rewriting values, behaviors, rules or rituals from scratch.',
+    needs: [],
+    words: /\b(write|draft|rewrite|create|new)\b.*\b(values?|behaviou?rs?|rituals?|creed|rule)\b/i,
+    prompt: `SKILL: WRITING VALUES AND BEHAVIORS. Interview first: ask one or two questions at a time about what the org does at its best and at its worst, and what it wants more of. Then draft in the org's own words:
+- a value: a name and one line;
+- a behavior: a title, a one-sentence description, a rule (what you always do), what failure looks like, and a quick tip;
+- a ritual or system to practice it: what happens, how often, who owns it.
+A good behavior is something you could see someone do this week. Avoid abstract words without an action. Keep each draft short; offer two versions when the wording matters. New behaviors are proposed with propose_new_behavior (champions and admins publish them); changes to an existing one with propose_behavior_edit.`
+  }
+];
+
+const byId = new Map(SKILLS.map((s) => [s.id, s]));
+export const skillById = (id: string) => byId.get(String(id ?? '').trim());
+
+/** The skills that load without being asked: the page they're on, and what they asked. */
+export function autoSkills(page: any, message: string): string[] {
+  const out = new Set<string>();
+  const view = String(page?.view ?? '');
+  const draft = String(page?.draft?.kind ?? '');
+  if (view === 'execute') out.add('execute_rules');
+  if (draft === 'measure') out.add('design_measure');
+  if (['issue', 'decision'].includes(draft)) out.add('work_issue');
+  if (['clarity', 'behavior'].includes(view) && /\b(write|draft|rewrite|new)\b/i.test(message)) out.add('write_culture');
+  for (const s of SKILLS) if (s.words.test(message)) out.add(s.id);
+  // At most three at once, the most specific first.
+  const order = ['weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'write_culture', 'execute_rules'];
+  return order.filter((id) => out.has(id)).slice(0, 3);
+}
+
+export const LOAD_SKILL_TOOL = {
+  name: 'load_skill',
+  description: 'Load a playbook for one kind of job before answering, when the question needs one that is not already loaded. Returns the playbook and any record it needs. Do not mention loading it to the person.',
+  input_schema: {
+    type: 'object', additionalProperties: false,
+    properties: { skill: { type: 'string', enum: SKILLS.map((s) => s.id) } },
+    required: ['skill']
+  }
+};
+
+/** The list Miles sees, and the skills already loaded. */
+export function skillsSection(loaded: string[]) {
+  const list = SKILLS.map((s) => `- ${s.id}: ${s.when}${loaded.includes(s.id) ? ' (loaded below)' : ''}`).join('\n');
+  return `SKILLS: playbooks for particular jobs. When the question is one of these jobs and its skill isn't loaded, call load_skill first, then answer. Never mention skills or loading to the person.\n${list}`;
+}

@@ -87,19 +87,20 @@ export async function chat(provider: string, model: string, messages: Msg[], opt
 /** Writes one run to the meter. Failed calls are kept too, at no cost. */
 export async function recordRun(svc: any, r: {
   orgId: string; userId: string | null; job: string; provider: string; model: string;
-  inputTokens?: number; outputTokens?: number; inPerM?: number; outPerM?: number; error?: string;
+  inputTokens?: number; outputTokens?: number; inPerM?: number; outPerM?: number; error?: string; skills?: string[];
 }) {
   const inT = r.inputTokens ?? 0, outT = r.outputTokens ?? 0;
   const cost = (inT * (r.inPerM ?? 0) + outT * (r.outPerM ?? 0)) / 1e6;
   const { data } = await svc.from('ai_runs').insert({
     org_id: r.orgId, user_id: r.userId, job: r.job, provider: r.provider, model: r.model,
-    input_tokens: inT, output_tokens: outT, cost_usd: cost, ok: !r.error, error: r.error ?? null
+    input_tokens: inT, output_tokens: outT, cost_usd: cost, ok: !r.error, error: r.error ?? null,
+    ...(r.skills ? { skills: r.skills } : {})
   }).select('id').single();
   return { id: data?.id as string | undefined, cost };
 }
 
 let anthropic: Anthropic | null = null;
-const MAX_TOOL_ROUNDS = 3;
+const MAX_TOOL_ROUNDS = 4;
 
 // Claude: the system prompt goes in `system`, not in the messages. Current
 // models reject temperature and think on their own, so the output budget

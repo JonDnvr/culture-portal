@@ -112,7 +112,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_item_update',
-    description: 'Propose a change to one existing item (goal, rock, issue, commitment or decision): its state, due date, owner, title, the code for this week (rocks: G on schedule, Y issues, R blocked, C complete) or theme. Use when the person clearly says what to change on an item they own, created, or administer.',
+    description: 'Propose a change to one existing item (goal, rock, issue, commitment or decision): its state, due date, owner, title, the code for this week (rocks: G on schedule, Y at risk, R blocked, C complete, D dropped) or theme. Use when the person clearly says what to change on an item they own, created, or administer.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -121,7 +121,7 @@ export const TOOLS = [
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },
-        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for this week: G on schedule, Y issues, R blocked, C complete, D dropped." },
+        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for this week: G on schedule, Y at risk, R blocked, C complete, D dropped." },
         theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' }
       },
       required: ['item_ref']
