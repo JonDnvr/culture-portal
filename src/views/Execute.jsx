@@ -49,6 +49,12 @@ export default function Execute({ ctx }) {
     .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   const visible = useMemo(() => mineOrAll.filter((i) => showClosed || isOpen(i)), [mineOrAll, showClosed]);
 
+  const whoseSelect = (
+    <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
+      <option value="all">All</option><option value="mine">Mine</option>
+      {owners.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+    </select>
+  );
   const newItem = (seed) => setOpen({ seed });
   const newButton = () => {
     const kind = { themes: 'theme', measures: 'measure', rocks: 'rock' }[tab] ?? tab;
@@ -73,18 +79,11 @@ export default function Execute({ ctx }) {
           </button>
         ))}
       </div>}
-      {tab !== 'themes' && (
-        <div className="execfilter">
-          <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
-            <option value="all">All</option><option value="mine">Mine</option>
-            {owners.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-          </select>
-          {['measures', 'rocks'].includes(tab) && <span className="meta">Owner</span>}
-        </div>
-      )}
+      {['measures', 'rocks'].includes(tab) && <div className="execfilter">{whoseSelect}</div>}
       {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
         {!['measures', 'rocks'].includes(tab) && (
           <>
+            {whoseSelect}
             {tab === 'themes'
               ? <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
               : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
@@ -94,7 +93,7 @@ export default function Execute({ ctx }) {
       </div>}
 
       {tab === 'themes' && (
-        <Themes ctx={ctx} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
+        <Themes ctx={ctx} whose={whose} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
           onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
@@ -127,8 +126,8 @@ export default function Execute({ ctx }) {
 
 // One card per theme: its owner and 3-year outcome, a rollup of this quarter,
 // its measures now, and this year's initiatives with this quarter's rocks.
-function Themes({ ctx, showArchived, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
-  const themes = strategy.themes.filter((t) => t.active || showArchived);
+function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
+  const themes = strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by));
   const qv = currentOf(data, 'rocks', 'quarter');
   const yv = currentOf(data, 'rocks', 'year');
   const year = yv ? Number(yv.fiscal_start.slice(0, 4)) : new Date().getFullYear();
