@@ -50,7 +50,7 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
       <div className="tablefilters">
         <input type="search" className="field inline" placeholder={`Search ${noun}`} value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        {cols.filter((c) => c.filter && (choices[c.key]?.length || filters[c.key])).map((c) => (
+        {cols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key])).map((c) => (
           <select key={c.key} className="field inline" aria-label={`Filter by ${c.label}`} value={filters[c.key] ?? ''}
             onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })}>
             <option value="">{c.label}: all</option>
