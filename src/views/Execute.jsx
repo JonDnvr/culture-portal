@@ -45,11 +45,16 @@ export default function Execute({ ctx }) {
   // Whose: all, mine (owned or created), or one owner's.
   const whose = (ownerId, createdBy) => scope === 'all' || (scope === 'mine' ? ownerId === ctx.userId || createdBy === ctx.userId : ownerId === scope);
   const mineOrAll = useMemo(() => items.filter((i) => whose(i.owner_id, i.created_by)), [items, scope, ctx.userId]);
-  const owners = [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id !== ctx.userId)
+  // Only the owners used in this tab's list; the picker shows when there are two or more.
+  const usedOwners = new Set((tab === 'themes' ? strategy.themes.filter((t) => t.active)
+    : tab === 'measures' ? (ctx.measures ?? []).filter((m) => m.active !== false)
+      : tab === 'rocks' ? items.filter((i) => i.kind === 'rock' && !i.archived)
+        : items.filter((i) => i.kind === tab && (showClosed || isOpen(i)))).map((x) => x.owner_id).filter(Boolean));
+  const owners = [...(ctx.people ?? [])].filter((p) => usedOwners.has(p.user_id) && p.user_id !== ctx.userId)
     .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   const visible = useMemo(() => mineOrAll.filter((i) => showClosed || isOpen(i)), [mineOrAll, showClosed]);
 
-  const whoseSelect = (
+  const whoseSelect = (usedOwners.size > 1 || scope !== 'all') && (
     <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
       <option value="all">All</option><option value="mine">Mine</option>
       {owners.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
@@ -79,7 +84,7 @@ export default function Execute({ ctx }) {
           </button>
         ))}
       </div>}
-      {['measures', 'rocks'].includes(tab) && <div className="execfilter">{whoseSelect}</div>}
+      {['measures', 'rocks'].includes(tab) && whoseSelect && <div className="execfilter">{whoseSelect}</div>}
       {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
         {!['measures', 'rocks'].includes(tab) && (
           <>
