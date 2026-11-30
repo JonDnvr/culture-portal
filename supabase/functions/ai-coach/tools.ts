@@ -122,7 +122,7 @@ export const TOOLS = [
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },
-        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for this week: G on schedule, Y at risk, R blocked, C complete, D dropped." },
+        week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for THIS WEEK, the week shown as THIS WEEK in the status detail (it is saved to that week, not to an earlier one): G on schedule, Y at risk, R blocked, C complete, D dropped. To carry a rock's latest code into this week, propose that same code here." },
         theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' }
       },
       required: ['item_ref']
@@ -233,9 +233,11 @@ export function resolveTool(name: string, a: any, ctx: any) {
       if (p.user_id !== i.owner_id) { changes.owner_id = p.user_id; before.owner_id = i.owner_id; said.push(`give it to ${p.display_name}`); }
     }
     if (a.title && a.title.trim() !== i.title) { changes.title = a.title.trim(); before.title = i.title; said.push('rename it'); }
-    if (a.week_code && i.kind === 'rock' && a.week_code !== i.status_code) {
-      changes.week_code = a.week_code; before.week_code = '';
-      said.push(`code it ${{ G: 'on schedule', Y: 'issues', R: 'blocked', C: 'complete' }[a.week_code as 'G']} this week`);
+    // A week code is compared with this week's code, so carrying the latest code into a new week works.
+    const thisWeekCode = ctx.thisWeekCodes?.get(i.id) ?? '';
+    if (a.week_code && i.kind === 'rock' && a.week_code !== thisWeekCode) {
+      changes.week_code = a.week_code; before.week_code = thisWeekCode;
+      said.push(`code it ${{ G: 'on schedule', Y: 'at risk', R: 'blocked', C: 'complete', D: 'dropped' }[a.week_code as 'G']} this week`);
     }
     if (a.theme_ref) {
       const t = byRef(ctx.themes, a.theme_ref);

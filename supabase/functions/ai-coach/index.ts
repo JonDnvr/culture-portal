@@ -14,7 +14,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usage } from '../_shared/ai.ts';
 import { TOOLS, resolveTool, editRules } from './tools.ts';
 import { SKILLS, autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
-import { statusDetail } from './detail.ts';
+import { statusDetail, weekEnding } from './detail.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -26,6 +26,8 @@ const json = (body: unknown, status = 200) =>
 const DAY = 86400000;
 const MAX_MESSAGE = 4000;
 const HISTORY = 16;
+// Words that promise a card; checked against whether a card was actually made.
+const PROMISED_CARD = /\b(cards? (is|are) ready|press save|save it|on the card|as a card|cards? for you|i'?ll propose|i'?ve (proposed|set up|drafted|made) (a |the |two |three |four |five )?cards?|i'?m proposing|here'?s the card)\b/i;
 const mt = (at: string | Date) => new Date(at).toLocaleString('en-US', { timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 // What happened to an earlier card, in words Miles can't misread.
 const CARD_STATUS: Record<string, string> = {
@@ -98,9 +100,10 @@ Deno.serve(async (req) => {
     const m = await modelFor(svc, 'coach');
     let result;
     try {
-      result = await chat(m.provider, m.model, [{ role: 'system', content: system }, ...history, { role: 'user', content: message }], {
+      const convo: Msg[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
+      const opts = {
         tools: [...TOOLS, LOAD_SKILL_TOOL],
-        onTool: async (name, args) => {
+        onTool: async (name: string, args: any) => {
           if (name === 'load_skill') {
             const s = skillById(args?.skill);
             if (!s) return `No skill called ${args?.skill}. Answer without one.`;
@@ -115,7 +118,14 @@ Deno.serve(async (req) => {
           actions.push(a);
           return `Shown to the person as a card: "${a.summary}". Nothing changes until they press Save.`;
         }
-      });
+      };
+      result = await chat(m.provider, m.model, convo, opts);
+      // A reply that says a card is ready when none was made: send Miles back once to make it.
+      if (!actions.length && PROMISED_CARD.test(result.text)) {
+        const again = await chat(m.provider, m.model, [...convo, { role: 'assistant', content: result.text },
+          { role: 'user', content: '[Check from the portal, not the person] Your reply says a card is ready or will be made, but no propose_ tool was called, so the person sees no card. Call the propose_ tool now for each change you described. Then write your reply again in full for the person, without mentioning this check. If the change should not be proposed after all, write the reply again without promising a card.' }], opts);
+        result = { text: again.text || result.text, inputTokens: result.inputTokens + again.inputTokens, outputTokens: result.outputTokens + again.outputTokens };
+      }
     } catch (e) {
       await recordRun(svc, { orgId, userId: user.id, job: 'coach', provider: m.provider, model: m.model, error: String((e as Error).message) });
       throw e;
@@ -264,8 +274,10 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     stories: ST.filter((r: any) => r.author_id === userId),
     runs: I.filter((r: any) => r.recorded_by === userId)
   };
-  lines.push('', `YOU (the person asking; private to them): ${mem?.display_name ?? 'unknown'}, role ${mem?.role ?? 'super user'}`
-    + (mem?.team_id && teamName.get(mem.team_id) ? `, team ${teamName.get(mem.team_id)}` : ''));
+  lines.push('', mem
+    ? `YOU (the person asking; private to them): ${mem.display_name ?? 'unknown'}, role ${mem.role}`
+      + (mem.team_id && teamName.get(mem.team_id) ? `, team ${teamName.get(mem.team_id)}` : '')
+    : 'YOU (the person asking): the platform super user, looking at this organization from outside it. You are not a member and own nothing here: nothing in the record is marked YOU. Never treat a member as the person asking, even one with a similar name. When they say "my" items, say they own none in this org and offer to work on a named person\'s items instead.');
   lines.push(`Last 90 days: recognition given ${mine.given.length}, received ${mine.got.length}, stories ${mine.stories.length}, ritual runs recorded ${mine.runs.length}.`);
   const snip = (s: string) => String(s ?? '').replace(/\s+/g, ' ').slice(0, 220);
   for (const r of mine.got.slice(0, 5)) lines.push(`- Recognized you for [[b:${bNum.get(r.behavior_id)}]]: "${snip(r.title ? `${r.title}. ${r.body}` : r.body)}"`);
@@ -307,7 +319,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   }
   for (const m of M.filter((m: any) => !T.some((t: any) => t.id === m.theme_id))) lines.push(measureLine(m));
   if (!T.length) lines.push('(no themes yet)');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });   // the portal's day
   const line = (i: any) => {
     const CODE: Record<string, string> = { G: 'on schedule', Y: 'at risk', R: 'blocked', C: 'complete', D: 'dropped' };
     const bits = [i.kind, i.state === 'open' ? (i.status_code ? `this week: ${CODE[i.status_code]}` : 'open') : i.state];
@@ -376,7 +388,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     userId, role,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
-    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M
+    behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
+    thisWeekCodes: new Map((itemWeeks.data ?? []).filter((w: any) => w.week_ending === weekEnding(today)).map((w: any) => [w.item_id, w.code]))
   };
 }
 

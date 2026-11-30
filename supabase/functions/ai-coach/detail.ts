@@ -75,7 +75,9 @@ export function statusDetail(d: {
     const now = c
       ? `latest code ${c} (${CODE[c]})${lastW ? ` reported week ending ${md(lastW)}` : ''}${missed ? `, NOT REPORTED for the ${missed} week(s) since` : ''}`
       : 'no weekly report yet';
+    const tw = codes.get(`${r.id}|${thisWeek}`);
     return `    rock [[i:${ref(r.id)}]] ${r.title} | owner ${d.who(r.owner_id)} | ${now}${r.state === 'done' ? ', done' : ''}`
+      + ` | THIS WEEK (ending ${md(thisWeek)}): ${tw ? `coded ${tw}` : 'not coded yet'}`
       + ` | weeks newest first: ${hist || 'none yet'} | weeks off ${weeksOff(r)}${r.due_on ? ` | due ${r.due_on}` : ''}${r.done_means ? ` | done means: ${r.done_means}` : ''}`;
   };
 
