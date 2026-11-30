@@ -122,7 +122,7 @@ async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
     try {
       res = await anthropic.messages.create({
         model,
-        max_tokens: Math.max(opts.maxTokens ?? 0, 4000),
+        max_tokens: Math.max(opts.maxTokens ?? 0, 8000),
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         messages: convo,
         ...(tools ? { tools: tools as Anthropic.Tool[] } : {})
@@ -138,6 +138,7 @@ async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
     if (res.stop_reason === 'refusal') { texts.push("I can't help with that one. Try asking another way."); break; }
     const text = res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim();
     if (text) texts.push(text);
+    if (res.stop_reason === 'max_tokens' && !texts.length) { texts.push('That one took more working out than I have room for. Try asking about one part at a time.'); break; }
     const calls = res.content.filter((b: any) => b.type === 'tool_use') as Anthropic.ToolUseBlock[];
     if (res.stop_reason !== 'tool_use' || !calls.length) break;
     const results: Anthropic.ToolResultBlockParam[] = [];

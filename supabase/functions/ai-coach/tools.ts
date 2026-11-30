@@ -58,6 +58,7 @@ const STRATEGY_TOOLS = [
         unit: { type: 'string', description: '%, $M, people, days ...' },
         direction: { type: 'string', enum: ['up', 'down'], description: 'up when higher is better.' },
         note: { type: 'string', description: 'How it is counted.' },
+        rollup: { type: 'string', enum: ['sum', 'avg', 'last'], description: 'Sum type: sum for counts and flows, avg for rates and scores, last for levels and balances.' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE; leave out for the person asking.' }
       },
       required: ['name']
@@ -337,7 +338,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const t = a.theme_ref ? byRef(ctx.themes, a.theme_ref) : null;
     if (a.theme_ref && !t) throw new Error('That theme reference is not in the record.');
     const o = ownerOf(a.owner_name);
-    const row = { name: n, theme_id: t?.id ?? null, unit: a.unit ?? null, direction: a.direction === 'down' ? 'down' : 'up', note: a.note ?? null, owner_id: o?.user_id ?? ctx.userId };
+    const row = { name: n, theme_id: t?.id ?? null, unit: a.unit ?? null, direction: a.direction === 'down' ? 'down' : 'up', rollup: ['sum', 'avg', 'last'].includes(a.rollup) ? a.rollup : 'last', note: a.note ?? null, owner_id: o?.user_id ?? ctx.userId };
     return { type: 'measure_new', row, label: n, themeTitle: t?.title ?? null, summary: `New measure: ${short(n)}`, status: 'proposed' };
   }
 
