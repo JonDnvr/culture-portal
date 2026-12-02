@@ -422,7 +422,7 @@ export function MilesDraftButton({ ctx, kind, form }) {
   return (
     <button type="button" className="topbtn milesbtn draftmiles" onClick={() => ctx.openMilesDraft({ kind, label: labels[kind]?.one ?? kind, form: soFar })}
       title="Opens Miles beside this form. Tell it what you need; it asks before it assumes, and its card can fill the form. Nothing is saved until you press Save.">
-      <span className="milesmark" aria-hidden="true">M</span>
+      <img className="milesmark" src="/miles.webp" alt="" aria-hidden="true" />
       <span className="tlabel">Draft with Miles</span>
     </button>
   );

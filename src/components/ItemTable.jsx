@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
 import { Owner8 } from './PeriodBar.jsx';
+import { saveItem } from '../lib/api.js';
 
 /**
  * A table you can sort by clicking a header, search, and filter by any
@@ -144,11 +145,30 @@ function columnsFor(kind, ctx, labels, onOpen) {
   ];
   // What hangs off it: decisions that solve an issue, commitments toward it.
   const linkedCount = (i) => items.filter((x) => x.parent_id === i.id && ['decision', 'commitment'].includes(x.kind)).length;
-  const status = { key: 'status', label: 'Status', value: statusText, show: (i) => <StateChip item={i} />, filter: true };
+  // Status is set right in the list, the way a rock's weekly code is.
+  const setState = async (i, state) => {
+    try { await saveItem(ctx.org.id, { id: i.id, state }); await ctx.refreshItems?.(); }
+    catch (e) { window.alert(e.message); }
+  };
+  const canSet = (i) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId;
+  const statePick = (i) => (canSet(i) && !i.archived
+    ? <select className={`field inline statesel st-${i.state}`} value={i.state} aria-label={`Status of ${i.title}`} onChange={(e) => setState(i, e.target.value)}>
+      {(STATES[i.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </select>
+    : <StateChip item={i} />);
+  const status = { key: 'status', label: 'Status', value: statusText, show: statePick, filter: true };
   const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
   if (kind === 'issue') {
+    const decisionFor = (i) => items.find((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);
+    const issueTitle = { ...title, show: (i) => {
+      const d = decisionFor(i);
+      return <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button>
+        {d
+          ? <button className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>
+          : !['solved', 'dropped'].includes(i.state) && <button className="rowlink raise" onClick={() => onOpen({ seed: { kind: 'decision', level: i.level ?? 'org', parent_id: i.id, theme_id: i.theme_id, title: '' } })}>+ {labels.decision.one}</button>}</>;
+    } };
     return [
-      title,
+      issueTitle,
       { key: 'issue_type', label: 'Type', value: (i) => ISSUE_TYPE[i.issue_type] ?? 'Blocker', filter: true },
       { key: 'priority', label: 'Priority', value: (i) => (i.priority ? PRIORITY[i.priority] : ''), sort: (i) => i.priority ?? '', filter: true,
         show: (i) => (i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
@@ -163,7 +183,7 @@ function columnsFor(kind, ctx, labels, onOpen) {
     return [
       title, owner('Owner'),
       { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '', show: (i) => fmtDay(i.due_on) },
-      { ...status, show: (i) => <span className={`statechip ${CLOSED_STATES.has(i.state) ? 'st-closed' : 'st-open'}`}>{statusText(i)}</span> },
+      status,
       { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
       { key: 'parent', label: 'Toward', value: (i) => parentTitle(i) || (ctx.measures ?? []).find((m) => m.id === i.measure_id)?.name || '', filter: true },
       ...created.filter((c) => c.key !== 'linked')

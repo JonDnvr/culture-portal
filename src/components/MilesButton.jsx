@@ -5,7 +5,7 @@ export function MilesButton({ open, onToggle, name = 'Miles' }) {
   return (
     <button className="topbtn milesbtn" aria-expanded={open} aria-controls="miles-panel" onClick={onToggle}
       title={`Ask ${name}, your culture coach`}>
-      <span className="milesmark" aria-hidden="true">M</span>
+      <img className="milesmark" src="/miles.webp" alt="" aria-hidden="true" />
       <span className="tlabel">{name}</span>
     </button>
   );

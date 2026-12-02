@@ -358,7 +358,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     <aside id="miles-panel" className="milespanel" aria-label={name}>
       <div className="mileshead">
         <div>
-          <div className="milestitle">{name}</div>
+          <div className="milestitle"><img className="milesmark big" src="/miles.webp" alt="" aria-hidden="true" />{name}</div>
           <div className="milessub">Your culture coach · private to you</div>
         </div>
         <div className="milestools">
