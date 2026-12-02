@@ -268,6 +268,9 @@ Deno.serve(async (req) => {
         }
       }
 
+      // R9: the six seeded systems and their rituals, built on the practice ritual.
+      await admin.rpc('seed_r9_systems', { o: org.id });
+
       // Systems and the example ritual, applied to the example behaviors.
       await admin.from('placements').insert(EXAMPLE.placements
         .filter((p) => behaviorId[p.number] && systemId[p.system])

@@ -5,7 +5,7 @@ import {
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
 } from '../lib/api.js';
 import { pad, NumList, Tag, BNum, Modal, Avatar, findPerson, useToast, confirmAction } from '../components/ui.jsx';
-import { RecordIteration, PlacementForm } from './Cadence.jsx';
+import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { termFor } from '../lib/term.js';
@@ -28,6 +28,7 @@ export default function Behavior({ ctx, id }) {
     markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity());
   }, [org.id, b?.id]);
   const [recent, setRecent] = useState({ stories: [], recognitions: [], iterations: [] });
+  const [showOld, setShowOld] = useState(false);
   const toast = useToast();
   const days = org.recent_days ?? 45;
 
@@ -43,6 +44,10 @@ export default function Behavior({ ctx, id }) {
   }, [org.id, b?.id]);
 
   if (!b) return <div className="empty">{term.One} not found.</div>;
+
+  // R9: the systems that hold it, through its rituals on their agendas.
+  const held = systemsHolding(ctx, b);
+  const PART_WORD = { before: 'before the session', meeting: 'in the session', after: 'after the session' };
 
   const sharedWith = (ritualId) =>
     behaviors.filter((x) => x.id !== b.id && x.rituals.some((r) => r.id === ritualId));
@@ -80,10 +85,10 @@ export default function Behavior({ ctx, id }) {
       <div className="tagrow">
         {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
         {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-        {b.placements.length
-          ? <Tag type="system" behaviorId={b.id}>{b.placements.map((p) => p.system).join(', ')}</Tag>
+        {held.length
+          ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
           : <Tag type="warn">No system</Tag>}
-        {b.placements.length === 1 && <Tag type="warn">Thin support</Tag>}
+        {held.length === 1 && <Tag type="warn">Thin support</Tag>}
         {b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
       </div>
       <p className="lede">{b.description}</p>
@@ -173,13 +178,37 @@ export default function Behavior({ ctx, id }) {
       <section>
         <div className="sectionhead">
           <h2>Systems</h2>
-          <span className="note">
-            {canEdit
-              ? <button className="btn small" onClick={() => setModal({ kind: 'system' })}>Apply a system</button>
-              : `${b.placements.length} applied`}
-          </span>
+          <span className="note">{held.length} {held.length === 1 ? 'system holds' : 'systems hold'} it</span>
         </div>
-        {b.placements.length ? b.placements.map((p) => (
+        {held.length ? held.map(({ system: s, via }) => (
+          <div key={s.id} className="placement sys">
+            <div className="ph">
+              <span className="psys">{s.name}</span>
+              {s.description && <span className="pmeta">{s.description}</span>}
+            </div>
+            <p className="pact">
+              Through {via.map((x, i) => (
+                <React.Fragment key={x.id}>{i ? ', ' : ''}<button className="xlink" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
+                  <span className="meta"> ({PART_WORD[x.part]}{x.ritual.applies_to_all ? `, when it's the ${term.one} of the week` : ''})</span></React.Fragment>
+              ))}
+            </p>
+            <div className="btnrow">
+              <button className="btn ghost small" onClick={() => setModal({ kind: 'runHeld', s })}>Run a Session</button>
+            </div>
+          </div>
+        )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Systems, Edit agenda puts a ritual on a system.</div>}
+        {held.length === 1 && (
+          <div className="notice flagnotice">One system only. A {term.one} reinforced in a single system usually fades within a quarter.</div>
+        )}
+        {(b.placements.length > 0 || canEdit) && (
+          <div className="plblock">
+            <button className="xlink" aria-expanded={showOld} onClick={() => setShowOld(!showOld)}>
+              {showOld ? '▾' : '▸'} Older placements ({b.placements.length})
+            </button>
+            {showOld && canEdit && <button className="btn ghost small" style={{ marginLeft: 10 }} onClick={() => setModal({ kind: 'system' })}>Apply a system</button>}
+          </div>
+        )}
+        {showOld && (b.placements.length ? b.placements.map((p) => (
           <div key={p.id} className="placement sys">
             <div className="ph">
               <span className="psys">{p.system}</span>
@@ -206,10 +235,7 @@ export default function Behavior({ ctx, id }) {
               )}
             </div>
           </div>
-        )) : <div className="empty">Not applied to any system yet. A {term.one} with no system placement is a poster.</div>}
-        {b.placements.length === 1 && (
-          <div className="notice flagnotice">One system only. A {term.one} reinforced in a single system usually fades within a quarter.</div>
-        )}
+        )) : <div className="empty">No older placements.</div>)}
       </section>
 
       <section>
@@ -255,7 +281,7 @@ export default function Behavior({ ctx, id }) {
           onDone={() => { setModal(null); reload(); }} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'newRitual' && (
-        <RitualForm title="New ritual" toast={toast} systems={ctx.systems} onClose={() => setModal(null)}
+        <RitualForm title="New ritual" ctx={ctx} toast={toast} systems={ctx.systems} onClose={() => setModal(null)}
           note={`It is created for ${org.name} and applied to this ${term.one}. You can apply it to others later.`}
           onSave={async (fields, _behaviorIds, systemIds) => {
             const r = await createRitual(org.id, fields);
@@ -265,7 +291,7 @@ export default function Behavior({ ctx, id }) {
           }} />
       )}
       {modal?.kind === 'editRitual' && (
-        <RitualForm title="Edit ritual" initial={ctx.rituals.find((x) => x.id === modal.r.id) ?? modal.r} systems={ctx.systems}
+        <RitualForm title="Edit ritual" ctx={ctx} initial={ctx.rituals.find((x) => x.id === modal.r.id) ?? modal.r} systems={ctx.systems}
           toast={toast} onClose={() => setModal(null)}
           onSave={async (fields, _behaviorIds, systemIds) => {
             await updateRitual(modal.r.id, fields);
@@ -276,6 +302,10 @@ export default function Behavior({ ctx, id }) {
       {modal?.kind === 'runSystem' && (
         <RecordIteration ctx={ctx} system={{ id: modal.p.systemId, name: modal.p.system }} placement={modal.p}
           readFor={[b.id]} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
+      )}
+      {modal?.kind === 'runHeld' && (
+        <RecordIteration ctx={ctx} system={modal.s} readFor={[b.id]}
+          onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
       {modal?.kind === 'runRitual' && (
         <RecordIteration ctx={ctx} ritual={modal.r} readFor={[b.id]}
@@ -432,45 +462,6 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
       <textarea rows={2} value={f.failure_state} onChange={(e) => setF({ ...f, failure_state: e.target.value })} />
       <label className="fl">The rule that makes it real</label>
       <textarea rows={2} value={f.hard_rule} onChange={(e) => setF({ ...f, hard_rule: e.target.value })} />
-    </Modal>
-  );
-}
-
-export function RitualForm({ title, initial, note, onSave, onClose, toast }) {
-  const [f, setF] = useState({
-    name: initial?.name ?? '', cadence: initial?.cadence ?? '', owner: initial?.owner ?? '',
-    description: initial?.description ?? '', practice: initial?.practice ?? ''
-  });
-  const [busy, setBusy] = useState(false);
-
-  async function save() {
-    if (!f.name.trim() || !f.cadence.trim() || !f.owner.trim())
-      return toast('Name, cadence and owner are required.');
-    setBusy(true);
-    try { await onSave({ ...f, practice: f.practice.trim() || null }); }
-    catch (e) { toast(e.message); } finally { setBusy(false); }
-  }
-
-  return (
-    <Modal title={title} onClose={onClose}
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save ritual'}</button>
-      </>}>
-      {note && <p className="quiet">{note}</p>}
-      <label className="fl">Name</label>
-      <input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <label className="fl">Cadence</label>
-      <input type="text" placeholder="Every meeting, monthly, yearly"
-        value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })} />
-      <label className="fl">Owner</label>
-      <input type="text" placeholder="Chair, host, each member"
-        value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
-      <label className="fl">What it is</label>
-      <textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
-      <label className="fl">The practice</label>
-      <textarea rows={8} placeholder="Step by step, in the words people will actually use"
-        value={f.practice} onChange={(e) => setF({ ...f, practice: e.target.value })} />
     </Modal>
   );
 }

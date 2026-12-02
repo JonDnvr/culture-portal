@@ -16,7 +16,7 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
  * quarter closes; a 3-year period's themes with the current year and the last
  * three year closes. A closed version shows each final status as it closed.
  */
-export default function RocksView({ ctx, only, whose = () => true, data, reload, onEdit, focus, filters, newButton }) {
+export default function RocksView({ ctx, only, whose = () => true, data, reload, onEdit, focus, filters, newButton, view, right, rowFilter = () => true }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -78,9 +78,9 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
         <p className="countedbar">{counted.picked ? <>Showing <b>{counted.label}</b>.</> : <>Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>.</>} <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
       )}
       {v && kind === 'quarter' && <QuarterView ctx={ctx} labels={labels} v={v} weeksBy={weeksBy}
-        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived) && whose(r.owner_id, r.created_by))}
+        rocks={counted ? rocks.filter((r) => counted.ids.includes(r.id)) : rocks.filter((r) => r.version_id === v.id && (showArchived || !r.archived) && whose(r.owner_id, r.created_by) && rowFilter(r))}
         showArchived={showArchived} setShowArchived={setShowArchived}
-        onCode={setCode} onOpen={setOpen} focus={focus?.id} filters={counted ? {} : filters} />}
+        onCode={setCode} onOpen={setOpen} focus={focus?.id} filters={counted ? {} : filters} view={view} right={right} />}
       {v && kind === 'year' && <YearView ctx={ctx} whose={whose} labels={labels} v={v} data={data} rocks={liveRocks} onEdit={onEdit} filters={filters} onCount={showCounted} />}
       {v && kind === 'three_year' && <ThreeYearView ctx={ctx} whose={whose} labels={labels} v={v} data={data} onEdit={onEdit} filters={filters} onCount={showCounted} />}
 
@@ -112,7 +112,7 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 
 /* ------------------------------------------------------------ a quarter */
 
-function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived }) {
+function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived, view, right }) {
   const weeks = versionWeeks(v, ctx.org);
   const editable = v.status !== 'closed';
   // Any rock in an open version can be coded, unless it was carried forward.
@@ -165,9 +165,9 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
 
   return (
     <>
-      <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={filters ?? {}}
+      <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
         search={(r) => [r.title, r.done_means, themeOf(ctx, r.theme_id)?.title, initOf(ctx, r.initiative_id)?.title, personName(ctx, r.owner_id)].join(' ')}
-        initialSort={{ key: 'theme', dir: 1 }}
+        initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
         rowProps={(r) => ({ id: `rock-${r.id}`, className: `${(CLOSED.has(r.state) && r.state !== 'done') || r.archived ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
         empty={`No ${labels.rock.many.toLowerCase()} in ${versionName(v, ctx.org)} yet.`}
         extra={<>

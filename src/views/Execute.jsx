@@ -8,6 +8,9 @@ import RocksView from './Rocks.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
 import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/versions.js';
+import { RitualForm } from './Cadence.jsx';
+import { createRitual, setRitualBehaviors } from '../lib/api.js';
+import { useToast } from '../components/ui.jsx';
 
 const LIST_KINDS = ['issue', 'decision', 'commitment'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
@@ -32,6 +35,8 @@ export default function Execute({ ctx }) {
   const [showDropped, setShowDropped] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [open, setOpen] = useState(null);
+  const [ritualFrom, setRitualFrom] = useState(null);  // a view to turn into a ritual
+  const toast = useToast();
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
   const [data, setData] = useState(EMPTY_DATA);
@@ -75,6 +80,14 @@ export default function Execute({ ctx }) {
     return <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => newItem(seed)}>New {labels[kind].one.toLowerCase()}</button>;
   };
 
+  // "+ Create ritual": a new ritual whose filter is this list, as it is set now.
+  const RITUAL_FILTER = { measures: 'measures', rocks: 'rocks', issue: 'issues', decision: 'headlines', commitment: 'commitments' };
+  const ritualLink = r8 && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
+    ? (v) => <button className="xlink" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
+        view: { tab, q: v.q || '', filters: Object.fromEntries(Object.entries(v.filters ?? {}).filter(([, x]) => x)), sort: v.sort,
+          scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>+ Create ritual</button>
+    : null;
+
   return (
     <div>
       {r8 && <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>}
@@ -96,9 +109,7 @@ export default function Execute({ ctx }) {
         {!['measures', 'rocks'].includes(tab) && (
           <>
             {whoseSelect}
-            {tab === 'themes'
-              ? <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
-              : tab !== 'issue' && <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
+            {tab === 'themes' && <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>}
           </>
         )}
         {newButton()}
@@ -111,27 +122,40 @@ export default function Execute({ ctx }) {
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} right={ritualLink} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} right={ritualLink} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
         // Issues: Solved and Dropped are their own checkboxes in the filter line.
         const rows = (tab === 'issue'
           ? mineOrAll.filter((i) => i.kind === 'issue' && (isOpen(i) || (showSolved && i.state === 'solved') || (showDropped && i.state === 'dropped')))
           : visible.filter((i) => i.kind === tab)).filter((i) => !f.themeId || i.theme_id === f.themeId);
-        const issueToggles = tab === 'issue' && <>
-          <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
-          <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
-        </>;
+        const toggles = tab === 'issue'
+          ? <span className="colshow"><span className="meta">Show</span>
+            <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
+            <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
+          </span>
+          : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>;
         return <>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
-          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} extra={issueToggles || null} filters={f.priority ? { priority: f.priority } : {}} />
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} extra={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink} />
         </>;
       })()}
 
       {open && (
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={strategy} items={items}
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
+      )}
+      {ritualFrom && (
+        <RitualForm title="New ritual from this list" ctx={ctx} term={ctx.term} behaviors={ctx.behaviors} toast={toast}
+          initial={{ name: '', practice: '', filter: ritualFrom.filter, settings: { view: ritualFrom.view }, practice_shows: 'collapsed' }}
+          note={`It shows this ${labels[ritualFrom.kind]?.many?.toLowerCase() ?? 'list'} view when it runs: the search, filters and sort as you have them now. Put it on a system's agenda from Practice, Systems.`}
+          onClose={() => setRitualFrom(null)}
+          onSave={async (fields, behaviorIds) => {
+            const r = await createRitual(ctx.org.id, fields);
+            if (behaviorIds?.length) await setRitualBehaviors(r.id, behaviorIds);
+            toast('Ritual created. It is on Practice, Rituals.'); setRitualFrom(null); ctx.reload();
+          }} />
       )}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing}
         onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}

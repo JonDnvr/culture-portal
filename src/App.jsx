@@ -14,7 +14,7 @@ import {
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
-  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures,
+  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters,
   resetLocalData, ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
@@ -240,7 +240,7 @@ function App() {
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
         iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures] = await Promise.all([
+        items, strategy, measures, ritualFilters] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -249,10 +249,14 @@ function App() {
         soft(listStories(org.id, WITH_DRAFTS), []),
         soft(listMyFluencyMarks(org.id), []),
         soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
-        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), [])
+        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), []),
+        soft(listRitualFilters(org.id), [])
       ]);
       setData({
-        values, systems, behaviors, rituals, categories, people, teams, awardTypes, items, strategy, measures,
+        values, behaviors, categories, people, teams, awardTypes, items, strategy, measures, ritualFilters,
+        // Archived systems and rituals stay in the record; pickers and lists use the active ones.
+        allSystems: systems, systems: systems.filter((x) => !x.archived),
+        allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
         grants: published(grants),
         activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
           fluencyMarks, pulseStatus, pulseSpread },

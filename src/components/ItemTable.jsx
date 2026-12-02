@@ -9,7 +9,7 @@ import { saveItem } from '../lib/api.js';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), empty, tableClass = '', extra = null }) {
+  rowProps = () => ({}), empty, tableClass = '', extra = null, initialQ = '', right = null }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -21,7 +21,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
   const optional = allCols.filter((c) => c.optional);
   const cols = allCols.filter((c) => !c.optional || showCols.includes(c.key));
   const [sort, setSort] = useState(initialSort ?? { key: cols[0].key, dir: 1 });
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQ ?? '');
   const [filters, setFilters] = useState(initialFilters);
   const [seed, setSeed] = useState(initialFilters);
   // Opened again with new filters (a link from a theme card): take them.
@@ -77,7 +77,9 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
           </span>
         )}
         {extra}
-        <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {rows.length}</span>
+        {/* Just before the count: "+ Create ritual" in Execute, from the view as it is set now. */}
+        {right && <span style={{ marginLeft: 'auto' }}>{right({ q, filters, sort, showCols })}</span>}
+        <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown.length} of {rows.length}</span>
       </div>
       {!shown.length
         ? <p className="empty">{rows.length ? 'Nothing matches those filters.' : (empty ?? `No ${noun} here yet.`)}</p>
@@ -203,11 +205,12 @@ function columnsFor(kind, ctx, labels, onOpen) {
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters }) {
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters, view, right }) {
   const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen), [kind, ctx, labels]);
   return (
-    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable" filters={filters ?? {}}
+    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable"
+      filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right}
       search={(r) => [r.title, r.body].join(' ')}
-      initialSort={{ key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
+      initialSort={view?.sort ?? { key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
   );
 }

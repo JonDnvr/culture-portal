@@ -16,7 +16,7 @@ import {
  * the left: weeks in a quarter, the last four quarter closes in a year, the
  * last three year closes in a 3-year view.
  */
-export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton }) {
+export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton, view, right, compact }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -134,11 +134,12 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     ? <>{versionName(ver, ctx.org, null, { withDate: false })}<span className="thdate">{caption}</span></>
     : caption);
   const SUM_WORD = { avg: 'avg', sum: 'sum', last: 'last' };
+  const cut30 = (t) => (String(t ?? '').length > 30 ? `${String(t).slice(0, 30).trimEnd()}…` : t);
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
   const rawCols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
-      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{r.name}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
@@ -164,7 +165,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     }))
   ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
-      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{r.name}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),
@@ -190,11 +191,12 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     }))
   ];
 
-  // Measure, Owner, Zone, Trend, This week, then earlier weeks; Theme is an
+  // Measure, Owner, Zone, Trend, the latest value, the bands, then the weeks
+  // (or earlier quarters and years), and the prior version last. Theme is an
   // optional column. A measure's open issue shows under its name.
-  const RANK = { name: 0, theme: 1, owner: 2, zone: 3, trend: 4, this: 5, latest: 7, prior: 8, threshold: 9, target: 9, stretch: 9 };
+  const RANK = { name: 0, theme: 1, owner: 2, zone: 3, trend: 4, this: 5, latest: 5, threshold: 6, target: 6, stretch: 6, prior: 8 };
   const issueFor = (m) => (ctx.items ?? []).find((x) => x.kind === 'issue' && x.measure_id === m.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
-  const cols = [...rawCols].sort((a, b) => (RANK[a.key] ?? 6) - (RANK[b.key] ?? 6)).map((c) => {
+  const cols = [...rawCols].sort((a, b) => (RANK[a.key] ?? 7) - (RANK[b.key] ?? 7)).map((c) => {
     if (c.key === 'theme') return { ...c, optional: true, alwaysFilter: true };
     if (c.key !== 'name') return c;
     return { ...c, show: (r) => {
@@ -220,13 +222,13 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
         <p className="countedbar">Showing <b>{only.label}</b>. <button className="xlink" onClick={onShowAll}>Show all</button></p>
       )}
       {v && (
-        <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={filters ?? {}}
+        <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
           search={(r) => [r.name, r.note, themeTitle(r), personName(ctx, r.owner_id)].join(' ')}
-          initialSort={{ key: 'theme', dir: 1 }}
+          initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
           rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
           extra={<>
-            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
+            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
           </>} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}

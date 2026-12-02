@@ -96,6 +96,12 @@ export const reorderBehaviors = (...a) => impl.reorderBehaviors(...a);
 export const updateSystemCategory = (...a) => impl.updateSystemCategory(...a);
 export const saveSystem = (...a) => impl.saveSystem(...a);
 export const setSystemAgenda = (...a) => impl.setSystemAgenda(...a);
+export const seedSystem = (...a) => impl.seedSystem(...a);
+export const archiveSystem = (...a) => impl.archiveSystem(...a);
+export const deleteSystem = (...a) => impl.deleteSystem(...a);
+export const listRitualFilters = (...a) => impl.listRitualFilters(...a);
+export const saveRitualFilter = (...a) => impl.saveRitualFilter(...a);
+export const deleteRitualFilter = (...a) => impl.deleteRitualFilter(...a);
 
 /* measures: definitions, then a value per period */
 export const listMeasures = (...a) => impl.listMeasures(...a);
