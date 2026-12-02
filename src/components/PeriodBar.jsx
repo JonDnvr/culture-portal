@@ -25,6 +25,24 @@ export function versionState(v, org) {
  * forward to the one ahead. Leaders, champions and admins close the current
  * version on any date, plan one ahead, revise a close, and rename any.
  */
+/**
+ * A rock's weekly code. The open list shows each code with its meaning
+ * (R Blocked); the closed box shows only the letter.
+ */
+export function CodeSelect({ code, onChange, label }) {
+  return (
+    <span className="codepick">
+      <span className={`codesel faux ${code ? `c-${code}` : 'c-none'}`} aria-hidden="true">{code ?? '·'}</span>
+      <select value={code ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={label} title={code ? CODES[code].label : 'No code'}>
+        <option value="">· No code</option>
+        {CODE_ORDER.map((c) => <option key={c} value={c}>{c} {CODES[c].label}</option>)}
+      </select>
+    </span>
+  );
+}
+
+const SHORT_KIND = { quarter: 'Qtr', year: 'Yr', three_year: '3 Yr' };
+
 export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, data, onChanged, newButton }) {
   const labels = labelsFor(ctx.org);
   const [dialog, setDialog] = useState(null);       // 'close' | 'revise'
@@ -50,16 +68,13 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
 
   return (
     <div className="periodbar">
-      <div className="execfilter">
-        <div className="tabs sub" role="group" aria-label="Horizon">
+      <div className="periodnav periodrow">
+        <div className="tabs sub segtabs" role="group" aria-label="Horizon">
           {KINDS.map((k) => (
-            <button key={k} className="tab" aria-pressed={kind === k} onClick={() => { setKind(k); setVersionId(null); }}>{KIND_LABEL[k]}</button>
+            <button key={k} className="tab" aria-pressed={kind === k} title={KIND_LABEL[k]} onClick={() => { setKind(k); setVersionId(null); }}>{SHORT_KIND[k]}</button>
           ))}
         </div>
-        {newButton}
-      </div>
-      {version && (
-        <div className="periodnav">
+        {version && <>
           <button className="btn ghost small" disabled={at <= 0} onClick={() => setVersionId(all[at - 1].id)} aria-label="Earlier version">‹</button>
           {renaming !== null
             ? <form className="renameform" onSubmit={(e) => { e.preventDefault(); rename(); }}>
@@ -82,7 +97,7 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
           )}
           <span className="barbtns">
             {lead && version.status === 'current' && !hasAhead && <button className="btn ghost small" onClick={ahead}>Plan ahead</button>}
-            {lead && version.status === 'current' && <button className="btn small" onClick={() => setDialog('close')}>Close this period</button>}
+            {lead && version.status === 'current' && <button className="btn ghost small" onClick={() => setDialog('close')}>Close period</button>}
             {lead && version.status === 'closed' && <button className="btn ghost small" onClick={() => setDialog('revise')}>Revise close</button>}
             {lead && version.status === 'closed' && (
               <button className="btn ghost small" onClick={archive}
@@ -90,9 +105,11 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
                 {version.archived ? 'Unarchive' : 'Archive'}
               </button>
             )}
+            {newButton}
           </span>
-        </div>
-      )}
+        </>}
+        {!version && <span className="barbtns">{newButton}</span>}
+      </div>
       {version?.status === 'current' && overdue(version, ctx.org) && (
         <p className="meta closehint">{fiscalOf(version, ctx.org).label} ended {fmtDate(fiscalOf(version, ctx.org).end)}. Close it when you're ready{lead ? '' : '; a leader, champion or admin closes it'}. Nothing is locked until then.</p>
       )}

@@ -10,7 +10,7 @@ export const DEFAULT_LABELS = {
   goal: ['Goal', 'Goals'], rock: ['Rock', 'Rocks'], issue: ['Issue', 'Issues'],
   commitment: ['Commitment', 'Commitments'], decision: ['Decision', 'Decisions']
 };
-export const KIND_ORDER = ['rock', 'issue', 'commitment', 'decision'];
+export const KIND_ORDER = ['rock', 'issue', 'decision', 'commitment'];
 
 export function labelsFor(org) {
   const custom = org?.item_labels ?? {};
@@ -26,8 +26,8 @@ export const STATES = {
   goal: [['open', 'Open'], ['done', 'Hit'], ['dropped', 'Dropped']],
   rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],
   issue: [['open', 'Open'], ['working', 'Working'], ['solved', 'Solved'], ['dropped', 'Dropped']],
-  commitment: [['open', 'Open'], ['done', 'Done'], ['cancelled', 'Cancelled']],
-  decision: [['open', 'Stands'], ['dropped', 'Replaced']]
+  commitment: [['open', 'Open'], ['working', 'Working'], ['done', 'Done'], ['cancelled', 'Cancelled']],
+  decision: [['open', 'Active']]
 };
 // Issue priority, stored 1 to 3.
 export const PRIORITY = { 1: 'H', 2: 'M', 3: 'L' };

@@ -3,7 +3,7 @@ import { useToast } from '../components/ui.jsx';
 import { setItemWeek } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
-import { VersionBar, Owner8, THEME_STATUS } from '../components/PeriodBar.jsx';
+import { VersionBar, Owner8, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf } from '../lib/versions.js';
 
@@ -132,12 +132,20 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
     return n;
   };
   const now = v.status === 'current';
+  // The open issue already raised on a rock, if any.
+  const issueFor = (r) => (ctx.items ?? []).find((x) => x.kind === 'issue' && x.parent_id === r.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
 
   const cols = [
     { key: 'title', label: labels.rock.one, value: (r) => r.title, th: 'sticky', td: 'sticky name rockname',
-      show: (r) => <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}</> },
-    { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
-    { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true },
+      show: (r) => {
+        const issue = issueFor(r);
+        return <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}
+          {issue
+            ? <button className="xlink rowlink issue" onClick={() => onOpen(issue)}>{labels.issue.one}: {issue.title} ↗</button>
+            : now && ['Y', 'R'].includes(r.status_code) && <button className="rowlink raise" onClick={() => onOpen({ seed: { kind: 'issue', level: 'org', parent_id: r.id, theme_id: r.theme_id, initiative_id: r.initiative_id, title: '' } })}>+ Raise an {labels.issue.one.toLowerCase()}</button>}</>;
+      } },
+    { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
+    { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'status', label: 'Status', value: (r) => rockStatus(r, v)[1], filter: true, sort: (r) => { const c = r.status_code; return c ? CODE_ORDER.indexOf(c) : 9; },
       show: (r) => { const [tone, label] = rockStatus(r, v); return <StatusChip tone={tone}>{label}</StatusChip>; } },
@@ -149,11 +157,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       show: (r) => {
         const code = weeksBy.get(`${r.id}|${w}`);
         return canCode(r)
-          ? <select className={`codesel ${code ? `c-${code}` : 'c-none'}`} value={code ?? ''} onChange={(e) => onCode(r, w, e.target.value)}
-            aria-label={`${r.title}, week ending ${fmtWeek(w)}`} title={code ? CODES[code].label : 'No code'}>
-            <option value="">·</option>
-            {CODE_ORDER.map((c) => <option key={c} value={c} title={CODES[c].label}>{c}</option>)}
-          </select>
+          ? <CodeSelect code={code} onChange={(c) => onCode(r, w, c)} label={`${r.title}, week ending ${fmtWeek(w)}`} />
           : <span className={`codecell ${code ? `c-${code}` : 'c-none'}`}>{code ?? '·'}</span>;
       }
     }))

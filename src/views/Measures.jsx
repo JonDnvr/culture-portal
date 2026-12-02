@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast, confirmAction } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
-import { labelsFor, personName } from '../components/items.jsx';
+import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8 } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
@@ -22,6 +22,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   const [kind, setKind] = useState('quarter');
   const [versionId, setVersionId] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [openItem, setOpenItem] = useState(null);
   const all = versionsOf(data, 'measures', kind);
   const v = all.find((x) => x.id === versionId) ?? currentOf(data, 'measures', kind);
   const prior = priorOf(data, v);
@@ -135,7 +136,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   const SUM_WORD = { avg: 'avg', sum: 'sum', last: 'last' };
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
-  const cols = roll ? [
+  const rawCols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
       show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
@@ -189,6 +190,22 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     }))
   ];
 
+  // Measure, Owner, Zone, Trend, This week, then earlier weeks; Theme is an
+  // optional column. A measure's open issue shows under its name.
+  const RANK = { name: 0, theme: 1, owner: 2, zone: 3, trend: 4, this: 5, latest: 7, prior: 8, threshold: 9, target: 9, stretch: 9 };
+  const issueFor = (m) => (ctx.items ?? []).find((x) => x.kind === 'issue' && x.measure_id === m.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
+  const cols = [...rawCols].sort((a, b) => (RANK[a.key] ?? 6) - (RANK[b.key] ?? 6)).map((c) => {
+    if (c.key === 'theme') return { ...c, optional: true, alwaysFilter: true };
+    if (c.key !== 'name') return c;
+    return { ...c, show: (r) => {
+      const issue = issueFor(r);
+      return <>{c.show(r)}
+        {issue
+          ? <button className="xlink rowlink issue" onClick={() => setOpenItem(issue)}>{labels.issue.one}: {issue.title} ↗</button>
+          : !roll && open && r._.z === 'unacceptable' && <button className="rowlink raise" onClick={() => setOpenItem({ seed: { kind: 'issue', level: 'org', measure_id: r.id, theme_id: r.theme_id, title: '' } })}>+ Raise an {labels.issue.one.toLowerCase()}</button>}</>;
+    } };
+  });
+
   return (
     <div>
       <VersionBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} onChanged={reload} newButton={newButton} />
@@ -213,6 +230,10 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
           </>} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
+      {openItem && (
+        <ItemDialog ctx={ctx} item={openItem.seed ? null : openItem} seed={openItem.seed} strategy={ctx.strategy} items={ctx.items}
+          onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />
+      )}
     </div>
   );
 }

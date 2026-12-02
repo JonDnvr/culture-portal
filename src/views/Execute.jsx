@@ -9,7 +9,7 @@ import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
 import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/versions.js';
 
-const LIST_KINDS = ['issue', 'commitment', 'decision'];
+const LIST_KINDS = ['issue', 'decision', 'commitment'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
 /**
