@@ -28,6 +28,8 @@ export default function Execute({ ctx }) {
   const [only, setOnly] = useState(hint?.only ?? null);
   const [scope, setScope] = useState('all');           // all | mine
   const [showClosed, setShowClosed] = useState(false);
+  const [showSolved, setShowSolved] = useState(false);
+  const [showDropped, setShowDropped] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);        // { table, row }
@@ -96,7 +98,7 @@ export default function Execute({ ctx }) {
             {whoseSelect}
             {tab === 'themes'
               ? <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>
-              : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
+              : tab !== 'issue' && <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>}
           </>
         )}
         {newButton()}
@@ -113,10 +115,17 @@ export default function Execute({ ctx }) {
       {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
-        const rows = visible.filter((i) => i.kind === tab && (!f.themeId || i.theme_id === f.themeId));
+        // Issues: Solved and Dropped are their own checkboxes in the filter line.
+        const rows = (tab === 'issue'
+          ? mineOrAll.filter((i) => i.kind === 'issue' && (isOpen(i) || (showSolved && i.state === 'solved') || (showDropped && i.state === 'dropped')))
+          : visible.filter((i) => i.kind === tab)).filter((i) => !f.themeId || i.theme_id === f.themeId);
+        const issueToggles = tab === 'issue' && <>
+          <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
+          <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
+        </>;
         return <>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
-          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} filters={f.priority ? { priority: f.priority } : {}} />
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} extra={issueToggles || null} filters={f.priority ? { priority: f.priority } : {}} />
         </>;
       })()}
 

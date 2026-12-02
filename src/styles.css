@@ -1213,3 +1213,12 @@ img.milesmark.big{width:28px;height:28px;margin-right:8px}
 .milestitle{display:flex;align-items:center}
 .rowlink.decision{color:var(--t-system, #2F5F8E)}
 .statesel{padding:2px 6px;font-size:12px;min-width:96px}
+.codesel.faux.wide{width:auto;min-width:30px;padding:2px 8px;font-weight:600}
+.codesel.faux.sp-working{color:#B07A1E;border-color:#B07A1E}
+.codesel.faux.sp-solved,.codesel.faux.sp-done{color:var(--ok);border-color:var(--ok)}
+.codesel.faux.sp-dropped,.codesel.faux.sp-cancelled{color:var(--muted)}
+.codesel.faux.p-H{color:var(--flag);border-color:var(--flag)}
+.codesel.faux.p-M{color:#B07A1E;border-color:#B07A1E}
+.codesel.faux.p-L{color:var(--muted)}
+td.sticky.name.trunc,td.trunc{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
