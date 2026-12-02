@@ -137,8 +137,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
   const rawCols = roll ? [
-    { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+    { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{r.name}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
@@ -163,8 +163,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
     }))
   ] : [
-    { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name',
-      show: (r) => <><button className="xlink strong" onClick={() => onMeasure(r)}>{r.name}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+    { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{r.name}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),

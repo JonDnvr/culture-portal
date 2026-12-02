@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
-import { Owner8 } from './PeriodBar.jsx';
+import { Owner8, PickBox } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
 
 /**
@@ -152,10 +152,13 @@ function columnsFor(kind, ctx, labels, onOpen) {
   };
   const canSet = (i) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId;
   const statePick = (i) => (canSet(i) && !i.archived
-    ? <select className={`field inline statesel st-${i.state}`} value={i.state} aria-label={`Status of ${i.title}`} onChange={(e) => setState(i, e.target.value)}>
-      {(STATES[i.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-    </select>
+    ? <PickBox value={i.state} cls={`sp-${i.state}`} label={`Status of ${i.title}`} onChange={(v) => setState(i, v)}
+      options={(STATES[i.kind] ?? []).map(([v, t]) => [v, t, t])} />
     : <StateChip item={i} />);
+  const setPriority = async (i, p) => {
+    try { await saveItem(ctx.org.id, { id: i.id, priority: p ? Number(p) : null }); await ctx.refreshItems?.(); }
+    catch (e) { window.alert(e.message); }
+  };
   const status = { key: 'status', label: 'Status', value: statusText, show: statePick, filter: true };
   const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
   if (kind === 'issue') {
@@ -171,7 +174,10 @@ function columnsFor(kind, ctx, labels, onOpen) {
       issueTitle,
       { key: 'issue_type', label: 'Type', value: (i) => ISSUE_TYPE[i.issue_type] ?? 'Blocker', filter: true },
       { key: 'priority', label: 'Priority', value: (i) => (i.priority ? PRIORITY[i.priority] : ''), sort: (i) => i.priority ?? '', filter: true,
-        show: (i) => (i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
+        show: (i) => (canSet(i) && !i.archived
+          ? <PickBox value={i.priority ?? ''} cls={`p-${PRIORITY[i.priority] ?? 'none'}`} label={`Priority of ${i.title}`} onChange={(v) => setPriority(i, v)}
+            options={[['', '·', 'Not set'], ['1', 'H', 'High'], ['2', 'M', 'Medium'], ['3', 'L', 'Low']]} />
+          : i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
       status,
       owner('Owns solving it'),
       { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true },

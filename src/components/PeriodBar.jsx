@@ -41,6 +41,22 @@ export function CodeSelect({ code, onChange, label }) {
   );
 }
 
+/**
+ * The same compact picker for any short choice in a list (an issue's
+ * priority or status): the box shows the short form, the open list the meaning.
+ */
+export function PickBox({ value, options, onChange, label, cls = '' }) {
+  const cur = options.find(([v]) => String(v) === String(value ?? ''));
+  return (
+    <span className="codepick">
+      <span className={`codesel faux wide ${cls}`} aria-hidden="true">{cur?.[1] ?? '·'}</span>
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={label} title={cur?.[2] ?? ''}>
+        {options.map(([v, sh, lg]) => <option key={v} value={v}>{sh === lg ? lg : `${sh} ${lg}`}</option>)}
+      </select>
+    </span>
+  );
+}
+
 const SHORT_KIND = { quarter: 'Qtr', year: 'Yr', three_year: '3 Yr' };
 
 export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, data, onChanged, newButton }) {
