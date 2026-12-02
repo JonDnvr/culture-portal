@@ -1241,3 +1241,21 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .delayfield input{width:60px}
 .agendaadd{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .plblock{margin-top:8px}
+
+/* R9 slice 2, part 2: what a ritual shows when it runs */
+.practicewhole{border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin:6px 0 10px}
+.practicewhole .rich p:first-child{margin-top:0}
+.practicestrip{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:var(--paper2, rgba(0,0,0,.03));border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:4px 0 10px}
+.practicestrip .pslabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.practicestrip .psbody{flex:1 1 300px;min-width:0}
+.practicestrip .psbody p{margin:0 0 4px}
+.filterscreen{margin-top:6px}
+.filterscreen .tablewrap{max-height:420px;overflow:auto}
+.bweek h3{margin:2px 0 8px}
+.plainlist{margin:6px 0;padding-left:18px;display:grid;gap:3px}
+.checkin textarea{width:100%;margin-top:3px}
+.stratrow{padding:5px 0;border-top:1px solid var(--line)}
+.agnum{font-variant-numeric:tabular-nums;color:var(--muted);min-width:1.4em}
+.agendanote{margin:4px 0 8px}
+.ftile.newtile{border-style:dashed;color:var(--accent)}
+.savedview{border-left:3px solid var(--line);padding-left:8px}

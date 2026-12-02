@@ -333,6 +333,49 @@ export async function setSystemAgenda(systemId, slots) {
   if (error) throw error;
 }
 
+/** R9: a seeded system (and its rituals) added to the org, or brought back. */
+export async function seedSystem(orgId, key) {
+  const { data, error } = await supabase.rpc('seed_system', { o: orgId, k: key });
+  if (error) throw error;
+  return data;
+}
+
+/** R9: archive a system, or bring it back; returns how many rituals went with it. */
+export async function archiveSystem(systemId, on) {
+  const { data, error } = await supabase.rpc('archive_system', { sys: systemId, on_off: on });
+  if (error) throw error;
+  return data;
+}
+
+/** R9: delete a system that was never run; returns how many seeded rituals went with it. */
+export async function deleteSystem(systemId) {
+  const { data, error } = await supabase.rpc('delete_system', { sys: systemId });
+  if (error) throw error;
+  return data;
+}
+
+/** R9: the filters an org made for itself. */
+export async function listRitualFilters(orgId) {
+  const { data, error } = await supabase.from('ritual_filters').select('*').eq('org_id', orgId).order('name');
+  if (error) throw error;
+  return data;
+}
+
+export async function saveRitualFilter(orgId, f) {
+  const fields = { name: f.name, purpose: f.purpose ?? null, base: f.base, settings: f.settings ?? {},
+    practice_shows: f.practice_shows ?? 'collapsed', archived: !!f.archived };
+  const q = f.id ? supabase.from('ritual_filters').update(fields).eq('id', f.id)
+    : supabase.from('ritual_filters').insert({ org_id: orgId, ...fields });
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteRitualFilter(id) {
+  const { error } = await supabase.from('ritual_filters').delete().eq('id', id);
+  if (error) throw error;
+}
+
 export async function deleteSystemCategory(id) {
   const { error } = await supabase.from('system_categories').delete().eq('id', id);
   if (error) throw error;

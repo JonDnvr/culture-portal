@@ -3,8 +3,10 @@ import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration, listIterations,
   reorderBehaviors, createBehavior, applySystemToBehaviors, savePlacementTemplate, markFluency,
-  updatePlacement, removePlacement, saveSystem, setSystemAgenda
+  updatePlacement, removePlacement, saveSystem, setSystemAgenda,
+  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter
 } from '../lib/api.js';
+import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate } from '../components/ui.jsx';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
@@ -109,10 +111,10 @@ function ThisWeek({ ctx }) {
                 <div className="tagrow">{week.values.map((v) => <span key={v.id} className="tag">{v.name}</span>)}</div>
               </div>
               <div className="block"><h4>Systems that hold it</h4>
-                {week.placements.length
-                  ? <div className="tagrow">{week.placements.map((p) => (
-                      <span key={p.id} className="tag">{p.system} ({p.cadence})</span>))}</div>
-                  : <p className="quiet">Not applied to any system yet.</p>}
+                {systemsHolding(ctx, week).length
+                  ? <div className="tagrow">{systemsHolding(ctx, week).map(({ system: s, via }) => (
+                      <span key={s.id} className="tag" title={`Through ${via.map((x) => x.ritual.name).join(', ')}`}>{s.name}</span>))}</div>
+                  : <p className="quiet">None of its rituals is on a system's agenda yet.</p>}
               </div>
             </div>
           )}
@@ -135,8 +137,7 @@ function ThisWeek({ ctx }) {
             </div>
             {session ? (
               <>
-                <p className="meta">{session.owner} / {session.cadence}</p>
-                <pre className="practice">{session.practice}</pre>
+                {session.practice ? <div className="practicewhole"><Rich text={session.practice} /></div> : <p className="quiet">No practice written yet.</p>}
                 <p className="meta">
                   This is a ritual that applies to every {term.one}. Editing it changes the session for all of them.
                 </p>
@@ -179,7 +180,7 @@ function ThisWeek({ ctx }) {
       </div>
 
       {modal?.kind === 'editSession' && (
-        <RitualForm title="Edit the practice session" initial={session} toast={toast}
+        <RitualForm title="Edit the practice session" ctx={ctx} initial={session} toast={toast}
           onClose={() => setModal(null)}
           onSave={async (fields) => { await updateRitual(session.id, fields); toast('Practice updated.'); setModal(null); reload(); }} />
       )}
@@ -458,7 +459,9 @@ function BehaviorValueFilters({ term, values, behaviors, counts, value, setValue
 /* ------------------------------------------------------------------ rituals */
 
 function Rituals({ ctx, initialBehavior = null }) {
-  const { org, behaviors, values, rituals, categories, canEdit, openBehavior, openRecord, reload } = ctx;
+  const { org, behaviors, values, categories, canEdit, openBehavior, openRecord, reload } = ctx;
+  const [showArchived, setShowArchived] = useState(false);
+  const rituals = showArchived ? (ctx.allRituals ?? ctx.rituals) : ctx.rituals;
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
@@ -502,10 +505,13 @@ function Rituals({ ctx, initialBehavior = null }) {
         categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
         extraLabel="System"
         extra={
-          <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)}>
-            <option value={ALL}>All systems</option>
-            {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <>
+            <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)}>
+              <option value={ALL}>All systems</option>
+              {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+          </>
         } />
 
       {list.map((r) => {
@@ -515,11 +521,11 @@ function Rituals({ ctx, initialBehavior = null }) {
         return (
           <div key={r.id} className="placement rit">
             <div className="ph">
-              <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}</span>
+              <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
             </div>
             {r.practice && <div className="pact firstline"><Rich text={String(r.practice).split(/\n\s*\n/)[0]} /></div>}
             <div className="tagrow">
-              <Tag type="system">{filterName(r.filter)}</Tag>
+              <Tag type="system">{filterOf(ctx, r).name}</Tag>
               {r.minutes ? <Tag type="plain">{r.minutes} min</Tag> : null}
               {(r.systemIds ?? []).length ? <Tag type="system">In {r.systemIds.length} {r.systemIds.length === 1 ? 'system' : 'systems'}</Tag> : <Tag type="plain">Not in a system</Tag>}
             </div>
@@ -547,6 +553,12 @@ function Rituals({ ctx, initialBehavior = null }) {
               {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'edit', ritual: r })}>Edit</button>
               )}
+              {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && !r.applies_to_all && (
+                <button className="btn ghost small" onClick={async () => {
+                  try { await updateRitual(r.id, { archived: !r.archived }); toast(r.archived ? 'Ritual restored.' : 'Ritual archived. The Archived box shows it again.'); reload(); }
+                  catch (e) { toast(e.message); }
+                }}>{r.archived ? 'Restore' : 'Archive'}</button>
+              )}
               {canEdit && !r.applies_to_all && (
                 <button className="btn ghost small danger" onClick={() => dropRitual(ctx, r, toast)}>Delete</button>
               )}
@@ -557,7 +569,7 @@ function Rituals({ ctx, initialBehavior = null }) {
       {!list.length && <div className="empty">No rituals match that filter.</div>}
 
       {modal?.kind === 'new' && (
-        <RitualForm title="New ritual" toast={toast} term={ctx.term} behaviors={behaviors} systems={ctx.systems} onClose={() => setModal(null)}
+        <RitualForm title="New ritual" ctx={ctx} toast={toast} term={ctx.term} behaviors={behaviors} systems={ctx.systems} onClose={() => setModal(null)}
           onSave={async (fields, behaviorIds, systemIds) => {
             const r = await createRitual(org.id, fields);
             if (behaviorIds?.length) await setRitualBehaviors(r.id, behaviorIds);
@@ -566,7 +578,7 @@ function Rituals({ ctx, initialBehavior = null }) {
           }} />
       )}
       {modal?.kind === 'edit' && (
-        <RitualForm title="Edit ritual" term={ctx.term} initial={modal.ritual} behaviors={modal.ritual.applies_to_all ? null : behaviors}
+        <RitualForm title="Edit ritual" ctx={ctx} term={ctx.term} initial={modal.ritual} behaviors={modal.ritual.applies_to_all ? null : behaviors}
           selected={carriers(modal.ritual).map((b) => b.id)} systems={ctx.systems} toast={toast} onClose={() => setModal(null)}
           onSave={async (fields, behaviorIds, systemIds) => {
             await updateRitual(modal.ritual.id, fields);
@@ -601,7 +613,9 @@ export async function dropRitual(ctx, r, toast) {
 /* ------------------------------------------------------------------ systems */
 
 function Systems({ ctx, initialBehavior = null }) {
-  const { org, behaviors, values, systems, categories, canEdit, openBehavior, reload } = ctx;
+  const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
+  const [showArchived, setShowArchived] = useState(false);
+  const systems = showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
@@ -631,12 +645,25 @@ function Systems({ ctx, initialBehavior = null }) {
   const canEditSys = (s) => ctx.canEdit || (ctx.canLead && s.created_by === ctx.userId);
   const [openPl, setOpenPl] = useState({});
 
+  async function archiveSys(s) {
+    const on = !s.archived;
+    if (on && !(await confirmAction({ title: `Archive ${s.name}?`, body: 'It comes off the Systems list, with its rituals that sit on no other system. Recorded sessions stay. The Archived box shows it again, with Restore.', action: 'Archive' }))) return;
+    try { const n = await archiveSystem(s.id, on); toast(`${s.name} ${on ? 'archived' : 'restored'}${n ? `, with ${n} ${n === 1 ? 'ritual' : 'rituals'}` : ''}.`); reload(); }
+    catch (e) { toast(e.message); }
+  }
+  async function deleteSys(s) {
+    if (!(await confirmAction({ title: `Delete ${s.name}?`, body: `It is deleted for ${org.name}, with any seeded rituals used nowhere else. A system that has been run can only be archived. This cannot be undone${s.seeded_from ? ', but Add from the library brings a seeded system back' : ''}.` }))) return;
+    try { const n = await deleteSystem(s.id); toast(`${s.name} deleted${n ? `, with ${n} ${n === 1 ? 'ritual' : 'rituals'}` : ''}.`); reload(); }
+    catch (e) { toast(e.message); }
+  }
+
   return (
     <section>
       <div className="sectionhead">
         <h2>Systems</h2>
         <span className="note">
           {canMake && <button className="btn small" onClick={() => setModal({ kind: 'newSystem' })}>New system</button>}
+          {canMake && <button className="btn ghost small" onClick={() => setModal({ kind: 'library' })}>Add from the library</button>}
           {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'new' })}>Apply a system</button>}
         </span>
       </div>
@@ -649,10 +676,13 @@ function Systems({ ctx, initialBehavior = null }) {
         categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
         extraLabel="System"
         extra={
-          <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)}>
-            <option value={ALL}>All systems</option>
-            {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <>
+            <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)}>
+              <option value={ALL}>All systems</option>
+              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+          </>
         } />
 
       {filtered && !visible.length && !grouped.length && (
@@ -665,11 +695,13 @@ function Systems({ ctx, initialBehavior = null }) {
         return (
           <div key={s.id} className="sysgroup">
             <div className="sectionhead">
-              <h2 className="small">{s.name}</h2>
+              <h2 className="small">{s.name}{s.archived && <> <Tag type="warn">Archived</Tag></>}</h2>
               <span className="note">
                 {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}{' '}
-                {canEditSys(s) && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit agenda</button>}
-                <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
+                {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit agenda</button>}
+                {canEditSys(s) && <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>}
+                {canEditSys(s) && <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>}
+                {!s.archived && <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
               </span>
             </div>
             {s.description && <p className="meta">{s.description}</p>}
@@ -683,8 +715,8 @@ function Systems({ ctx, initialBehavior = null }) {
                     {list.map((x) => (
                       <li key={x.id}>
                         <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
-                        <Tag type="system">{filterName(x.ritual.filter)}</Tag>
-                        <span className="meta agendawhen">{part === 'meeting' ? (x.ritual.minutes ? `${x.ritual.minutes} min` : '') : delayWords(x.delay_minutes, part)}</span>
+                        <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
+                        <span className="meta agendawhen">{part === 'meeting' ? (x.ritual.minutes ? `${x.ritual.minutes} min` : '') : slotWhen(x)}</span>
                       </li>
                     ))}
                   </ol>
@@ -719,6 +751,9 @@ function Systems({ ctx, initialBehavior = null }) {
         );
       })}
 
+      {modal?.kind === 'library' && (
+        <SystemLibrary ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
+      )}
       {modal?.kind === 'newSystem' && (
         <SystemForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
@@ -747,14 +782,70 @@ function Systems({ ctx, initialBehavior = null }) {
 }
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
+/** When a slot runs: a meeting slot's minutes are shown elsewhere; an invite goes when the rhythm is saved. */
+const slotWhen = (x) => (x.part === 'before' && x.ritual.filter === 'invite' && x.delay_minutes == null ? 'When saved' : delayWords(x.delay_minutes, x.part));
 const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
 /** A system's agenda: each ritual's slot, in section order then position. */
 export function agendaOf(ctx, systemId) {
-  return (ctx.rituals ?? []).flatMap((r) => (r.slots ?? [])
+  return (ctx.allRituals ?? ctx.rituals ?? []).flatMap((r) => (r.slots ?? [])
     .filter((x) => x.system_category_id === systemId)
     .map((x) => ({ ...x, part: x.part ?? 'meeting', ritual: r })))
     .sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
+}
+
+/**
+ * The systems that hold a behavior: each active system with one of its
+ * rituals on the agenda. The practice ritual counts for every behavior.
+ */
+export function systemsHolding(ctx, b) {
+  const mine = new Set((b?.rituals ?? []).map((r) => r.id));
+  return (ctx.systems ?? []).map((s) => ({
+    system: s,
+    via: agendaOf(ctx, s.id).filter((x) => !x.ritual.archived && (x.ritual.applies_to_all || mine.has(x.ritual.id)))
+  })).filter((g) => g.via.length);
+}
+
+/** The six seeded systems, from the Rhythm Meeting Cheat Sheets. */
+export const SYSTEM_LIBRARY = [
+  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 85 minutes: the scorecard, rocks, to-dos and issues.' },
+  { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
+  { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 50 minutes. The direct report leads.' },
+  { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
+  { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
+  { key: 'strategy_refresh', name: 'Strategy Refresh', about: 'Quarterly half or full day; yearly one or two day offsite.' }
+];
+
+/** Add a seeded system back, or restore an archived one. */
+function SystemLibrary({ ctx, toast, onClose, onDone }) {
+  const [busy, setBusy] = useState(null);
+  const have = (k) => (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === k);
+  async function add(item) {
+    setBusy(item.key);
+    try {
+      const s = have(item.key);
+      if (s?.archived) await archiveSystem(s.id, false); else await seedSystem(ctx.org.id, item.key);
+      toast(`${item.name} is on Systems.`); onDone();
+    } catch (e) { toast(e.message); setBusy(null); }
+  }
+  return (
+    <Modal title="Add from the library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
+      <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
+      <div className="rowlist flat">
+        {SYSTEM_LIBRARY.map((item) => {
+          const s = have(item.key);
+          return (
+            <div key={item.key} className="row">
+              <div><div className="t">{item.name}</div><div className="s">{item.about}</div></div>
+              {s && !s.archived
+                ? <span className="meta">On Systems</span>
+                : <button className="btn small" disabled={busy === item.key} onClick={() => add(item)}>{s?.archived ? 'Restore' : 'Add'}</button>}
+            </div>
+          );
+        })}
+      </div>
+    </Modal>
+  );
 }
 
 /** A new system: a name and what it's for. Its agenda is edited after. */
@@ -787,7 +878,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
   const [pick, setPick] = useState('');
   const [pickPart, setPickPart] = useState('meeting');
   const [busy, setBusy] = useState(false);
-  const ritual = (id) => (ctx.rituals ?? []).find((r) => r.id === id);
+  const ritual = (id) => (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === id);
   const upd = (key, k, v) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [k]: v } : r)));
   const move = (key, d) => setRows((rs) => {
     const i = rs.findIndex((r) => r.key === key);
@@ -821,7 +912,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
           <div className="partlabel">{PART_NAME[part]}</div>
           {rows.filter((r) => r.part === part).map((r) => (
             <div key={r.key} className="agendarow">
-              <span className="grow">{ritual(r.ritual_id)?.name ?? 'A deleted ritual'} <span className="meta">· {filterName(ritual(r.ritual_id)?.filter)}{part === 'meeting' && ritual(r.ritual_id)?.minutes ? ` · ${ritual(r.ritual_id).minutes} min` : ''}</span></span>
+              <span className="grow">{ritual(r.ritual_id)?.name ?? 'A deleted ritual'} <span className="meta">· {ritual(r.ritual_id) ? filterOf(ctx, ritual(r.ritual_id)).name : ''}{part === 'meeting' && ritual(r.ritual_id)?.minutes ? ` · ${ritual(r.ritual_id).minutes} min` : ''}</span></span>
               {part !== 'meeting' && (
                 <label className="meta delayfield">
                   <input type="number" min="0" className="field inline" value={r.delay_minutes == null ? 0 : Math.round(Math.abs(r.delay_minutes) / 1440)}
@@ -843,7 +934,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       <div className="agendaadd">
         <select className="field inline" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Ritual to add">
           <option value="">Add a ritual…</option>
-          {[...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {[...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {filterOf(ctx, r).name}</option>)}
         </select>
         <select className="field inline" value={pickPart} onChange={(e) => setPickPart(e.target.value)} aria-label="Section to add it to">
           <option value="before">Before</option><option value="meeting">In the session</option><option value="after">After</option>
@@ -983,12 +1074,18 @@ function WriteTemplate({ placement, onClose, onDone, toast }) {
  * filter's settings and its minutes in a session. onSave gets
  * (fields, behaviorIds or null, null).
  */
-export function RitualForm({ title, initial, behaviors, selected = [], note, onSave, onClose, toast, term = termFor(null) }) {
+export function RitualForm({ ctx = null, title, initial, behaviors, selected = [], note, onSave, onClose, toast, term = termFor(null) }) {
   const [f, setF] = useState({
     name: initial?.name ?? '', practice: initial?.practice ?? '',
     filter: initial?.filter ?? 'discussion', minutes: initial?.minutes ?? '',
-    practice_shows: initial?.practice_shows ?? 'collapsed', settings: initial?.settings ?? {}
+    practice_shows: initial?.practice_shows ?? 'collapsed', settings: initial?.settings ?? {},
+    custom_filter_id: initial?.custom_filter_id ?? null
   });
+  const [filterEdit, setFilterEdit] = useState(null);   // a custom filter being made or edited
+  const custom = (ctx?.ritualFilters ?? []).filter((x) => !x.archived || x.id === f.custom_filter_id);
+  const pickBuiltIn = (key) => setF((x) => ({ ...x, filter: key, custom_filter_id: null }));
+  const pickCustom = (cf) => setF((x) => ({ ...x, filter: cf.base, custom_filter_id: cf.id }));
+  const chosenCustom = custom.find((x) => x.id === f.custom_filter_id) ?? null;
   const [ids, setIds] = useState(selected);
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
@@ -1003,7 +1100,7 @@ export function RitualForm({ title, initial, behaviors, selected = [], note, onS
       await onSave({
         name: f.name.trim(), practice: f.practice.trim() || null, filter: f.filter,
         minutes: f.minutes === '' || f.minutes == null ? null : Math.max(0, Number(f.minutes) || 0),
-        practice_shows: f.practice_shows, settings: f.settings
+        practice_shows: f.practice_shows, settings: f.settings, custom_filter_id: f.custom_filter_id ?? null
       }, behaviors ? ids : null, null);
     }
     catch (e) { toast(e.message); } finally { setBusy(false); }
@@ -1042,12 +1139,27 @@ export function RitualForm({ title, initial, behaviors, selected = [], note, onS
             <React.Fragment key={g}>
               <span className="tg">{g}</span>
               {FILTERS.filter((x) => x.group === g).map((x) => (
-                <button key={x.key} type="button" className="ftile" aria-pressed={f.filter === x.key} title={x.about} onClick={() => set('filter', x.key)}>{x.name}</button>
+                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={x.about} onClick={() => pickBuiltIn(x.key)}>{x.name}</button>
               ))}
             </React.Fragment>
           ))}
+          {ctx && (
+            <>
+              <span className="tg">Your filters</span>
+              {custom.map((x) => (
+                <button key={x.id} type="button" className="ftile" aria-pressed={f.custom_filter_id === x.id} title={x.purpose ?? ''} onClick={() => pickCustom(x)}>{x.name}{x.archived ? ' (archived)' : ''}</button>
+              ))}
+              {(ctx.canEdit || ctx.canLead) && <button type="button" className="ftile newtile" onClick={() => setFilterEdit({})}>+ New filter</button>}
+            </>
+          )}
         </div>
-        <p className="meta">{FILTER[f.filter]?.about}</p>
+        <p className="meta">
+          {chosenCustom ? <>{chosenCustom.purpose || `Based on ${filterName(chosenCustom.base)}.`} {(ctx.canEdit || chosenCustom.created_by === ctx.userId) && <button type="button" className="xlink" onClick={() => setFilterEdit(chosenCustom)}>Edit this filter</button>}</> : FILTER[f.filter]?.about}
+        </p>
+        {st.view && (
+          <p className="meta savedview">Shows the list as it was set in Execute{st.view.q ? `, searching "${st.view.q}"` : ''}{Object.keys(st.view.filters ?? {}).length ? `, with ${Object.entries(st.view.filters).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}.{' '}
+            <button type="button" className="xlink" onClick={() => { const { view, ...rest } = st; set('settings', rest); }}>Clear the saved view</button></p>
+        )}
         <FilterSettings filter={f.filter} st={st} setting={setting} />
         <div className="tworow">
           <div>
@@ -1062,9 +1174,74 @@ export function RitualForm({ title, initial, behaviors, selected = [], note, onS
           </div>
         </div>
       </div>
+      {filterEdit && ctx && (
+        <FilterForm ctx={ctx} initial={filterEdit} toast={toast} onClose={() => setFilterEdit(null)}
+          onSaved={(cf) => { setFilterEdit(null); if (cf && !cf.archived) pickCustom(cf); else if (cf?.archived || cf === false) pickBuiltIn(f.filter); }} />
+      )}
     </Modal>
   );
 }
+
+/** The built-in filters a custom one can start from. */
+const FILTER_BASES = ['discussion', 'check_in', 'measures', 'rocks', 'issues', 'commitments', 'headlines', 'rsvp'];
+
+/**
+ * A filter an org makes for itself: a name, what it's for, a built-in filter
+ * to start from, and that filter's settings. Rituals pick it like a built-in
+ * one; editing it changes every ritual that uses it.
+ */
+function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
+  const [f, setF] = useState({
+    id: initial.id ?? null, name: initial.name ?? '', purpose: initial.purpose ?? '', base: initial.base ?? 'issues',
+    settings: initial.settings ?? {}, practice_shows: initial.practice_shows ?? 'collapsed', archived: !!initial.archived
+  });
+  const [busy, setBusy] = useState(false);
+  const setting = (k, v) => setF((x) => ({ ...x, settings: { ...x.settings, [k]: v } }));
+  const using = (ctx.allRituals ?? ctx.rituals).filter((r) => f.id && r.custom_filter_id === f.id);
+  async function save(extra = {}) {
+    if (!f.name.trim()) return toast('Give the filter a name.');
+    setBusy(true);
+    try {
+      const cf = await saveRitualFilter(ctx.org.id, { ...f, ...extra, name: f.name.trim(), purpose: f.purpose.trim() || null });
+      await ctx.reload(); toast(extra.archived ? 'Filter archived.' : 'Filter saved.'); onSaved(cf);
+    } catch (e) { toast(e.message); setBusy(false); }
+  }
+  async function drop() {
+    if (!(await confirmAction({ title: `Delete the filter "${f.name}"?`, body: using.length ? `${using.length} ${using.length === 1 ? 'ritual uses' : 'rituals use'} it; they go back to ${filterName(f.base)}.` : 'No ritual uses it.' }))) return;
+    try { await deleteRitualFilter(f.id); await ctx.reload(); toast('Filter deleted.'); onSaved(false); }
+    catch (e) { toast(e.message); }
+  }
+  return (
+    <Modal title={f.id ? 'Edit filter' : 'New filter'} onClose={onClose}
+      footer={<>
+        {f.id && <button className="btn ghost small danger" style={{ marginRight: 'auto' }} onClick={drop}>Delete</button>}
+        {f.id && <button className="btn ghost" onClick={() => save({ archived: !f.archived })} disabled={busy}>{f.archived ? 'Restore' : 'Archive'}</button>}
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={() => save()} disabled={busy}>Save filter</button>
+      </>}>
+      <label className="fl" htmlFor="flt-name">Name</label>
+      <input id="flt-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="High-priority blockers" />
+      <label className="fl" htmlFor="flt-purpose">What it's for, optional</label>
+      <input id="flt-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
+      <label className="fl">Starts from</label>
+      <div className="filtertiles">
+        {FILTER_BASES.map((k) => (
+          <button key={k} type="button" className="ftile" aria-pressed={f.base === k} title={FILTER[k].about} onClick={() => setF({ ...f, base: k })}>{FILTER[k].name}</button>
+        ))}
+      </div>
+      <FilterSettings filter={f.base} st={f.settings} setting={setting} />
+      {EXECUTE_LIST.has(f.base) && (
+        <>
+          <label className="fl" htmlFor="flt-q">Only rows that mention, optional</label>
+          <input id="flt-q" type="text" value={f.settings.view?.q ?? ''} onChange={(e) => setting('view', { ...(f.settings.view ?? {}), q: e.target.value })} />
+          <p className="meta">"+ Create ritual" on an Execute list saves the whole view: search, dropdown filters and sort.</p>
+        </>
+      )}
+      {using.length > 0 && <p className="meta">Used by {using.map((r) => r.name).join(', ')}. Saving changes it for each.</p>}
+    </Modal>
+  );
+}
+const EXECUTE_LIST = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines']);
 
 const linesOf = (text) => String(text ?? '').split('\n');
 
@@ -1178,11 +1355,19 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     : [];
   const [openTpl, setOpenTpl] = useState(() => new Set(placement ? [placement.id] : []));
 
-  // The rituals a session can include: those grouped into this system, and
-  // the weekly practice, which goes with every system.
+  // The system's agenda (R9). The rituals in the session are offered in
+  // order; the weekly practice goes with every system even when it isn't on it.
+  const agenda = isSession ? agendaOf(ctx, system.id).filter((x) => !x.ritual.archived) : [];
+  const inMeeting = agenda.filter((x) => x.part === 'meeting');
+  const practiceRitual = ctx.rituals.find((r) => r.applies_to_all);
   const offered = isSession
-    ? ctx.rituals.filter((r) => r.applies_to_all || (r.systemIds ?? []).includes(system.id))
+    ? [...inMeeting.map((x) => x.ritual), ...(practiceRitual && !inMeeting.some((x) => x.ritual.id === practiceRitual.id) ? [practiceRitual] : [])]
+      .filter((r, i, a) => a.findIndex((y) => y.id === r.id) === i)
     : [];
+  // What was typed into a filter (check-in answers, wrap-up), saved with the run.
+  const [filterNotes, setFilterNotes] = useState('');
+  const [ritNotes, setRitNotes] = useState({});
+  const [showTpl, setShowTpl] = useState(!!placement);
   const included = initial && isSession
     ? [...(ctx.activity?.iterations ?? []), ...(ctx.drafts?.iterations ?? [])].filter((k) => k.parent_id === initial.id)
     : [];
@@ -1212,6 +1397,11 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
 
   const name = ritual?.name ?? system?.name;
   const script = ritual ? ritual.practice : null;
+  const typed = () => [
+    filterNotes.trim(),
+    ...offered.filter((r) => ritIds.includes(r.id) && (ritNotes[r.id] ?? '').trim()).map((r) => `${r.name}\n${ritNotes[r.id].trim()}`),
+    notes.trim()
+  ].filter(Boolean).join('\n\n');
 
   async function save(asDraft) {
     // A session can name no behaviors; a ritual run says which it covered.
@@ -1224,14 +1414,14 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           // An included ritual's date and team are its session's; the database keeps them in step.
           teamId: inSession ? undefined : (teamId || null),
           heldAt: inSession ? undefined : new Date(when).toISOString(),
-          notes: notes.trim(),
+          notes: typed(),
           isDraft: mode === 'published' ? undefined : asDraft, addFiles: files, removeFileIds: removeIds
         });
         if (isSession) await setSessionRituals(org.id, initial.id, wantedRituals());
       } else {
         const id = await recordIteration(org.id, {
           ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamId || null,
-          behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: notes.trim(), files, isDraft: asDraft
+          behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft
         });
         if (isSession && ritIds.length) await setSessionRituals(org.id, id, wantedRituals());
       }
@@ -1252,17 +1442,60 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   return (
     <Modal title={heading} onClose={onClose} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={onClose} onSave={save} publishLabel="Publish Session" />}>
-      {ritual && (
-        <>
-          <p className="meta">{ritual.owner} / {ritual.cadence}</p>
-          {script ? <pre className="practice">{script}</pre> : <p className="quiet">No practice written yet.</p>}
-        </>
-      )}
+      {ritual && (initial
+        ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
+        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} />)}
 
       {isSession && (
         <>
-          <label className="fl">Templates for {system.name}</label>
-          {templates.length ? (
+          {agenda.some((x) => x.part === 'before') && (
+            <p className="meta agendanote"><b>Before:</b> {agenda.filter((x) => x.part === 'before').map((x) => `${x.ritual.name} (${slotWhen(x).toLowerCase()})`).join(' · ')}</p>
+          )}
+          <label className="fl">In the session</label>
+          {offered.length ? (
+            <>
+              <div className="xlist">
+                {offered.map((r, i) => {
+                  const on = ritIds.includes(r.id);
+                  const open = openRit.has(r.id);
+                  return (
+                    <div key={r.id} className="xitem">
+                      <div className="xrow">
+                        <span className="agnum">{i + 1}.</span>
+                        <button type="button" className="pill" aria-pressed={on} onClick={() => toggleRit(r.id)}>
+                          {on ? '✓ ' : ''}{r.name}
+                        </button>
+                        <span className="meta">{filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</span>
+                        <button type="button" className="linkbtn xmore" aria-expanded={open}
+                          onClick={() => flip(openRit, setOpenRit, r.id)}>{open ? 'Close' : 'Open'}</button>
+                      </div>
+                      {open && (
+                        <div className="xbody">
+                          <RitualScreen ctx={ctx} ritual={r} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="meta">
+                Open a ritual to run it. Each one ticked is recorded as its own iteration on this session's date and team, and
+                credits the {term.many} it carries ({term.one} of the week for the weekly practice).
+              </p>
+            </>
+          ) : (
+            <p className="quiet">Nothing is on {system.name}'s agenda yet. Edit agenda, on Systems, adds its rituals.</p>
+          )}
+          {agenda.some((x) => x.part === 'after') && (
+            <p className="meta agendanote"><b>After:</b> {agenda.filter((x) => x.part === 'after').map((x) => `${x.ritual.name} (${slotWhen(x).toLowerCase()})`).join(' · ')}</p>
+          )}
+
+          {templates.length > 0 && (
+            <button type="button" className="xlink" aria-expanded={showTpl} onClick={() => setShowTpl(!showTpl)}>
+              {showTpl ? '▾' : '▸'} Templates from {term.many} built into it ({templates.length})
+            </button>
+          )}
+          {showTpl && templates.length ? (
             <div className="xlist">
               {templates.map(({ p, b }) => {
                 const open = openTpl.has(p.id);
@@ -1275,52 +1508,14 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                     {open && (
                       <div className="xbody">
                         <p className="meta">{p.owner} / {p.cadence}</p>
-                        {p.template ? <pre className="practice">{p.template}</pre> : <p className="quiet">No template written yet.</p>}
+                        {p.template ? <div className="practicewhole"><Rich text={p.template} /></div> : <p className="quiet">No template written yet.</p>}
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
-          ) : <p className="quiet">No {term.many} are placed in {system.name} yet.</p>}
-
-          <label className="fl">Rituals included in this session</label>
-          {offered.length ? (
-            <>
-              <div className="xlist">
-                {offered.map((r) => {
-                  const on = ritIds.includes(r.id);
-                  const open = openRit.has(r.id);
-                  return (
-                    <div key={r.id} className="xitem">
-                      <div className="xrow">
-                        <button type="button" className="pill" aria-pressed={on} onClick={() => toggleRit(r.id)}>
-                          {on ? '✓ ' : ''}{r.name}
-                        </button>
-                        <span className="meta">{r.owner} / {r.cadence}</span>
-                        <button type="button" className="linkbtn xmore" aria-expanded={open}
-                          onClick={() => flip(openRit, setOpenRit, r.id)}>{open ? 'Hide details' : 'Details'}</button>
-                      </div>
-                      {open && (
-                        <div className="xbody">
-                          {r.description && <p>{r.description}</p>}
-                          {r.practice ? <pre className="practice">{r.practice}</pre> : <p className="quiet">No practice written yet.</p>}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="meta">
-                Each ritual ticked is recorded as its own iteration on this session's date and team, and
-                credits the {term.many} it carries ({term.one} of the week for the weekly practice).
-              </p>
-            </>
-          ) : (
-            <p className="quiet">
-              No rituals are set up to be included in {system.name}. On a ritual, use "Can be included in" to offer it here.
-            </p>
-          )}
+          ) : null}
         </>
       )}
 

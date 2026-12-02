@@ -195,7 +195,7 @@ export function IterationPage({ ctx, id }) {
           <>
             <h3 className="recordwho">{it.system.name}</h3>
             {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.owner} / {it.system.cadence}</p>}
-            {it.system.template && <pre className="practice">{it.system.template}</pre>}
+            {it.system.template && <Rich text={it.system.template} />}
             {(it.included ?? []).length > 0 && (
               <div className="tagrow">
                 <span className="meta">Rituals included:</span>
@@ -325,7 +325,7 @@ export function RitualPage({ ctx, id }) {
       {ritual.practice && (
         <div className="block">
           <h4>The practice</h4>
-          <pre>{ritual.practice}</pre>
+          <Rich text={ritual.practice} />
         </div>
       )}
 
@@ -354,7 +354,7 @@ export function RitualPage({ ctx, id }) {
         ) : <div className="empty">Not run yet, or not recorded.</div>}
       </section>
       {editing && (
-        <RitualForm title="Edit ritual" term={ctx.term} initial={ritual} toast={toast}
+        <RitualForm title="Edit ritual" ctx={ctx} term={ctx.term} initial={ritual} toast={toast}
           behaviors={ritual.applies_to_all ? null : ctx.behaviors} selected={(ritual.behaviors ?? []).map((b) => b.id)}
           systems={ctx.systems} onClose={() => setEditing(false)}
           onSave={async (fields, behaviorIds, systemIds) => {
