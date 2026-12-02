@@ -1222,3 +1222,22 @@ img.milesmark.big{width:28px;height:28px;margin-right:8px}
 .codesel.faux.p-L{color:var(--muted)}
 td.sticky.name.trunc,td.trunc{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
+
+/* R9 slice 2: ritual filters, system agendas */
+.filterzone{border:1px dashed var(--accent);border-radius:6px;padding:10px 12px;margin:14px 0 4px}
+.filtertiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:5px;margin:4px 0 6px}
+.filtertiles .tg{grid-column:1 / -1;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.ftile{font-size:12px;text-align:left;border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--card);color:var(--ink);cursor:pointer}
+.ftile[aria-pressed="true"]{background:var(--spruce);border-color:var(--spruce);color:var(--paper);font-weight:600}
+.pact.firstline p{margin:0}
+.agendapart{margin:8px 0 4px}
+.partlabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 0 4px}
+.agendalist{margin:0;padding-left:20px;display:grid;gap:4px}
+.agendalist:not(.numbered){list-style:none;padding-left:0}
+.agendalist li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.agendawhen{margin-left:auto}
+.agendarow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px solid var(--line)}
+.agendarow .grow{flex:1 1 220px}
+.delayfield input{width:60px}
+.agendaadd{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.plblock{margin-top:8px}

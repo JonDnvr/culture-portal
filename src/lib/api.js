@@ -94,6 +94,8 @@ export const setRitualSystems = (...a) => impl.setRitualSystems?.(...a);
 export const setSessionRituals = (...a) => impl.setSessionRituals?.(...a);
 export const reorderBehaviors = (...a) => impl.reorderBehaviors(...a);
 export const updateSystemCategory = (...a) => impl.updateSystemCategory(...a);
+export const saveSystem = (...a) => impl.saveSystem(...a);
+export const setSystemAgenda = (...a) => impl.setSystemAgenda(...a);
 
 /* measures: definitions, then a value per period */
 export const listMeasures = (...a) => impl.listMeasures(...a);

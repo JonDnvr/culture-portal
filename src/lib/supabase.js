@@ -307,6 +307,32 @@ export async function createSystemCategory(orgId, name, position = 99) {
   return data;
 }
 
+/** R9: a system with a description, made by an admin, champion or leader. */
+export async function saveSystem(orgId, sys) {
+  const fields = { name: sys.name, description: sys.description ?? null };
+  const q = sys.id ? supabase.from('system_categories').update(fields).eq('id', sys.id)
+    : supabase.from('system_categories').insert({ org_id: orgId, position: 99, ...fields });
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * R9: a system's whole agenda, replacing what it had. Each slot is a ritual
+ * in a section (before, meeting, after), in order, with a delay in minutes
+ * for before and after (negative is before the session).
+ */
+export async function setSystemAgenda(systemId, slots) {
+  const { error: delErr } = await supabase.from('ritual_systems').delete().eq('system_category_id', systemId);
+  if (delErr) throw delErr;
+  if (!slots.length) return;
+  const { error } = await supabase.from('ritual_systems').insert(slots.map((x, i) => ({
+    system_category_id: systemId, ritual_id: x.ritual_id, part: x.part ?? 'meeting',
+    position: x.position ?? i, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null)
+  })));
+  if (error) throw error;
+}
+
 export async function deleteSystemCategory(id) {
   const { error } = await supabase.from('system_categories').delete().eq('id', id);
   if (error) throw error;
@@ -407,7 +433,7 @@ export async function removePlacement(placementId) {
 export async function listRituals(orgId) {
   const { data, error } = await supabase
     .from('rituals')
-    .select('*, behavior_rituals ( behaviors ( id, number, title ) ), ritual_systems ( system_category_id )')
+    .select('*, behavior_rituals ( behaviors ( id, number, title ) ), ritual_systems ( id, system_category_id, part, position, delay_minutes )')
     .eq('org_id', orgId)
     .order('created_at');
   if (error) throw error;
@@ -415,7 +441,8 @@ export async function listRituals(orgId) {
     ...r,
     behaviors: r.behavior_rituals.map((b) => b.behaviors).filter(Boolean),
     // The systems this ritual can be included in (R6).
-    systemIds: (r.ritual_systems ?? []).map((s) => s.system_category_id)
+    systemIds: [...new Set((r.ritual_systems ?? []).map((s) => s.system_category_id))],
+    slots: r.ritual_systems ?? []
   }));
 }
 
