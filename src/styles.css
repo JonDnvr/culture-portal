@@ -1195,3 +1195,15 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .sectoggle .caret{width:12px;display:inline-block}
 .copybands{display:block;font-size:11px;font-weight:400;white-space:nowrap;margin-top:2px}
 .msaveall{display:flex;gap:8px;align-items:center;margin-top:8px}
+
+/* R9: one-line period bar, code picker, optional columns, row issue links */
+.periodrow{margin:10px 0 2px}
+.segtabs .tab{padding:4px 10px;font-size:12.5px}
+.codepick{position:relative;display:inline-block}
+.codepick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.codesel.faux{display:inline-block;width:30px;line-height:18px}
+.colshow{display:inline-flex;gap:10px;align-items:center}
+.rowlink{display:block;font-size:12px;margin-top:2px;font-weight:600}
+.rowlink.issue{color:var(--flag)}
+.rowlink.raise{color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
+.resultchip{white-space:nowrap}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, confirmAction, confirmDelete } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, N } from './ui.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
@@ -233,9 +233,9 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
             </select>
           </div>
         )}
-        {!isNew && (
+        {!isNew && f.kind !== 'decision' && (
           <div>
-            <label className="fl" htmlFor="it-state">State</label>
+            <label className="fl" htmlFor="it-state">Status</label>
             <select id="it-state" className="field" value={f.state} onChange={set('state')}>
               {(STATES[f.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
             </select>
@@ -303,11 +303,18 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
       {['decision', 'commitment'].includes(f.kind) && (
         <>
-          <label className="fl" htmlFor="it-behavior">{ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1)} it practices, optional</label>
-          <select id="it-behavior" className="field" value={f.behavior_ids?.[0] ?? ''} onChange={(e) => setF({ ...f, behavior_ids: e.target.value ? [e.target.value] : [] })}>
-            <option value="">None</option>
-            {(ctx.behaviors ?? []).filter((b) => !b.archived).map((b) => <option key={b.id} value={b.id}>{String(b.number).padStart(2, '0')} {b.title}</option>)}
-          </select>
+          <label className="fl">{ctx.term.Many} it practices, optional</label>
+          <div className="tagrow">
+            {(ctx.behaviors ?? []).filter((b) => !b.archived).map((b) => {
+              const on = (f.behavior_ids ?? []).includes(b.id);
+              return (
+                <button key={b.id} type="button" className="pill" aria-pressed={on}
+                  onClick={() => setF({ ...f, behavior_ids: on ? f.behavior_ids.filter((x) => x !== b.id) : [...(f.behavior_ids ?? []), b.id] })}>
+                  <N n={b.number} /> {b.title}
+                </button>
+              );
+            })}
+          </div>
           <p className="meta">Counts as practiced when {f.kind === 'commitment' ? 'this commitment is done' : `the ${labels.issue.one.toLowerCase()} it solves is closed`}.</p>
         </>
       )}
@@ -337,6 +344,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 }
 
 function HistoryLine({ ctx, e }) {
+  const [open, setOpen] = useState(false);
   const who = personName(ctx, e.by) || 'The system';
   const when = new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email' : '';
@@ -347,12 +355,12 @@ function HistoryLine({ ctx, e }) {
     owner: `handed it from ${personName(ctx, e.from_val) || 'nobody'} to ${personName(ctx, e.to_val) || 'nobody'}`,
     track: `marked it ${e.to_val === 'on' ? 'on track' : e.to_val === 'off' ? 'off track' : 'not set'}`,
     title: `renamed it from "${e.from_val}"`,
-    body: 'edited the details',
+    body: e.from_val != null ? <>edited the details · <button className="xlink" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} the earlier version</button></> : 'edited the details',
     archived: e.to_val === 'true' ? 'archived it' : 'unarchived it',
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
-  return <div className="meta histline">{when} · {who} {text}{via}</div>;
+  return <div className="meta histline">{when} · {who} {text}{via}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */

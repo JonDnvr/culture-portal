@@ -7,8 +7,18 @@ import { Owner8 } from './PeriodBar.jsx';
  * column marked `filter`. Columns: { key, label, value(row), show(row)?,
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
-export function DataTable({ cols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
+export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
   rowProps = () => ({}), empty, tableClass = '', extra = null }) {
+  // Columns marked `optional` (Theme, Initiative) start hidden to save space;
+  // each person's choice is kept in this browser, per list.
+  const showKey = `cp.cols.${noun}`;
+  const [showCols, setShowCols] = useState(() => { try { return JSON.parse(localStorage.getItem(showKey) || '[]'); } catch { return []; } });
+  const toggleCol = (k) => {
+    const next = showCols.includes(k) ? showCols.filter((x) => x !== k) : [...showCols, k];
+    setShowCols(next); try { localStorage.setItem(showKey, JSON.stringify(next)); } catch { /* private mode */ }
+  };
+  const optional = allCols.filter((c) => c.optional);
+  const cols = allCols.filter((c) => !c.optional || showCols.includes(c.key));
   const [sort, setSort] = useState(initialSort ?? { key: cols[0].key, dir: 1 });
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState(initialFilters);
@@ -16,15 +26,15 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
   // Opened again with new filters (a link from a theme card): take them.
   if (seed !== initialFilters && JSON.stringify(seed) !== JSON.stringify(initialFilters)) { setSeed(initialFilters); setFilters(initialFilters); }
 
-  const choices = useMemo(() => Object.fromEntries(cols.filter((c) => c.filter).map((c) => [c.key,
-    [...new Set(rows.map((r) => c.value(r)).filter((v) => v !== '' && v != null))].sort((a, b) => String(a).localeCompare(String(b)))])), [cols, rows]);
+  const choices = useMemo(() => Object.fromEntries(allCols.filter((c) => c.filter).map((c) => [c.key,
+    [...new Set(rows.map((r) => c.value(r)).filter((v) => v !== '' && v != null))].sort((a, b) => String(a).localeCompare(String(b)))])), [allCols, rows]);
 
   const shown = useMemo(() => {
-    const col = cols.find((c) => c.key === sort.key) ?? cols[0];
+    const col = allCols.find((c) => c.key === sort.key) ?? cols[0];
     const needle = q.trim().toLowerCase();
     return rows
       .filter((r) => !needle || String(search(r)).toLowerCase().includes(needle))
-      .filter((r) => Object.entries(filters).every(([k, v]) => !v || String(cols.find((c) => c.key === k)?.value(r) ?? '') === v))
+      .filter((r) => Object.entries(filters).every(([k, v]) => !v || String(allCols.find((c) => c.key === k)?.value(r) ?? '') === v))
       .sort((a, b) => {
         const key = col.sort ?? col.value;
         const x = key(a), y = key(b);
@@ -33,7 +43,7 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
         if (y === '' || y == null) return -1;
         return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sort.dir;
       });
-  }, [rows, cols, sort, q, filters]);
+  }, [rows, allCols, cols, sort, q, filters]);
 
   const head = (c) => (
     <th key={c.key} className={c.th ?? ''} aria-sort={sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
@@ -50,7 +60,7 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
       <div className="tablefilters">
         <input type="search" className="field inline" placeholder={`Search ${noun}`} value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        {cols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key])).map((c) => (
+        {allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter)).map((c) => (
           <select key={c.key} className="field inline" aria-label={`Filter by ${c.label}`} value={filters[c.key] ?? ''}
             onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })}>
             <option value="">{c.label}: all</option>
@@ -58,6 +68,13 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
           </select>
         ))}
         {active && <button className="xlink" onClick={() => { setQ(''); setFilters({}); }}>Clear</button>}
+        {optional.length > 0 && (
+          <span className="colshow"><span className="meta">Show</span>
+            {optional.map((c) => (
+              <label key={c.key} className="toggle small"><input type="checkbox" checked={showCols.includes(c.key)} onChange={() => toggleCol(c.key)} /> {c.label}</label>
+            ))}
+          </span>
+        )}
         {extra}
         <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {rows.length}</span>
       </div>
@@ -87,14 +104,23 @@ export function DataTable({ cols, rows, initialSort, filters: initialFilters = {
 
 /* ------------------------------------------------------------ issues, commitments, decisions */
 
+const CLOSED_STATES = new Set(['done', 'cancelled', 'dropped', 'solved']);
 const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
 const day = (s) => (s ? String(s).slice(0, 10) : '');
 
+// A commitment's Status is what its owner sets: Open, Working, Done or
+// Cancelled. Its Result is worked out from the due date and its history.
 function statusText(i) {
-  if (i.kind === 'commitment' && i.outcome) return { kept: 'Kept', kept_moved: 'Kept, moved', cancelled_in_time: 'Cancelled in time', late: 'Done late', missed: 'Missed' }[i.outcome] ?? i.outcome;
-  if (i.kind === 'commitment' && !['done', 'cancelled'].includes(i.state) && i.due_on && i.due_on < today()) return 'Overdue';
   return (STATES[i.kind] ?? []).find(([v]) => v === i.state)?.[1] ?? i.state;
 }
+export function resultText(i) {
+  if (i.kind !== 'commitment') return '';
+  if (i.outcome) return { kept: 'Kept', kept_moved: 'Kept, moved', cancelled_in_time: 'Cancelled in time', late: 'Done late', missed: 'Missed' }[i.outcome] ?? i.outcome;
+  if (i.due_on && i.due_on < today()) return 'Overdue';
+  if (i.due_on && i.first_due_on && i.due_on !== i.first_due_on) return 'Moved, on time';
+  return 'On time';
+}
+const RESULT_TONE = { Kept: 'st-good', 'Kept, moved': 'st-good', 'Cancelled in time': 'st-closed', 'Done late': 'st-bad', Missed: 'st-bad', Overdue: 'st-bad', 'Moved, on time': 'st-warn', 'On time': 'st-open' };
 
 /** What an issue is tied to: a rock, a measure, an initiative or a theme. */
 export function tiedTo(ctx, i, labels) {
@@ -137,12 +163,18 @@ function columnsFor(kind, ctx, labels, onOpen) {
     return [
       title, owner('Owner'),
       { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '', show: (i) => fmtDay(i.due_on) },
-      status,
+      { ...status, show: (i) => <span className={`statechip ${CLOSED_STATES.has(i.state) ? 'st-closed' : 'st-open'}`}>{statusText(i)}</span> },
+      { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
       { key: 'parent', label: 'Toward', value: (i) => parentTitle(i) || (ctx.measures ?? []).find((m) => m.id === i.measure_id)?.name || '', filter: true },
       ...created.filter((c) => c.key !== 'linked')
     ];
   }
-  return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true }, status, ...created];
+  // A decision stays active until it's archived or deleted; edits keep the
+  // earlier wording in its history.
+  return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true },
+    { key: 'decided', label: 'Decided', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
+    { key: 'versions', label: 'History', value: (i) => i.edit_count ?? 0, show: (i) => (i.edit_count ? <button className="xlink" onClick={() => onOpen(i)}>{i.edit_count} earlier {i.edit_count === 1 ? 'version' : 'versions'}</button> : <span className="gap">&mdash;</span>) },
+    { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
 export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters }) {
