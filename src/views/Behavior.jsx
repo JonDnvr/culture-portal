@@ -200,15 +200,14 @@ export default function Behavior({ ctx, id }) {
         {held.length === 1 && (
           <div className="notice flagnotice">One system only. A {term.one} reinforced in a single system usually fades within a quarter.</div>
         )}
-        {(b.placements.length > 0 || canEdit) && (
+        {b.placements.length > 0 && (
           <div className="plblock">
             <button className="xlink" aria-expanded={showOld} onClick={() => setShowOld(!showOld)}>
               {showOld ? '▾' : '▸'} Older placements ({b.placements.length})
             </button>
-            {showOld && canEdit && <button className="btn ghost small" style={{ marginLeft: 10 }} onClick={() => setModal({ kind: 'system' })}>Apply a system</button>}
           </div>
         )}
-        {showOld && (b.placements.length ? b.placements.map((p) => (
+        {showOld && (b.placements.length > 0 ? b.placements.map((p) => (
           <div key={p.id} className="placement sys">
             <div className="ph">
               <span className="psys">{p.system}</span>
