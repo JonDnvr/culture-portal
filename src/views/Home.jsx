@@ -44,27 +44,6 @@ export default function Home({ ctx }) {
       <HomeBadges ctx={ctx} />
 
       <section>
-        <div className="sectionhead">
-          <h2>All {term.many}</h2>
-          <span className="note">{behaviors.length} in practice</span>
-        </div>
-        <p className="prose">
-          Every behavior, with its coaching, teaching points, discussion questions, the
-          systems that hold it and the rituals that carry it.
-        </p>
-        <div className="btnrow">
-          <button className="btn" onClick={() => goto('clarity')}>See the full list</button>
-          <button className="btn ghost" onClick={() => openHandout(org, values, behaviors, false, term, showCats)}>Open the handout</button>
-          <button className="btn ghost" onClick={() => openHandout(org, values, behaviors, true, term, showCats)}>Open the full handout</button>
-        </div>
-        <p className="meta" style={{ marginTop: 8 }}>
-          The handout is the one-line-per-{term.one} version for a meeting. The full handout adds
-          the coaching tips, teaching points, discussion questions, failure state and rule, for
-          whoever is leading. Both open as a clean page you can print or save as a PDF.
-        </p>
-      </section>
-
-      <section>
         <div className="sectionhead"><h2>Purpose</h2></div>
         <div className="block"><h4>Shared purpose/mission</h4><p>{org.mission}</p></div>
         <div className="block"><h4>Vision/Where we are going</h4><p>{org.vision}</p></div>
@@ -101,6 +80,27 @@ export default function Home({ ctx }) {
             );
           })}
         </div>
+      </section>
+
+      <section>
+        <div className="sectionhead">
+          <h2>All {term.many}</h2>
+          <span className="note">{behaviors.length} in practice</span>
+        </div>
+        <p className="prose">
+          Every behavior, with its coaching, teaching points, discussion questions, the
+          systems that hold it and the rituals that carry it.
+        </p>
+        <div className="btnrow">
+          <button className="btn" onClick={() => goto('clarity')}>See the full list</button>
+          <button className="btn ghost" onClick={() => openHandout(org, values, behaviors, false, term, showCats)}>Open the handout</button>
+          <button className="btn ghost" onClick={() => openHandout(org, values, behaviors, true, term, showCats)}>Open the full handout</button>
+        </div>
+        <p className="meta" style={{ marginTop: 8 }}>
+          The handout is the one-line-per-{term.one} version for a meeting. The full handout adds
+          the coaching tips, teaching points, discussion questions, failure state and rule, for
+          whoever is leading. Both open as a clean page you can print or save as a PDF.
+        </p>
       </section>
 
 
