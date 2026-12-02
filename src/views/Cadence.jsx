@@ -664,7 +664,6 @@ function Systems({ ctx, initialBehavior = null }) {
         <span className="note">
           {canMake && <button className="btn small" onClick={() => setModal({ kind: 'newSystem' })}>New system</button>}
           {canMake && <button className="btn ghost small" onClick={() => setModal({ kind: 'library' })}>Add from the library</button>}
-          {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'new' })}>Apply a system</button>}
         </span>
       </div>
       <p className="lede small">
