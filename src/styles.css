@@ -1259,3 +1259,24 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .agendanote{margin:4px 0 8px}
 .ftile.newtile{border-style:dashed;color:var(--accent)}
 .savedview{border-left:3px solid var(--line);padding-left:8px}
+
+/* R9.4 run times, agenda dragging */
+.runclockbar{display:flex;gap:10px;align-items:center;margin:0 0 10px}
+.runclock{display:inline-flex;gap:6px;align-items:baseline;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:999px;padding:3px 12px}
+.runclock b{font-size:18px}
+.runclock.small{padding:1px 8px}
+.runclock.small b{font-size:13px}
+.runclock .rclabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.runclock .rcof{color:var(--muted);font-size:12px}
+.runclock.over{border-color:#c0392b;color:#c0392b}
+.runclock.over .rcof{color:#c0392b}
+.xitem.current{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.partrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.part-meeting{border-left:3px solid var(--accent);padding-left:10px}
+.agendalist li .btn{margin-left:4px}
+.dropzone{border-radius:6px;padding:2px 6px;border:1px dashed transparent}
+.dropzone.dragover{border-color:var(--accent)}
+.agendarow[draggable]{cursor:grab}
+.agendarow.dragging{opacity:.4}
+.agendarow.dragover{box-shadow:inset 0 2px 0 var(--accent)}
+.draghandle{color:var(--muted);cursor:grab;user-select:none;padding:0 2px}

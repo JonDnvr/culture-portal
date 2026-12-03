@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration, listIterations,
@@ -15,7 +15,7 @@ import { Attachments } from './Details.jsx';
 import { useListTools, ListBar, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER, FILTER_GROUPS, filterName, delayWords } from '../lib/filters.js';
+import { FILTERS, FILTER, FILTER_GROUPS, filterName } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 
@@ -25,7 +25,8 @@ export default function Cadence({ ctx }) {
   const { term } = ctx;
   // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior.
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
-  const [tab, setTab] = useState(hint?.tab ?? 'week');
+  const [tab, setTabState] = useState(hint?.tab ?? window.__cpCadenceTab ?? 'week');
+  const setTab = (t) => { window.__cpCadenceTab = t; setTabState(t); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
   useEffect(() => { ctx.refreshActivity(); }, []);
@@ -690,7 +691,7 @@ function Systems({ ctx, initialBehavior = null }) {
 
       {grouped.map(({ system: s, items }) => {
         const slots = agendaOf(ctx, s.id);
-        const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.ritual.minutes ?? 0), 0);
+        const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
         return (
           <div key={s.id} className="sysgroup">
             <div className="sectionhead">
@@ -700,25 +701,34 @@ function Systems({ ctx, initialBehavior = null }) {
                 {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit agenda</button>}
                 {canEditSys(s) && <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>}
                 {canEditSys(s) && <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>}
-                {!s.archived && <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
               </span>
             </div>
             {s.description && <p className="meta">{s.description}</p>}
             {slots.length ? ['before', 'meeting', 'after'].map((part) => {
               const list = slots.filter((x) => x.part === part);
-              if (!list.length) return null;
+              if (!list.length && part !== 'meeting') return null;
               return (
-                <div key={part} className="agendapart">
-                  <div className="partlabel">{PART_NAME[part]}</div>
-                  <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
-                    {list.map((x) => (
-                      <li key={x.id}>
-                        <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
-                        <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
-                        <span className="meta agendawhen">{part === 'meeting' ? (x.ritual.minutes ? `${x.ritual.minutes} min` : '') : slotWhen(x)}</span>
-                      </li>
-                    ))}
-                  </ol>
+                <div key={part} className={`agendapart part-${part}`}>
+                  <div className="partlabel partrow">
+                    <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
+                    {part === 'meeting' && !s.archived && list.length > 0 && (
+                      <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
+                    )}
+                  </div>
+                  {list.length ? (
+                    <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
+                      {list.map((x) => (
+                        <li key={x.id}>
+                          <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
+                          <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
+                          <span className="meta agendawhen">{minWords(x.min)}</span>
+                          {part !== 'meeting' && !s.archived && (
+                            <button className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min })}>Practice It</button>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="meta">Nothing in the session yet.</p>}
                 </div>
               );
             }) : <div className="empty">No rituals on this system's agenda yet.{canEditSys(s) ? ' Edit agenda adds them.' : ''}</div>}
@@ -764,6 +774,11 @@ function Systems({ ctx, initialBehavior = null }) {
         <ApplySystemToMany ctx={ctx} onClose={() => setModal(null)} toast={toast}
           onDone={() => { setModal(null); reload(); }} />
       )}
+      {modal?.kind === 'runRitual' && (
+        <RecordIteration ctx={ctx} ritual={modal.ritual} suggested={modal.slotMin}
+          readFor={modal.ritual.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : behaviors.filter((b) => b.rituals.some((x) => x.id === modal.ritual.id)).map((b) => b.id)}
+          onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
+      )}
       {modal?.kind === 'runSystem' && (
         <RecordIteration ctx={ctx} system={modal.s} placement={modal.p} readFor={modal.b ? [modal.b.id] : []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
@@ -781,15 +796,15 @@ function Systems({ ctx, initialBehavior = null }) {
 }
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
-/** When a slot runs: a meeting slot's minutes are shown elsewhere; an invite goes when the rhythm is saved. */
-const slotWhen = (x) => (x.part === 'before' && x.ritual.filter === 'invite' && x.delay_minutes == null ? 'When saved' : delayWords(x.delay_minutes, x.part));
+/** A slot's suggested run time, as words. */
+const minWords = (m) => (m ? `${m} min` : '');
 const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
 /** A system's agenda: each ritual's slot, in section order then position. */
 export function agendaOf(ctx, systemId) {
   return (ctx.allRituals ?? ctx.rituals ?? []).flatMap((r) => (r.slots ?? [])
     .filter((x) => x.system_category_id === systemId)
-    .map((x) => ({ ...x, part: x.part ?? 'meeting', ritual: r })))
+    .map((x) => ({ ...x, part: x.part ?? 'meeting', ritual: r, min: x.minutes ?? r.minutes ?? null })))
     .sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
 }
 
@@ -870,26 +885,36 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
 
 /**
  * Edit a system's agenda: which rituals, in which section, in what order, and
- * for Before and After, how many days from the session.
+ * how many minutes each gets here. Rows drag up and down, and between
+ * sections. Minutes start from the ritual's suggested run time. Who leads and
+ * how many days before or after belong to a rhythm, not to the system.
  */
 function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
-  const [rows, setRows] = useState(() => agendaOf(ctx, system.id).map((x) => ({ key: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes })));
+  const [rows, setRows] = useState(() => agendaOf(ctx, system.id).map((x) => ({
+    key: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes, minutes: x.min ?? ''
+  })));
   const [pick, setPick] = useState('');
   const [pickPart, setPickPart] = useState('meeting');
   const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(null);
+  const [over, setOver] = useState(null);
   const ritual = (id) => (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === id);
   const upd = (key, k, v) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [k]: v } : r)));
-  const move = (key, d) => setRows((rs) => {
-    const i = rs.findIndex((r) => r.key === key);
-    let j = i + d;
-    while (j >= 0 && j < rs.length && rs[j].part !== rs[i].part) j += d;
-    if (j < 0 || j >= rs.length) return rs;
-    const n = [...rs]; [n[i], n[j]] = [n[j], n[i]]; return n;
+  // Drop a row before another (taking that row's section), or at the end of a section.
+  const moveTo = (key, part, beforeKey) => setRows((rs) => {
+    const item = rs.find((r) => r.key === key);
+    if (!item || key === beforeKey) return rs;
+    const rest = rs.filter((r) => r.key !== key);
+    let idx = beforeKey ? rest.findIndex((r) => r.key === beforeKey) : -1;
+    if (idx < 0) { const last = rest.map((r) => r.part).lastIndexOf(part); idx = last >= 0 ? last + 1 : rest.length; }
+    rest.splice(idx, 0, { ...item, part });
+    return rest;
   });
+  const endDrag = () => { setDrag(null); setOver(null); };
   const add = () => {
     if (!pick) return;
     if (rows.some((r) => r.ritual_id === pick && r.part === pickPart)) return toast('That ritual is already in that section.');
-    setRows([...rows, { key: `n${Date.now()}`, ritual_id: pick, part: pickPart, delay_minutes: pickPart === 'before' ? -1440 : pickPart === 'after' ? 0 : null }]);
+    setRows([...rows, { key: `n${Date.now()}`, ritual_id: pick, part: pickPart, delay_minutes: null, minutes: ritual(pick)?.minutes ?? '' }]);
     setPick('');
   };
   async function save() {
@@ -897,50 +922,62 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
     const ordered = [...rows].sort((a, b) => PART_ORDER[a.part] - PART_ORDER[b.part]);
     const pos = {};
     try {
-      await setSystemAgenda(system.id, ordered.map((r) => ({ ritual_id: r.ritual_id, part: r.part, position: (pos[r.part] = (pos[r.part] ?? -1) + 1), delay_minutes: r.delay_minutes })));
+      await setSystemAgenda(system.id, ordered.map((r) => {
+        const m = r.minutes === '' || r.minutes == null ? null : Math.max(0, Number(r.minutes) || 0);
+        return {
+          ritual_id: r.ritual_id, part: r.part, position: (pos[r.part] = (pos[r.part] ?? -1) + 1),
+          delay_minutes: r.delay_minutes,
+          // Kept only when it differs from the ritual's own, so the ritual's changes still flow here.
+          minutes: m === (ritual(r.ritual_id)?.minutes ?? null) ? null : m
+        };
+      }));
       toast('Agenda saved.'); onDone();
     } catch (e) { toast(e.message); setBusy(false); }
   }
-  const total = rows.filter((r) => r.part === 'meeting').reduce((a, r) => a + (ritual(r.ritual_id)?.minutes ?? 0), 0);
+  const total = rows.filter((r) => r.part === 'meeting').reduce((a, r) => a + (Number(r.minutes) || 0), 0);
   return (
     <Modal title={`Agenda: ${system.name}`} onClose={onClose} wide
       footer={<><span className="meta" style={{ marginRight: 'auto' }}>{total ? `${total} min in the session` : ''}</span>
         <button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save agenda'}</button></>}>
+      <p className="meta">Drag a ritual up or down, or into another section.</p>
       {['before', 'meeting', 'after'].map((part) => (
-        <div key={part} className="agendapart">
+        <div key={part} className={`agendapart dropzone${over === `part:${part}` ? ' dragover' : ''}`}
+          onDragOver={(e) => { if (drag) { e.preventDefault(); if (over !== `part:${part}` && !String(over).startsWith('row:')) setOver(`part:${part}`); } }}
+          onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(null); }}
+          onDrop={(e) => { e.preventDefault(); if (drag && !String(over).startsWith('row:')) moveTo(drag, part, null); endDrag(); }}>
           <div className="partlabel">{PART_NAME[part]}</div>
           {rows.filter((r) => r.part === part).map((r) => (
-            <div key={r.key} className="agendarow">
-              <span className="grow">{ritual(r.ritual_id)?.name ?? 'A deleted ritual'} <span className="meta">· {ritual(r.ritual_id) ? filterOf(ctx, ritual(r.ritual_id)).name : ''}{part === 'meeting' && ritual(r.ritual_id)?.minutes ? ` · ${ritual(r.ritual_id).minutes} min` : ''}</span></span>
-              {part !== 'meeting' && (
-                <label className="meta delayfield">
-                  <input type="number" min="0" className="field inline" value={r.delay_minutes == null ? 0 : Math.round(Math.abs(r.delay_minutes) / 1440)}
-                    onChange={(e) => upd(r.key, 'delay_minutes', (part === 'before' ? -1 : 1) * Math.max(0, Number(e.target.value) || 0) * 1440)} aria-label="Days" />
-                  {' '}days {part === 'before' ? 'before' : 'after'}
-                </label>
-              )}
-              <select className="field inline" value={r.part} aria-label="Section" onChange={(e) => upd(r.key, 'part', e.target.value)}>
+            <div key={r.key} className={`agendarow${drag === r.key ? ' dragging' : ''}${over === `row:${r.key}` ? ' dragover' : ''}`}
+              draggable onDragStart={(e) => { setDrag(r.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.key); }}
+              onDragEnd={endDrag}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); e.stopPropagation(); if (over !== `row:${r.key}`) setOver(`row:${r.key}`); } }}
+              onDrop={(e) => { e.preventDefault(); e.stopPropagation(); if (drag) moveTo(drag, r.part, r.key); endDrag(); }}>
+              <span className="draghandle" aria-hidden="true">⠿</span>
+              <span className="grow">{ritual(r.ritual_id)?.name ?? 'A deleted ritual'} <span className="meta">· {ritual(r.ritual_id) ? filterOf(ctx, ritual(r.ritual_id)).name : ''}</span></span>
+              <label className="meta delayfield">
+                <input type="number" min="0" className="field inline" value={r.minutes} placeholder={String(ritual(r.ritual_id)?.minutes ?? '')}
+                  onChange={(e) => upd(r.key, 'minutes', e.target.value)} aria-label="Minutes" />{' '}min
+              </label>
+              <select className="field inline" value={r.part} aria-label="Section" onChange={(e) => moveTo(r.key, e.target.value, null)}>
                 <option value="before">Before</option><option value="meeting">In the session</option><option value="after">After</option>
               </select>
-              <button className="btn ghost small" onClick={() => move(r.key, -1)} aria-label="Move up">↑</button>
-              <button className="btn ghost small" onClick={() => move(r.key, 1)} aria-label="Move down">↓</button>
               <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Take off the agenda">✕</button>
             </div>
           ))}
-          {!rows.some((r) => r.part === part) && <p className="meta">Nothing here yet.</p>}
+          {!rows.some((r) => r.part === part) && <p className="meta">Nothing here yet. Drop a ritual here.</p>}
         </div>
       ))}
       <div className="agendaadd">
         <select className="field inline" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Ritual to add">
           <option value="">Add a ritual…</option>
-          {[...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {filterOf(ctx, r).name}</option>)}
+          {[...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</option>)}
         </select>
         <select className="field inline" value={pickPart} onChange={(e) => setPickPart(e.target.value)} aria-label="Section to add it to">
           <option value="before">Before</option><option value="meeting">In the session</option><option value="after">After</option>
         </select>
         <button className="btn small" onClick={add} disabled={!pick}>Add</button>
       </div>
-      <p className="meta">Minutes and filters belong to each ritual. Before and After rituals will send on their own once rhythms are on.</p>
+      <p className="meta">Minutes start from each ritual's suggested run time; change them here for this system only. Who leads it, and how many days before or after, are set when the system becomes a rhythm.</p>
     </Modal>
   );
 }
@@ -1162,8 +1199,8 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
         <FilterSettings filter={f.filter} st={st} setting={setting} />
         <div className="tworow">
           <div>
-            <label className="fl" htmlFor="rit-min">Minutes in a live session</label>
-            <input id="rit-min" type="number" min="0" value={f.minutes ?? ''} onChange={(e) => set('minutes', e.target.value)} />
+            <label className="fl" htmlFor="rit-min">Suggested run time, minutes</label>
+            <input id="rit-min" type="number" min="0" value={f.minutes ?? ''} onChange={(e) => set('minutes', e.target.value)} placeholder="5" />
           </div>
           <div>
             <label className="fl" htmlFor="rit-shows">The practice shows</label>
@@ -1303,6 +1340,19 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
   return [];
 }
 
+export const fmtClock = (secs) => { const t = Math.max(0, Math.floor(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+/** Time so far against the suggested minutes; red once it runs over. */
+function RunClock({ secs, min, label, small = false }) {
+  const over = min && secs > min * 60;
+  return (
+    <span className={`runclock${small ? ' small' : ''}${over ? ' over' : ''}`} title={min ? `Suggested ${min} min` : 'No suggested run time'}>
+      {label && <span className="rclabel">{label}</span>}
+      <b>{fmtClock(secs)}</b>{min ? <span className="rcof"> of {min}:00</span> : null}
+    </span>
+  );
+}
+
 /**
  * One dialog for running a ritual or a system session. Opened from Cadence, a
  * behavior page, a Details page or Conviction, it behaves the same everywhere.
@@ -1319,7 +1369,7 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
  * Nothing is pre-selected: the person recording says which behaviors the
  * session actually covered.
  */
-export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, onClose, onDone, toast }) {
+export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, onClose, onDone, toast }) {
   const { org, behaviors, teams, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -1373,6 +1423,38 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const [ritIds, setRitIds] = useState(() => [...new Set(included.map((k) => k.ritual_id))]);
   const [openRit, setOpenRit] = useState(() => new Set());
 
+  // Run time (R9.4): a clock for the whole run, and in a session one for each
+  // ritual while it's the one open. Each ritual's suggested minutes come with it.
+  const live = !initial;
+  const [running, setRunning] = useState(live);
+  const [clock, setClock] = useState({ total: 0, blocks: {} });
+  const currentRef = useRef(null);
+  const [current, setCurrentState] = useState(null);
+  const setCurrent = (id) => { currentRef.current = id; setCurrentState(id); };
+  useEffect(() => {
+    if (!running) return undefined;
+    let last = Date.now();
+    const t = setInterval(() => {
+      const now = Date.now(); const d = (now - last) / 1000; last = now;
+      setClock((c) => {
+        const id = currentRef.current;
+        return { total: c.total + d, blocks: id ? { ...c.blocks, [id]: (c.blocks[id] ?? 0) + d } : c.blocks };
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [running]);
+  const slotMin = Object.fromEntries(agenda.filter((x) => x.part === 'meeting').map((x) => [x.ritual.id, x.min]));
+  const minOf = (r) => slotMin[r.id] ?? r.minutes ?? null;
+  const planned = isSession ? offered.filter((r) => !r.applies_to_all || inMeeting.some((x) => x.ritual.id === r.id)).reduce((a, r) => a + (minOf(r) ?? 0), 0)
+    : (suggested ?? ritual?.minutes ?? null);
+  const openBlock = (r) => {
+    const isOpen = openRit.has(r.id);
+    flip(openRit, setOpenRit, r.id);
+    if (isOpen) { if (currentRef.current === r.id) setCurrent(null); return; }
+    setCurrent(r.id);
+    if (!ritIds.includes(r.id)) setRitIds((ids2) => [...ids2, r.id]);
+  };
+
   // Opening the practice or the template is the reading step of fluency.
   useEffect(() => {
     if (initial) return;
@@ -1392,7 +1474,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const wantedRituals = () => ritIds
     .map((id) => offered.find((r) => r.id === id) ?? ctx.rituals.find((r) => r.id === id))
     .filter(Boolean)
-    .map((r) => ({ ritualId: r.id, behaviorIds: creditFor(r) }));
+    .map((r) => ({ ritualId: r.id, behaviorIds: creditFor(r), runSeconds: clock.blocks[r.id] ? Math.round(clock.blocks[r.id]) : null }));
 
   const name = ritual?.name ?? system?.name;
   const script = ritual ? ritual.practice : null;
@@ -1403,8 +1485,9 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   ].filter(Boolean).join('\n\n');
 
   async function save(asDraft) {
-    // A session can name no behaviors; a ritual run says which it covered.
-    if (!isSession && !ids.length) return toast(`Pick the ${term.many} this run covered.`);
+    // A session can name no behaviors; a ritual run says which it covered,
+    // unless the ritual carries none (a seeded invite or RSVP).
+    if (!isSession && options.length && !ids.length) return toast(`Pick the ${term.many} this run covered.`);
     setBusy(true);
     try {
       if (initial) {
@@ -1420,7 +1503,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
       } else {
         const id = await recordIteration(org.id, {
           ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamId || null,
-          behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft
+          behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
+          runSeconds: Math.round(clock.total)
         });
         if (isSession && ritIds.length) await setSessionRituals(org.id, id, wantedRituals());
       }
@@ -1441,6 +1525,12 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   return (
     <Modal title={heading} onClose={onClose} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={onClose} onSave={save} publishLabel="Publish Session" />}>
+      {live
+        ? <div className="runclockbar">
+            <RunClock secs={clock.total} min={planned} label={isSession ? 'Session' : 'Run time'} />
+            <button type="button" className="btn ghost small" onClick={() => setRunning(!running)}>{running ? 'Pause' : 'Resume'}</button>
+          </div>
+        : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
         : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} />)}
@@ -1448,7 +1538,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
       {isSession && (
         <>
           {agenda.some((x) => x.part === 'before') && (
-            <p className="meta agendanote"><b>Before:</b> {agenda.filter((x) => x.part === 'before').map((x) => `${x.ritual.name} (${slotWhen(x).toLowerCase()})`).join(' · ')}</p>
+            <p className="meta agendanote"><b>Before:</b> {agenda.filter((x) => x.part === 'before').map((x) => x.ritual.name).join(' · ')}. Practice It on Systems runs each one.</p>
           )}
           <label className="fl">In the session</label>
           {offered.length ? (
@@ -1458,15 +1548,18 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                   const on = ritIds.includes(r.id);
                   const open = openRit.has(r.id);
                   return (
-                    <div key={r.id} className="xitem">
+                    <div key={r.id} className={`xitem${current === r.id ? ' current' : ''}`}>
                       <div className="xrow">
                         <span className="agnum">{i + 1}.</span>
                         <button type="button" className="pill" aria-pressed={on} onClick={() => toggleRit(r.id)}>
                           {on ? '✓ ' : ''}{r.name}
                         </button>
-                        <span className="meta">{filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</span>
+                        <span className="meta">{filterOf(ctx, r).name}</span>
+                        {live && (clock.blocks[r.id] || current === r.id)
+                          ? <RunClock secs={clock.blocks[r.id] ?? 0} min={minOf(r)} small />
+                          : <span className="meta">{minWords(minOf(r))}</span>}
                         <button type="button" className="linkbtn xmore" aria-expanded={open}
-                          onClick={() => flip(openRit, setOpenRit, r.id)}>{open ? 'Close' : 'Open'}</button>
+                          onClick={() => openBlock(r)}>{open ? 'Close' : current === r.id ? 'Open' : clock.blocks[r.id] ? 'Back to it' : 'Open'}</button>
                       </div>
                       {open && (
                         <div className="xbody">
@@ -1478,7 +1571,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                 })}
               </div>
               <p className="meta">
-                Open a ritual to run it. Each one ticked is recorded as its own iteration on this session's date and team, and
+                Open a ritual to run it: its clock runs while it's the one open, and the session clock runs throughout. Each one ticked is recorded as its own iteration on this session's date and team, and
                 credits the {term.many} it carries ({term.one} of the week for the weekly practice).
               </p>
             </>
@@ -1486,7 +1579,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
             <p className="quiet">Nothing is on {system.name}'s agenda yet. Edit agenda, on Systems, adds its rituals.</p>
           )}
           {agenda.some((x) => x.part === 'after') && (
-            <p className="meta agendanote"><b>After:</b> {agenda.filter((x) => x.part === 'after').map((x) => `${x.ritual.name} (${slotWhen(x).toLowerCase()})`).join(' · ')}</p>
+            <p className="meta agendanote"><b>After:</b> {agenda.filter((x) => x.part === 'after').map((x) => x.ritual.name).join(' · ')}.</p>
           )}
 
           {templates.length > 0 && (

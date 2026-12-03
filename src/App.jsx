@@ -370,6 +370,7 @@ function App() {
     goto: (v, hint) => {
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.__cpAdminTab = hint?.tab ?? null;
+      window.__cpCadenceTab = null;   // the rail opens Practice on its first tab; Back keeps the tab you were on
       window.__cpExecute = hint?.execute ?? null;   // { tab, only: { ids, label } } from a Miles link
       window.scrollTo(0, 0);
     },
