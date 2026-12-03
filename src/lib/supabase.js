@@ -328,7 +328,8 @@ export async function setSystemAgenda(systemId, slots) {
   if (!slots.length) return;
   const { error } = await supabase.from('ritual_systems').insert(slots.map((x, i) => ({
     system_category_id: systemId, ritual_id: x.ritual_id, part: x.part ?? 'meeting',
-    position: x.position ?? i, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null)
+    position: x.position ?? i, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null),
+    minutes: x.minutes ?? null
   })));
   if (error) throw error;
 }
@@ -476,7 +477,7 @@ export async function removePlacement(placementId) {
 export async function listRituals(orgId) {
   const { data, error } = await supabase
     .from('rituals')
-    .select('*, behavior_rituals ( behaviors ( id, number, title ) ), ritual_systems ( id, system_category_id, part, position, delay_minutes )')
+    .select('*, behavior_rituals ( behaviors ( id, number, title ) ), ritual_systems ( id, system_category_id, part, position, delay_minutes, minutes )')
     .eq('org_id', orgId)
     .order('created_at');
   if (error) throw error;
@@ -520,6 +521,7 @@ export async function setSessionRituals(orgId, sessionId, wanted) {
   const { data: { user } } = await supabase.auth.getUser();
   const { error: insErr } = await supabase.from('iterations').insert(add.map((w) => ({
     org_id: orgId, ritual_id: w.ritualId, parent_id: sessionId, behavior_ids: w.behaviorIds,
+    run_seconds: w.runSeconds ?? null,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     held_at: new Date().toISOString()   // replaced by the session's own date
   })));
@@ -573,16 +575,16 @@ export async function unapplyRitual(behaviorId, ritualId) {
 
 /* -------------------------------------------------------------- iterations */
 
-export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false }) {
+export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null }) {
   if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
-  // A system session may name no behaviors; a ritual run says which it covered.
-  if (ritualId && !behaviorIds.length) throw new Error('Pick at least one behavior this covered.');
+  // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
   const { data: it, error } = await supabase.from('iterations').insert({
     org_id: orgId, ritual_id: ritualId, system_category_id: systemId, team_id: teamId,
     behavior_ids: behaviorIds,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
-    held_at: heldAt ?? new Date().toISOString(), notes: notes ?? null, is_draft: !!isDraft
+    held_at: heldAt ?? new Date().toISOString(), notes: notes ?? null, is_draft: !!isDraft,
+    run_seconds: runSeconds
   }).select().single();
   if (error) throw error;
 
