@@ -1043,8 +1043,11 @@ export async function listTeamEmails(orgId) {
   const { data, error } = await supabase.from('memberships')
     .select('user_id, email, display_name, team_id, email_opt_out, inactive').eq('org_id', orgId);
   if (error) throw error;
+  const { data: tm } = await supabase.from('team_members').select('team_id, user_id').eq('org_id', orgId).is('left_on', null);
+  const teamsOf = {};
+  for (const r of tm ?? []) (teamsOf[r.user_id] ??= []).push(r.team_id);
   return (data ?? []).filter((m) => m.email && !m.email_opt_out && !m.inactive)
-    .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, teamId: m.team_id }));
+    .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, teamId: m.team_id, teamIds: teamsOf[m.user_id] ?? [] }));
 }
 
 export async function listMemberEmails(orgId) {
@@ -1436,28 +1439,80 @@ export async function listTeams(orgId) {
   return data;
 }
 
-export async function createTeam(orgId, name) {
+/** Everyone's time on every team you can see: who, which team, joined, left, added by. */
+export async function listTeamMembers(orgId) {
+  const { data, error } = await supabase
+    .from('team_members').select('id, team_id, user_id, joined_on, left_on, added_by, seen_at')
+    .eq('org_id', orgId).order('joined_on');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** A new team. Whoever starts it joins it, unless they start it for someone else. */
+export async function createTeam(orgId, name, { purpose = null, isPrivate = false, join = true } = {}) {
   const clean = String(name ?? '').trim();
   if (!clean) throw new Error('Name the team.');
   const { data, error } = await supabase
-    .from('teams').insert({ org_id: orgId, name: clean }).select().single();
+    .from('teams').insert({ org_id: orgId, name: clean, purpose: purpose?.trim() || null, private: !!isPrivate })
+    .select().single();
   if (error) {
     if (error.code === '23505') throw new Error(`There is already a team called ${clean}.`);
+    throw error;
+  }
+  if (join) {
+    const { data: { user } } = await supabase.auth.getUser();
+    const { data: me } = await supabase.from('memberships').select('user_id').eq('org_id', orgId).eq('user_id', user.id).maybeSingle();
+    if (me) await addToTeam(orgId, data.id, user.id);
+  }
+  return data;
+}
+
+export async function updateTeam(teamId, fields) {
+  const row = {};
+  if (fields.name !== undefined) row.name = String(fields.name).trim();
+  if (fields.purpose !== undefined) row.purpose = fields.purpose?.trim() || null;
+  if (fields.isPrivate !== undefined) row.private = !!fields.isPrivate;
+  if (fields.archived !== undefined) { row.archived = !!fields.archived; row.archived_at = fields.archived ? new Date().toISOString() : null; }
+  if (row.name !== undefined) row.is_example = false;
+  const { data, error } = await supabase.from('teams').update(row).eq('id', teamId).select().single();
+  if (error) {
+    if (error.code === '23505') throw new Error(`There is already a team called ${row.name}.`);
     throw error;
   }
   return data;
 }
 
-export async function renameTeam(teamId, name) {
-  const { data, error } = await supabase
-    .from('teams').update({ name: String(name).trim(), is_example: false }).eq('id', teamId).select().single();
+export const renameTeam = (teamId, name) => updateTeam(teamId, { name });
+
+/** Join a team yourself, or add someone to it. Adding someone tells them. */
+export async function addToTeam(orgId, teamId, userId) {
+  const { error } = await supabase.from('team_members').insert({ org_id: orgId, team_id: teamId, user_id: userId });
+  if (error) {
+    if (error.code === '23505') return;   // already on it
+    throw error;
+  }
+}
+
+/** Leave a team: 'removed' (as if never on it) or 'left' (as of today). */
+export async function leaveTeam(teamId) {
+  const { data, error } = await supabase.rpc('leave_team', { p_team: teamId });
   if (error) throw error;
   return data;
 }
 
-export async function setMemberTeam(orgId, userId, teamId) {
-  const { error } = await supabase
-    .from('memberships').update({ team_id: teamId || null }).eq('org_id', orgId).eq('user_id', userId);
+/** Take someone off a team: gone entirely if they joined today, else as of today. */
+export async function removeFromTeam(member) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  const q = member.joined_on >= today
+    ? supabase.from('team_members').delete().eq('id', member.id)
+    : supabase.from('team_members').update({ left_on: today }).eq('id', member.id);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+/** "Keep": you've seen that you were added. */
+export async function keepTeam(memberId) {
+  const { error } = await supabase.from('team_members').update({ seen_at: new Date().toISOString() }).eq('id', memberId);
   if (error) throw error;
 }
 

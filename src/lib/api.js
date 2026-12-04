@@ -186,7 +186,12 @@ export const removeMyAvatar = (...a) => impl.removeMyAvatar(...a);
 export const listTeams = (...a) => impl.listTeams(...a);
 export const createTeam = (...a) => impl.createTeam(...a);
 export const renameTeam = (...a) => impl.renameTeam(...a);
-export const setMemberTeam = (...a) => impl.setMemberTeam(...a);
+export const updateTeam = (...a) => impl.updateTeam(...a);
+export const listTeamMembers = (...a) => impl.listTeamMembers(...a);
+export const addToTeam = (...a) => impl.addToTeam(...a);
+export const leaveTeam = (...a) => impl.leaveTeam(...a);
+export const removeFromTeam = (...a) => impl.removeFromTeam(...a);
+export const keepTeam = (...a) => impl.keepTeam(...a);
 
 /* value awards: an organization's catalog, and the grants leaders make from it */
 export const listAwardTypes = (...a) => impl.listAwardTypes(...a);

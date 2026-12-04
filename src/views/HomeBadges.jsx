@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Modal } from '../components/ui.jsx';
+import { Modal, TeamScope } from '../components/ui.jsx';
 import { Flame, Seal, CairnStack, CairnDone } from '../components/badges.jsx';
 import { RunList } from '../components/badgeDetails.jsx';
 import {
@@ -51,12 +51,7 @@ export default function HomeBadges({ ctx, fixed = null }) {
           <div className="scopelabel">{teamOnly ? 'Streaks' : 'Badges and streaks'}</div>
           <div className="scopenote">Showing badges for <b>{scopeName}</b></div>
         </div>
-        {team && !teamOnly && (
-          <div className="seg" role="group" aria-label="Show badges for">
-            <button aria-pressed={scope.kind === 'org'} onClick={() => setScopeKind('org')}>{org.name}</button>
-            <button aria-pressed={scope.kind === 'team'} onClick={() => setScopeKind('team')}>{team.name}</button>
-          </div>
-        )}
+        {team && !teamOnly && <TeamScope ctx={ctx} scope={scope.kind} setScope={setScopeKind} label="Show badges for" />}
       </div>
 
       <div className={teamOnly ? 'home2' : 'home3'}>

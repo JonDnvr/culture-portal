@@ -28,12 +28,12 @@ async function toSquare(file, px = 256) {
 }
 
 export default function ProfileDialog({ ctx, onClose }) {
-  const { org, me, teams, reload } = ctx;
+  const { org, me, reload } = ctx;
   const [preview, setPreview] = useState(null);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const team = teams.find((t) => t.id === me?.team_id);
+  const myTeams = ctx.myTeams ?? [];
 
   async function pick(e) {
     const f = e.target.files?.[0];
@@ -79,7 +79,7 @@ export default function ProfileDialog({ ctx, onClose }) {
         <Avatar person={shown} name={org.displayName} size={84} />
         <div>
           <div className="profilename">{me?.display_name ?? org.displayName}</div>
-          <div className="meta">{team ? `${team.name} team` : 'No team yet'}</div>
+          <div className="meta">{myTeams.length ? myTeams.map((t) => t.name).join(', ') : 'No team yet'}</div>
         </div>
       </div>
       <p className="meta">

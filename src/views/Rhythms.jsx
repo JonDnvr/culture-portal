@@ -100,7 +100,7 @@ function RhythmPage({ ctx, r, onBack }) {
     } catch (e) { toast(e.message); }
   }
   async function remove() {
-    if (!(await confirmAction({ title: `Delete ${r.name}?`, body: 'The rhythm goes. Its sessions stay in Session History, without the rhythm. This cannot be undone.' }))) return;
+    if (!(await confirmAction({ title: `Delete ${r.name}?`, body: 'The rhythm goes. Its sessions stay in the Calendar, without the rhythm. This cannot be undone.' }))) return;
     try { await deleteRhythm(r.id); toast('Rhythm deleted.'); ctx.reload(); onBack(); } catch (e) { toast(e.message); }
   }
 

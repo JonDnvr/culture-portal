@@ -53,7 +53,7 @@ export function PracticeStrip({ ritual, whole = false }) {
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
  * a rating) goes to onNotes as text, so it is saved with the run.
  */
-export default function RitualScreen({ ctx, ritual, onNotes, people = null }) {
+export default function RitualScreen({ ctx, ritual, onNotes, people = null, behaviorId = null, onBehavior = null }) {
   const f = filterOf(ctx, ritual);
   return (
     <div className="ritualscreen">
@@ -61,19 +61,19 @@ export default function RitualScreen({ ctx, ritual, onNotes, people = null }) {
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
-          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} />
+          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} behaviorId={behaviorId} onBehavior={onBehavior} />
         </div>
       )}
     </div>
   );
 }
 
-function FilterBody({ ctx, f, ritual, onNotes, people }) {
+function FilterBody({ ctx, f, ritual, onNotes, people, behaviorId, onBehavior }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
   }
-  if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} />;
+  if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} />;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
@@ -106,11 +106,28 @@ function Owners({ people, st, children }) {
   );
 }
 
-function BehaviorWeek({ ctx }) {
-  const b = ctx.behaviors.find((x) => x.id === ctx.org.weekly_behavior_id) ?? ctx.behaviors[0];
+/**
+ * The behavior of the week, to start with. Any other can be picked for this
+ * run, and the run is credited to the one picked.
+ */
+function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
+  const [own, setOwn] = useState(null);
+  const weekly = ctx.org.weekly_behavior_id;
+  const active = ctx.behaviors.filter((x) => !x.archived).slice().sort((a, c) => a.number - c.number);
+  const id = behaviorId ?? own ?? weekly;
+  const b = active.find((x) => x.id === id) ?? active.find((x) => x.id === weekly) ?? active[0];
   if (!b) return <p className="quiet">No {ctx.term.one} of the week yet.</p>;
   return (
     <div className="bweek">
+      <div className="bweekpick">
+        <label className="meta" htmlFor="bweek-pick">{ctx.term.One}</label>
+        <select id="bweek-pick" className="field inline" value={b.id}
+          onChange={(e) => { setOwn(e.target.value); onBehavior?.(e.target.value); }}>
+          {active.map((x) => (
+            <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}{x.id === weekly ? ' (this week)' : ''}</option>
+          ))}
+        </select>
+      </div>
       <h3><BNum n={b.number} /> {b.title}</h3>
       {b.quick_tip && <div className="rulebox"><div className="lbl">Try this</div><div className="val">{b.quick_tip}</div></div>}
       {b.hard_rule && <div className="rulebox"><div className="lbl">The rule that makes it real</div><div className="val">{b.hard_rule}</div></div>}
