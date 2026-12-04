@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
-import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
 import { PickBox } from '../components/PeriodBar.jsx';
 import { StrategyDialog } from '../components/StrategyForms.jsx';
 import RocksView from './Rocks.jsx';

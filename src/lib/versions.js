@@ -4,7 +4,7 @@
  * planning. A version can close on any date; the close date sets its end and
  * the fiscal period it counts as.
  */
-import { describe, periodOf, shift, addDays, todayISO, weeksIn, weekEnding, closeValue } from './periods.js';
+import { describe, todayISO, weeksIn, weekEnding, closeValue } from './periods.js';
 
 const ORDER = { closed: 0, current: 1, ahead: 2 };
 

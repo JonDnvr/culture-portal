@@ -82,7 +82,7 @@ export function DueCell({ value, canSet, onChange, label = 'Due' }) {
       onChange={(e) => { if (e.target.value && e.target.value !== value) onChange(e.target.value); }} />
   );
 }
-const fmtShortDay = (d) => { const [y, m, dd] = String(d).split('-'); return `${Number(m)}/${Number(dd)}`; };
+const fmtShortDay = (d) => { const [, m, dd] = String(d).split('-'); return `${Number(m)}/${Number(dd)}`; };
 
 const SHORT_KIND = { quarter: 'Qtr', year: 'Yr', three_year: '3 Yr' };
 
@@ -301,7 +301,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
         {closing && (
           <div>
             <label className="fl" htmlFor="cl-date">Close date</label>
-            <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} onChange={(e) => { setDate(e.target.value); setFiscal(null); }} />
+            <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} onChange={(e) => setDate(e.target.value)} />
           </div>
         )}
         <div>

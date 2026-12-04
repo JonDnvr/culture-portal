@@ -9,7 +9,6 @@ export default function Home({ ctx }) {
   const [openValue, setOpenValue] = useState(null);
   const [openCat, setOpenCat] = useState(null);
   const week = behaviors.find((b) => b.id === org.weekly_behavior_id) ?? behaviors[0];
-  const countFor = (v) => behaviors.filter((b) => b.values.some((x) => x.id === v.id)).length;
 
   return (
     <>

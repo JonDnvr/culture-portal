@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   getPulse, getCoverage,
   listIterations, listPulseRounds
 } from '../lib/api.js';
-import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
-import { RecordIteration } from './Cadence.jsx';
+// The run window lives with Practice; it loads when a run is recorded from here.
+const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
 export default function Conviction({ ctx }) {
   const [tab, setTab] = useState('summary');
@@ -338,11 +339,11 @@ function RhythmIterations({ ctx }) {
       </section>
 
       {recording && (
-        <RecordIteration ctx={ctx} toast={toast}
+        <Suspense fallback={null}><RecordIteration ctx={ctx} toast={toast}
           ritual={recording.kind === 'Ritual' ? recording.item : undefined}
           system={recording.kind === 'System' ? systems.find((s) => s.id === recording.item.id) : undefined}
           onClose={() => setRecording(null)}
-          onDone={() => { setRecording(null); loadRuns(); ctx.refreshActivity(); }} />
+          onDone={() => { setRecording(null); loadRuns(); ctx.refreshActivity(); }} /></Suspense>
       )}
     </>
   );

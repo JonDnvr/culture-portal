@@ -5,7 +5,7 @@ import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.j
 import { DataTable } from '../components/ItemTable.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
-import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf } from '../lib/versions.js';
+import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
 
 const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 
@@ -114,7 +114,6 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 
 function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived, view, right }) {
   const weeks = versionWeeks(v, ctx.org);
-  const editable = v.status !== 'closed';
   // Any rock in an open version can be coded, unless it was carried forward.
   const canCode = (r) => v.status === 'current' && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
   // Weeks off: every Y or R week, plus every week left blank once a code has
