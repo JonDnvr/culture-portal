@@ -442,6 +442,99 @@ export async function listSessionPeople(iterationId) {
   return data;
 }
 
+/* ------------------------------------------------------------------ live mode */
+
+/** Start a live session: everyone opens it, the facilitator moves the agenda. */
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks }) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const now = new Date().toISOString();
+  const { data, error } = await supabase.from('iterations').insert({
+    org_id: orgId, system_category_id: systemId, ritual_id: ritualId, rhythm_id: rhythmId, scheduled_for: scheduledFor,
+    team_id: teamId, held_at: now, started_at: now, block_started_at: now, status: 'live', is_draft: false,
+    recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
+    run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: []
+  }).select().single();
+  if (error) throw new Error(error.message);
+  await joinLive(data.id, false);
+  return data;
+}
+
+export async function getLiveSession(id) {
+  const { data, error } = await supabase.from('iterations').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/** The facilitator moves to a block, changes the blocks, or ends the session. */
+export async function liveSet(id, current, blocks = null, end = false) {
+  const { error } = await supabase.rpc('live_set', { p_iteration: id, p_current: current, p_blocks: blocks, p_end: end });
+  if (error) throw new Error(error.message);
+}
+
+/** Joining marks you in the room (late, after the first minutes). */
+export async function joinLive(id, late) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('session_people')
+    .upsert({ iteration_id: id, user_id: user.id, status: late ? 'late' : 'present' }, { onConflict: 'iteration_id,user_id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+export async function setRoomStatus(id, userId, status) {
+  const { error } = await supabase.from('session_people').upsert({ iteration_id: id, user_id: userId, status }, { onConflict: 'iteration_id,user_id' });
+  if (error) throw error;
+}
+
+export async function rateSession(id, rating, comment) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('session_ratings')
+    .upsert({ iteration_id: id, user_id: user.id, rating, comment: comment?.trim() || null, rated_at: new Date().toISOString() }, { onConflict: 'iteration_id,user_id' });
+  if (error) throw error;
+}
+
+/** Your rating, and for the facilitator everyone's with comments. */
+export async function listRatings(id) {
+  const { data, error } = await supabase.from('session_ratings').select('user_id, rating, comment').eq('iteration_id', id);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Everyone's numbers, once all in the room have rated or rating is closed. */
+export async function listRatingsShown(id) {
+  const { data, error } = await supabase.rpc('session_ratings_shown', { p_iteration: id });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function closeRating(id) {
+  const { error } = await supabase.rpc('close_rating', { p_iteration: id });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Every change to a live session reaches this screen: the session itself,
+ * who's in the room, ratings, and items and codes anywhere in the org.
+ * Presence says who has it open right now. Returns a function to stop.
+ */
+export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPresence }) {
+  const ch = supabase.channel(`live:${id}`, { config: { presence: { key: me } } })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `id=eq.${id}` }, (p) => onSession?.(p.new))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'session_people', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'session_ratings', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: `org_id=eq.${orgId}` }, () => onItems?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'item_weeks' }, () => onItems?.())
+    .on('presence', { event: 'sync' }, () => onPresence?.(Object.keys(ch.presenceState())))
+    .subscribe((status) => { if (status === 'SUBSCRIBED') ch.track({ at: Date.now() }); });
+  return () => { supabase.removeChannel(ch); };
+}
+
+/** New and ending live sessions in the org, so "Live now" shows without a reload. */
+export function subscribeOrgLive(orgId, onChange) {
+  const ch = supabase.channel(`org-live:${orgId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new ?? p.old))
+    .subscribe();
+  return () => { supabase.removeChannel(ch); };
+}
+
 /** Attendance for a rhythm's grid: who was where in each of its sessions, and RSVPs. */
 export async function listRhythmAttendance(rhythmId, iterationIds) {
   const [sp, rs] = await Promise.all([

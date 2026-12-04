@@ -29,6 +29,8 @@ import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
 import YourTeams, { newTeamRows } from './views/YourTeams.jsx';
 import { unreadNotices } from './views/TeamPage.jsx';
+import LiveSession from './views/LiveSession.jsx';
+import { subscribeOrgLive } from './lib/api.js';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
@@ -201,6 +203,7 @@ function App() {
   const [pulseAsk, setPulseAsk] = useState({ n: 0, all: false });
   const [viewTeam, setViewTeam] = useState(null);
   const [teamsOpen, setTeamsOpen] = useState(false);
+  const [liveId, setLiveId] = useState(null);
 
   useEffect(() => {
     getSession().then(setSession);
@@ -266,6 +269,15 @@ function App() {
   }, [org]);
 
   useEffect(() => { load(); }, [load]);
+  // A session going live, or ending, anywhere in the org shows without a reload.
+  useEffect(() => {
+    if (!org) return undefined;
+    let t = null;
+    const stop = subscribeOrgLive(org.id, (row) => {
+      if (row && (row.status === 'live' || row.status === 'closed')) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
+    });
+    return () => { clearTimeout(t); stop(); };
+  }, [org?.id]);
   // The team you last picked for team views, per organization.
   useEffect(() => {
     try { setViewTeam(org ? localStorage.getItem(`cp.viewTeam.${org.id}`) || null : null); } catch { setViewTeam(null); }
@@ -408,6 +420,7 @@ function App() {
       setData((d) => ({ ...d, teams, teamMembers, people }));
     },
     openTeams: () => setTeamsOpen(true),
+    openLive: (id) => setLiveId(id),
     // A team's own page, under Practice, Teams.
     openTeam: (id) => {
       setTeamsOpen(false);
@@ -471,6 +484,7 @@ function App() {
         </aside>
         <main>
           {!isSuper && <PulseCheck ctx={ctx} ask={pulseAsk} />}
+          <LiveNow ctx={ctx} onJoin={setLiveId} />
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
           <div className="view">
             <Suspense fallback={<p className="empty">Loading…</p>}>
@@ -501,12 +515,42 @@ function App() {
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
       {teamsOpen && <YourTeams ctx={ctx} onClose={() => setTeamsOpen(false)} />}
+      {liveId && <LiveSession ctx={ctx} iterationId={liveId} onClose={() => { setLiveId(null); refreshActivity?.(); }} />}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />
       <TagActionsHost ctx={ctx} />
       <ShareHost ctx={ctx} />
       <OpenLink ctx={ctx} />
+    </div>
+  );
+}
+
+/**
+ * "Live now" above every page: the sessions running live that you're invited
+ * to, or that anyone can join, with Join.
+ */
+function LiveNow({ ctx, onJoin }) {
+  const live = (ctx.activity?.iterations ?? []).filter((it) => it.status === 'live'
+    && Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000);
+  const mine = live.filter((it) => {
+    const r = it.rhythm_id ? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id) : null;
+    return !r || (r.people ?? []).some((p) => p.user_id === ctx.userId) || it.recorded_by === ctx.userId;
+  });
+  if (!mine.length) return null;
+  const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
+    ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
+    ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
+  return (
+    <div className="livenow">
+      {mine.map((it) => (
+        <div key={it.id} className="livenowrow">
+          <span className="livedot">Live now</span>
+          <b>{nameOf(it)}</b>
+          <span className="meta">started {new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by {it.recorded_by_name ?? 'someone'}</span>
+          <button className="btn small" onClick={() => onJoin(it.id)}>Join</button>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp } from '../lib/api.js';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive } from '../lib/api.js';
+import { liveBlocksFor } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { agendaOf } from '../lib/agenda.js';
@@ -74,7 +75,6 @@ export default function Rhythms({ ctx, only, onShowAll }) {
 
 /** One rhythm: its schedule and people, the next session's agenda, its sessions and what they raised. */
 function RhythmPage({ ctx, r, onBack }) {
-  const [tab, setTab] = useState('today');
   const [run, setRun] = useState(null);           // { system } or { ritual, min }
   const [editing, setEditing] = useState(false);
   const [openItem, setOpenItem] = useState(null);
@@ -128,14 +128,9 @@ function RhythmPage({ ctx, r, onBack }) {
         </div>
       )}
 
-      <div className="tabs sub">
-        <button className="tab" aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Next session</button>
-        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions ({sessions.length})</button>
-        <button className="tab" aria-pressed={tab === 'attendance'} onClick={() => setTab('attendance')}>Attendance</button>
-        <button className="tab" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>Items raised ({raised.length})</button>
-      </div>
-
-      {tab === 'today' && (
+      {/* One page, no tabs: the next session, then past sessions, attendance and what was raised. */}
+      <div className="sectionhead rhsec"><h3>Next session</h3></div>
+      {(
         <>
           <p className="meta">{r.paused_at ? `Paused since ${fmtDate(r.paused_at)}.` : next ? <>Next: <b>{fmtDate(next)}{time(r)}</b>.</> : 'No schedule: run it when it is needed.'}</p>
           {['before', 'meeting', 'after'].map((part) => {
@@ -147,7 +142,15 @@ function RhythmPage({ ctx, r, onBack }) {
                 <div className="partlabel partrow">
                   <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
                   {part === 'meeting' && ctx.canLead && (
-                    <button className="btn small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
+                    <span className="teamacts">
+                      <button className="btn small" onClick={async () => {
+                        try {
+                          const row = await startLive(ctx.org.id, { systemId: sys.id, rhythmId: r.id, scheduledFor: next ?? null, teamId: r.team_id ?? null, blocks: liveBlocksFor(ctx, { system: sys }) });
+                          ctx.openLive(row.id);
+                        } catch (e) { toast(e.message); }
+                      }}>Start Live</button>
+                      <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
+                    </span>
                   )}
                 </div>
                 <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
@@ -171,7 +174,8 @@ function RhythmPage({ ctx, r, onBack }) {
         </>
       )}
 
-      {tab === 'sessions' && (sessions.length ? (
+      <div className="sectionhead rhsec"><h3>Sessions ({sessions.length})</h3></div>
+      {(sessions.length ? (
         <div className="rowlist">
           {sessions.map((it) => (
             <div key={it.id} className="row">
@@ -185,9 +189,11 @@ function RhythmPage({ ctx, r, onBack }) {
         </div>
       ) : <div className="empty">No sessions run yet.</div>)}
 
-      {tab === 'attendance' && <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />}
+      <div className="sectionhead rhsec"><h3>Attendance</h3></div>
+      <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
 
-      {tab === 'items' && (raised.length
+      <div className="sectionhead rhsec"><h3>Items raised ({raised.length})</h3></div>
+      {(raised.length
         ? <div className="rowlist">{raised.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
         : <div className="empty">Nothing raised in its sessions yet.</div>)}
 

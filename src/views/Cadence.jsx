@@ -10,6 +10,8 @@ import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmsThisSpan, RhythmForm } from './Rhythms.jsx';
 import TeamPage, { unreadNotices } from './TeamPage.jsx';
+import { liveBlocksFor } from './LiveSession.jsx';
+import { startLive } from '../lib/api.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
@@ -240,10 +242,22 @@ function StartNow({ ctx, teamId = null, onClose }) {
     if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id) });
   };
   const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
+  const live = async () => {
+    const [kind, id] = pick.split(':');
+    const system = kind === 's' ? ctx.systems.find((s) => s.id === id) : null;
+    const ritual = kind === 'r' ? ctx.rituals.find((r) => r.id === id) : null;
+    try {
+      const row = await startLive(ctx.org.id, { systemId: system?.id ?? null, ritualId: ritual?.id ?? null, teamId,
+        blocks: liveBlocksFor(ctx, { system, ritual }) });
+      onClose(); ctx.openLive(row.id);
+    } catch (e) { toast(e.message); }
+  };
   return (
     <Modal title="Start now" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={start} disabled={!pick}>Start</button></>}>
-      <p className="meta">Run a system or a single ritual now, with anyone. You'll say who was there, and they get the credit.</p>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
+        <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
+      <p className="meta">Run a system or a single ritual now, with anyone. Start Live opens one shared screen everyone joins; Run it here records it on yours, and you say who was there.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
@@ -1553,7 +1567,7 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
  * from it, open its notes, or ask Miles. Items save as soon as they're added
  * and are tied to the run when it's saved.
  */
-function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
+export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();

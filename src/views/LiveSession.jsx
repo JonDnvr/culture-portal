@@ -1,0 +1,259 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Avatar, Tag, useToast, confirmAction } from '../components/ui.jsx';
+import RitualScreen from '../components/FilterView.jsx';
+import { CaptureBar, fmtClock } from './Cadence.jsx';
+import { agendaOf } from '../lib/agenda.js';
+import { saveItem } from '../lib/execute.js';
+import {
+  getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
+  closeRating, subscribeLive
+} from '../lib/api.js';
+
+const IN_ROOM = ['present', 'late', 'early'];
+const ROOM_WORDS = { present: 'Here', late: 'Late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
+
+/** A system's In the session blocks, or the one ritual, as a live session's agenda. */
+export function liveBlocksFor(ctx, { system = null, ritual = null }) {
+  if (ritual) return [{ ritual_id: ritual.id, min: ritual.minutes ?? null }];
+  return agendaOf(ctx, system.id).filter((x) => x.part === 'meeting' && !x.ritual.archived)
+    .map((x) => ({ ritual_id: x.ritual.id, min: x.min ?? null }));
+}
+
+/**
+ * Live mode: one shared session. The facilitator moves through the agenda and
+ * everyone sees the same block through its ritual's filter; anything saved
+ * shows on every screen. Joining marks you in the room. Ending it asks each
+ * person for a rating; the numbers show once everyone in the room has rated.
+ */
+export default function LiveSession({ ctx, iterationId, onClose }) {
+  const toast = useToast();
+  const [it, setIt] = useState(null);
+  const [room, setRoom] = useState([]);
+  const [online, setOnline] = useState([]);
+  const [look, setLook] = useState(null);        // a block someone looks at ahead of the facilitator
+  const [added, setAdded] = useState([]);
+  const [now, setNow] = useState(Date.now());
+  const [mine, setMine] = useState({ rating: null, comment: '' });
+  const [ratings, setRatings] = useState([]);    // all, with comments: the facilitator's view
+  const [shown, setShown] = useState([]);        // everyone's numbers, once revealed
+  const [adding, setAdding] = useState(false);
+  const itemsTimer = useRef(null);
+
+  const loadRoom = async () => {
+    const [p, r, s] = await Promise.all([listSessionPeople(iterationId), listRatings(iterationId), listRatingsShown(iterationId)]);
+    setRoom(p ?? []); setRatings(r); setShown(s);
+    const me = r.find((x) => x.user_id === ctx.userId);
+    if (me) setMine((m) => (m.rating == null ? { rating: me.rating, comment: me.comment ?? '' } : m));
+  };
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const row = await getLiveSession(iterationId);
+      if (!live) return;
+      setIt(row);
+      if (row?.status === 'live' && !ctx.isSuper) {
+        const late = Date.now() - new Date(row.started_at).getTime() > 5 * 60000;
+        await joinLive(iterationId, late).catch(() => {});
+      }
+      await loadRoom();
+    })();
+    const stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
+      onSession: (row) => { if (row?.id) setIt(row); if (row?.status === 'closed') loadRoom(); },
+      onRoom: () => { loadRoom(); },
+      // Items change often in a session; one refetch after a quiet moment.
+      onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
+      onPresence: (ids) => setOnline(ids)
+    });
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => { live = false; stop(); clearInterval(tick); clearTimeout(itemsTimer.current); };
+  }, [iterationId]);
+
+  const rhythm = it?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
+  const system = it?.system_category_id ? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id) : null;
+  const solo = it?.ritual_id ? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id) : null;
+  const ritualOf = (id) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === id);
+  const blocks = (it?.live_blocks ?? []).map((b) => ({ ...b, ritual: ritualOf(b.ritual_id) })).filter((b) => b.ritual);
+  const isLead = !!it && (it.recorded_by === ctx.userId || it.run_by === ctx.userId || ctx.canEdit
+    || (rhythm && (ctx.canEdit || (ctx.canLead && (rhythm.created_by === ctx.userId || rhythm.facilitator_id === ctx.userId)))));
+  const current = it?.current_block ?? null;
+  const viewing = look ?? current;
+  const block = blocks.find((b) => b.ritual_id === viewing) ?? blocks[0];
+  const idx = blocks.findIndex((b) => b.ritual_id === current);
+  const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
+  const invited = useMemo(() => (rhythm?.people ?? []).map((p) => p.user_id), [rhythm]);
+  const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
+  const sessionSecs = it?.started_at ? (now - new Date(it.started_at).getTime()) / 1000 : 0;
+  const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
+  const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
+  const ended = it?.status === 'closed';
+
+  const move = async (ritualId, nextBlocks = null) => {
+    // The block being left keeps the time it ran.
+    const kept = (nextBlocks ?? it.live_blocks).map((b) => (b.ritual_id === current
+      ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b));
+    try { await liveSet(it.id, ritualId, kept); setLook(null); } catch (e) { toast(e.message); }
+  };
+  const step = (d) => {
+    const live = blocks.filter((b) => !b.skipped);
+    const at = live.findIndex((b) => b.ritual_id === current);
+    const to = live[at + d];
+    if (to) move(to.ritual_id);
+  };
+  const skip = (rid) => {
+    const next = it.live_blocks.map((b) => (b.ritual_id === rid ? { ...b, skipped: !b.skipped } : b));
+    const live = next.filter((b) => !b.skipped);
+    move(rid === current ? (live.find((b) => it.live_blocks.findIndex((x) => x.ritual_id === b.ritual_id) > idx)?.ritual_id ?? current) : current, next);
+  };
+  const addBlock = (rid) => {
+    if (!rid || it.live_blocks.some((b) => b.ritual_id === rid)) return;
+    const r = ritualOf(rid);
+    const next = [...it.live_blocks];
+    next.splice(Math.max(0, idx) + 1, 0, { ritual_id: rid, min: r?.minutes ?? null, added: true });
+    move(current, next); setAdding(false);
+  };
+  const end = async () => {
+    if (!(await confirmAction({ title: 'End the session for everyone?', body: 'Everyone is asked for a rating, and the recap is made. Items saved in it stay.', action: 'End session', danger: false }))) return;
+    try { await liveSet(it.id, current, it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b)), true); }
+    catch (e) { toast(e.message); }
+  };
+  // Anything added here points back to the session.
+  const onAdded = async (x) => {
+    setAdded((a) => [...a, x]);
+    if (x.kind !== 'award') { try { await saveItem(ctx.org.id, { id: x.id, source_iteration_id: it.id }); } catch { /* the item stays; only the link is missing */ } }
+  };
+  const rate = async () => {
+    if (!mine.rating) return toast('Pick a number from 1 to 10.');
+    try { await rateSession(it.id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { toast(e.message); }
+  };
+
+  if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
+
+  const title = rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
+  return (
+    <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
+      <div className="livebar">
+        {ended ? <Tag>Ended</Tag> : <span className="livedot">Live</span>}
+        <b>{title}</b>
+        <span className="meta">{new Date(it.started_at ?? it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{system && rhythm ? ` · ${system.name}` : ''}</span>
+        <span className={plannedMin && sessionSecs > plannedMin * 60 ? 'liveclock over' : 'liveclock'} title="Session time">
+          {fmtClock(ended ? it.run_seconds ?? sessionSecs : sessionSecs)}{plannedMin ? ` / ${plannedMin} min` : ''}
+        </span>
+        <span className="people liveppl" title="In the room">
+          {inRoom.map((p) => (
+            <span key={p.user_id} className={online.includes(p.user_id) ? 'on' : 'off'}>
+              <Avatar person={ctx.people.find((x) => x.user_id === p.user_id)} name={nameOf(p.user_id)} size={24} />
+            </span>
+          ))}
+          <span className="meta">{inRoom.length} here</span>
+        </span>
+        <button className="btn ghost small" onClick={onClose}>{ended ? 'Close' : 'Leave'}</button>
+      </div>
+
+      <div className="livebody">
+        <aside className="liveagenda">
+          <div className="partlabel">In the session</div>
+          <ol>
+            {blocks.map((b, i) => (
+              <li key={b.ritual_id} className={[b.ritual_id === current ? 'cur' : '', b.ritual_id === viewing && b.ritual_id !== current ? 'look' : '', b.skipped ? 'skip' : ''].join(' ')}>
+                <button type="button" className="liveblock" disabled={ended}
+                  onClick={() => (isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id))}>
+                  <span className="n">{i + 1}</span>
+                  <span className="nm">{b.ritual.name}{b.added && <span className="meta"> · added</span>}</span>
+                  <span className="mins">{b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
+                </button>
+                {isLead && !ended && <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button>}
+              </li>
+            ))}
+          </ol>
+          {isLead && !ended && (adding ? (
+            <select className="field inline" value="" aria-label="Add a ritual for this run" onChange={(e) => addBlock(e.target.value)}>
+              <option value="">Add a ritual…</option>
+              {[...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))
+                .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          ) : <button type="button" className="btn ghost small" onClick={() => setAdding(true)}>Add a ritual</button>)}
+          <p className="meta" style={{ marginTop: 10 }}>{isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
+
+          <div className="partlabel" style={{ marginTop: 16 }}>Who's here</div>
+          <ul className="liveroom">
+            {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
+              const st = room.find((p) => p.user_id === uid)?.status;
+              return (
+                <li key={uid}>
+                  <span className={online.includes(uid) ? 'dot on' : 'dot'} aria-hidden="true" />
+                  {nameOf(uid)}
+                  {isLead ? (
+                    <select className="field inline mini" value={st ?? ''} aria-label={`${nameOf(uid)}: attendance`}
+                      onChange={(e) => setRoomStatus(it.id, uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
+                      <option value="" disabled>Not here</option>
+                      {Object.entries(ROOM_WORDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                    </select>
+                  ) : <span className="meta"> · {ROOM_WORDS[st] ?? 'Not here'}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+
+        <main className="livemain">
+          {ended ? (
+            <div className="liverate">
+              <h2>How was this session?</h2>
+              <div className="rate10" role="group" aria-label="Your rating, 1 to 10">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                  <button key={n} type="button" className="pill" aria-pressed={mine.rating === n} onClick={() => setMine({ ...mine, rating: n })}>{n}</button>
+                ))}
+              </div>
+              <label className="fl" htmlFor="live-comment">A comment for the facilitator, optional</label>
+              <textarea id="live-comment" rows={3} value={mine.comment} onChange={(e) => setMine({ ...mine, comment: e.target.value })} />
+              <div className="btnrow"><button className="btn" onClick={rate}>{ratings.some((r) => r.user_id === ctx.userId) ? 'Change my rating' : 'Rate it'}</button>
+                <button className="btn ghost" onClick={() => { onClose(); ctx.openRecord('iteration', it.id); }}>Open the recap</button></div>
+
+              <h3 style={{ marginTop: 22 }}>Ratings</h3>
+              {shown.length ? (
+                <>
+                  <p className="meta">Average {(shown.reduce((a, r) => a + r.rating, 0) / shown.length).toFixed(1)} from {shown.length}.</p>
+                  <ul className="plainlist">{shown.map((r) => <li key={r.user_id}>{nameOf(r.user_id)}: <b>{r.rating}</b></li>)}</ul>
+                </>
+              ) : <p className="meta">The numbers show once everyone in the room has rated{isLead ? ', or when you close rating' : ''}. {ratings.length && isLead ? `${ratings.length} of ${inRoom.length} in.` : ''}</p>}
+              {isLead && ratings.some((r) => r.comment) && (
+                <>
+                  <h3>Comments for you</h3>
+                  <ul className="plainlist">{ratings.filter((r) => r.comment).map((r) => <li key={r.user_id}><b>{nameOf(r.user_id)}</b> ({r.rating}): {r.comment}</li>)}</ul>
+                </>
+              )}
+              {isLead && !it.rating_closed_at && !shown.length && (
+                <button className="btn ghost small" onClick={() => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message))}>Close rating</button>
+              )}
+            </div>
+          ) : block ? (
+            <>
+              <div className="liveblockhead">
+                <div>
+                  <div className="partlabel">{viewing === current ? `Now · block ${idx + 1} of ${blocks.length}` : 'Looking ahead'}</div>
+                  <h2>{block.ritual.name}</h2>
+                </div>
+                {viewing === current && (
+                  <span className={block.min && blockSecs > block.min * 60 ? 'liveclock over' : 'liveclock'} title="Block time">
+                    {fmtClock(blockSecs)}{block.min ? ` / ${block.min} min` : ''}
+                  </span>
+                )}
+                {look && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
+              </div>
+              <RitualScreen ctx={ctx} ritual={block.ritual} people={rhythm ? { invited, room: inRoom.map((p) => p.user_id) } : null} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />
+              {isLead && (
+                <div className="btnrow livectl">
+                  <button className="btn ghost" onClick={() => step(-1)} disabled={idx <= 0}>Back</button>
+                  <button className="btn" onClick={() => step(1)} disabled={idx >= blocks.filter((b) => !b.skipped).length - 1}>Next block</button>
+                  <button className="btn ghost danger" style={{ marginLeft: 'auto' }} onClick={end}>End session</button>
+                </div>
+              )}
+            </>
+          ) : <p className="empty">This session has no blocks.</p>}
+        </main>
+      </div>
+    </div>
+  );
+}
