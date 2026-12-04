@@ -9,12 +9,13 @@ import {
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmsThisSpan } from './Rhythms.jsx';
-import { IN_ROOM } from '../lib/rhythm.js';
+import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
+import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, TeamScope } from '../components/ui.jsx';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
@@ -28,6 +29,18 @@ import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 
 const ALL = 'All';
+const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar', rhythms: 'teams' }[t] ?? t);
+
+/** The filters Playbook's rituals and systems share: one bar for both. */
+function usePlaybookFilters(initialBehavior = null) {
+  const [value, setValue] = useState(ALL);
+  const [category, setCategory] = useState(ALL);
+  const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
+  const [system, setSystem] = useState(ALL);
+  const [q, setQ] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  return { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived };
+}
 
 export default function Cadence({ ctx }) {
   const { term } = ctx;
@@ -35,8 +48,15 @@ export default function Cadence({ ctx }) {
   const [only, setOnly] = useState(null);
   // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior.
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
-  const [tab, setTabState] = useState(hint?.tab ?? window.__cpCadenceTab ?? 'week');
-  const setTab = (t) => { window.__cpCadenceTab = t; setTabState(t); setOnly(null); };
+  // Four tabs. Older links (Rituals, Systems, Rhythms, Session History) land on the tab that holds them now.
+  const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
+  // Playbook shows systems with their rituals, or every ritual once.
+  const [pbShow, setPbShow] = useState(hint?.tab === 'rituals' ? 'rituals' : 'systems');
+  const setTab = (t) => {
+    const n = tabFor(t);
+    window.__cpCadenceTab = n; setTabState(n); setOnly(null);
+    if (t === 'rituals' || t === 'systems') setPbShow(t);
+  };
   const show = (t, o) => { setTab(t); setOnly(o); window.scrollTo(0, 0); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
@@ -52,16 +72,164 @@ export default function Cadence({ ctx }) {
       <p className="lede">One {term.one} at a time, with practices to build stronger culture.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
-        <button className="tab" aria-pressed={tab === 'rituals'} onClick={() => setTab('rituals')}>Rituals</button>
-        <button className="tab" aria-pressed={tab === 'systems'} onClick={() => setTab('systems')}>Systems</button>
-        {ctx.org.rhythms_enabled && <button className="tab" aria-pressed={tab === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>}
-        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Session History</button>
+        <button className="tab" aria-pressed={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
+        <button className="tab" aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
+        <button className="tab" aria-pressed={tab === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
       </div>
       {tab === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {tab === 'sessions' && <Sessions ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {tab === 'rhythms' && ctx.org.rhythms_enabled && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {tab === 'rituals' && <Rituals ctx={ctx} initialBehavior={hint?.tab === 'rituals' ? hint.behavior : null} onShow={show} />}
-      {tab === 'systems' && <Systems ctx={ctx} initialBehavior={hint?.tab === 'systems' ? hint.behavior : null} only={only} onShowAll={() => setOnly(null)} />}
+      {tab === 'teams' && <TeamsTab key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {tab === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
+      {tab === 'playbook' && (
+        <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
+          mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
+      )}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- playbook */
+
+/**
+ * Rituals and the systems that put them in order, on one tab with one filter
+ * bar. Show picks systems (each opening to its agenda, then the rituals no
+ * system holds) or every ritual once, A to Z.
+ */
+function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow }) {
+  const fl = usePlaybookFilters(initialBehavior);
+  const systems = fl.showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
+  return (
+    <section>
+      <div className="sectionhead">
+        <h2>Playbook</h2>
+        <span className="note">Rituals, and the systems that put them in order</span>
+      </div>
+      <FilterBar term={ctx.term} values={ctx.values} behaviors={ctx.behaviors}
+        value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
+        categories={ctx.showCats ? ctx.categories : null} category={fl.category} setCategory={fl.setCategory}
+        q={fl.q} setQ={fl.setQ} noun="rituals and systems"
+        onClear={Object.assign(() => fl.setSystem(ALL), { extra: fl.system !== ALL })}
+        extra={
+          <>
+            <select className="field inline" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Show">
+              <option value="systems">Show: by system</option>
+              <option value="rituals">Show: every ritual, A to Z</option>
+            </select>
+            <select className="field inline" value={fl.system} onChange={(e) => fl.setSystem(e.target.value)} aria-label="Filter by system">
+              <option value={ALL}>System: all</option>
+              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <label className="toggle small"><input type="checkbox" checked={fl.showArchived} onChange={(e) => fl.setShowArchived(e.target.checked)} /> Archived</label>
+          </>
+        } />
+      {mode === 'systems' ? (
+        <>
+          <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} />
+          {!only?.ids && fl.system === ALL && <Rituals ctx={ctx} filters={fl} embedded loose onShow={onShow} />}
+        </>
+      ) : <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} />}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- teams */
+
+/**
+ * Every team you can see, yours first: who's on it, why it exists, Join or
+ * Leave. Rhythms follow, while they keep their own page.
+ */
+function TeamsTab({ ctx, only, onShowAll }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const rows = ctx.teamMembers ?? [];
+  if (only?.rhythmId && ctx.org.rhythms_enabled) return <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />;
+  const mine = (t) => rows.find((m) => m.team_id === t.id && m.user_id === ctx.userId && !m.left_on);
+  const onIt = (t) => rows.filter((m) => m.team_id === t.id && !m.left_on)
+    .map((m) => ctx.people.find((p) => p.user_id === m.user_id)).filter(Boolean);
+  const teams = [...ctx.teams].sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
+  const run = async (fn, msg) => {
+    setBusy(true);
+    try { const r = await fn(); await ctx.refreshTeams(); toast(typeof msg === 'function' ? msg(r) : msg); }
+    catch (e) { toast(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <section>
+        <div className="sectionhead">
+          <h2>Teams</h2>
+          <span className="note">
+            {!ctx.isSuper && <button className="btn small" onClick={ctx.openTeams}>Your teams</button>}
+          </span>
+        </div>
+        <p className="lede small">Anyone can start a team, and people join and leave teams as their work and practice call for. Your teams, Start a team and Past teams are under your name in the top bar.</p>
+        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start one from Your teams.' : ''}</div>}
+        <div className="teamgrid">
+          {teams.map((t) => {
+            const people = onIt(t);
+            const me = mine(t);
+            return (
+              <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'}>
+                <div className="tn">{t.name}{t.private && <> <Tag>Private</Tag></>}</div>
+                {t.purpose && <p className="meta">{t.purpose}</p>}
+                <div className="people">
+                  {people.slice(0, 8).map((p) => <Avatar key={p.user_id} person={p} name={p.display_name} size={24} />)}
+                  {people.length > 8 && <span className="meta">+{people.length - 8}</span>}
+                </div>
+                <div className="tf">
+                  <span className="meta">{people.length} {people.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
+                  {!ctx.isSuper && (me
+                    ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(t.id),
+                        (how) => (how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}.`))}>Leave</button>
+                    : !t.private && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      {ctx.org.rhythms_enabled && <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- calendar */
+
+/** Sessions coming up from the rhythms, then every past run on the same page. */
+function Calendar({ ctx, only, onShowAll, onRhythm }) {
+  const today = todayISO();
+  const until = addDays(today, 14);
+  const run = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && it.scheduled_for).map((it) => `${it.rhythm_id}:${it.scheduled_for}`));
+  const coming = ctx.org.rhythms_enabled && !only
+    ? (ctx.rhythms ?? []).filter((r) => !r.archived)
+      .flatMap((r) => occurrences(r, today, until).filter((d) => !run.has(`${r.id}:${d}`)).map((d) => ({ r, d })))
+      .sort((a, b) => a.d.localeCompare(b.d) || String(a.r.starts_at ?? '').localeCompare(String(b.r.starts_at ?? '')))
+      .slice(0, 20)
+    : [];
+  const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return (
+    <>
+      {coming.length > 0 && (
+        <section>
+          <div className="sectionhead">
+            <h2>Coming up</h2>
+            <span className="note">The next two weeks, from your rhythms</span>
+          </div>
+          <div className="rowlist">
+            {coming.map(({ r, d }) => {
+              const sys = (ctx.allSystems ?? ctx.systems).find((x) => x.id === r.system_category_id);
+              return (
+                <div key={`${r.id}:${d}`} className="row">
+                  <div>
+                    <div className="t">{dayWords(d)}{r.starts_at ? `, ${String(r.starts_at).slice(0, 5)}` : ''} · {r.name}</div>
+                    <div className="s">{[sys?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
+                  </div>
+                  <div className="rowactions"><button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button></div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      <Sessions ctx={ctx} only={only} onShowAll={onShowAll} title={coming.length ? 'Past' : 'Sessions'} />
     </>
   );
 }
@@ -217,7 +385,7 @@ function ThisWeek({ ctx, onRhythm }) {
  * and behavior like the other Cadence tabs, and with the team toggle, search
  * and "See more" that Recognition and Stories use.
  */
-function Sessions({ ctx, only = null, onShowAll }) {
+function Sessions({ ctx, only = null, onShowAll, title = 'Session History' }) {
   const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior } = ctx;
   const [kind, setKind] = useState(ALL);
   const [value, setValue] = useState(ALL);
@@ -250,7 +418,7 @@ function Sessions({ ctx, only = null, onShowAll }) {
 
   const tools = useListTools({
     ctx, rows,
-    onTeam: (it, teamId) => it.team_id === teamId,
+    onTeam: (it, teamId) => it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId),
     text: (it) => searchable(ctx, [
       it.ritual?.name, it.system?.name, it.system ? 'system' : 'ritual', it.notes, it.recorded_by_name,
       (includedIn[it.id] ?? []).map((k) => k.ritual?.name), it.parentSystem?.name,
@@ -262,7 +430,7 @@ function Sessions({ ctx, only = null, onShowAll }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>Session History</h2>
+        <h2>{title}</h2>
         <span className="note">Every ritual and system run. Open one for its recap.</span>
       </div>
       <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />
@@ -282,12 +450,7 @@ function Sessions({ ctx, only = null, onShowAll }) {
               <option value={ALL}>System: all</option>
               {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            {tools.team && (
-              <span className="seg small" role="group" aria-label="Whose">
-                <button aria-pressed={tools.scope === 'org'} onClick={() => tools.setScope('org')} disabled={tools.searching}>{ctx.org.name}</button>
-                <button aria-pressed={tools.scope === 'team'} onClick={() => tools.setScope('team')} disabled={tools.searching}>{tools.team.name}</button>
-              </span>
-            )}
+            {tools.team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} label="Whose" />}
           </>
         } />
 
@@ -466,7 +629,7 @@ function FilterBar({ term, values, behaviors, value, setValue, behavior, setBeha
       </select>
       {extra}
       {(active || onClear?.extra) && <button className="xlink" onClick={() => { setQ(''); setValue(ALL); setBehavior(ALL); setCategory?.(ALL); onClear?.(); }}>Clear</button>}
-      <span className="meta" style={{ marginLeft: 'auto' }}>{shown} of {total}</span>
+      {total !== undefined && <span className="meta" style={{ marginLeft: 'auto' }}>{shown} of {total}</span>}
     </div>
   );
 }
@@ -481,15 +644,12 @@ const matches = (q, text) => {
 
 /* ------------------------------------------------------------------ rituals */
 
-function Rituals({ ctx, initialBehavior = null, onShow }) {
+function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = false, embedded = false }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, openRecord, reload } = ctx;
-  const [showArchived, setShowArchived] = useState(false);
+  // In Playbook the filters are Playbook's; on their own, the list keeps its own.
+  const own = usePlaybookFilters(initialBehavior);
+  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const rituals = showArchived ? (ctx.allRituals ?? ctx.rituals) : ctx.rituals;
-  const [value, setValue] = useState(ALL);
-  const [category, setCategory] = useState(ALL);
-  const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
-  const [system, setSystem] = useState(ALL);
-  const [q, setQ] = useState('');
   const [modal, setModal] = useState(null);
   const toast = useToast();
 
@@ -500,6 +660,8 @@ function Rituals({ ctx, initialBehavior = null, onShow }) {
 
   // A ritual matches when any behavior it carries does.
   const list = rituals.filter((r) => {
+    // "Rituals on their own": the ones no system holds.
+    if (loose && (r.systemIds ?? []).length) return false;
     const bs = carriers(r);
     if (behavior !== ALL && !bs.some((b) => b.id === behavior)) return false;
     if (category !== ALL && !bs.some((b) => inCategory(b, category))) return false;
@@ -510,35 +672,40 @@ function Rituals({ ctx, initialBehavior = null, onShow }) {
     return true;
   });
 
+  if (embedded && loose && !list.length) return null;
   return (
     <section>
       <div className="sectionhead">
-        <h2>Rituals</h2>
+        <h2>{embedded ? (loose ? 'Rituals on their own' : 'Every ritual, A to Z') : 'Rituals'}</h2>
         <span className="note">
           {(canEdit || ctx.canLead) && <button className="btn small" onClick={() => setModal({ kind: 'new' })}>New ritual</button>}
         </span>
       </div>
-      <p className="lede small">
-        Practices written once and applied to any {ctx.term.one} they reinforce. Recording an iteration
-        is what feeds recency and count on Track.
-      </p>
+      {!embedded && (
+        <>
+          <p className="lede small">
+            Practices written once and applied to any {ctx.term.one} they reinforce. Recording an iteration
+            is what feeds recency and count on Track.
+          </p>
 
-      <FilterBar term={ctx.term} values={values} behaviors={behaviors}
-        value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-        categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
-        q={q} setQ={setQ} noun="rituals" shown={list.length} total={rituals.length}
-        onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
-        extra={
-          <>
-            <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
-              <option value={ALL}>System: all</option>
-              {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
-          </>
-        } />
+          <FilterBar term={ctx.term} values={values} behaviors={behaviors}
+            value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
+            categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
+            q={q} setQ={setQ} noun="rituals" shown={list.length} total={rituals.length}
+            onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
+            extra={
+              <>
+                <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
+                  <option value={ALL}>System: all</option>
+                  {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+              </>
+            } />
+        </>
+      )}
 
-      {list.map((r) => {
+      {(embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).map((r) => {
         const bs = carriers(r);
         const mine = runsFor(r);
         const last = mine[0];
@@ -638,15 +805,13 @@ export async function dropRitual(ctx, r, toast) {
 
 /* ------------------------------------------------------------------ systems */
 
-function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
+function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters = null, embedded = false }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
-  const [showArchived, setShowArchived] = useState(false);
+  const own = usePlaybookFilters(initialBehavior);
+  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const systems = showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
-  const [value, setValue] = useState(ALL);
-  const [category, setCategory] = useState(ALL);
-  const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
-  const [system, setSystem] = useState(ALL);
-  const [q, setQ] = useState('');
+  // In Playbook each system is one line until opened; a search or a link opens the ones it finds.
+  const [openSys, setOpenSys] = useState({});
   const [modal, setModal] = useState(null);
   const toast = useToast();
 
@@ -676,7 +841,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
 
   async function archiveSys(s) {
     const on = !s.archived;
-    if (on && !(await confirmAction({ title: `Archive ${s.name}?`, body: 'It comes off the Systems list, with its rituals that sit on no other system. Recorded sessions stay. The Archived box shows it again, with Restore.', action: 'Archive' }))) return;
+    if (on && !(await confirmAction({ title: `Archive ${s.name}?`, body: 'It comes off Playbook, with its rituals that sit on no other system. Recorded sessions stay. The Archived box shows it again, with Restore.', action: 'Archive' }))) return;
     try { const n = await archiveSystem(s.id, on); toast(`${s.name} ${on ? 'archived' : 'restored'}${n ? `, with ${n} ${n === 1 ? 'ritual' : 'rituals'}` : ''}.`); reload(); }
     catch (e) { toast(e.message); }
   }
@@ -695,24 +860,28 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
           {canMake && <button className="btn ghost small" onClick={() => setModal({ kind: 'library' })}>Add from the library</button>}
         </span>
       </div>
-      <p className="lede small">
-        Each system is its rituals in order: before the session, in it, and after it.
-      </p>
+      {!embedded && (
+        <>
+          <p className="lede small">
+            Each system is its rituals in order: before the session, in it, and after it.
+          </p>
 
-      <FilterBar term={ctx.term} values={values} behaviors={behaviors}
-        value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-        categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
-        q={q} setQ={setQ} noun="systems" shown={grouped.length} total={systems.length}
-        onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
-        extra={
-          <>
-            <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
-              <option value={ALL}>System: all</option>
-              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
-          </>
-        } />
+          <FilterBar term={ctx.term} values={values} behaviors={behaviors}
+            value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
+            categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
+            q={q} setQ={setQ} noun="systems" shown={grouped.length} total={systems.length}
+            onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
+            extra={
+              <>
+                <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
+                  <option value={ALL}>System: all</option>
+                  {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+              </>
+            } />
+        </>
+      )}
 
       {only?.ids && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
       {!grouped.length && <div className="empty">No systems match.</div>}
@@ -720,14 +889,26 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
       {grouped.map(({ system: s, items }) => {
         const slots = agendaOf(ctx, s.id);
         const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
+        const isOpen = !embedded || !!openSys[s.id] || !!q.trim() || !!only?.ids;
         return (
-          <div key={s.id} className="sysgroup">
+          <div key={s.id} className={isOpen ? 'sysgroup' : 'sysgroup shut'}>
             <div className="sectionhead">
-              <h2 className="small">{s.name}{s.archived && <> <Tag type="warn">Archived</Tag></>}</h2>
+              <h2 className="small">
+                {embedded && (
+                  <button type="button" className="xlink systoggle" aria-expanded={isOpen}
+                    onClick={() => setOpenSys((m) => ({ ...m, [s.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button>
+                )}
+                {s.name}{s.archived && <> <Tag type="warn">Archived</Tag></>}
+              </h2>
               <span className="note">
                 {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
+                {!isOpen && !s.archived && slots.some((x) => x.part === 'meeting') && (
+                  <> <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button></>
+                )}
               </span>
             </div>
+            {isOpen && (
+              <>
             {s.description && <p className="meta">{s.description}</p>}
             {slots.length ? ['before', 'meeting', 'after'].map((part) => {
               const list = slots.filter((x) => x.part === part);
@@ -787,6 +968,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
                 <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
+            )}
+              </>
             )}
           </div>
         );
@@ -1435,9 +1618,11 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const options = [...connected, ...extra]
     .slice()
     .sort((a, b) => (b.id === org.weekly_behavior_id) - (a.id === org.weekly_behavior_id) || a.number - b.number);
-  // Only This Week pre-selects, and only the behavior of the week.
+  // This Week pre-selects the behavior of the week, and so does the weekly
+  // practice itself, whose filter shows it (and can switch to another).
   const [ids, setIds] = useState(() => initial ? [...(initial.behavior_ids ?? [])]
-    : preselect.filter((id) => options.some((b) => b.id === id)));
+    : (preselect.length ? preselect : ritual?.applies_to_all ? [org.weekly_behavior_id] : [])
+      .filter((id) => options.some((x) => x.id === id)));
   // Team comes from the rhythm later; a new run credits the recorder's own team, as before.
   const teamId = initial ? (initial.team_id ?? '') : (myTeamId ?? '');
   // A ritual run on its own: who practiced it, the whole org, teams and people, any mix.
@@ -1460,6 +1645,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     return d.toISOString().slice(0, 16);
   });
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  // The behavior picked in a Behavior of the week block, per ritual; this week's until changed.
+  const [weekPick, setWeekPick] = useState({});
   // Who led it; whoever saves it is the recorder.
   const [runBy, setRunBy] = useState(initial ? (initial.run_by ?? initial.recorded_by ?? '') : (rhythm?.facilitator_id ?? ctx.userId ?? ''));
   // Who was invited (the rhythm's attendees) and who was in the room.
@@ -1553,7 +1740,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   // What an included ritual credits: the behavior of the week for the weekly
   // practice, otherwise the behaviors the ritual carries.
   const creditFor = (r) => r.applies_to_all
-    ? [org.weekly_behavior_id].filter(Boolean)
+    ? [weekPick[r.id] ?? org.weekly_behavior_id].filter(Boolean)
     : behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === r.id)).map((b) => b.id);
   const wantedRituals = () => ritIds
     .map((id) => offered.find((r) => r.id === id) ?? ctx.rituals.find((r) => r.id === id))
@@ -1655,7 +1842,9 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
-        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people} />)}
+        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people}
+            behaviorId={ritual.applies_to_all ? ids[0] ?? null : null}
+            onBehavior={ritual.applies_to_all ? (id) => setIds([id]) : null} />)}
       {ritual && (
         <CaptureBar ctx={ctx} ritual={ritual} added={added} onAdded={addItem} notesOpen
           onNotes={() => document.getElementById('run-notes')?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
@@ -1702,7 +1891,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                       </div>
                       {open && (
                         <div className="xbody">
-                          <RitualScreen ctx={ctx} ritual={r} people={people} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))} />
+                          <RitualScreen ctx={ctx} ritual={r} people={people} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
+                            behaviorId={weekPick[r.id] ?? null} onBehavior={(id) => setWeekPick((m) => ({ ...m, [r.id]: id }))} />
                           <CaptureBar ctx={ctx} ritual={r} added={added} onAdded={addItem} notesOpen={!!notesFor[r.id]}
                             onNotes={() => setNotesFor((m) => ({ ...m, [r.id]: !m[r.id] }))} />
                           {notesFor[r.id] && (

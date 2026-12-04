@@ -323,7 +323,7 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
           </label>
           <label className="toggle" style={{ marginBottom: 14 }}>
             <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Rhythms are')} />
-            <span><b>Rhythms are on for this organization.</b> On, Practice gets a Rhythms tab: systems run on a schedule for a set of attendees.</span>
+            <span><b>Rhythms are on for this organization.</b> On, Practice's Teams tab lists rhythms: systems run on a schedule for a set of attendees, and the Calendar shows what's coming up.</span>
           </label>
           <div className="overridegrid">
             <div>

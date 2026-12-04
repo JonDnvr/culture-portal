@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   sessionRitualId, recentPeriods, practicedByBehavior, itemPractice, connectionByBehavior, fluencyFor,
-  FLUENCY_STEPS, weekKey, lastPeriods, cadenceOf, UNIT
+  FLUENCY_STEPS, weekKey, lastPeriods, cadenceOf, UNIT, inScope
 } from '../lib/gamify.js';
 import { Modal, N, Avatar, findPerson } from './ui.jsx';
 import { labelsFor, relabel } from '../lib/itemCore.js';
@@ -25,10 +25,10 @@ export function useBehaviorBadges(ctx) {
     const fluency = Object.fromEntries(behaviors.map((b) => [b.id, fluencyFor(b, {
       marks: activity.fluencyMarks, iterations: activity.iterations,
       recognitions: activity.recognitions, stories: activity.stories,
-      userId, teamId: myTeamId, sessionId
+      userId, me: ctx.me, sessionId
     })]));
     return { sessionId, scope, scopeName, rw, recentDays, practiced, connection, fluency };
-  }, [org, behaviors, rituals, activity, people, userId, myTeamId, teams, ctx.items]);
+  }, [org, behaviors, rituals, activity, people, userId, myTeamId, teams, ctx.items, ctx.me]);
 }
 
 const Tick = ({ on, gold }) => (
@@ -98,7 +98,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
     .filter((it) => (it.behavior_ids ?? []).includes(behavior.id))
     .filter((it) => it.system_category_id || (it.ritual_id && it.ritual_id !== sessionId))
     .filter((it) => new Date(it.held_at).getTime() >= since)
-    .filter((it) => !ctx.myTeamId || it.team_id === ctx.myTeamId);
+    .filter((it) => !ctx.myTeamId || inScope(it, { kind: 'team', teamId: ctx.myTeamId }));
   const closedItems = itemPractice(ctx.items, ctx.people)
     .filter((it) => it.behavior_ids.includes(behavior.id) && new Date(it.held_at).getTime() >= since)
     .filter((it) => !ctx.myTeamId || it.team_id === ctx.myTeamId);

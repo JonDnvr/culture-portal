@@ -50,7 +50,10 @@ export default function TrophyWall({ ctx }) {
 
       <div className="tabs">
         <button className="tab" aria-pressed={scope === 'me'} onClick={() => setScope('me')}>Me</button>
-        {team && <button className="tab" aria-pressed={scope === 'team'} onClick={() => setScope('team')}>{team.name}</button>}
+        {(ctx.myTeams ?? []).map((t) => (
+          <button key={t.id} className="tab" aria-pressed={scope === 'team' && team?.id === t.id}
+            onClick={() => { ctx.setViewTeam(t.id); setScope('team'); }}>{t.name}</button>
+        ))}
         <button className="tab" aria-pressed={scope === 'org'} onClick={() => setScope('org')}>{org.name}</button>
       </div>
 

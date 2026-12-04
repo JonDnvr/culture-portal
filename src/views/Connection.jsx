@@ -10,6 +10,7 @@ import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
 import { useListTools, ListBar, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
 import { inCategory, categoriesOfValues } from '../lib/categories.js';
+import { onTeamAt } from '../lib/gamify.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
 
@@ -103,7 +104,8 @@ function useFilter(ctx, rows) {
 
 /* ----------------------------------------------------------------- stories */
 
-const teamOfPerson = (ctx, id, name) => findPerson(ctx.people, { id, name })?.team_id ?? null;
+// Was this person on the team when the record was made?
+const wasOn = (ctx, id, name, teamId, at) => onTeamAt(findPerson(ctx.people, { id, name }), teamId, at);
 
 export function Stories({ ctx }) {
   const { openBehavior, openRecord, activity, term } = ctx;
@@ -112,7 +114,7 @@ export function Stories({ ctx }) {
   const f = useFilter(ctx, activity.stories);
   const tools = useListTools({
     ctx, rows: f.filtered,
-    onTeam: (s, teamId) => teamOfPerson(ctx, s.author_id, s.author_name) === teamId,
+    onTeam: (s, teamId) => wasOn(ctx, s.author_id, s.author_name, teamId, s.created_at),
     text: (s) => searchable(ctx, [s.author_name, s.body, new Date(s.created_at).toLocaleDateString(),
       behaviorWords(ctx.behaviors.find((b) => b.id === s.behavior_id))])
   });
@@ -215,9 +217,9 @@ function Recognition({ ctx }) {
   const tools = useListTools({
     ctx, rows,
     onTeam: (x, teamId) => x.kind === 'award'
-      ? x.team === teamId || teamOfPerson(ctx, x.byId, x.by) === teamId || (!!x.toId && teamOfPerson(ctx, x.toId, x.to) === teamId)
-      : teamOfPerson(ctx, x.r.author_id, x.r.author_name) === teamId
-        || teamOfPerson(ctx, x.r.recipient_user_id, x.r.recipient) === teamId,
+      ? x.team === teamId || wasOn(ctx, x.byId, x.by, teamId, x.at) || (!!x.toId && wasOn(ctx, x.toId, x.to, teamId, x.at))
+      : wasOn(ctx, x.r.author_id, x.r.author_name, teamId, x.r.created_at)
+        || wasOn(ctx, x.r.recipient_user_id, x.r.recipient, teamId, x.r.created_at),
     text: (x) => x.kind === 'award'
       ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, new Date(x.at).toLocaleDateString()])
       : searchable(ctx, [x.r.author_name, x.r.recipient, x.r.title, x.r.body,
@@ -497,7 +499,7 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
     listTeamEmails(org.id).then((list) => {
       setPeople(list);
       const mine = list.find((m) => m.userId === record.author_id)?.teamId;
-      if (mine) setTo(list.filter((m) => m.teamId === mine && m.userId !== record.author_id).map((m) => m.email).join(', '));
+      if (mine) setTo(list.filter((m) => m.teamIds.includes(mine) && m.userId !== record.author_id).map((m) => m.email).join(', '));
     }).catch(() => setPeople([]));
   }, [org.id, record.id]);
 
@@ -506,7 +508,7 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
   // Adds a team's addresses (or everyone's) to whatever is already listed.
   const add = (teamId) => {
     const have = new Set(addresses().map((a) => a.toLowerCase()));
-    const more = (people ?? []).filter((m) => (teamId === 'all' || m.teamId === teamId) && m.userId !== record.author_id)
+    const more = (people ?? []).filter((m) => (teamId === 'all' || m.teamIds.includes(teamId)) && m.userId !== record.author_id)
       .map((m) => m.email).filter((e) => !have.has(e.toLowerCase()));
     setTo([...addresses(), ...more].join(', '));
   };
@@ -661,10 +663,10 @@ function WhatsGood({ ctx }) {
     return true;
   });
 
-  const teamOf = (id, name) => findPerson(people, { id, name })?.team_id ?? null;
+  const was = (id, name, teamId, at) => onTeamAt(findPerson(people, { id, name }), teamId, at);
   const tools = useListTools({
     ctx, rows,
-    onTeam: (x, teamId) => x.team === teamId || teamOf(x.byId, x.by) === teamId || (!!x.to && teamOf(x.toId, x.to) === teamId),
+    onTeam: (x, teamId) => x.team === teamId || was(x.byId, x.by, teamId, x.at) || (!!x.to && was(x.toId, x.to, teamId, x.at)),
     text: (x) => searchable(ctx, [KIND_LABEL[x.kind], x.by, x.to, x.title, x.text, x.valueNames,
       new Date(x.at).toLocaleDateString(), behaviorWords(x.behavior)])
   });

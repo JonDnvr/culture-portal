@@ -9,7 +9,7 @@ import {
   sendWelcomeEmail,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
-  createTeam, setMemberTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing,
+  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing,
   getPulseStatus, setPulseClosePct, closePulseRound
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
@@ -28,7 +28,7 @@ const NEW_TEAM = '__new__';
  * One dropdown for choosing, creating and moving: pick a team, or pick
  * "Create a new team" and name it on the spot.
  */
-export function TeamSelect({ teams, value, onChange, onCreate, id }) {
+export function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No team' }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   if (naming) {
@@ -49,7 +49,7 @@ export function TeamSelect({ teams, value, onChange, onCreate, id }) {
   return (
     <select className="field inline" id={id} value={value ?? ''} aria-label="Team"
       onChange={(e) => (e.target.value === NEW_TEAM ? setNaming(true) : onChange(e.target.value || null))}>
-      <option value="">No team</option>
+      <option value="">{placeholder}</option>
       {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
       <option value={NEW_TEAM}>+ Create a new team…</option>
     </select>
@@ -101,22 +101,32 @@ export default function Admin({ ctx }) {
     } catch (e) { toast(e.message); }
   }
 
-  async function changeTeam(userId, teamId, who) {
+  // A person's teams: add to one (they're told on their name badge), or take them off.
+  async function addTeam(userId, teamId, who) {
     try {
-      await setMemberTeam(org.id, userId, teamId);
-      toast(teamId ? `${who} moved to ${teams.find((t) => t.id === teamId)?.name ?? 'the team'}.` : `${who} has no team now.`);
-      loadMembers(); reload();
+      await addToTeam(org.id, teamId, userId);
+      toast(`${who} is on ${teams.find((t) => t.id === teamId)?.name ?? 'the team'} now.`);
+      await ctx.refreshTeams();
+    } catch (e) { toast(e.message); }
+  }
+
+  async function dropTeam(row, who) {
+    try {
+      await removeFromTeam(row);
+      toast(`${who} is off ${teams.find((t) => t.id === row.team_id)?.name ?? 'the team'}.`);
+      await ctx.refreshTeams();
     } catch (e) { toast(e.message); }
   }
 
   async function newTeamFor(userId, name, who) {
     try {
-      const t = await createTeam(org.id, name);
-      await setMemberTeam(org.id, userId, t.id);
-      toast(`Created ${t.name} and moved ${who} to it.`);
-      loadMembers(); reload();
+      const t = await createTeam(org.id, name, { join: false });
+      await addToTeam(org.id, t.id, userId);
+      toast(`${name} started, with ${who} on it.`);
+      await ctx.refreshTeams();
     } catch (e) { toast(e.message); }
   }
+
 
   // Everything a person has received, newest first: recognition (picked from
   // the list, or older ones that typed their name) and the Value awards that
@@ -436,9 +446,19 @@ export default function Admin({ ctx }) {
                     catch (e) { toast(e.message); }
                   }}>Reactivate</button>
                 )}
-                <TeamSelect teams={teams} value={m.team_id} id={`team-${m.user_id}`}
-                  onChange={(teamId) => changeTeam(m.user_id, teamId, m.display_name)}
-                  onCreate={(name) => newTeamFor(m.user_id, name, m.display_name)} />
+                <span className="teamchips">
+                  {(ctx.teamMembers ?? []).filter((r) => r.user_id === m.user_id && !r.left_on && teams.some((t) => t.id === r.team_id)).map((r) => (
+                    <span key={r.id} className="teamchip">
+                      {teams.find((t) => t.id === r.team_id).name}
+                      <button type="button" aria-label={`Take ${m.display_name} off ${teams.find((t) => t.id === r.team_id).name}`}
+                        onClick={() => dropTeam(r, m.display_name)}>×</button>
+                    </span>
+                  ))}
+                  <TeamSelect teams={teams.filter((t) => !(ctx.teamMembers ?? []).some((r) => r.user_id === m.user_id && r.team_id === t.id && !r.left_on))}
+                    value="" id={`team-${m.user_id}`} placeholder="Add to a team…"
+                    onChange={(teamId) => teamId && addTeam(m.user_id, teamId, m.display_name)}
+                    onCreate={(name) => newTeamFor(m.user_id, name, m.display_name)} />
+                </span>
                 <button className="linkn" title="Recognition and Value awards received"
                   onClick={() => setModal({ kind: 'received', m })}>
                   <GoldStar size={14} /> {received(m).filter((x) => x.kind === 'recognition').length}
@@ -969,14 +989,13 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
   const [busy, setBusy] = useState(false);
 
   async function save() {
-    if (!f.teamId) return toast('Choose a team, or create one from the list.');
     setBusy(true);
     try {
       const { teamId, ...rest } = f;
       const res = await createUser(ctx.org.id, rest);
       // The team is set right after the account exists, so the account
       // service needs no change.
-      if (res?.id) await setMemberTeam(ctx.org.id, res.id, teamId);
+      if (res?.id && teamId) await addToTeam(ctx.org.id, teamId, res.id);
       // Held a little longer when something went wrong, so it can be read.
       toast(welcomeMessage(f.name || f.email, res?.welcome), res?.welcome && !res.welcome.sent && res.welcome.reason !== 'not requested' ? 9000 : 3500);
       onDone();
@@ -999,12 +1018,12 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
         {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
       </select>
       <p className="meta" style={{ marginTop: 6 }}>{ROLES.find((r) => r.id === f.role)?.can}</p>
-      <label className="fl" htmlFor="newPersonTeam">Team</label>
+      <label className="fl" htmlFor="newPersonTeam">First team, optional</label>
       <TeamSelect teams={teams} value={f.teamId} id="newPersonTeam"
         onChange={(teamId) => setF({ ...f, teamId: teamId ?? '' })}
         onCreate={async (name) => {
           try {
-            const t = await createTeam(ctx.org.id, name);
+            const t = await createTeam(ctx.org.id, name, { join: false });
             setTeams([...teams, t].sort((a, b) => a.name.localeCompare(b.name)));
             setF({ ...f, teamId: t.id });
           } catch (e) { toast(e.message); }

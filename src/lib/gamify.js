@@ -142,6 +142,32 @@ export function inScope(it, scope) {
   return true;
 }
 
+/** A date as 'YYYY-MM-DD' in the portal's time zone. */
+const dayOf = (w) => (typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
+  ? w : new Date(w ?? Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Denver' }));
+
+/**
+ * Was this person on the team on that day? Their spans on each team come
+ * from org_people: joined, and left (the day they left isn't counted).
+ */
+export function onTeamAt(person, teamId, when = new Date()) {
+  if (!person || !teamId) return false;
+  const day = dayOf(when);
+  return (person.teams ?? []).some((t) => t.team_id === teamId && t.from <= day && (!t.to || day < t.to));
+}
+
+/** The teams someone is on now. */
+export const currentTeamIds = (person) => (person?.teams ?? []).filter((t) => !t.to).map((t) => t.team_id);
+
+/** Was this person there for the run: by name, with the whole org, or on a team it names, that day? */
+export function wasThere(it, person) {
+  if (!person) return false;
+  const uid = person.user_id;
+  if (it.recorded_by === uid || (it.practiced_user_ids ?? []).includes(uid) || it.practiced_org) return true;
+  const teams = [it.team_id, ...(it.practiced_team_ids ?? [])].filter(Boolean);
+  return teams.some((t) => onTeamAt(person, t, it.held_at));
+}
+
 export const sessionRitualId = (rituals) => rituals.find((r) => r.applies_to_all)?.id ?? null;
 
 const isDiscussion = (it, sessionId) => !!sessionId && it.ritual_id === sessionId;
@@ -260,18 +286,18 @@ export function itemPractice(items, people) {
  */
 export function connectionByBehavior(recognitions, stories, people, scope, recentDays, today = new Date()) {
   const since = today.getTime() - recentDays * DAY;
-  const teamOf = Object.fromEntries(people.map((p) => [p.user_id, p.team_id]));
-  const onTeam = (uid) => !!uid && teamOf[uid] === scope?.teamId;
+  const byUser = new Map(people.map((p) => [p.user_id, p]));
+  const onTeam = (uid, at) => !!uid && onTeamAt(byUser.get(uid), scope?.teamId, at);
   const out = {};
   const hit = (bid) => { out[bid] = true; };
   for (const r of recognitions) {
     if (new Date(r.created_at).getTime() < since) continue;
-    if (scope?.kind === 'team' && !onTeam(r.recipient_user_id) && !onTeam(r.author_id)) continue;
+    if (scope?.kind === 'team' && !onTeam(r.recipient_user_id, r.created_at) && !onTeam(r.author_id, r.created_at)) continue;
     hit(r.behavior_id);
   }
   for (const s of stories) {
     if (new Date(s.created_at).getTime() < since) continue;
-    if (scope?.kind === 'team' && !onTeam(s.author_id)) continue;
+    if (scope?.kind === 'team' && !onTeam(s.author_id, s.created_at)) continue;
     hit(s.behavior_id);
   }
   return out;
@@ -292,8 +318,9 @@ export const FLUENCY_STEPS = [
  * the behavior, or a story they wrote about it, makes them Fully Fluent
  * whatever the ring says: someone else saw it, or they put it into words.
  */
-export function fluencyFor(behavior, { marks, iterations, recognitions, stories, userId, teamId, sessionId }) {
-  const mine = (it) => it.recorded_by === userId || (!!teamId && it.team_id === teamId);
+export function fluencyFor(behavior, { marks, iterations, recognitions, stories, userId, me = null, sessionId }) {
+  // Runs you were there for: recorded, named, the whole org, or a team you were on that day.
+  const mine = (it) => it.recorded_by === userId || wasThere(it, me);
   const covers = (it) => (it.behavior_ids ?? []).includes(behavior.id);
   const steps = {
     description: marks.some((m) => m.behavior_id === behavior.id && m.step === 'description'),
@@ -393,8 +420,8 @@ export function weeklyEvents(iterations, recognitions, stories, people, scope, w
   const keys = lastWeeks(weeks, today).map(weekKey);
   const idx = Object.fromEntries(keys.map((k, i) => [k, i]));
   const cadence = keys.map(() => 0), connection = keys.map(() => 0);
-  const teamOf = Object.fromEntries(people.map((p) => [p.user_id, p.team_id]));
-  const onTeam = (uid) => scope?.kind !== 'team' || (!!uid && teamOf[uid] === scope.teamId);
+  const byUser = new Map(people.map((p) => [p.user_id, p]));
+  const onTeam = (uid, at) => scope?.kind !== 'team' || (!!uid && onTeamAt(byUser.get(uid), scope.teamId, at));
 
   for (const it of iterations) {
     if (!inScope(it, scope)) continue;
@@ -402,12 +429,12 @@ export function weeklyEvents(iterations, recognitions, stories, people, scope, w
     if (i !== undefined) cadence[i]++;
   }
   for (const r of recognitions) {
-    if (!onTeam(r.author_id) && !onTeam(r.recipient_user_id)) continue;
+    if (!onTeam(r.author_id, r.created_at) && !onTeam(r.recipient_user_id, r.created_at)) continue;
     const i = idx[weekKey(r.created_at)];
     if (i !== undefined) connection[i]++;
   }
   for (const s of stories) {
-    if (!onTeam(s.author_id)) continue;
+    if (!onTeam(s.author_id, s.created_at)) continue;
     const i = idx[weekKey(s.created_at)];
     if (i !== undefined) connection[i]++;
   }

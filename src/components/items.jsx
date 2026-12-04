@@ -89,7 +89,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
 
 /* ------------------------------------------------------------ the editor */
 
-const LEVELS = [['private', 'Only me'], ['person', 'Just the people on it'], ['team', 'My team'], ['org', 'Everyone in the org']];
+const LEVELS = [['private', 'Only me'], ['person', 'Just the people on it'], ['team', 'A team'], ['org', 'Everyone in the org']];
 
 /**
  * Create or edit any item. `seed` fills a new one: { kind, parent_id,
@@ -323,9 +323,21 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         {LEVELS.filter(([v]) => v !== 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId) || f.level === 'private')
           .map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
+      {f.level === 'team' && (() => {
+        // Your teams, plus the one it's on already. Editors can put it on any team.
+        const choices = ctx.canEdit ? ctx.teams : ctx.teams.filter((t) => (ctx.myTeamIds ?? []).includes(t.id) || t.id === f.team_id);
+        return (
+          <select id="it-team" className="field" aria-label="Which team" value={f.team_id || ctx.myTeamId || ''}
+            onChange={(e) => setF({ ...f, team_id: e.target.value || null })}>
+            {!choices.length && <option value="">You're not on a team yet</option>}
+            {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        );
+      })()}
       <p className="meta">{f.level === 'private'
         ? 'Nobody else sees it: not admins, the champion or leaders. It still counts toward your own record.'
-        : "Admins, the champion, and leaders on the owner's team always can."}</p>
+        : f.level === 'team' ? "Everyone on the team sees it. Admins and the champion always can."
+          : 'Admins and the champion always can.'}</p>
 
       <label className="fl">{f.kind === 'issue' ? 'Description' : 'Details'}, optional</label>
       <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}

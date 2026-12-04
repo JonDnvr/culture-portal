@@ -12,7 +12,7 @@ import {
   getSession, onAuthChange, signOut,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
-  listPeople, listTeams, listAwardTypes, listAwardGrants,
+  listPeople, listTeams, listTeamMembers, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
@@ -27,6 +27,7 @@ import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
+import YourTeams, { newTeamRows } from './views/YourTeams.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
@@ -197,6 +198,8 @@ function App() {
   // Bumped by "Run a Pulse" to bring the pulse back even after it was dismissed;
   // `all` asks for every behavior the person has left this round.
   const [pulseAsk, setPulseAsk] = useState({ n: 0, all: false });
+  const [viewTeam, setViewTeam] = useState(null);
+  const [teamsOpen, setTeamsOpen] = useState(false);
 
   useEffect(() => {
     getSession().then(setSession);
@@ -233,7 +236,7 @@ function App() {
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
         iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms] = await Promise.all([
+        items, strategy, measures, ritualFilters, rhythms, teamMembers] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -244,10 +247,11 @@ function App() {
         soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
         soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), []),
         soft(listRitualFilters(org.id), []),
-        org.rhythms_enabled ? soft(listRhythms(org.id), []) : []
+        org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
+        soft(listTeamMembers(org.id), [])
       ]);
       setData({
-        values, behaviors, categories, people, teams, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        values, behaviors, categories, people, teams, teamMembers, awardTypes, items, strategy, measures, ritualFilters, rhythms,
         // Archived systems and rituals stay in the record; pickers and lists use the active ones.
         allSystems: systems, systems: systems.filter((x) => !x.archived),
         allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
@@ -260,6 +264,10 @@ function App() {
   }, [org]);
 
   useEffect(() => { load(); }, [load]);
+  // The team you last picked for team views, per organization.
+  useEffect(() => {
+    try { setViewTeam(org ? localStorage.getItem(`cp.viewTeam.${org.id}`) || null : null); } catch { setViewTeam(null); }
+  }, [org?.id]);
 
   /**
    * Just the activity behind the badges and fluency rings, without reloading
@@ -335,6 +343,11 @@ function App() {
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
   const me = data.people.find((p) => p.user_id === userId) ?? null;
+  // Every team you're on now. The team views (Home, Awards, lists) show the
+  // one you picked last, or your first.
+  const myTeamIds = (data.teamMembers ?? []).filter((m) => m.user_id === userId && !m.left_on).map((m) => m.team_id);
+  const myTeams = data.teams.filter((t) => myTeamIds.includes(t.id));
+  const viewTeamId = myTeamIds.includes(viewTeam) ? viewTeam : (myTeams[0]?.id ?? null);
 
   const ctx = {
     org, role, isSuper, ...data, reload: load, refreshActivity, term,
@@ -347,7 +360,10 @@ function App() {
     openMiles: () => setMilesOpen(true),
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
-    userId, me, myTeamId: me?.team_id ?? null,
+    userId, me, myTeamIds, myTeams,
+    // The team the team views show; pick another with setViewTeam.
+    myTeamId: viewTeamId,
+    setViewTeam: (id) => { setViewTeam(id); try { localStorage.setItem(`cp.viewTeam.${org.id}`, id ?? ''); } catch { /* private window */ } },
     openBehavior: (id) => {
       setHistory((h) => [...h, { view, behaviorId, detail }]);
       setDetail(null); setBehaviorId(id); setView('behavior'); window.scrollTo(0, 0);
@@ -379,6 +395,12 @@ function App() {
         return h.slice(0, -1);
       });
     },
+    // Teams, who's on them, and everyone's teams, after a join, leave or add.
+    refreshTeams: async () => {
+      const [teams, teamMembers, people] = await Promise.all([listTeams(org.id), listTeamMembers(org.id), listPeople(org.id)]);
+      setData((d) => ({ ...d, teams, teamMembers, people }));
+    },
+    openTeams: () => setTeamsOpen(true),
     canEdit: EDITORS.includes(role) || isSuper,
     // The 6C category tags, on unless the organization switched them off.
     showCats: org.show_categories !== false,
@@ -421,7 +443,7 @@ function App() {
           ))}
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
-            onPassword={() => setPasswordOpen(true)} />
+            onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
           <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
         </div>
       </header>
@@ -462,6 +484,7 @@ function App() {
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
+      {teamsOpen && <YourTeams ctx={ctx} onClose={() => setTeamsOpen(false)} />}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />
@@ -481,7 +504,7 @@ const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
  * You, in the header: your picture, then a short menu. The organization
  * switcher lives here for the super admin.
  */
-function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword }) {
+function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;
@@ -497,6 +520,7 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
 
   const act = (fn) => () => { setOpen(false); fn(); };
   const first = (org.displayName ?? '').split(' ')[0];
+  const newTeams = newTeamRows(ctx).length;
 
   return (
     <div className="memenu" ref={box}>
@@ -504,11 +528,20 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
         title="Your picture, password, drafts and sign out">
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
-        {draftCount > 0 && <span className="countchip" aria-label={`${draftCount} drafts`}>{draftCount}</span>}
+        {draftCount + newTeams > 0 && (
+          <span className="countchip" aria-label={[draftCount && `${draftCount} drafts`, newTeams && `${newTeams} new teams`].filter(Boolean).join(', ')}>
+            {draftCount + newTeams}
+          </span>
+        )}
       </button>
       {open && (
         <div className="menupop" role="menu">
           <div className="menuhead">{org.displayName}</div>
+          {!isSuper && (
+            <button className="mi" role="menuitem" onClick={act(onTeams)}>
+              Your teams{newTeams ? ` (${newTeams} new)` : ''}
+            </button>
+          )}
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>

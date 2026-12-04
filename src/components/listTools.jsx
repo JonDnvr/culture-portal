@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { TeamScope } from './ui.jsx';
 
 const PAGE = 10;
 
@@ -47,14 +48,7 @@ export function ListBar({ ctx, tools, placeholder, children }) {
       <div className="listbar">
         <input type="search" className="searchbox" placeholder={placeholder ?? 'Search everything in the organization'}
           value={tools.q} onChange={(e) => tools.setQ(e.target.value)} aria-label="Search" />
-        {team && (
-          <div className="seg" role="group" aria-label="Show">
-            <button aria-pressed={tools.scope === 'org'} onClick={() => tools.setScope('org')}
-              disabled={tools.searching}>{ctx.org.name}</button>
-            <button aria-pressed={tools.scope === 'team'} onClick={() => tools.setScope('team')}
-              disabled={tools.searching}>{team.name}</button>
-          </div>
-        )}
+        {team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} />}
         {children}
       </div>
       <p className="searchnote">

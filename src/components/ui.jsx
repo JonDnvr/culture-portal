@@ -384,3 +384,31 @@ export function PasswordInput({ value, onChange, autoComplete = 'new-password', 
     </div>
   );
 }
+
+/**
+ * The organization, then each team you're on: the scope for badges, streaks
+ * and lists. Picking a team remembers it for the other team views.
+ */
+export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Show' }) {
+  const teams = ctx.myTeams ?? [];
+  if (!teams.length) return null;
+  const pick = (id) => { if (id === 'org') setScope('org'); else { ctx.setViewTeam(id); setScope('team'); } };
+  if (teams.length > 3) {
+    return (
+      <select className="field inline" aria-label={label} disabled={disabled}
+        value={scope === 'team' ? ctx.myTeamId ?? 'org' : 'org'} onChange={(e) => pick(e.target.value)}>
+        <option value="org">{ctx.org.name}</option>
+        {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
+    );
+  }
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      <button aria-pressed={scope === 'org'} disabled={disabled} onClick={() => pick('org')}>{ctx.org.name}</button>
+      {teams.map((t) => (
+        <button key={t.id} aria-pressed={scope === 'team' && ctx.myTeamId === t.id} disabled={disabled}
+          onClick={() => pick(t.id)}>{t.name}</button>
+      ))}
+    </div>
+  );
+}
