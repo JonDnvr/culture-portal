@@ -8,6 +8,7 @@ import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
 import { Rich } from '../components/RichText.jsx';
+import { plainText } from '../lib/format.js';
 import { ItemRow, ItemDialog, labelsFor } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
@@ -240,7 +241,7 @@ export function IterationPage({ ctx, id }) {
         </div>
       )}
       {it.notes
-        ? <p className="recordbody">{it.notes}</p>
+        ? <Rich text={it.notes} className="recordbody" />
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
       <SessionItems ctx={ctx} iteration={it} />
@@ -344,7 +345,7 @@ export function RitualPage({ ctx, id }) {
                   </div>
                   <div className="s who2">
                     <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.recorded_by_name}{r.notes ? ` / ${r.notes.slice(0, 80)}` : ''}
+                    {r.recorded_by_name}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
                   </div>
                 </div>
                 <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Open</button>
@@ -421,7 +422,7 @@ export function PlacementPage({ ctx, id }) {
                   </div>
                   <div className="s who2">
                     <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.recorded_by_name}{r.notes ? ` / ${r.notes.slice(0, 80)}` : ''}
+                    {r.recorded_by_name}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
                   </div>
                 </div>
                 <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Open</button>
