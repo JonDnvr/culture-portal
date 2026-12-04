@@ -1,16 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { listPeriodData } from '../lib/api.js';
+import React, { Suspense, lazy, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { BNum, useToast } from './ui.jsx';
 import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
-import { MeasureDialog, StrategyDialog } from './StrategyForms.jsx';
-import MeasuresView from '../views/Measures.jsx';
-import RocksView from '../views/Rocks.jsx';
 import { PostForm } from '../views/Connection.jsx';
 import { FILTER, EXECUTE_FILTERS, filterName } from '../lib/filters.js';
 
-const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
+// Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
+const PeriodList = lazy(() => import('./FilterPeriod.jsx'));
 const DAY = 86400000;
 
 /**
@@ -79,7 +76,7 @@ function FilterBody({ ctx, f, ritual, onNotes }) {
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} />;
-  if (['measures', 'rocks', 'strategy'].includes(key)) return <PeriodList ctx={ctx} k={key} st={st} />;
+  if (['measures', 'rocks', 'strategy'].includes(key)) return <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} /></Suspense>;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <ItemList ctx={ctx} k={key} st={st} />;
   if (key === 'wrap_up') return <WrapUp ctx={ctx} st={st} onNotes={onNotes} />;
   if (key === 'rsvp') return <Links st={st} />;
@@ -170,51 +167,6 @@ function Links({ st }) {
         ? <ul className="plainlist">{links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer">{l.label || l.url}</a></li>)}</ul>
         : <p className="quiet">No links yet. Edit the ritual to add them.</p>}
     </>
-  );
-}
-
-/** Measures, rocks and strategy read the period data, as Execute does. */
-function PeriodList({ ctx, k, st }) {
-  const [data, setData] = useState(EMPTY_DATA);
-  const [measure, setMeasure] = useState(null);
-  const [editing, setEditing] = useState(null);
-  const labels = labelsFor(ctx.org);
-  const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
-  useEffect(() => { reload(); }, [ctx.org.id]);
-  const view = st.view ?? null;
-  const whose = (o, c) => !view?.scope || view.scope === 'all' || o === ctx.userId || c === ctx.userId;
-  return (
-    <>
-      {k === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasure} view={view} whose={whose} />}
-      {k === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} view={view ?? (st.by_theme ? { sort: { key: 'theme', dir: 1 } } : null)} whose={whose}
-        onEdit={(table, row) => setEditing({ table, row })}
-        rowFilter={(r) => st.open_only === false || isOpen(r) || r.state === 'done'} />}
-      {k === 'strategy' && <Strategy ctx={ctx} />}
-      {measure && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measure} canEdit={ctx.canLead}
-        onClose={() => setMeasure(null)} onSaved={() => ctx.refreshItems()} />}
-      {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
-    </>
-  );
-}
-
-function Strategy({ ctx }) {
-  const labels = labelsFor(ctx.org);
-  const s = ctx.strategy ?? { themes: [], initiatives: [] };
-  const themes = (s.themes ?? []).filter((t) => t.active);
-  if (!themes.length) return <p className="quiet">No {labels.theme.many.toLowerCase()} yet.</p>;
-  return (
-    <div className="stratlist">
-      {themes.map((t) => {
-        const inits = (s.initiatives ?? []).filter((i) => i.theme_id === t.id && i.active && !i.is_default && i.state === 'open');
-        const rocks = (ctx.items ?? []).filter((i) => i.kind === 'rock' && i.theme_id === t.id && isOpen(i) && !i.archived);
-        return (
-          <div key={t.id} className="stratrow">
-            <b>{t.title}</b>{t.success_outcome && <span className="meta"> · {t.success_outcome}</span>}
-            <div className="meta">{inits.length} {inits.length === 1 ? labels.initiative.one.toLowerCase() : labels.initiative.many.toLowerCase()}{inits.length ? `: ${inits.map((i) => i.title).join(', ')}` : ''} · {rocks.length} open {rocks.length === 1 ? labels.rock.one.toLowerCase() : labels.rock.many.toLowerCase()}</div>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 

@@ -4,12 +4,30 @@
  */
 export const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
-/** A system's agenda: each ritual's slot, in section order then position. */
+// Every system's agenda, built once per list of rituals (a new list arrives
+// only when the org's data reloads) instead of scanning every ritual per call.
+const INDEX = new WeakMap();
+const NONE = [];
+function agendaIndex(rituals) {
+  let m = INDEX.get(rituals);
+  if (m) return m;
+  m = new Map();
+  for (const r of rituals) {
+    for (const x of r.slots ?? []) {
+      const list = m.get(x.system_category_id) ?? [];
+      list.push({ ...x, part: x.part ?? 'meeting', ritual: r, min: x.minutes ?? r.minutes ?? null });
+      m.set(x.system_category_id, list);
+    }
+  }
+  for (const list of m.values()) list.sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
+  INDEX.set(rituals, m);
+  return m;
+}
+
+/** A system's agenda: each ritual's slot, in section order then position. Read-only. */
 export function agendaOf(ctx, systemId) {
-  return (ctx.allRituals ?? ctx.rituals ?? []).flatMap((r) => (r.slots ?? [])
-    .filter((x) => x.system_category_id === systemId)
-    .map((x) => ({ ...x, part: x.part ?? 'meeting', ritual: r, min: x.minutes ?? r.minutes ?? null })))
-    .sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
+  const rituals = ctx.allRituals ?? ctx.rituals;
+  return rituals ? agendaIndex(rituals).get(systemId) ?? NONE : NONE;
 }
 
 /**

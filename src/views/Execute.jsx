@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { listPeriodData } from '../lib/api.js';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
@@ -8,7 +8,8 @@ import RocksView from './Rocks.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
 import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/versions.js';
-import { RitualForm } from './Cadence.jsx';
+// The ritual form lives with Practice; it loads when + Create ritual is used.
+const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RitualForm })));
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
 
@@ -148,7 +149,7 @@ export default function Execute({ ctx }) {
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
       )}
       {ritualFrom && (
-        <RitualForm title="New ritual from this list" ctx={ctx} term={ctx.term} behaviors={ctx.behaviors} toast={toast}
+        <Suspense fallback={null}><RitualForm title="New ritual from this list" ctx={ctx} term={ctx.term} behaviors={ctx.behaviors} toast={toast}
           initial={{ name: '', practice: '', filter: ritualFrom.filter, settings: { view: ritualFrom.view }, practice_shows: 'collapsed' }}
           note={`It shows this ${labels[ritualFrom.kind]?.many?.toLowerCase() ?? 'list'} view when it runs: the search, filters and sort as you have them now. Put it on a system's agenda from Practice, Systems.`}
           onClose={() => setRitualFrom(null)}
@@ -156,7 +157,7 @@ export default function Execute({ ctx }) {
             const r = await createRitual(ctx.org.id, fields);
             if (behaviorIds?.length) await setRitualBehaviors(r.id, behaviorIds);
             toast('Ritual created. It is on Practice, Rituals.'); setRitualFrom(null); ctx.reload();
-          }} />
+          }} /></Suspense>
       )}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing}
         onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
@@ -218,7 +219,6 @@ function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy
         const realInits = inits.filter((i) => !i.is_default);
         const groups = realInits.length ? [...realInits, ...inits.filter((i) => i.is_default)] : inits;
         const outs = strategy.outcomes.filter((o) => o.theme_id === t.id);
-        const under = items.filter((i) => i.theme_id === t.id);
         const qRocks = (ctx.items ?? []).filter((i) => i.theme_id === t.id && i.kind === 'rock' && i.version_id === qv?.id && !i.archived && i.state !== 'dropped');
         const ms = measures.filter((m) => m.theme_id === t.id).map((m) => ({ m, ...nowOf(m) }));
         const scored = ms.filter((x) => x.s !== null);

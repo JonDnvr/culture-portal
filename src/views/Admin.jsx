@@ -56,7 +56,6 @@ export function TeamSelect({ teams, value, onChange, onCreate, id }) {
   );
 }
 
-const money = (n) => (n || n === 0 ? `$${Number(n).toLocaleString()}` : '—');
 
 const ROLES = [
   { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the pulse' },

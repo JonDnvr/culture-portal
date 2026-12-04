@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, confirmAction, confirmDelete, N } from './ui.jsx';
+import React, { useEffect, useState } from 'react';
+import { Modal, confirmDelete, N } from './ui.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
@@ -117,9 +117,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       : f.kind === 'rock' ? x.kind === 'goal'
         : f.kind === 'goal' ? x.kind === 'goal'
           : f.kind === 'decision' ? x.kind === 'issue' : false));
-  const people = [...(ctx.people ?? [])].filter((p) => p.in_org !== false)
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
-  const canGoal = ctx.canLead;
 
   // Miles drafts into this form from the side panel, once you've told it what you need.
   const ITEM_KEYS = ['title', 'body', 'due_on', 'owner_id', 'theme_id', 'initiative_id', 'parent_id', 'measure_id', 'issue_type', 'priority', 'done_means', 'level', 'behavior_ids'];

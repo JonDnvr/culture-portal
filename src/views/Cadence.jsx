@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
-  recordIteration, updateIteration, listIterations,
-  reorderBehaviors, createBehavior, applySystemToBehaviors, savePlacementTemplate, markFluency,
+  recordIteration, updateIteration,
+  reorderBehaviors, createBehavior, markFluency,
   updatePlacement, removePlacement, saveSystem, setSystemAgenda,
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter
 } from '../lib/api.js';
@@ -17,7 +17,7 @@ import { RecordActions, FormButtons, FileEditor, formMode } from '../components/
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
 import { Attachments } from './Details.jsx';
-import { useListTools, ListBar, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
@@ -71,14 +71,10 @@ function ThisWeek({ ctx }) {
   // it here changes the practice everywhere.
   const session = rituals.find((r) => r.applies_to_all) ?? null;
   const [modal, setModal] = useState(null);
-  const [runs, setRuns] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const toast = useToast();
-
-  useEffect(() => {
-    if (!session) return;
-    listIterations(org.id, { ritualId: session.id }).then(setRuns).catch(() => setRuns([]));
-  }, [org.id, session?.id, modal]);
+  // Runs are already loaded with the org; a run saved here refreshes them.
+  const runs = session ? (ctx.activity?.iterations ?? []).filter((x) => x.ritual_id === session.id) : [];
 
   if (!week) return <div className="empty">No {term.many} yet. Add the first one from Admin, Rotation.</div>;
 
@@ -210,7 +206,7 @@ function ThisWeek({ ctx }) {
  * and "See more" that Recognition and Stories use.
  */
 function Sessions({ ctx, only = null, onShowAll }) {
-  const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior, term } = ctx;
+  const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior } = ctx;
   const [kind, setKind] = useState(ALL);
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
@@ -483,11 +479,9 @@ function Rituals({ ctx, initialBehavior = null, onShow }) {
   const [system, setSystem] = useState(ALL);
   const [q, setQ] = useState('');
   const [modal, setModal] = useState(null);
-  const [runs, setRuns] = useState([]);
-  const [expanded, setExpanded] = useState(false);
   const toast = useToast();
 
-  useEffect(() => { listIterations(org.id).then(setRuns).catch(() => setRuns([])); }, [org.id, modal]);
+  const runs = ctx.activity?.iterations ?? [];
 
   const carriers = (r) => behaviors.filter((b) => r.applies_to_all || b.rituals.some((x) => x.id === r.id));
   const runsFor = (r) => runs.filter((x) => x.ritual_id === r.id);
@@ -796,10 +790,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
         <AgendaEditor ctx={ctx} system={modal.s} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
 
-      {modal?.kind === 'new' && (
-        <ApplySystemToMany ctx={ctx} onClose={() => setModal(null)} toast={toast}
-          onDone={() => { setModal(null); reload(); }} />
-      )}
       {modal?.kind === 'runRitual' && (
         <RecordIteration ctx={ctx} ritual={modal.ritual} suggested={modal.slotMin}
           readFor={modal.ritual.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : behaviors.filter((b) => b.rituals.some((x) => x.id === modal.ritual.id)).map((b) => b.id)}
@@ -808,10 +798,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
       {modal?.kind === 'runSystem' && (
         <RecordIteration ctx={ctx} system={modal.s} placement={modal.p} readFor={modal.b ? [modal.b.id] : []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
-      )}
-      {modal?.kind === 'writeTemplate' && (
-        <WriteTemplate placement={modal.p} onClose={() => setModal(null)}
-          onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
       {modal?.kind === 'editPlacement' && (
         <PlacementForm ctx={ctx} system={modal.s} placement={modal.p} behavior={modal.b} toast={toast}
@@ -1055,87 +1041,6 @@ export function PlacementForm({ ctx, system, placement, behavior, toast, onClose
       <label className="fl">Template, optional</label>
       <textarea rows={8} value={f.template} onChange={set('template')}
         placeholder="The questions, checklist or script people follow when they run it." />
-    </Modal>
-  );
-}
-
-function ApplySystemToMany({ ctx, onClose, onDone, toast }) {
-  const { org, systems, behaviors } = ctx;
-  const [f, setF] = useState({
-    systemId: systems[0]?.id, owner: '', cadence: '', artifact: '', template: '', behaviorIds: []
-  });
-
-  const toggle = (id) => setF({
-    ...f,
-    behaviorIds: f.behaviorIds.includes(id) ? f.behaviorIds.filter((x) => x !== id) : [...f.behaviorIds, id]
-  });
-
-  async function save() {
-    if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim())
-      return toast('Owner, cadence and artifact are all required.');
-    if (!f.behaviorIds.length) return toast('Pick at least one behavior.');
-    try {
-      await applySystemToBehaviors(org.id, f.behaviorIds, f);
-      toast(`Applied to ${ctx.term.count(f.behaviorIds.length)}.`);
-      onDone();
-    } catch (e) { toast(e.message); }
-  }
-
-  return (
-    <Modal title="Apply a system" onClose={onClose} wide
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save}>Apply system</button>
-      </>}>
-      <label className="fl">System category</label>
-      <select className="field" value={f.systemId} onChange={(e) => setF({ ...f, systemId: e.target.value })}>
-        {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
-      <div className="tworow">
-        <div>
-          <label className="fl">Owner</label>
-          <input type="text" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
-        </div>
-        <div>
-          <label className="fl">Cadence</label>
-          <input type="text" value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })} />
-        </div>
-      </div>
-      <label className="fl">Artifact</label>
-      <input type="text" placeholder="The thing that exists: a form, a log, a question"
-        value={f.artifact} onChange={(e) => setF({ ...f, artifact: e.target.value })} />
-      <label className="fl">{ctx.term.Many} it reinforces</label>
-      <div className="tagrow">
-        {behaviors.map((b) => (
-          <button key={b.id} className="pill" aria-pressed={f.behaviorIds.includes(b.id)} onClick={() => toggle(b.id)}>
-            <N n={b.number} /> {b.title}
-          </button>
-        ))}
-      </div>
-      <label className="fl">Template, optional now</label>
-      <textarea rows={6} value={f.template} onChange={(e) => setF({ ...f, template: e.target.value })} />
-      <p className="meta" style={{ marginTop: 8 }}>
-        The same owner, cadence, artifact and template are written to each {ctx.term.one} you pick.
-        Edit any of them individually afterwards from its {ctx.term.one} page.
-      </p>
-    </Modal>
-  );
-}
-
-function WriteTemplate({ placement, onClose, onDone, toast }) {
-  const [text, setText] = useState(placement.template ?? '');
-  return (
-    <Modal title="Write the template" onClose={onClose} wide
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={async () => {
-          if (!text.trim()) return toast('Write the template first.');
-          await savePlacementTemplate(placement.id, text.trim());
-          toast('Template saved.'); onDone();
-        }}>Save template</button>
-      </>}>
-      <label className="fl">Template</label>
-      <textarea rows={12} value={text} onChange={(e) => setText(e.target.value)} />
     </Modal>
   );
 }
@@ -1428,6 +1333,55 @@ function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
 export const fmtClock = (secs) => { const t = Math.max(0, Math.floor(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 /** Time so far against the suggested minutes; red once it runs over. */
+/**
+ * The clock for one run: the session's total and each block's time, kept
+ * outside React state so a tick redraws only the clock faces, not the run
+ * window and whatever lists are open in it.
+ */
+function makeRunClock(running) {
+  const c = { running, total: 0, blocks: {}, current: null, last: Date.now(), subs: new Set() };
+  c.tick = () => {
+    const now = Date.now(); const d = (now - c.last) / 1000; c.last = now;
+    if (!c.running) return;
+    c.total += d;
+    if (c.current) c.blocks[c.current] = (c.blocks[c.current] ?? 0) + d;
+    c.subs.forEach((f) => f());
+  };
+  c.setRunning = (on) => { c.tick(); c.running = on; c.last = Date.now(); c.subs.forEach((f) => f()); };
+  c.setCurrent = (id) => { c.tick(); c.current = id; };
+  return c;
+}
+
+/** Redraws its caller once a second while the clock runs. */
+function useClockTick(clock) {
+  const [, setN] = useState(0);
+  useEffect(() => {
+    if (!clock) return undefined;
+    const f = () => setN((n) => n + 1);
+    clock.subs.add(f);
+    return () => clock.subs.delete(f);
+  }, [clock]);
+}
+
+/** The session's clock face, with Pause. */
+function TotalClock({ clock, min, label }) {
+  useClockTick(clock);
+  return (
+    <div className="runclockbar">
+      <RunClock secs={clock.total} min={min} label={label} />
+      <button type="button" className="btn ghost small" onClick={() => clock.setRunning(!clock.running)}>{clock.running ? 'Pause' : 'Resume'}</button>
+    </div>
+  );
+}
+
+/** One block's clock face, or its suggested minutes before it has run. */
+function BlockClock({ clock, id, min, isCurrent }) {
+  useClockTick(clock);
+  return clock.blocks[id] || isCurrent
+    ? <RunClock secs={clock.blocks[id] ?? 0} min={min} small />
+    : <span className="meta">{minWords(min)}</span>;
+}
+
 function RunClock({ secs, min, label, small = false }) {
   const over = min && secs > min * 60;
   return (
@@ -1455,7 +1409,7 @@ function RunClock({ secs, min, label, small = false }) {
  * session actually covered.
  */
 export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, onClose, onDone, toast }) {
-  const { org, behaviors, teams, myTeamId, term } = ctx;
+  const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
   // A ritual run that was part of a system session takes its date and team from it.
@@ -1470,7 +1424,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   // Only This Week pre-selects, and only the behavior of the week.
   const [ids, setIds] = useState(() => initial ? [...(initial.behavior_ids ?? [])]
     : preselect.filter((id) => options.some((b) => b.id === id)));
-  const [teamId, setTeamId] = useState(initial ? (initial.team_id ?? '') : (myTeamId ?? ''));
+  // Team comes from the rhythm later; a new run credits the recorder's own team, as before.
+  const teamId = initial ? (initial.team_id ?? '') : (myTeamId ?? '');
   const [when, setWhen] = useState(() => {
     const d = initial ? new Date(initial.held_at) : new Date();
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -1518,23 +1473,14 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   // Run time (R9.4): a clock for the whole run, and in a session one for each
   // ritual while it's the one open. Each ritual's suggested minutes come with it.
   const live = !initial;
-  const [running, setRunning] = useState(live);
-  const [clock, setClock] = useState({ total: 0, blocks: {} });
-  const currentRef = useRef(null);
+  const [clock] = useState(() => makeRunClock(live));
   const [current, setCurrentState] = useState(null);
-  const setCurrent = (id) => { currentRef.current = id; setCurrentState(id); };
+  const setCurrent = (id) => { clock.setCurrent(id); setCurrentState(id); };
   useEffect(() => {
-    if (!running) return undefined;
-    let last = Date.now();
-    const t = setInterval(() => {
-      const now = Date.now(); const d = (now - last) / 1000; last = now;
-      setClock((c) => {
-        const id = currentRef.current;
-        return { total: c.total + d, blocks: id ? { ...c.blocks, [id]: (c.blocks[id] ?? 0) + d } : c.blocks };
-      });
-    }, 1000);
+    if (!live) return undefined;
+    const t = setInterval(clock.tick, 1000);
     return () => clearInterval(t);
-  }, [running]);
+  }, [clock, live]);
   const slotMin = Object.fromEntries(agenda.filter((x) => x.part === 'meeting').map((x) => [x.ritual.id, x.min]));
   const minOf = (r) => slotMin[r.id] ?? r.minutes ?? null;
   const planned = isSession ? offered.filter((r) => !r.applies_to_all || inMeeting.some((x) => x.ritual.id === r.id)).reduce((a, r) => a + (minOf(r) ?? 0), 0)
@@ -1542,7 +1488,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const openBlock = (r) => {
     const isOpen = openRit.has(r.id);
     flip(openRit, setOpenRit, r.id);
-    if (isOpen) { if (currentRef.current === r.id) setCurrent(null); return; }
+    if (isOpen) { if (clock.current === r.id) setCurrent(null); return; }
     setCurrent(r.id);
     if (!ritIds.includes(r.id)) setRitIds((ids2) => [...ids2, r.id]);
   };
@@ -1654,10 +1600,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
       footer={<FormButtons mode={mode} busy={busy} onCancel={cancel} onSave={save} publishLabel="Publish Session" />}>
       {parentSession && <p className="meta">Part of the {parentSession.system?.name ?? 'system'} session on {new Date(parentSession.held_at).toLocaleDateString()}: its date follows that session.</p>}
       {live
-        ? <div className="runclockbar">
-            <RunClock secs={clock.total} min={planned} label={isSession ? 'Session' : 'Run time'} />
-            <button type="button" className="btn ghost small" onClick={() => setRunning(!running)}>{running ? 'Pause' : 'Resume'}</button>
-          </div>
+        ? <TotalClock clock={clock} min={planned} label={isSession ? 'Session' : 'Run time'} />
         : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
@@ -1688,11 +1631,9 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                           {on ? '✓ ' : ''}{r.name}
                         </button>
                         <span className="meta">{filterOf(ctx, r).name}</span>
-                        {live && (clock.blocks[r.id] || current === r.id)
-                          ? <RunClock secs={clock.blocks[r.id] ?? 0} min={minOf(r)} small />
-                          : <span className="meta">{minWords(minOf(r))}</span>}
+                        {live ? <BlockClock clock={clock} id={r.id} min={minOf(r)} isCurrent={current === r.id} /> : <span className="meta">{minWords(minOf(r))}</span>}
                         <button type="button" className="linkbtn xmore" aria-expanded={open}
-                          onClick={() => openBlock(r)}>{open ? 'Close' : current === r.id ? 'Open' : clock.blocks[r.id] ? 'Back to it' : 'Open'}</button>
+                          onClick={() => openBlock(r)}>{open ? 'Close' : clock.blocks[r.id] && current !== r.id ? 'Back to it' : 'Open'}</button>
                       </div>
                       {open && (
                         <div className="xbody">

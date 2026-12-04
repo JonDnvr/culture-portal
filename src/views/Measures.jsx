@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useToast, confirmAction } from '../components/ui.jsx';
+import { useToast } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js';
 import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
-import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8, OwnerPick } from '../components/PeriodBar.jsx';
+import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
   versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair } from '../lib/versions.js';

@@ -24,10 +24,3 @@ export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
 export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request']);
 export const filterName = (key) => FILTER[key]?.name ?? 'Discussion guide';
 
-/** Delay in minutes (negative before) as words: "5 days before", "right after". */
-export function delayWords(min, part) {
-  if (min == null || min === 0) return part === 'after' ? 'Right after' : part === 'before' ? 'Any time before' : '';
-  const a = Math.abs(min);
-  const n = a % 1440 === 0 ? `${a / 1440} day${a === 1440 ? '' : 's'}` : a % 60 === 0 ? `${a / 60} hour${a === 60 ? '' : 's'}` : `${a} min`;
-  return `${n} ${min < 0 ? 'before' : 'after'}`;
-}
