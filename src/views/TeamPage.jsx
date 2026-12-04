@@ -4,6 +4,7 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
 import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen } from '../lib/itemCore.js';
+import { scheduleWords, nextOccurrence } from '../lib/rhythm.js';
 import {
   addToTeam, leaveTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam
@@ -30,7 +31,7 @@ export const unreadNotices = (ctx) => {
  * A team's own page, with no tabs of its own: notices, then the people, the
  * team's items, its sessions and the files shared in its notices.
  */
-export default function TeamPage({ ctx, teamId, onBack }) {
+export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm }) {
   const toast = useToast();
   const team = ctx.teams.find((t) => t.id === teamId);
   const [files, setFiles] = useState([]);
@@ -66,6 +67,7 @@ export default function TeamPage({ ctx, teamId, onBack }) {
   const items = useMemo(() => (ctx.items ?? [])
     .filter((i) => i.team_id === teamId && i.kind !== 'notice' && !i.archived && isOpen(i))
     .sort((a, b) => a.kind.localeCompare(b.kind) || String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9'))), [ctx.items, teamId]);
+  const rhythms = (ctx.rhythms ?? []).filter((r) => r.team_id === teamId && !r.archived);
   const sessions = useMemo(() => (ctx.activity?.iterations ?? [])
     .filter((it) => !it.parent_id && (it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId)))
     .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at))).slice(0, 8), [ctx.activity, teamId]);
@@ -96,6 +98,7 @@ export default function TeamPage({ ctx, teamId, onBack }) {
         <h2 className="teamtitle">{team.name}</h2>
         <div className="btnrow" style={{ marginTop: 0 }}>
           {canPost && <button className="btn small" onClick={() => setModal({ kind: 'notice' })}>Post a {labels.notice.one.toLowerCase()}</button>}
+          {canPost && onStartNow && <button className="btn ghost small" onClick={() => onStartNow(team.id)}>Start now</button>}
           {!ctx.isSuper && (me
             ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(team.id),
                 (how) => (how === 'removed' ? `You're off ${team.name}, as if you were never added.` : `You left ${team.name}.`))}>Leave</button>
@@ -139,6 +142,31 @@ export default function TeamPage({ ctx, teamId, onBack }) {
           </article>
         );
       })}
+
+      {ctx.org.rhythms_enabled && (
+        <>
+          <div className="sectionhead" style={{ marginTop: 18 }}>
+            <h3>Rhythms</h3>
+            <span className="note">{ctx.canLead && onNewRhythm && <button className="btn ghost small" onClick={() => onNewRhythm(team.id)}>New rhythm</button>}</span>
+          </div>
+          {rhythms.length ? (
+            <div className="rowlist">
+              {rhythms.map((r) => {
+                const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
+                return (
+                  <div key={r.id} className="row">
+                    <div>
+                      <div className="t">{r.name}</div>
+                      <div className="s">{scheduleWords(r)}{next ? ` · next ${fmt(next)}` : ''}</div>
+                    </div>
+                    <button className="btn ghost small" onClick={() => onOpenRhythm?.(r.id)}>Open</button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <p className="meta">No rhythm yet. A rhythm for this team invites whoever is on it.</p>}
+        </>
+      )}
 
       <div className="two teamcols">
         <div>

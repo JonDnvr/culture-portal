@@ -394,7 +394,7 @@ export async function saveRhythm(orgId, r, people, leads) {
     system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null,
     starts_on: r.starts_on, starts_at: r.starts_at || null, ends_at: r.ends_at || null,
     facilitator_id: r.facilitator_id || null, scribe: r.scribe, scribe_id: r.scribe_id || null,
-    visibility: r.visibility
+    visibility: r.visibility, audience: r.audience ?? 'people', team_id: r.team_id || null
   };
   const q = r.id ? supabase.from('rhythms').update(fields).eq('id', r.id)
     : supabase.from('rhythms').insert({ org_id: orgId, ...fields });

@@ -8,7 +8,8 @@ import { REPEATS, WEEKDAYS, occurrences, nextOccurrence, scheduleWords, heldStre
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
-const VIS = [['org', 'Everyone in the org'], ['private', 'Attendees, admins and the champion'], ['attendees_only', 'Attendees only']];
+const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
+const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
 const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '');
 const time = (r) => (r.starts_at ? ` · ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '');
 
@@ -350,8 +351,12 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
   );
 }
 
-/** Setting up a rhythm: a system, a schedule, its attendees, and per ritual who leads and when. */
-function RhythmForm({ ctx, initial = null, toast, onClose, onDone }) {
+/**
+ * Setting up a rhythm: a system, a schedule, who it's for (a team, whose
+ * people it follows; chosen people; or the whole org), and per ritual who
+ * leads and when.
+ */
+export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, onClose, onDone }) {
   const systems = ctx.systems ?? [];
   const everyone = people(ctx);
   const [f, setF] = useState(() => ({
@@ -359,7 +364,9 @@ function RhythmForm({ ctx, initial = null, toast, onClose, onDone }) {
     name: initial?.name ?? '', repeats: initial?.repeats ?? 'weekly', on_day: initial?.on_day ?? 2,
     starts_on: initial?.starts_on ?? todayISO(), starts_at: initial?.starts_at ? String(initial.starts_at).slice(0, 5) : '',
     ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '', facilitator_id: initial?.facilitator_id ?? '',
-    scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? '', visibility: initial?.visibility ?? 'org'
+    scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? '', visibility: initial?.visibility ?? 'org',
+    audience: initial?.audience ?? (presetTeamId || ctx.myTeamId ? 'team' : 'people'),
+    team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? ''
   }));
   const [ids, setIds] = useState(() => (initial?.people ?? []).sort((a, b) => a.position - b.position).map((p) => p.user_id));
   const [leads, setLeads] = useState(() => Object.fromEntries((initial?.leads ?? []).map((l) => [`${l.ritual_id}|${l.part}`, l])));
@@ -370,18 +377,24 @@ function RhythmForm({ ctx, initial = null, toast, onClose, onDone }) {
   const leadOf = (x) => leads[`${x.ritual.id}|${x.part}`] ?? { ritual_id: x.ritual.id, part: x.part, lead_user_id: null, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null) };
   const setLead = (x, k, v) => setLeads((m) => ({ ...m, [`${x.ritual.id}|${x.part}`]: { ...leadOf(x), [k]: v } }));
   const toggle = (u) => setIds((cur) => (cur.includes(u) ? cur.filter((x) => x !== u) : [...cur, u]));
-  const attendees = everyone.filter((p) => ids.includes(p.user_id));
+  // Who it's for decides who is invited: the team's people now, everyone, or the people chosen.
+  const onTeamNow = (ctx.teamMembers ?? []).filter((m) => m.team_id === f.team_id && !m.left_on).map((m) => m.user_id);
+  const attendees = f.audience === 'org' ? everyone
+    : f.audience === 'team' ? everyone.filter((p) => onTeamNow.includes(p.user_id))
+      : everyone.filter((p) => ids.includes(p.user_id));
   const dayPicker = ['weekly', 'biweekly'].includes(f.repeats) ? 'weekday' : ['monthly', 'quarterly', 'yearly'].includes(f.repeats) ? 'monthday' : null;
 
   async function save() {
     if (!f.system_category_id) return toast('Pick the system it runs.');
     if (!f.name.trim()) return toast('Give the rhythm a name.');
-    if (!ids.length) return toast('Add its attendees.');
-    if (f.facilitator_id && !ids.includes(f.facilitator_id)) return toast('The facilitator should be an attendee.');
+    if (f.audience === 'team' && !f.team_id) return toast('Pick the team it is for.');
+    if (f.audience === 'people' && !ids.length) return toast('Add its people.');
+    if (f.facilitator_id && !attendees.some((p) => p.user_id === f.facilitator_id)) return toast('The facilitator should be one of its people.');
     setBusy(true);
     try {
       const rows = agenda.map(leadOf).map((l) => ({ ritual_id: l.ritual_id, part: l.part, lead_user_id: l.lead_user_id || null, delay_minutes: l.part === 'meeting' ? null : l.delay_minutes }));
-      const saved = await saveRhythm(ctx.org.id, { ...f, name: f.name.trim(), on_day: dayPicker ? Number(f.on_day) : null }, ids, rows);
+      const saved = await saveRhythm(ctx.org.id, { ...f, name: f.name.trim(), on_day: dayPicker ? Number(f.on_day) : null, team_id: f.audience === 'team' ? f.team_id : null },
+        f.audience === 'people' ? ids : [], rows);
       toast(initial ? 'Rhythm saved.' : 'Rhythm created.'); onDone(saved?.id);
     } catch (e) { toast(e.message); setBusy(false); }
   }
@@ -419,8 +432,21 @@ function RhythmForm({ ctx, initial = null, toast, onClose, onDone }) {
       </div>
       <p className="meta">Times are Mountain time.{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null }) ?? '') || 'none'}.` : ''}</p>
 
-      <label className="fl">Attendees</label>
-      <div className="tagrow">{everyone.map((p) => <button key={p.user_id} type="button" className="pill" aria-pressed={ids.includes(p.user_id)} onClick={() => toggle(p.user_id)}>{p.display_name}</button>)}</div>
+      <label className="fl">Who it's for</label>
+      <div className="tagrow">{FOR.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.audience === v} onClick={() => set('audience', v)}>{t}</button>)}</div>
+      {f.audience === 'team' && (
+        <>
+          <select className="field" style={{ marginTop: 6 }} value={f.team_id} onChange={(e) => set('team_id', e.target.value)} aria-label="Which team">
+            <option value="">Pick the team</option>
+            {ctx.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <p className="meta">Whoever is on the team is invited, from the day they join. {attendees.length ? `Now: ${attendees.map((p) => p.display_name).join(', ')}.` : 'Nobody is on it yet.'}</p>
+        </>
+      )}
+      {f.audience === 'people' && (
+        <div className="tagrow">{everyone.map((p) => <button key={p.user_id} type="button" className="pill" aria-pressed={ids.includes(p.user_id)} onClick={() => toggle(p.user_id)}>{p.display_name}</button>)}</div>
+      )}
+      {f.audience === 'org' && <p className="meta">Everyone in {ctx.org.name} is invited, such as an all-hands.</p>}
       <div className="tworow">
         <div>
           <label className="fl" htmlFor="rh-fac">Facilitator</label>
@@ -431,7 +457,7 @@ function RhythmForm({ ctx, initial = null, toast, onClose, onDone }) {
         <div>
           <label className="fl" htmlFor="rh-scribe">Scribe</label>
           <select id="rh-scribe" className="field" value={f.scribe} onChange={(e) => set('scribe', e.target.value)}>
-            <option value="facilitator">Same as the facilitator</option><option value="rotate">Rotates through the attendees</option><option value="fixed">One person</option>
+            <option value="facilitator">Same as the facilitator</option><option value="rotate">Rotates through its people</option><option value="fixed">One person</option>
           </select>
           {f.scribe === 'fixed' && (
             <select className="field" style={{ marginTop: 6 }} value={f.scribe_id} onChange={(e) => set('scribe_id', e.target.value)} aria-label="Scribe">
