@@ -23,7 +23,7 @@ import { useListTools, MoreButton, searchable, behaviorWords } from '../componen
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER, FILTER_GROUPS, filterName } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 
@@ -1130,7 +1130,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
             <React.Fragment key={g}>
               <span className="tg">{g}</span>
               {FILTERS.filter((x) => x.group === g).map((x) => (
-                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={x.about} onClick={() => pickBuiltIn(x.key)}>{x.name}</button>
+                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org))} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
               ))}
             </React.Fragment>
           ))}
@@ -1145,13 +1145,13 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           )}
         </div>
         <p className="meta">
-          {chosenCustom ? <>{chosenCustom.purpose || `Based on ${filterName(chosenCustom.base)}.`} {(ctx.canEdit || chosenCustom.created_by === ctx.userId) && <button type="button" className="xlink" onClick={() => setFilterEdit(chosenCustom)}>Edit this filter</button>}</> : FILTER[f.filter]?.about}
+          {chosenCustom ? <>{chosenCustom.purpose || `Based on ${filterName(chosenCustom.base, labelsFor(ctx.org))}.`} {(ctx.canEdit || chosenCustom.created_by === ctx.userId) && <button type="button" className="xlink" onClick={() => setFilterEdit(chosenCustom)}>Edit this filter</button>}</> : filterAbout(f.filter, labelsFor(ctx.org))}
         </p>
         {st.view && (
           <p className="meta savedview">Shows the list as it was set in Execute{st.view.q ? `, searching "${st.view.q}"` : ''}{Object.keys(st.view.filters ?? {}).length ? `, with ${Object.entries(st.view.filters).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}.{' '}
             <button type="button" className="xlink" onClick={() => { const { view, ...rest } = st; set('settings', rest); }}>Clear the saved view</button></p>
         )}
-        <FilterSettings filter={f.filter} st={st} setting={setting} />
+        <FilterSettings filter={f.filter} st={st} setting={setting} labels={labelsFor(ctx.org)} />
         <div className="tworow">
           <div>
             <label className="fl" htmlFor="rit-min">Suggested run time, minutes</label>
@@ -1198,7 +1198,7 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
     } catch (e) { toast(e.message); setBusy(false); }
   }
   async function drop() {
-    if (!(await confirmAction({ title: `Delete the filter "${f.name}"?`, body: using.length ? `${using.length} ${using.length === 1 ? 'ritual uses' : 'rituals use'} it; they go back to ${filterName(f.base)}.` : 'No ritual uses it.' }))) return;
+    if (!(await confirmAction({ title: `Delete the filter "${f.name}"?`, body: using.length ? `${using.length} ${using.length === 1 ? 'ritual uses' : 'rituals use'} it; they go back to ${filterName(f.base, labelsFor(ctx.org))}.` : 'No ritual uses it.' }))) return;
     try { await deleteRitualFilter(f.id); await ctx.reload(); toast('Filter deleted.'); onSaved(false); }
     catch (e) { toast(e.message); }
   }
@@ -1217,10 +1217,10 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
       <label className="fl">Starts from</label>
       <div className="filtertiles">
         {FILTER_BASES.map((k) => (
-          <button key={k} type="button" className="ftile" aria-pressed={f.base === k} title={FILTER[k].about} onClick={() => setF({ ...f, base: k })}>{FILTER[k].name}</button>
+          <button key={k} type="button" className="ftile" aria-pressed={f.base === k} title={filterAbout(k, labelsFor(ctx.org))} onClick={() => setF({ ...f, base: k })}>{filterName(k, labelsFor(ctx.org))}</button>
         ))}
       </div>
-      <FilterSettings filter={f.base} st={f.settings} setting={setting} />
+      <FilterSettings filter={f.base} st={f.settings} setting={setting} labels={labelsFor(ctx.org)} />
       {EXECUTE_LIST.has(f.base) && (
         <>
           <label className="fl" htmlFor="flt-q">Only rows that mention, optional</label>
@@ -1237,7 +1237,7 @@ const EXECUTE_LIST = new Set(['measures', 'rocks', 'issues', 'commitments', 'hea
 const linesOf = (text) => String(text ?? '').split('\n');
 
 /** The few settings each filter keeps on its ritual. */
-function FilterSettings({ filter, st, setting }) {
+function FilterSettings({ filter, st, setting, labels }) {
   const room = (
     <select className="field inline" value={st.owners ?? (st.owners_in_room === false ? 'all' : 'room')} onChange={(e) => setting('owners', e.target.value)} aria-label="Whose rows, in a session from a rhythm">
       <option value="all">Everyone's</option><option value="invited">Owners invited</option><option value="room">Owners in the room</option>
@@ -1248,7 +1248,7 @@ function FilterSettings({ filter, st, setting }) {
       <div className="tagrow">{room}
         {filter === 'rocks' && <label className="toggle small"><input type="checkbox" checked={st.open_only !== false} onChange={(e) => setting('open_only', e.target.checked)} /> Open rocks only</label>}
         {filter === 'commitments' && (
-          <select className="field inline" value={st.due ?? 'since_last'} onChange={(e) => setting('due', e.target.value)} aria-label="Which commitments">
+          <select className="field inline" value={st.due ?? 'since_last'} onChange={(e) => setting('due', e.target.value)} aria-label={`Which ${labels.commitment.many.toLowerCase()}`}>
             <option value="since_last">Due since the last session</option><option value="today">Due today or overdue</option><option value="open">Every open one</option>
           </select>
         )}
