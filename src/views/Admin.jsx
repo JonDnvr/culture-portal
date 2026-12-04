@@ -1363,9 +1363,19 @@ function ItemNames({ ctx, toast }) {
     try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute is on for this organization.' : 'Execute is off for this organization.'); }
     catch (e) { toast(e.message); }
   };
+  const toggleRhythms = async (on) => {
+    try { await updateOrganization(org.id, { rhythms_enabled: on }); await refreshOrgs(); toast(on ? 'Rhythms are on for this organization.' : 'Rhythms are off for this organization.'); }
+    catch (e) { toast(e.message); }
+  };
 
   return (
     <div className="panel">
+      {ctx.isSuper && (
+        <label className="toggle" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggleRhythms(e.target.checked)} />
+          <span><b>Rhythms are on for this organization.</b> Only the super user sees this. On, Practice gets a Rhythms tab: systems run on a schedule for a set of attendees.</span>
+        </label>
+      )}
       {ctx.isSuper && (
         <label className="toggle" style={{ marginBottom: 12 }}>
           <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggleExecute(e.target.checked)} />

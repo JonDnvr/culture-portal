@@ -19,7 +19,7 @@ function periodData(orgId, fresh) {
 }
 
 /** Measures, rocks and strategy read the period data, as Execute does. */
-export default function PeriodList({ ctx, k, st }) {
+export default function PeriodList({ ctx, k, st, ownerOk = () => true }) {
   const [data, setData] = useState(EMPTY_DATA);
   const [measure, setMeasure] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -27,7 +27,7 @@ export default function PeriodList({ ctx, k, st }) {
   const reload = (fresh = true) => periodData(ctx.org.id, fresh).then(setData).catch(() => setData(EMPTY_DATA));
   useEffect(() => { reload(false); }, [ctx.org.id]);
   const view = st.view ?? null;
-  const whose = (o, c) => !view?.scope || view.scope === 'all' || o === ctx.userId || c === ctx.userId;
+  const whose = (o, c) => ownerOk(o) && (!view?.scope || view.scope === 'all' || o === ctx.userId || c === ctx.userId);
   return (
     <>
       {k === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasure} view={view} whose={whose} />}
