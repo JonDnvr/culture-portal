@@ -1,15 +1,8 @@
 /**
- * One import point for every view. With no VITE_SUPABASE_URL set, the app
- * runs entirely in the browser against lib/local.js. Set the two Supabase
- * variables in .env and the same calls go to Postgres instead, with row level
- * security doing the enforcing. No view code changes either way.
+ * One import point for every view. Calls go to Supabase, with row level
+ * security doing the enforcing.
  */
-import * as local from './local.js';
-import * as remote from './supabase.js';
-
-export const IS_LOCAL = !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-const impl = IS_LOCAL ? local : remote;
+import * as impl from './supabase.js';
 
 /* auth: email and password in both modes, one organization per person */
 export const getSession = (...a) => impl.getSession(...a);
@@ -39,10 +32,7 @@ export const declineRequest = (...a) => impl.declineRequest(...a);
 export const requestPasswordReset = (...a) => impl.requestPasswordReset(...a);
 export const resetPassword = (...a) => impl.resetPassword(...a);
 export const clearExampleContent = (...a) => impl.clearExampleContent(...a);
-export const listOutbox = (...a) => impl.listOutbox(...a);
 
-/* local mode only */
-export const resetLocalData = () => (IS_LOCAL ? local.resetLocalData() : undefined);
 
 /* organizations and content */
 export const listMyOrganizations = (...a) => impl.listMyOrganizations(...a);
@@ -83,10 +73,7 @@ export const setOrgLogo = (...a) => impl.setOrgLogo(...a);
 export const getPlatformPricing = (...a) => impl.getPlatformPricing(...a);
 export const setPlatformPricing = (...a) => impl.setPlatformPricing(...a);
 export const setMemberActive = (...a) => impl.setMemberActive(...a);
-/* local demo only: a clock to move forward and a card that can decline */
-export const advanceClock = (...a) => (IS_LOCAL ? local.advanceClock(...a) : Promise.resolve(null));
-export const setCardFails = (...a) => (IS_LOCAL ? local.setCardFails(...a) : Promise.resolve(null));
-export const billingToday = () => (IS_LOCAL ? local.today() : new Date().toISOString().slice(0, 10));
+export const billingToday = () => new Date().toISOString().slice(0, 10);
 export const applySystemToBehaviors = (...a) => impl.applySystemToBehaviors(...a);
 export const setRitualBehaviors = (...a) => impl.setRitualBehaviors(...a);
 // R6, hosted only: local mode (legacy) has no rituals in systems and skips these.
@@ -203,11 +190,11 @@ export const listMyFluencyMarks = (...a) => impl.listMyFluencyMarks(...a);
 export const markFluency = (...a) => impl.markFluency(...a);
 
 /* Miles, the coach (server only) */
-export const askMiles = (...a) => remote.askMiles(...a);
-export const listMilesThreads = (...a) => remote.listMilesThreads(...a);
-export const getMilesThread = (...a) => remote.getMilesThread(...a);
-export const rateMilesMessage = (...a) => remote.rateMilesMessage(...a);
-export const getAiUsage = (...a) => remote.getAiUsage(...a);
+export const askMiles = (...a) => impl.askMiles(...a);
+export const listMilesThreads = (...a) => impl.listMilesThreads(...a);
+export const getMilesThread = (...a) => impl.getMilesThread(...a);
+export const rateMilesMessage = (...a) => impl.rateMilesMessage(...a);
+export const getAiUsage = (...a) => impl.getAiUsage(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {

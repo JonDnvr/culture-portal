@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import {
-  IS_LOCAL, choosePlan, startTrial, addPaymentMethod, manageBilling, cancelSubscription, resumeSubscription,
-  setOverride, setBillingStatus, setBillingRates, advanceClock, setCardFails
+  choosePlan, startTrial, addPaymentMethod, manageBilling, cancelSubscription, resumeSubscription,
+  setOverride, setBillingStatus, setBillingRates
 } from '../lib/api.js';
 import {
   billingNotices, PLAN_INFO, STATUS_LABEL, STATUS_TONE, OVERRIDE_LABEL,
   money, longDate, addDays, rateFor, TRIAL_DAYS, GRACE_DAYS
 } from '../lib/billing.js';
-import { Tag, Modal, confirmAction } from '../components/ui.jsx';
+import { Tag, confirmAction } from '../components/ui.jsx';
 
 
 const EVENT_LABEL = {
@@ -74,7 +74,6 @@ export function StatusLine({ billing }) {
 export function ChampionBilling({ ctx, billing, events, reload, toast }) {
   const { org, role, isSuper, refreshOrgs } = ctx;
   const [cycle, setCycle] = useState(billing.cycle ?? 'monthly');
-  const [checkout, setCheckout] = useState(false);
   const canAct = role === 'champion' || isSuper;
   const s = billing.state;
   const notices = billingNotices(billing.org ?? org, billing.today);
@@ -115,7 +114,6 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
   }
 
   async function payment() {
-    if (IS_LOCAL) { setCheckout(true); return; }
     try { await addPaymentMethod(org.id); } catch (e) { toast(e.message); }
   }
 
@@ -226,7 +224,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
                     {billing.has_payment_method ? 'Update card' : 'Add a payment method'}
                   </button>
                 )}
-                {canAct && !IS_LOCAL && billing.has_payment_method && (
+                {canAct && billing.has_payment_method && (
                   <button className="btn ghost small" onClick={() => manageBilling(org.id).catch((e) => toast(e.message))}>Invoices and receipts</button>
                 )}
               </div>
@@ -258,11 +256,6 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
 
       <BillingHistory events={events} />
 
-      {checkout && (
-        <DemoCheckout org={billing.org ?? org} billing={billing} toast={toast}
-          onClose={() => setCheckout(false)}
-          onDone={async () => { setCheckout(false); await after('Payment method saved.'); }} />
-      )}
     </>
   );
 }
@@ -283,55 +276,6 @@ function BillingHistory({ events }) {
         ))}
       </div>
     </section>
-  );
-}
-
-/**
- * Local stand-in for Stripe Checkout, so the flow can be walked through
- * without a server. The hosted build goes to Stripe's own page instead.
- */
-function DemoCheckout({ org, billing, toast, onClose, onDone }) {
-  const [card, setCard] = useState('4242 4242 4242 4242');
-  const [fails, setFails] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const s = billing.state;
-  const price = rateFor(org);
-  const firstDay = s.status === 'trial' ? addDays(s.until, 1) : billing.today;
-
-  async function save() {
-    const digits = card.replace(/\D/g, '');
-    if (digits.length < 12) return toast('Enter a card number. The demo accepts 4242 4242 4242 4242.');
-    setBusy(true);
-    try { await addPaymentMethod(org.id, { last4: digits.slice(-4), fails }); onDone(); }
-    catch (e) { toast(e.message); setBusy(false); }
-  }
-
-  return (
-    <Modal title="Stripe Checkout (demo)" onClose={onClose}
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : s.status === 'trial' ? 'Save card' : 'Pay and subscribe'}</button>
-      </>}>
-      <p className="meta">
-        In the live portal this is Stripe's own secure page. It collects the card and the billing
-        address, and Stripe calculates sales tax from that address.
-      </p>
-      <div className="stripebox">
-        <div className="srow"><span>{PLAN_INFO[org.plan]?.name}, billed {org.billing_cycle}</span><span>{money(price)}</span></div>
-        <div className="srow"><span>Sales tax</span><span>Calculated by Stripe</span></div>
-        <div className="srow total">
-          <span>{s.status === 'trial' ? `Due today` : 'Due today, plus tax'}</span>
-          <span>{s.status === 'trial' ? '$0' : money(price)}</span>
-        </div>
-        {s.status === 'trial' && <div className="meta">First charge on {longDate(firstDay)}, then every {org.billing_cycle === 'yearly' ? 'year' : 'month'}.</div>}
-      </div>
-      <label className="fl">Card number</label>
-      <input type="text" value={card} onChange={(e) => setCard(e.target.value)} inputMode="numeric" />
-      <label className="toggle" style={{ marginTop: 10 }}>
-        <input type="checkbox" checked={fails} onChange={(e) => setFails(e.target.checked)} />
-        <span className="meta" style={{ margin: 0 }}>Demo only: use a card that will decline, to see the grace period.</span>
-      </label>
-    </Modal>
   );
 }
 
@@ -465,29 +409,6 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
           </div>
         </div>
       </section>
-
-      {IS_LOCAL && (
-        <section>
-          <div className="demobox">
-            <label className="fl">Demo clock. Local only: move today forward to watch trials end, renewals charge and notices go out.</label>
-            <div className="btnrow" style={{ marginTop: 6 }}>
-              <span className="meta" style={{ margin: 0, alignSelf: 'center' }}>Today is {longDate(billing.today)}{billing.clock_offset ? ` (${billing.clock_offset} days ahead)` : ''}</span>
-              {[1, 7, 30].map((d) => (
-                <button key={d} className="btn ghost small" onClick={async () => { await advanceClock(d); await after(`Moved ahead ${d} day${d > 1 ? 's' : ''}.`); }}>+{d} day{d > 1 ? 's' : ''}</button>
-              ))}
-              {billing.clock_offset !== 0 && (
-                <button className="btn ghost small" onClick={async () => { await advanceClock(null); await after('Back to the real date.'); }}>Back to today</button>
-              )}
-              {billing.has_payment_method && (
-                <button className="btn ghost small" onClick={async () => { await setCardFails(org.id, !billing.card_fails); await after(billing.card_fails ? 'The card works again.' : 'The card will now decline.'); }}>
-                  {billing.card_fails ? 'Make the card work' : 'Make the card decline'}
-                </button>
-              )}
-            </div>
-            <p className="meta">Emails the portal would send show in the Email outbox on this organization's Admin page.</p>
-          </div>
-        </section>
-      )}
 
       <BillingHistory events={events} />
     </>

@@ -4,11 +4,8 @@ A multi-organization culture portal: each organization publishes its purpose, va
 numbered behaviors, the systems that reinforce them, the rituals that carry them, and
 the measurement that says whether any of it is holding.
 
-It runs two ways from the same code. **Local mode** needs no server, no account and
-no network: everything is stored in the browser. **Hosted mode** puts the same calls
-against Supabase (Postgres, auth, storage, edge functions), with row level security
-doing the enforcing. `src/lib/api.js` picks between them based on whether
-`VITE_SUPABASE_URL` is set, and no view code changes either way.
+It runs on Supabase (Postgres, auth, storage, edge functions), with row level security
+doing the enforcing. Every view calls through `src/lib/api.js`.
 
 The front end is Vite and React, so it also runs as-is in Bolt, StackBlitz, Vercel or
 Netlify.
@@ -21,8 +18,7 @@ The sign-in page is Horizon Line Group's front door: the pitch for a prospect on
 and three tabs on the right. It can sit in an iframe on horizonlinegroup.com; framed, its
 buttons open the portal full size.
 
-- **Sign in.** Forgot password sits under the sign-in button. Hosted mode uses Supabase's
-  reset email. Local mode shows a six-digit code on screen, since it has no mail server.
+- **Sign in.** Forgot password sits under the sign-in button and uses Supabase's reset email.
 - **Start a free trial.** Organization name, the champion's name and email, and a password.
   It creates the organization, makes that person its culture champion, and seeds example
   content: three values, three behaviors each carrying its 6Cs and built into a system,
@@ -56,49 +52,17 @@ Sign in as the champion of an organization and you will see only that organizati
 Sign in as the super user and the left rail gains an organization switcher, and Admin
 gains an Organizations section for standing up a new client.
 
-### A word on local-mode passwords
-
-Local mode stores a salted SHA-256 hash rather than the password itself, which keeps
-credentials out of the source, but a browser store cannot keep a secret from whoever is
-at the keyboard, and every tenant's rows sit in the same store. **Local mode is for
-demonstration only.** The real boundary is hosted mode, where Postgres row level
-security enforces the same rules server-side and the app cannot bypass them.
-
-Two follow-ups worth doing before this holds anyone's real data: change the super user
-password, since it has been shared in a chat transcript, and set up hosted mode for
-anything beyond a demo.
-
-## Run it locally, right now
-
-Fastest, no tooling at all:
-
-    open dist-single/culture-portal.html
-
-That file is the whole application inlined into one HTML document. Double-click it and
-sign in with one of the seeded accounts. The super user can use "Reset demo data" in the
-left rail to restore the seeded organizations, people and content.
-
-With Node, for live editing:
+## Run it locally
 
     npm install
-    npm run dev
+    npx vite --mode staging
 
-Leave `.env` out entirely and the app stays in local mode. To rebuild the standalone
-file after a change:
-
-    npm run build:single
-
-**Local mode limits.** Data lives in this one browser's localStorage, roughly 5 MB, so
-attachments over 2 MB are recorded by name without their contents. Sharing a story
-opens your own mail client with the message written, since there is no server to send
-from. The seeded pulse history is sample answers until people rate for real. Nothing is shared between
-people, and the tenant separation is enforced by the app rather than by a server; that
-is what hosted mode is for.
+`.env.staging` points the app at the staging Supabase project. `npm run seed` loads an
+organization's starter content from `scripts/seed-data.json`.
 
 ## Structure
 
 ```
-dist-single/culture-portal.html  the whole app in one file, no server needed
 supabase/
   schema.sql                     tables, views, row level security, storage bucket
   functions/share-story/         emails a story with signed attachment links
@@ -177,8 +141,8 @@ src/
 6. **Deploy it.** Cloudflare Pages is the intended host: build command `npm run build`,
    output directory `dist`, and the two `VITE_` variables in the project settings.
    `public/_redirects` and `public/_headers` ship with the repository and handle deep
-   links, the content security policy and caching. Setting the two variables is also what
-   switches the build from local mode to hosted mode, so there is no flag to forget.
+   links, the content security policy and caching. A build with no variables set uses the
+   production project's public values from `vite.config.js`.
    DEPLOYMENT.md walks through the whole thing.
 
 ## How tenancy is enforced in Postgres
@@ -327,9 +291,6 @@ The rules are in `src/lib/billing.js`. `access_state` in `supabase/schema.sql` a
 - **Arrangements.** The super user can mark an organization "Invoiced outside Stripe" or
   "Expiration extended" through a date. That wins over anything Stripe reports. The pilots
   start that way.
-
-**Local mode** simulates Stripe: a demo checkout, a card that can be set to decline, and a
-demo clock under Super admin to move today forward and watch it all play out.
 
 Setup is in **DEPLOYMENT.md**.
 
