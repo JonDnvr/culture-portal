@@ -54,11 +54,14 @@ export default function Cadence({ ctx }) {
   // Four tabs. Older links (Rituals, Systems, Rhythms, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.
-  const [pbShow, setPbShow] = useState(hint?.tab === 'rituals' ? 'rituals' : 'systems');
+  // Playbook's Show: systems, rituals, or both (both to start).
+  const [pbShow, setPbShow] = useState(hint?.tab === 'rituals' ? { systems: false, rituals: true }
+    : hint?.tab === 'systems' ? { systems: true, rituals: false } : { systems: true, rituals: true });
   const setTab = (t) => {
     const n = tabFor(t);
     window.__cpCadenceTab = n; setTabState(n); setOnly(null);
-    if (t === 'rituals' || t === 'systems') setPbShow(t);
+    if (t === 'rituals') setPbShow({ systems: false, rituals: true });
+    if (t === 'systems') setPbShow({ systems: true, rituals: false });
   };
   const show = (t, o) => { setTab(t); setOnly(o); window.scrollTo(0, 0); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
@@ -99,7 +102,6 @@ export default function Cadence({ ctx }) {
  */
 function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow }) {
   const fl = usePlaybookFilters(initialBehavior);
-  const systems = fl.showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
   return (
     <section>
       <div className="sectionhead">
@@ -110,26 +112,17 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
         value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
         categories={ctx.showCats ? ctx.categories : null} category={fl.category} setCategory={fl.setCategory}
         q={fl.q} setQ={fl.setQ} noun="rituals and systems"
-        onClear={Object.assign(() => fl.setSystem(ALL), { extra: fl.system !== ALL })}
         extra={
           <>
-            <select className="field inline" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Show">
-              <option value="systems">Show: by system</option>
-              <option value="rituals">Show: every ritual, A to Z</option>
-            </select>
-            <select className="field inline" value={fl.system} onChange={(e) => fl.setSystem(e.target.value)} aria-label="Filter by system">
-              <option value={ALL}>System: all</option>
-              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <span className="meta">Show</span>
+            <label className="toggle small"><input type="checkbox" checked={mode.systems} onChange={(e) => setMode({ ...mode, systems: e.target.checked })} /> Systems</label>
+            <label className="toggle small"><input type="checkbox" checked={mode.rituals} onChange={(e) => setMode({ ...mode, rituals: e.target.checked })} /> Rituals</label>
             <label className="toggle small"><input type="checkbox" checked={fl.showArchived} onChange={(e) => fl.setShowArchived(e.target.checked)} /> Archived</label>
           </>
         } />
-      {mode === 'systems' ? (
-        <>
-          <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} />
-          {!only?.ids && fl.system === ALL && <Rituals ctx={ctx} filters={fl} embedded loose onShow={onShow} />}
-        </>
-      ) : <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} />}
+      {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} />}
+      {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} />}
+      {!mode.systems && !mode.rituals && <p className="empty">Tick Systems or Rituals to see them.</p>}
     </section>
   );
 }
@@ -468,12 +461,14 @@ function ThisWeek({ ctx, onRhythm }) {
  * and "See more" that Recognition and Stories use.
  */
 function Sessions({ ctx, only = null, onShowAll, title = 'Session History' }) {
-  const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior } = ctx;
-  const [kind, setKind] = useState(ALL);
+  const { behaviors, values, categories, teams, activity, openRecord, openBehavior } = ctx;
+  // Show: system sessions, ritual runs, or both.
+  const [shows, setShows] = useState({ systems: true, rituals: true });
+  const kind = shows.systems && shows.rituals ? ALL : shows.systems ? 'system' : shows.rituals ? 'ritual' : 'none';
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
-  const [system, setSystem] = useState(ALL);
+  const system = ALL;
   const [editing, setEditing] = useState(null);
   const toast = useToast();
   const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
@@ -489,6 +484,7 @@ function Sessions({ ctx, only = null, onShowAll, title = 'Session History' }) {
     const bs = (it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean);
     // An included ritual shows on its session's row, except when listing rituals.
     if (it.parent_id && kind !== 'ritual' && listed.has(it.parent_id)) return false;
+    if (kind === 'none') return false;
     if (kind === 'ritual' && isSystem(it)) return false;
     if (kind === 'system' && !isSystem(it)) return false;
     if (system !== ALL && (it.system_category_id ?? it.system?.id) !== system) return false;
@@ -520,18 +516,12 @@ function Sessions({ ctx, only = null, onShowAll, title = 'Session History' }) {
         value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
         categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
         q={tools.q} setQ={tools.setQ} noun="sessions" shown={tools.total} total={activity.iterations.length}
-        onClear={Object.assign(() => { setSystem(ALL); setKind(ALL); }, { extra: system !== ALL || kind !== ALL })}
+        onClear={Object.assign(() => setShows({ systems: true, rituals: true }), { extra: kind !== ALL })}
         extra={
           <>
-            <select className="field inline" value={kind} aria-label="Show"
-              onChange={(e) => { setKind(e.target.value); if (e.target.value === 'ritual') setSystem(ALL); }}>
-              <option value={ALL}>Show: all</option><option value="ritual">Rituals</option><option value="system">Systems</option>
-            </select>
-            <select className="field inline" value={system} disabled={kind === 'ritual'} aria-label="Filter by system"
-              onChange={(e) => { setSystem(e.target.value); if (e.target.value !== ALL) setKind('system'); }}>
-              <option value={ALL}>System: all</option>
-              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <span className="meta">Show</span>
+            <label className="toggle small"><input type="checkbox" checked={shows.systems} onChange={(e) => setShows({ ...shows, systems: e.target.checked })} /> Systems</label>
+            <label className="toggle small"><input type="checkbox" checked={shows.rituals} onChange={(e) => setShows({ ...shows, rituals: e.target.checked })} /> Rituals</label>
             {tools.team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} label="Whose" />}
           </>
         } />
@@ -758,7 +748,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = 
   return (
     <section>
       <div className="sectionhead">
-        <h2>{embedded ? (loose ? 'Rituals on their own' : 'Every ritual, A to Z') : 'Rituals'}</h2>
+        <h2>{embedded && loose ? 'Rituals on their own' : 'Rituals'}</h2>
         <span className="note">
           {(canEdit || ctx.canLead) && <button className="btn small" onClick={() => setModal({ kind: 'new' })}>New ritual</button>}
         </span>
