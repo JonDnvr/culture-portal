@@ -72,6 +72,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
   if (item.kind === 'rock' && item.quarter_start) bits.push(quarterLabel(item.quarter_start));
   if (item.kind === 'issue' && item.issue_type && item.issue_type !== 'blocker') bits.push(item.issue_type === 'idea' ? 'Idea' : 'Insight');
   if (item.is_draft) bits.push('draft');
+  if (item.level === 'private') bits.push('only you see it');
   return (
     <div className="row itemrow">
       <button className="itemopen" onClick={() => onOpen(item)}>
@@ -88,7 +89,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
 
 /* ------------------------------------------------------------ the editor */
 
-const LEVELS = [['person', 'Just the people on it'], ['team', 'My team'], ['org', 'Everyone in the org']];
+const LEVELS = [['private', 'Only me'], ['person', 'Just the people on it'], ['team', 'My team'], ['org', 'Everyone in the org']];
 
 /**
  * Create or edit any item. `seed` fills a new one: { kind, parent_id,
@@ -131,6 +132,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
     if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
     if (f.kind === 'commitment' && !f.due_on) { setErr('A commitment needs a date.'); return; }
+    if (f.level === 'private' && f.owner_id !== ctx.userId) { setErr('Only me works for something you own. Pick who can see it.'); return; }
     if (f.kind === 'rock' && !f.initiative_id && !f.theme_id && themes.length) { setErr(`Pick the ${labels.initiative.one.toLowerCase()} or ${labels.theme.one.toLowerCase()} this moves.`); return; }
     setBusy(true);
     try {
@@ -321,9 +323,12 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
       <label className="fl" htmlFor="it-level">Who can see it</label>
       <select id="it-level" className="field" value={f.level} onChange={set('level')}>
-        {LEVELS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        {LEVELS.filter(([v]) => v !== 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId) || f.level === 'private')
+          .map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
-      <p className="meta">Admins, the champion, and leaders on the owner's team always can.</p>
+      <p className="meta">{f.level === 'private'
+        ? 'Nobody else sees it: not admins, the champion or leaders. It still counts toward your own record.'
+        : "Admins, the champion, and leaders on the owner's team always can."}</p>
 
       <label className="fl">{f.kind === 'issue' ? 'Description' : 'Details'}, optional</label>
       <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}
