@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm } from '../lib/api.js';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp } from '../lib/api.js';
 import { Modal, Tag, useToast, confirmAction } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
-import { REPEATS, WEEKDAYS, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays } from '../lib/rhythm.js';
+import { REPEATS, WEEKDAYS, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
@@ -44,7 +44,7 @@ export default function Rhythms({ ctx, only, onShowAll }) {
       {!rhythms.length && <div className="empty">No rhythms yet.{ctx.canLead ? ' New rhythm sets one up from any system.' : ''}</div>}
       {rhythms.map((r) => {
         const sys = (ctx.allSystems ?? ctx.systems).find((s) => s.id === r.system_category_id);
-        const next = nextOccurrence(r);
+        const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
         const held = heldStreak(r, ctx.activity?.iterations ?? []);
         return (
           <div key={r.id} className="placement sys">
@@ -85,7 +85,7 @@ function RhythmPage({ ctx, r, onBack }) {
   const sessions = sessionsOf(ctx, r);
   const ids = new Set(sessions.map((s) => s.id));
   const raised = (ctx.items ?? []).filter((i) => ids.has(i.source_iteration_id));
-  const next = nextOccurrence(r);
+  const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
   const held = heldStreak(r, ctx.activity?.iterations ?? []);
   const scribe = nextScribe(r, ctx.activity?.iterations ?? []);
   const canRun = canRunRhythm(ctx, r);
@@ -130,6 +130,7 @@ function RhythmPage({ ctx, r, onBack }) {
       <div className="tabs sub">
         <button className="tab" aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Next session</button>
         <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions ({sessions.length})</button>
+        <button className="tab" aria-pressed={tab === 'attendance'} onClick={() => setTab('attendance')}>Attendance</button>
         <button className="tab" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>Items raised ({raised.length})</button>
       </div>
 
@@ -183,6 +184,8 @@ function RhythmPage({ ctx, r, onBack }) {
         </div>
       ) : <div className="empty">No sessions run yet.</div>)}
 
+      {tab === 'attendance' && <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />}
+
       {tab === 'items' && (raised.length
         ? <div className="rowlist">{raised.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
         : <div className="empty">Nothing raised in its sessions yet.</div>)}
@@ -199,6 +202,151 @@ function RhythmPage({ ctx, r, onBack }) {
       {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={() => { setEditing(false); ctx.reload(); }} />}
       {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
     </section>
+  );
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SESSION_MARKS = ['present', 'late', 'early', 'absent_notice', 'absent', 'invited'];
+
+/**
+ * Attendance: each attendee down the side, each session date across, newest at
+ * the right. A session run is marked here, late, left early or absent; a date
+ * still to come shows RSVPs. Set by hand until Live mode and email set them.
+ */
+function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
+  const [data, setData] = useState(null);
+  const [menu, setMenu] = useState(null);         // { d, u, it, x, y }
+  const scroller = useRef(null);
+  const today = todayISO();
+  const iterIds = sessions.map((it) => it.id).join(',');
+  const load = () => listRhythmAttendance(r.id, sessions.map((it) => it.id)).then(setData).catch((e) => { toast(e.message); setData({ people: [], rsvps: [] }); });
+  useEffect(() => { load(); }, [r.id, iterIds]);
+  useEffect(() => { if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth; }, [data]);
+
+  const byDay = new Map();
+  for (const it of [...sessions].sort((a, b) => String(a.held_at).localeCompare(String(b.held_at)))) byDay.set(sessionDay(it), it);
+  const dates = useMemo(() => {
+    const from = r.starts_on && r.starts_on > addDays(today, -365) ? r.starts_on : addDays(today, -365);
+    const set = new Set([...occurrences(r, from, today), ...byDay.keys()]);
+    const next = r.paused_at ? null : nextOccurrence(r, addDays(today, 1));
+    if (next) { set.add(next); const after = nextOccurrence(r, addDays(next, 1)); if (after && r.repeats !== 'daily' && r.repeats !== 'weekdays') set.add(after); }
+    return [...set].sort();
+  }, [r, iterIds, today]);
+
+  if (!data) return <p className="meta">Loading attendance…</p>;
+  const mark = new Map(data.people.map((x) => [`${x.iteration_id}|${x.user_id}`, x.status]));
+  const rsvp = new Map(data.rsvps.map((x) => [`${x.on_date}|${x.user_id}`, x.response]));
+  const current = (r.people ?? []).slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((p) => p.user_id);
+  const former = [...new Set(data.people.map((x) => x.user_id))].filter((u) => !current.includes(u))
+    .sort((a, b) => personName(ctx, a).localeCompare(personName(ctx, b)));
+  const rows = [...current, ...former];
+
+  const cell = (d, u) => {
+    const it = byDay.get(d);
+    if (it) {
+      const st = mark.get(`${it.id}|${u}`);
+      if (!st) return 'notinvited';
+      if (st === 'invited') return rsvp.get(`${d}|${u}`) ?? 'invited';
+      return st;
+    }
+    const rs = rsvp.get(`${d}|${u}`);
+    if (d >= today) return rs ?? (current.includes(u) ? 'norsvp' : 'notinvited');
+    return 'notheld';
+  };
+  const canSet = (d, u) => {
+    const it = byDay.get(d);
+    if (it) return canRun || ctx.canEdit || it.recorded_by === ctx.userId;
+    return d >= today && (canRun || u === ctx.userId);
+  };
+  const rate = (u) => {
+    const marked = dates.map((d) => byDay.get(d) && cell(d, u)).filter((v) => v && !['notinvited', 'invited', 'accepted', 'declined'].includes(v));
+    if (!marked.length) return null;
+    return Math.round((100 * marked.filter((v) => IN_ROOM.includes(v)).length) / marked.length);
+  };
+
+  async function choose(value) {
+    const { d, u } = menu;
+    const it = byDay.get(d);
+    setMenu(null);
+    try {
+      if (it) await setSessionPerson(it.id, u, value);
+      else await setRsvp(r.id, d, u, value);
+      await load();
+    } catch (e) { toast(e.message); }
+  }
+
+  // Year and month header groups.
+  const groups = (key) => dates.reduce((a, d) => {
+    const k = key(d);
+    if (a.length && a[a.length - 1].k === k) a[a.length - 1].n += 1; else a.push({ k, n: 1 });
+    return a;
+  }, []);
+  const years = groups((d) => d.slice(0, 4));
+  const months = groups((d) => d.slice(0, 7));
+  const legend = ['present', 'late', 'early', 'absent_notice', 'absent', 'invited', 'accepted', 'declined', 'norsvp', 'notinvited', 'notheld'];
+
+  return (
+    <div className="attend">
+      <div className="attlegend">
+        {legend.map((k) => <span key={k}><span className={`att at-${k}`} aria-hidden="true" />{ATTEND[k]}</span>)}
+      </div>
+      {!dates.length ? <div className="empty">No session dates yet.</div> : (
+        <div className="attscroll" ref={scroller}>
+          <table className="attgrid">
+            <thead>
+              <tr><th className="attname" />{years.map((g) => <th key={g.k} colSpan={g.n} className="attyear">{g.k}</th>)}<th /></tr>
+              <tr><th className="attname" />{months.map((g) => <th key={g.k} colSpan={g.n} className="attmon">{MON[Number(g.k.slice(5)) - 1]}</th>)}<th /></tr>
+              <tr>
+                <th className="attname">Name</th>
+                {dates.map((d) => <th key={d} className={`attday${d === today ? ' today' : ''}${d > today ? ' future' : ''}`} title={fmtDate(d)}>{Number(d.slice(8))}</th>)}
+                <th className="attrate" title="Share of marked sessions in the room">In room</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((u) => {
+                const pct = rate(u);
+                return (
+                  <tr key={u}>
+                    <th className="attname" scope="row">{personName(ctx, u)}{!current.includes(u) && <span className="meta"> · former</span>}</th>
+                    {dates.map((d) => {
+                      const v = cell(d, u);
+                      const can = canSet(d, u);
+                      const label = `${personName(ctx, u)}, ${fmtDate(d)}: ${ATTEND[v]}`;
+                      return (
+                        <td key={d}>
+                          {can
+                            ? <button type="button" className={`att at-${v}`} title={label} aria-label={label}
+                                onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ d, u, x: b.left, y: b.bottom }); }} />
+                            : <span className={`att at-${v}`} title={label} aria-label={label} role="img" />}
+                        </td>
+                      );
+                    })}
+                    <td className="attrate">{pct == null ? '' : `${pct}%`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="meta">Sessions run from this rhythm fill in from Who's here. Click a square to set it by hand: attendance on a session that was run, an RSVP on a date to come. A date that has passed without a session shows as not held.</p>
+      {menu && (
+        <>
+          <div className="attmenuback" onClick={() => setMenu(null)} />
+          <div className="attmenu" role="menu" style={{ left: Math.min(menu.x, window.innerWidth - 220), top: Math.min(menu.y + 4, window.innerHeight - 280) }}>
+            <div className="meta attmenuhead">{personName(ctx, menu.u)} · {fmtDate(menu.d)}</div>
+            {(byDay.get(menu.d)
+              ? [...SESSION_MARKS.map((k) => [k, ATTEND[k]]), [null, 'Not invited']]
+              : [['accepted', 'RSVP accepted'], ['declined', 'RSVP declined'], [null, 'No RSVP']]
+            ).map(([k, t]) => (
+              <button key={t} type="button" role="menuitem" className="attopt" onClick={() => choose(k)}>
+                <span className={`att at-${k ?? (byDay.get(menu.d) ? 'notinvited' : 'norsvp')}`} aria-hidden="true" />{t}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

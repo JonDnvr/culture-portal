@@ -4,11 +4,12 @@ import {
   recordIteration, updateIteration,
   reorderBehaviors, createBehavior, markFluency,
   updatePlacement, removePlacement, saveSystem, setSystemAgenda,
-  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople
+  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmsThisSpan } from './Rhythms.jsx';
+import { IN_ROOM } from '../lib/rhythm.js';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
@@ -1454,11 +1455,19 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const withPeople = !!system && !!rhythm;
   const [room, setRoom] = useState(() => (withPeople ? Object.fromEntries((rhythm.people ?? []).map((p) => [p.user_id, 'present'])) : {}));
   useEffect(() => {
-    if (!initial || !withPeople) return;
+    if (!withPeople) return;
+    // A new session: anyone who declined that date starts as absent, told us.
+    if (!initial) {
+      if (scheduledFor) listRhythmAttendance(rhythm.id, []).then(({ rsvps }) => {
+        const no = rsvps.filter((x) => x.on_date === scheduledFor && x.response === 'declined').map((x) => x.user_id);
+        if (no.length) setRoom((m) => Object.fromEntries(Object.entries(m).map(([u, st]) => [u, no.includes(u) ? 'absent_notice' : st])));
+      }).catch(() => {});
+      return;
+    }
     listSessionPeople(initial.id).then((rows) => { if (rows.length) setRoom(Object.fromEntries(rows.map((x) => [x.user_id, x.status]))); }).catch(() => {});
   }, []);
   const people = withPeople
-    ? { invited: Object.keys(room), room: Object.entries(room).filter(([, st]) => st === 'present' || st === 'late').map(([u]) => u) }
+    ? { invited: Object.keys(room), room: Object.entries(room).filter(([, st]) => IN_ROOM.includes(st)).map(([u]) => u) }
     : null;
   const runByName = () => (ctx.people ?? []).find((p) => p.user_id === runBy)?.display_name ?? (runBy === ctx.userId ? org.displayName : null);
   const [files, setFiles] = useState([]);
@@ -1646,7 +1655,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           {Object.keys(room).map((u) => (
             <div key={u} className="whorow">
               <span className="grow">{(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
-              {[['present', 'Here'], ['late', 'Late'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
+              {[['present', 'Here'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
                 <button key={v} type="button" className="pill small" aria-pressed={room[u] === v} onClick={() => setRoom((m) => ({ ...m, [u]: v }))}>{t}</button>
               ))}
             </div>

@@ -275,9 +275,22 @@ function SessionRun({ ctx, it, reload }) {
         {rhythm && <> Part of <b>{rhythm.name}</b>{it.scheduled_for ? `, the session for ${new Date(`${it.scheduled_for}T12:00:00`).toLocaleDateString()}` : ''}.</>}
       </p>
       {room.length > 0 && (
-        <p className="meta">
-          In the room: {names(['present']) || 'nobody marked'}{names(['late']) ? ` · late: ${names(['late'])}` : ''}{names(['absent_notice']) ? ` · absent, told us: ${names(['absent_notice'])}` : ''}{names(['absent']) ? ` · absent: ${names(['absent'])}` : ''}. Invited: {room.length}.
-        </p>
+        <div className="recaproom">
+          {[['present', 'In the room'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
+            const who = names([st]);
+            if (!who && !['present', 'absent'].includes(st)) return null;
+            const none = !who && st === 'absent' && !names(['absent_notice']);
+            if (!who && !none && st === 'absent') return null;
+            return (
+              <div key={st} className="recaprow">
+                <span className={`att at-${st}`} aria-hidden="true" />
+                <span className="recapk">{t}</span>
+                <span>{who || (st === 'absent' ? 'Nobody' : 'Nobody marked')}</span>
+              </div>
+            );
+          })}
+          <p className="meta">{room.filter((x) => ['present', 'late', 'early'].includes(x.status)).length} of {room.length} invited were in the room.</p>
+        </div>
       )}
       {inMeeting.length > 0 && (
         <>
