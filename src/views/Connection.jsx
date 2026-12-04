@@ -5,7 +5,7 @@ import {
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
-import { pad, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import { pad, N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
 import { useListTools, ListBar, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
@@ -429,14 +429,14 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
         </>
       )}
       <label className="fl">Which {term.one}?</label>
-      <select className="field" value={f.behaviorId} onChange={(e) => setF({ ...f, behaviorId: e.target.value })}>
-        {isRecognition && <option value="">Choose a {term.one}</option>}
+      <div className="tagrow" role="radiogroup" aria-label={`Which ${term.one}`}>
         {behaviors.map((b) => (
-          <option key={b.id} value={b.id}>
-            {pad(b.number)}. {b.title}{b.is_example ? ' (example)' : ''}
-          </option>
+          <button key={b.id} type="button" className="pill" role="radio" aria-checked={f.behaviorId === b.id} aria-pressed={f.behaviorId === b.id}
+            onClick={() => setF({ ...f, behaviorId: b.id })}>
+            <N n={b.number} /> {b.title}{b.is_example ? ' (example)' : ''}
+          </button>
         ))}
-      </select>
+      </div>
       <label className="fl">{isRecognition ? 'What did they do, and what did it change?' : 'What happened, and who did it?'}</label>
       <RichTextArea id={isRecognition ? 'recBody' : 'storyBody'} rows={5} value={f.body}
         onChange={(body) => setF({ ...f, body })} />
