@@ -44,6 +44,9 @@ export function relabel(text, labels) {
   return out;
 }
 
+/** "a rock", "an action item": the word with its article. */
+export const aAn = (word) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
+
 export const STATES = {
   goal: [['open', 'Open'], ['done', 'Hit'], ['dropped', 'Dropped']],
   rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
+import { aAn } from '../lib/itemCore.js';
 import { PickBox } from '../components/PeriodBar.jsx';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { Cairn, Converge } from '../components/badges.jsx';
@@ -113,7 +114,7 @@ export default function MyCommitments({ ctx }) {
         <label className="toggle small" style={{ margin: '4px 0 8px' }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show done and cancelled ({mine.allClosed.length})</label>
       )}
       {tab === 'owe' && (oweCount === 0
-        ? <p className="empty">Nothing owed. Add a {C.one.toLowerCase()} when you promise something, so it counts.</p>
+        ? <p className="empty">Nothing owed. Add {aAn(C.one.toLowerCase())} when you promise something, so it counts.</p>
         : <>
           {section('Overdue', mine.overdue, true, 'Done, move or cancel it to keep your streak.')}
           {section('Due this week', mine.week, true)}
