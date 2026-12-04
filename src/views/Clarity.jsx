@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { systemsHolding } from '../lib/agenda.js';
 import { Tag, BNum } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
@@ -19,27 +20,35 @@ export default function Clarity({ ctx }) {
   const [value, setValue] = useState(ALL);
   const [system, setSystem] = useState(ALL);
   const [category, setCategory] = useState(ALL);
+  const [q, setQ] = useState('');
+  // The systems that hold each behavior, through its rituals on their agendas.
+  const held = useMemo(() => Object.fromEntries(behaviors.map((b) => [b.id, systemsHolding(ctx, b).map((g) => g.system.name)])), [behaviors, ctx.rituals, ctx.systems]);
 
   const counts = useMemo(() => ({
     value: Object.fromEntries(values.map((v) =>
       [v.name, behaviors.filter((b) => b.values.some((x) => x.id === v.id)).length])),
     system: Object.fromEntries(systems.map((s) =>
-      [s.name, behaviors.filter((b) => b.placements.some((p) => p.systemId === s.id)).length])),
+      [s.name, behaviors.filter((b) => held[b.id].includes(s.name)).length])),
     category: Object.fromEntries(categories.map((c) =>
       [c.name, behaviors.filter((b) => inCategory(b, c.name)).length])),
-    unapplied: behaviors.filter((b) => b.placements.length === 0).length
-  }), [behaviors, values, systems, categories]);
+    unapplied: behaviors.filter((b) => held[b.id].length === 0).length
+  }), [behaviors, values, systems, categories, held]);
 
   const list = behaviors.filter((b) => {
     if (value !== ALL && !b.values.some((v) => v.name === value)) return false;
-    if (system === UNAPPLIED && b.placements.length > 0) return false;
-    if (system !== ALL && system !== UNAPPLIED && !b.placements.some((p) => p.system === system)) return false;
+    if (system === UNAPPLIED && held[b.id].length > 0) return false;
+    if (system !== ALL && system !== UNAPPLIED && !held[b.id].includes(system)) return false;
     if (category !== ALL && !inCategory(b, category)) return false;
+    if (q.trim()) {
+      const hay = [b.number, b.title, b.description, b.quick_tip, b.hard_rule, b.failure_state, ...(b.values ?? []).map((v) => v.name),
+        ...categoriesOf(b), ...(b.rituals ?? []).map((r) => r.name), ...held[b.id]].join(' ').toLowerCase();
+      if (!q.trim().toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
+    }
     return true;
   });
 
-  const filtered = value !== ALL || system !== ALL || category !== ALL;
-  const clear = () => { setValue(ALL); setSystem(ALL); setCategory(ALL); };
+  const filtered = value !== ALL || system !== ALL || category !== ALL || !!q.trim();
+  const clear = () => { setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
     <>
@@ -55,25 +64,19 @@ export default function Clarity({ ctx }) {
           options={categories.map((c) => ({ key: c.name, label: c.name, count: counts.category[c.name] }))} />
       )}
 
-      <div className="filterline">
-        <span className="fl2">System</span>
-        <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)}>
-          <option value={ALL}>All systems</option>
+      <div className="tablefilters" style={{ marginTop: 8 }}>
+        <input type="search" className="field inline" placeholder={`Search ${term.many}`} value={q}
+          onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
+          <option value={ALL}>System: all</option>
           {systems.map((s) => (
             <option key={s.id} value={s.name}>{s.name} ({counts.system[s.name]})</option>
           ))}
-          <option value={UNAPPLIED}>Not applied to any system ({counts.unapplied})</option>
+          <option value={UNAPPLIED}>In no system ({counts.unapplied})</option>
         </select>
+        {filtered && <button className="xlink" onClick={clear}>Clear</button>}
+        <span className="meta" style={{ marginLeft: 'auto' }}>{list.length} of {behaviors.length}</span>
       </div>
-      <div className="filterspace" />
-
-      {filtered && (
-        <div className="filterline" style={{ marginTop: 12 }}>
-          <span className="fl2" />
-          <span className="meta">Showing {list.length} of {term.count(behaviors.length)}</span>
-          <button className="btn ghost small" onClick={clear}>Clear filters</button>
-        </div>
-      )}
 
       <section>
         {list.length ? (
@@ -107,10 +110,10 @@ export default function Clarity({ ctx }) {
                   {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
                   {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
                   <Tag type="ritual" behaviorId={b.id}>Rituals ({b.rituals.filter((r) => !r.applies_to_all).length + rituals.filter((r) => r.applies_to_all).length})</Tag>
-                  {b.placements.length
-                    ? <Tag type="system" behaviorId={b.id}>{b.placements.map((p) => p.system).join(', ')}</Tag>
+                  {held[b.id].length
+                    ? <Tag type="system" behaviorId={b.id}>{held[b.id].join(', ')}</Tag>
                     : <Tag type="warn">No system</Tag>}
-                  {b.placements.length === 1 && <Tag type="warn">Thin support</Tag>}
+                  {held[b.id].length === 1 && <Tag type="warn">Thin support</Tag>}
                   {org.weekly_behavior_id === b.id && <Tag type="live">This week</Tag>}
                   {b.is_example && <Tag type="warn">Example</Tag>}
                 </div>

@@ -1309,3 +1309,4 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .statbtn{font:inherit;text-align:left;cursor:pointer;color:inherit}
 .statbtn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .itemrow .codepick{margin-right:4px}
+.runtime{color:var(--muted)} .recaphead{margin:16px 0 4px}

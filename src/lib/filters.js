@@ -17,8 +17,7 @@ export const FILTERS = [
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
   { key: 'status_request', name: 'Status request', group: 'Execute', about: 'Each owner updates their rocks, measures and commitments.' },
-  { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.' },
-  { key: 'recap', name: 'Recap', group: 'Talk and culture', about: 'The session recap, to edit and share.' }
+  { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.' }
 ];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];

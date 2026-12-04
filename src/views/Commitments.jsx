@@ -99,6 +99,9 @@ export default function MyCommitments({ ctx }) {
         <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ seed: { kind: 'commitment' } })}>New {C.one.toLowerCase()}</button>
       </div>
 
+      {tab === 'owe' && (
+        <label className="toggle small" style={{ margin: '4px 0 8px' }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show done and cancelled ({mine.allClosed.length})</label>
+      )}
       {tab === 'owe' && (oweCount === 0
         ? <p className="empty">Nothing owed. Add a {C.one.toLowerCase()} when you promise something, so it counts.</p>
         : <>
@@ -107,9 +110,6 @@ export default function MyCommitments({ ctx }) {
           {section('Later', mine.later, true)}
           {section(`${labels.issue.many} you own solving`, mine.issues, false)}
         </>)}
-      {tab === 'owe' && (
-        <label className="toggle small" style={{ marginTop: 10 }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show done and cancelled ({mine.allClosed.length})</label>
-      )}
       {tab === 'owe' && showClosed && section('Done and cancelled', mine.allClosed, false)}
 
       {tab === 'waiting' && (mine.waiting.length === 0

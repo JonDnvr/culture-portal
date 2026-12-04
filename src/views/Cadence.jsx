@@ -7,6 +7,8 @@ import {
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
+import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
+export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
@@ -50,7 +52,7 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         <button className="tab" aria-pressed={tab === 'rituals'} onClick={() => setTab('rituals')}>Rituals</button>
         <button className="tab" aria-pressed={tab === 'systems'} onClick={() => setTab('systems')}>Systems</button>
-        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions</button>
+        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions Run</button>
       </div>
       {tab === 'week' && <ThisWeek ctx={ctx} />}
       {tab === 'sessions' && <Sessions ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
@@ -252,8 +254,8 @@ function Sessions({ ctx, only = null, onShowAll }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>Sessions</h2>
-        <span className="note">Every ritual and system run that has been recorded</span>
+        <h2>Sessions Run</h2>
+        <span className="note">Every ritual and system run. Open one for its recap.</span>
       </div>
       <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />
       <FilterBar term={ctx.term} values={values} behaviors={behaviors}
@@ -299,9 +301,10 @@ function Sessions({ ctx, only = null, onShowAll }) {
                 </div>
               )}
               <div className="s who2">
-                <Avatar person={findPerson(ctx.people, { id: it.recorded_by, name: it.recorded_by_name })}
-                  name={it.recorded_by_name} size={18} />
-                {it.recorded_by_name} &nbsp;/&nbsp; {new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })}
+                  name={it.run_by_name ?? it.recorded_by_name} size={18} />
+                {it.run_by_name ?? it.recorded_by_name} &nbsp;/&nbsp; {new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                {it.run_seconds != null && <span className="runtime"> · ran {fmtClock(it.run_seconds)}</span>}
               </div>
               <div className="tagrow">
                 {(it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean).map((b) => (
@@ -312,7 +315,7 @@ function Sessions({ ctx, only = null, onShowAll }) {
               {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
             </div>
             <div className="rowactions">
-              <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Open</button>
+              <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>
               <RecordActions ctx={ctx} kind="iteration" row={it} toast={toast} onEdit={setEditing} />
             </div>
           </div>
@@ -821,28 +824,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 /** A slot's suggested run time, as words. */
 const minWords = (m) => (m ? `${m} min` : '');
-const PART_ORDER = { before: 0, meeting: 1, after: 2 };
-
-/** A system's agenda: each ritual's slot, in section order then position. */
-export function agendaOf(ctx, systemId) {
-  return (ctx.allRituals ?? ctx.rituals ?? []).flatMap((r) => (r.slots ?? [])
-    .filter((x) => x.system_category_id === systemId)
-    .map((x) => ({ ...x, part: x.part ?? 'meeting', ritual: r, min: x.minutes ?? r.minutes ?? null })))
-    .sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
-}
-
-/**
- * The systems that hold a behavior: each active system with one of its
- * rituals on the agenda. The practice ritual counts for every behavior.
- */
-export function systemsHolding(ctx, b) {
-  const mine = new Set((b?.rituals ?? []).map((r) => r.id));
-  return (ctx.systems ?? []).map((s) => ({
-    system: s,
-    via: agendaOf(ctx, s.id).filter((x) => !x.ritual.archived && (x.ritual.applies_to_all || mine.has(x.ritual.id)))
-  })).filter((g) => g.via.length);
-}
-
 /** The six seeded systems, from the Rhythm Meeting Cheat Sheets. */
 export const SYSTEM_LIBRARY = [
   { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 85 minutes: the scorecard, rocks, to-dos and issues.' },

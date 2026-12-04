@@ -84,7 +84,6 @@ function FilterBody({ ctx, f, ritual, onNotes }) {
   if (key === 'wrap_up') return <WrapUp ctx={ctx} st={st} onNotes={onNotes} />;
   if (key === 'rsvp') return <Links st={st} />;
   if (key === 'invite') return <p className="meta">A calendar invite with the link and the agenda. It goes out on its own once the system has a rhythm with the Rhythm switch on.</p>;
-  if (key === 'recap') return <p className="meta">The session recap, to edit and share. Recaps are made for every session once rhythms are on.</p>;
   return <p className="meta">{FILTER[key]?.about}</p>;
 }
 
