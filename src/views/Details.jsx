@@ -181,6 +181,12 @@ export function IterationPage({ ctx, id }) {
 
   const behavior = it.behaviors?.[0] ?? null;
 
+  // Who practiced a ritual run: the org, teams and people it names.
+  const practicedBy = [
+    it.practiced_org ? ctx.org.name : null,
+    ...(it.practiced_team_ids ?? []).map((id) => ctx.teams.find((t) => t.id === id)?.name),
+    ...(it.practiced_user_ids ?? []).map((u) => personName(ctx, u))
+  ].filter(Boolean).join(', ');
   return (
     <article className="record">
       <div className="dateline">
@@ -224,9 +230,10 @@ export function IterationPage({ ctx, id }) {
       <p className="byline who2">
         <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })} name={it.run_by_name ?? it.recorded_by_name} size={22} />
         {it.run_by_name && it.run_by !== it.recorded_by ? <>Run by {it.run_by_name} · recorded by {it.recorded_by_name}</> : <>Run and recorded by {it.recorded_by_name}</>}
-        {ctx.teams.find((t) => t.id === it.team_id) ? ` for ${ctx.teams.find((t) => t.id === it.team_id).name}` : ''}
+        {!practicedBy && ctx.teams.find((t) => t.id === it.team_id) ? ` for ${ctx.teams.find((t) => t.id === it.team_id).name}` : ''}
         &nbsp;/&nbsp; run {when(it.held_at)}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}
       </p>
+      {practicedBy && <p className="meta">Practiced by {practicedBy}.</p>}
       {it.behaviors?.length > 1 && (
         <div className="tagrow">
           {it.behaviors.map((b) => (

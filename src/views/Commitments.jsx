@@ -3,14 +3,16 @@ import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
 import { PickBox } from '../components/PeriodBar.jsx';
-import { StrategyDialog } from '../components/StrategyForms.jsx';
+import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
+import { Cairn, Converge } from '../components/badges.jsx';
+import ItemTable from '../components/ItemTable.jsx';
 import RocksView from './Rocks.jsx';
 
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
 /**
- * Yours, across everything: what you owe, what you're waiting on, your rocks,
- * and your record. Private to you, for every role. The three honoring actions
+ * Yours, across everything: what you owe (with your record as badges), what
+ * you're waiting on, your rocks and the issues you own. Private to you, for every role. The three honoring actions
  * sit on each line: Done, Move date, Cancel.
  */
 export default function MyCommitments({ ctx }) {
@@ -20,7 +22,10 @@ export default function MyCommitments({ ctx }) {
   const [moving, setMoving] = useState(null);   // the commitment whose date is being moved
   const [record, setRecord] = useState(null);
   const [showClosed, setShowClosed] = useState(false);
-  const [recPick, setRecPick] = useState(null);      // which record count is opened as a list
+  const [showHonored, setShowHonored] = useState(false);   // the Honored badge opens its list
+  const [showSolved, setShowSolved] = useState(false);
+  const [showDropped, setShowDropped] = useState(false);
+  const [measureEdit, setMeasureEdit] = useState(null);
   const [data, setData] = useState(EMPTY_DATA);       // period data for My rocks
   const [editing, setEditing] = useState(null);
   const toast = useToast();
@@ -40,7 +45,7 @@ export default function MyCommitments({ ctx }) {
       overdue: owe.filter((i) => i.due_on && i.due_on < t),
       week: owe.filter((i) => i.due_on && i.due_on >= t && i.due_on <= week),
       later: owe.filter((i) => !i.due_on || i.due_on > week),
-      issues: items.filter((i) => i.kind === 'issue' && i.owner_id === me && isOpen(i)),
+      issues: items.filter((i) => i.kind === 'issue' && i.owner_id === me),
       waiting: items.filter((i) => i.kind === 'commitment' && isOpen(i) && i.owner_id !== me
         && (i.requested_by === me || (i.created_by === me))),
       rocks: items.filter((i) => i.kind === 'rock' && i.owner_id === me),
@@ -50,7 +55,8 @@ export default function MyCommitments({ ctx }) {
         .sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)))
     };
   }, [items, me]);
-  const oweCount = mine.overdue.length + mine.week.length + mine.later.length + mine.issues.length;
+  const oweCount = mine.overdue.length + mine.week.length + mine.later.length;
+  const openIssues = mine.issues.filter(isOpen).length;
 
   const act = async (item, change, done) => {
     try {
@@ -89,16 +95,20 @@ export default function MyCommitments({ ctx }) {
     <div>
       <div className="dateline">Yours, across every {labels.rock.one.toLowerCase()} and session</div>
       <h1 className="pagetitle">Your {C.many.toLowerCase()}</h1>
-      {record && <RecordLine record={record} labels={labels} />}
 
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'owe'} onClick={() => setTab('owe')}>I owe ({oweCount})</button>
         <button className="tab" aria-pressed={tab === 'waiting'} onClick={() => setTab('waiting')}>Waiting on ({mine.waiting.length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => setTab('rocks')}>My {labels.rock.many.toLowerCase()} ({mine.rocks.filter(isOpen).length})</button>
-        <button className="tab" aria-pressed={tab === 'record'} onClick={() => setTab('record')}>Record</button>
+        <button className="tab" aria-pressed={tab === 'issues'} onClick={() => setTab('issues')}>{labels.issue.many} I own ({openIssues})</button>
         <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ seed: { kind: 'commitment' } })}>New {C.one.toLowerCase()}</button>
       </div>
 
+      {tab === 'owe' && record && <RecordBadges record={record} labels={labels} open={showHonored} onHonored={() => setShowHonored((v) => !v)} />}
+      {tab === 'owe' && showHonored && record && (() => {
+        const { label, rows } = recordRows('honored', items, me, record);
+        return section(`${label} (${rows.length})`, rows, false);
+      })()}
       {tab === 'owe' && (
         <label className="toggle small" style={{ margin: '4px 0 8px' }}><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show done and cancelled ({mine.allClosed.length})</label>
       )}
@@ -108,7 +118,6 @@ export default function MyCommitments({ ctx }) {
           {section('Overdue', mine.overdue, true, 'Done, move or cancel it to keep your streak.')}
           {section('Due this week', mine.week, true)}
           {section('Later', mine.later, true)}
-          {section(`${labels.issue.many} you own solving`, mine.issues, false)}
         </>)}
       {tab === 'owe' && showClosed && section('Done and cancelled', mine.allClosed, false)}
 
@@ -121,16 +130,17 @@ export default function MyCommitments({ ctx }) {
         : <RocksView ctx={ctx} data={data} reload={loadData} whose={(owner) => owner === me}
             onEdit={(table, row) => setEditing({ table, row })} />)}
 
-      {tab === 'record' && (
-        <>
-          {record && <RecordDetail record={record} labels={labels} picked={recPick} onPick={(k) => setRecPick(recPick === k ? null : k)} />}
-          {recPick && record && (() => {
-            const { label, rows } = recordRows(recPick, items, me, record);
-            return section(`${label} (${rows.length})`, rows, false);
-          })()}
-          {!recPick && section('Recently closed', mine.closed, false)}
-        </>
+      {tab === 'issues' && (
+        <ItemTable ctx={ctx} kind="issue" labels={labels} onOpen={setOpen}
+          rows={mine.issues.filter((i) => isOpen(i) || (showSolved && i.state === 'solved') || (showDropped && i.state === 'dropped'))}
+          extra={<span className="colshow"><span className="meta">Show</span>
+            <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
+            <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
+          </span>}
+          onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />
       )}
+      {measureEdit && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measureEdit} canEdit={ctx.canEdit}
+        onClose={() => setMeasureEdit(null)} onSaved={() => ctx.refreshItems()} />}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
 
       {open && (
@@ -143,14 +153,20 @@ export default function MyCommitments({ ctx }) {
   );
 }
 
-function RecordLine({ record, labels }) {
+/** Your record, as badges: the Word Kept streak and what you honored this quarter. */
+function RecordBadges({ record, labels, open, onHonored }) {
   const w = record.word_kept_weeks ?? 0;
+  const c = labels.commitment.one.toLowerCase();
   return (
-    <p className="lede small">
-      <b>Word Kept, {w} {w === 1 ? 'week' : 'weeks'}.</b>{' '}
-      {record.last_broken_on ? `No ${labels.commitment.one.toLowerCase()} broken since ${fmtDay(record.last_broken_on)}.` : `No ${labels.commitment.one.toLowerCase()} broken yet.`}
-      {record.closed > 0 && ` This quarter: ${record.honored} of ${record.closed} honored.`}
-    </p>
+    <div className="chips" style={{ margin: '4px 0 10px' }}>
+      <span className="chip gold" title={record.last_broken_on ? `No ${c} broken since ${fmtDay(record.last_broken_on)}.` : `No ${c} broken yet.`}>
+        <Cairn size={13} /> Word Kept {w} {w === 1 ? 'week' : 'weeks'}
+      </span>
+      <button type="button" className="chip gold" aria-pressed={open} onClick={onHonored}
+        title={`Done, moved or cancelled before its date: ${record.honored} of ${record.closed} this quarter. Click to list them.`}>
+        <Converge size={13} /> Honored {record.honored} this quarter
+      </button>
+    </div>
   );
 }
 
@@ -173,29 +189,6 @@ function recordRows(key, items, me, record) {
     open: ['Open now', mine.filter(openNow)]
   }[key];
   return { label: pick[0], rows: pick[1] };
-}
-
-function RecordDetail({ record, labels, picked, onPick }) {
-  const cells = [
-    ['honored', 'Honored this quarter', `${record.honored} of ${record.closed}`],
-    ['kept', 'On the first date', record.kept_first_date],
-    ['moved', 'Moved in time', record.moved_in_time],
-    ['cancelled', 'Cancelled in time', record.cancelled_in_time],
-    ['broken', 'Broken', record.broken],
-    ['open', 'Open now', `${record.open}${record.overdue ? `, ${record.overdue} overdue` : ''}`]
-  ];
-  return (
-    <div className="statgrid">
-      {cells.map(([key, k, v]) => (
-        <button key={key} type="button" className="statcell statbtn" aria-pressed={picked === key} onClick={() => onPick(key)} title={`Show ${k.toLowerCase()}`}>
-          <div className="v">{v}</div><div className="meta">{k}</div>
-        </button>
-      ))}
-      <p className="meta" style={{ gridColumn: '1 / -1' }}>
-        A {labels.commitment.one.toLowerCase()} is honored if it's done, moved or cancelled before its date. The server's clock decides.
-      </p>
-    </div>
-  );
 }
 
 function MoveDate({ item, onClose, onMove }) {

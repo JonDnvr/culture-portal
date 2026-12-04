@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   choosePlan, startTrial, addPaymentMethod, manageBilling, cancelSubscription, resumeSubscription,
-  setOverride, setBillingStatus, setBillingRates
+  setOverride, setBillingStatus, setBillingRates, updateOrganization
 } from '../lib/api.js';
 import {
   billingNotices, PLAN_INFO, STATUS_LABEL, STATUS_TONE, OVERRIDE_LABEL,
@@ -294,6 +294,11 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
   const setField = async (fields, msg) => {
     try { await setBillingStatus(org.id, fields); await after(msg); } catch (e) { toast(e.message); }
   };
+  // Features switched on per organization; only the super user sees these.
+  const toggle = async (field, on, name) => {
+    try { await updateOrganization(org.id, { [field]: on }); await after(`${name} ${on ? 'on' : 'off'} for this organization.`); }
+    catch (e) { toast(e.message); }
+  };
   const rate = async (fields) => {
     try { await setBillingRates(org.id, fields); await after('Rate saved.'); } catch (e) { toast(e.message); }
   };
@@ -310,8 +315,16 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
       </section>
 
       <section>
-        <div className="sectionhead"><h2>Arrangement</h2><span className="note">Overrides Stripe</span></div>
+        <div className="sectionhead"><h2>Arrangement</h2><span className="note">Features, and what overrides Stripe</span></div>
         <div className="panel">
+          <label className="toggle" style={{ marginBottom: 10 }}>
+            <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggle('execute_enabled', e.target.checked, 'Execute is')} />
+            <span><b>Execute is on for this organization.</b> Off, the organization keeps its measures and sees no themes, rocks or items. Miles is always on.</span>
+          </label>
+          <label className="toggle" style={{ marginBottom: 14 }}>
+            <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Rhythms are')} />
+            <span><b>Rhythms are on for this organization.</b> On, Practice gets a Rhythms tab: systems run on a schedule for a set of attendees.</span>
+          </label>
           <div className="overridegrid">
             <div>
               <label className="fl">Kind</label>
