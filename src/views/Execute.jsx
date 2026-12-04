@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { listPeriodData } from '../lib/api.js';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
+import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { ZoneChip, ZONE_SHORT, TrendArrow } from '../components/PeriodBar.jsx';
 import MeasuresView from './Measures.jsx';
@@ -204,7 +205,7 @@ function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy
   if (!themes.length) {
     return (
       <div className="empty">
-        <p>No {labels.theme.many.toLowerCase()} yet. A {labels.theme.one.toLowerCase()} is a destination about three years out, such as Go to Market or Financial. Most orgs have three to seven.</p>
+        <p>No {labels.theme.many.toLowerCase()} yet. {(s => s[0].toUpperCase() + s.slice(1))(aAn(labels.theme.one.toLowerCase()))} is a destination about three years out, such as Go to Market or Financial. Most orgs have three to seven.</p>
         {canStrategy
           ? <button className="btn small" onClick={() => onEdit('themes', { title: '' })}>Add the first {labels.theme.one.toLowerCase()}</button>
           : <p>Leaders, champions and admins set them. Ask Miles to help draft them.</p>}
@@ -315,7 +316,7 @@ function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy
       })}
       {loose.length > 0 && (
         <section className="themecard">
-          <div className="sectionhead"><h2 className="small">Not under a {labels.theme.one.toLowerCase()} yet</h2></div>
+          <div className="sectionhead"><h2 className="small">Not under {aAn(labels.theme.one.toLowerCase())} yet</h2></div>
           <div className="rowlist flat">
             {loose.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}
           </div>
