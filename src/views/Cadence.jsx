@@ -8,7 +8,7 @@ import {
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
-import Rhythms, { RhythmsThisSpan } from './Rhythms.jsx';
+import Rhythms, { RhythmsThisSpan, RhythmForm } from './Rhythms.jsx';
 import TeamPage, { unreadNotices } from './TeamPage.jsx';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
@@ -143,8 +143,28 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const [busy, setBusy] = useState(false);
   const rows = ctx.teamMembers ?? [];
   const [teamId, setTeamId] = useState(only?.teamId ?? null);
+  const [rhythmId, setRhythmId] = useState(null);
+  const [modal, setModal] = useState(null);
+  const modals = (
+    <>
+      {modal?.kind === 'start' && <StartNow ctx={ctx} teamId={modal.teamId} onClose={() => setModal(null)} />}
+      {modal?.kind === 'rhythm' && <RhythmForm ctx={ctx} presetTeamId={modal.teamId} toast={toast}
+        onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
+    </>
+  );
   if (only?.rhythmId && ctx.org.rhythms_enabled) return <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />;
-  if (teamId) return <TeamPage ctx={ctx} teamId={teamId} onBack={() => { setTeamId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
+  if (rhythmId && ctx.org.rhythms_enabled) return <Rhythms key={rhythmId} ctx={ctx} only={{ rhythmId }} onShowAll={() => setRhythmId(null)} />;
+  if (teamId) {
+    return (
+      <>
+        <TeamPage ctx={ctx} teamId={teamId} onBack={() => { setTeamId(null); onShowAll?.(); window.scrollTo(0, 0); }}
+          onOpenRhythm={(id) => { setRhythmId(id); window.scrollTo(0, 0); }}
+          onStartNow={(id) => setModal({ kind: 'start', teamId: id })}
+          onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })} />
+        {modals}
+      </>
+    );
+  }
   const mine = (t) => rows.find((m) => m.team_id === t.id && m.user_id === ctx.userId && !m.left_on);
   const onIt = (t) => rows.filter((m) => m.team_id === t.id && !m.left_on)
     .map((m) => ctx.people.find((p) => p.user_id === m.user_id)).filter(Boolean);
@@ -162,7 +182,8 @@ function TeamsTab({ ctx, only, onShowAll }) {
         <div className="sectionhead">
           <h2>Teams</h2>
           <span className="note">
-            {!ctx.isSuper && <button className="btn small" onClick={ctx.openTeams}>Your teams</button>}
+            <button className="btn small" onClick={() => setModal({ kind: 'start', teamId: null })}>Start now</button>
+            {!ctx.isSuper && <> <button className="btn ghost small" onClick={ctx.openTeams}>Your teams</button></>}
           </span>
         </div>
         <p className="lede small">Anyone can start a team, and people join and leave teams as their work and practice call for. Your teams, Start a team and Past teams are under your name in the top bar.</p>
@@ -194,7 +215,42 @@ function TeamsTab({ ctx, only, onShowAll }) {
         </div>
       </section>
       {ctx.org.rhythms_enabled && <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />}
+      {modals}
     </>
+  );
+}
+
+/**
+ * Start now: run any ritual or system with anyone, no rhythm needed. The run
+ * says who was there, starting with the team it was started from.
+ */
+function StartNow({ ctx, teamId = null, onClose }) {
+  const toast = useToast();
+  const [pick, setPick] = useState('');
+  const [go, setGo] = useState(null);
+  if (go) {
+    return (
+      <RecordIteration ctx={ctx} ritual={go.ritual} system={go.system} teamFor={teamId} readFor={[]}
+        onClose={onClose} onDone={() => { onClose(); ctx.reload(); }} toast={toast} />
+    );
+  }
+  const start = () => {
+    const [kind, id] = pick.split(':');
+    if (kind === 's') setGo({ system: ctx.systems.find((s) => s.id === id) });
+    if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id) });
+  };
+  const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
+  return (
+    <Modal title="Start now" onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={start} disabled={!pick}>Start</button></>}>
+      <p className="meta">Run a system or a single ritual now, with anyone. You'll say who was there, and they get the credit.</p>
+      <label className="fl" htmlFor="sn-pick">What you're running</label>
+      <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Pick a system or a ritual</option>
+        <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
+        <optgroup label="Rituals">{[...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>
+      </select>
+    </Modal>
   );
 }
 
@@ -202,6 +258,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
 
 /** Sessions coming up from the rhythms, then every past run on the same page. */
 function Calendar({ ctx, only, onShowAll, onRhythm }) {
+  const [starting, setStarting] = useState(false);
   const today = todayISO();
   const until = addDays(today, 14);
   const run = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && it.scheduled_for).map((it) => `${it.rhythm_id}:${it.scheduled_for}`));
@@ -214,6 +271,10 @@ function Calendar({ ctx, only, onShowAll, onRhythm }) {
   const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   return (
     <>
+      <div className="btnrow" style={{ marginTop: 0, justifyContent: 'flex-end' }}>
+        <button className="btn small" onClick={() => setStarting(true)}>Start now</button>
+      </div>
+      {starting && <StartNow ctx={ctx} onClose={() => setStarting(false)} />}
       {coming.length > 0 && (
         <section>
           <div className="sectionhead">
@@ -1612,7 +1673,7 @@ function RunClock({ secs, min, label, small = false }) {
  * Nothing is pre-selected: the person recording says which behaviors the
  * session actually covered.
  */
-export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, onClose, onDone, toast }) {
+export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, onClose, onDone, toast }) {
   const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -1630,10 +1691,11 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const [ids, setIds] = useState(() => initial ? [...(initial.behavior_ids ?? [])]
     : (preselect.length ? preselect : ritual?.applies_to_all ? [org.weekly_behavior_id] : [])
       .filter((id) => options.some((x) => x.id === id)));
-  // Team comes from the rhythm later; a new run credits the recorder's own team, as before.
-  const teamId = initial ? (initial.team_id ?? '') : (myTeamId ?? '');
-  // A ritual run on its own: who practiced it, the whole org, teams and people, any mix.
-  const askWho = !!ritual && !system && !initial?.parent_id && !parentSession;
+  // A run from a team's rhythm credits that team; one from another rhythm, no team; else your team in view.
+  const teamId = initial ? (initial.team_id ?? '') : rhythmIn ? (rhythmIn.team_id ?? '') : (teamFor ?? myTeamId ?? '');
+  // Any run outside a rhythm (Start now, Practice It, Run a Session) says who was
+  // there: the whole org, teams and people, any mix. A rhythm's session has its room.
+  const askWho = !!(ritual || system) && !initial?.parent_id && !parentSession && !rhythmIn && !initial?.rhythm_id;
   const [practiced, setPracticed] = useState(() => {
     if (initial && (initial.practiced_org || initial.practiced_team_ids?.length || initial.practiced_user_ids?.length)) {
       return { org: !!initial.practiced_org, teams: initial.practiced_team_ids ?? [], people: initial.practiced_user_ids ?? [] };
@@ -1774,7 +1836,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     // A session can name no behaviors; a ritual run says which it covered,
     // unless the ritual carries none (a seeded invite or RSVP).
     if (!isSession && options.length && !ids.length) return toast(`Pick the ${term.many} this run covered.`);
-    if (askWho && !practiced.org && !practiced.teams.length && !practiced.people.length) return toast('Say who practiced it: the org, a team or people.');
+    if (askWho && !practiced.org && !practiced.teams.length && !practiced.people.length) return toast('Say who was there: the org, a team or people.');
     setBusy(true);
     try {
       if (initial) {
@@ -1974,7 +2036,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
       </div>
       {askWho && (
         <>
-          <label className="fl">Who practiced</label>
+          <label className="fl">Who was there</label>
           <div className="tagrow">
             <button type="button" className="pill" aria-pressed={practiced.org} onClick={() => setPracticed((p) => ({ ...p, org: !p.org }))}>{org.name ?? 'Whole org'}</button>
             {(ctx.teams ?? []).map((t) => (

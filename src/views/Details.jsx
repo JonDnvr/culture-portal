@@ -233,7 +233,7 @@ export function IterationPage({ ctx, id }) {
         {!practicedBy && ctx.teams.find((t) => t.id === it.team_id) ? ` for ${ctx.teams.find((t) => t.id === it.team_id).name}` : ''}
         &nbsp;/&nbsp; run {when(it.held_at)}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}
       </p>
-      {practicedBy && <p className="meta">Practiced by {practicedBy}.</p>}
+      {practicedBy && <p className="meta">Who was there: {practicedBy}.</p>}
       {it.behaviors?.length > 1 && (
         <div className="tagrow">
           {it.behaviors.map((b) => (

@@ -350,6 +350,11 @@ function App() {
   const myTeamIds = (data.teamMembers ?? []).filter((m) => m.user_id === userId && !m.left_on).map((m) => m.team_id);
   const myTeams = data.teams.filter((t) => myTeamIds.includes(t.id));
   const viewTeamId = myTeamIds.includes(viewTeam) ? viewTeam : (myTeams[0]?.id ?? null);
+  // A rhythm for a team follows the team's people now; one for the org, everyone in it.
+  const inOrg = data.people.filter((p) => p.in_org !== false);
+  const rhythms = (data.rhythms ?? []).map((r) => (r.audience === 'team'
+    ? { ...r, people: (data.teamMembers ?? []).filter((m) => m.team_id === r.team_id && !m.left_on).map((m, i) => ({ user_id: m.user_id, position: i })) }
+    : r.audience === 'org' ? { ...r, people: inOrg.map((p, i) => ({ user_id: p.user_id, position: i })) } : r));
 
   const ctx = {
     org, role, isSuper, ...data, reload: load, refreshActivity, term,
@@ -362,7 +367,7 @@ function App() {
     openMiles: () => setMilesOpen(true),
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
-    userId, me, myTeamIds, myTeams,
+    userId, me, myTeamIds, myTeams, rhythms,
     // The team the team views show; pick another with setViewTeam.
     myTeamId: viewTeamId,
     setViewTeam: (id) => { setViewTeam(id); try { localStorage.setItem(`cp.viewTeam.${org.id}`, id ?? ''); } catch { /* private window */ } },
