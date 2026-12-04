@@ -350,6 +350,7 @@ function App() {
       setData((d) => ({ ...d, items, strategy, measures }));
     },
     openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
+    openMiles: () => setMilesOpen(true),
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamId: me?.team_id ?? null,
