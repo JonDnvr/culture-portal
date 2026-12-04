@@ -442,6 +442,35 @@ export async function listSessionPeople(iterationId) {
   return data;
 }
 
+/** Attendance for a rhythm's grid: who was where in each of its sessions, and RSVPs. */
+export async function listRhythmAttendance(rhythmId, iterationIds) {
+  const [sp, rs] = await Promise.all([
+    iterationIds.length ? supabase.from('session_people').select('iteration_id, user_id, status').in('iteration_id', iterationIds) : { data: [] },
+    supabase.from('rhythm_rsvps').select('on_date, user_id, response').eq('rhythm_id', rhythmId)
+  ]);
+  if (sp.error) throw sp.error;
+  if (rs.error) throw rs.error;
+  return { people: sp.data ?? [], rsvps: rs.data ?? [] };
+}
+
+/** One person's mark on one session; null takes them off it (not invited). */
+export async function setSessionPerson(iterationId, userId, status) {
+  const q = status
+    ? supabase.from('session_people').upsert({ iteration_id: iterationId, user_id: userId, status }, { onConflict: 'iteration_id,user_id' })
+    : supabase.from('session_people').delete().eq('iteration_id', iterationId).eq('user_id', userId);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+/** An RSVP for one date of a rhythm; null clears it. */
+export async function setRsvp(rhythmId, onDate, userId, response) {
+  const q = response
+    ? supabase.from('rhythm_rsvps').upsert({ rhythm_id: rhythmId, on_date: onDate, user_id: userId, response }, { onConflict: 'rhythm_id,on_date,user_id' })
+    : supabase.from('rhythm_rsvps').delete().eq('rhythm_id', rhythmId).eq('on_date', onDate).eq('user_id', userId);
+  const { error } = await q;
+  if (error) throw error;
+}
+
 export async function deleteSystemCategory(id) {
   const { error } = await supabase.from('system_categories').delete().eq('id', id);
   if (error) throw error;

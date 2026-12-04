@@ -54,10 +54,11 @@ export function occurrences(r, from, to) {
   return out;
 }
 
-/** The next session date, today included. */
-export function nextOccurrence(r, from = todayISO()) {
+/** The next session date, today included; with sessions, the next one not yet run. */
+export function nextOccurrence(r, from = todayISO(), sessions = null) {
   if (!r || r.repeats === 'none') return null;
-  return occurrences(r, from, addDays(from, 400))[0] ?? null;
+  const run = sessions ? new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.scheduled_for).map((s) => s.scheduled_for)) : null;
+  return occurrences(r, from, addDays(from, 400)).find((d) => !run?.has(d)) ?? null;
 }
 
 /** Plain words for a rhythm's schedule: "Tuesdays 10:00–11:30". */
@@ -108,4 +109,24 @@ export function nextScribe(r, sessions) {
   return people[done % people.length].user_id;
 }
 
-export { addDays };
+export { addDays, sessionDay };
+
+/**
+ * Attendance marks, in the order the grid's legend shows them. The first six
+ * are set on a session that was run; the RSVPs on a date still to come.
+ */
+export const ATTEND = {
+  present: 'Attended',
+  accepted: 'RSVP accepted',
+  late: 'Late',
+  early: 'Left early',
+  declined: 'RSVP declined',
+  absent_notice: 'Absent, told us',
+  absent: 'Absent',
+  norsvp: 'No RSVP',
+  invited: 'Not marked',
+  notinvited: 'Not invited',
+  notheld: 'Not held'
+};
+/** In the room: here, late, or left early. */
+export const IN_ROOM = ['present', 'late', 'early'];

@@ -1320,3 +1320,44 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .pill.small{font-size:11.5px;padding:2px 9px}
 .ownersbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
 .rhythmleads .agendarow{cursor:default}
+
+/* R9.8 attendance */
+.att{display:inline-block;position:relative;width:20px;height:16px;border-radius:2px;border:1px solid transparent;vertical-align:middle;padding:0;font:inherit}
+button.att{cursor:pointer}
+button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
+.att{--at-yes:#5A9E68;--at-gold:#E0A91E}
+.at-present{background:var(--at-yes)}
+.at-accepted{background:#B5D9BC}
+.at-late,.at-early{background:var(--at-yes)}
+.at-late::after,.at-early::after{content:"";position:absolute;top:2px;border:5px solid transparent}
+.at-late::after{left:4px;border-left:8px solid var(--at-gold);border-right:0}
+.at-early::after{right:4px;border-right:8px solid var(--at-gold);border-left:0}
+.at-declined,.at-absent_notice{background:#EFA29A}
+.at-absent{background:#C8352B}
+.at-norsvp{background:#A9AFAC}
+.at-invited{background:#B9B03A}
+.at-notinvited{background:var(--card);border-color:var(--muted)}
+.at-notheld{background:repeating-linear-gradient(135deg,var(--muted) 0 1px,transparent 1px 5px);border-color:var(--line)}
+.attlegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-soft);margin:6px 0 10px}
+.attlegend > span{display:inline-flex;align-items:center;gap:5px}
+.attscroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.attgrid{border-collapse:collapse;font-size:12.5px}
+.attgrid th,.attgrid td{padding:2px 2px;text-align:center;white-space:nowrap}
+.attgrid td{border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.attgrid thead th{color:var(--muted);font-weight:600}
+.attgrid .attyear{font-size:12px;color:var(--ink-soft);border-left:1px solid var(--line)}
+.attgrid .attmon{font-size:11.5px;border-left:1px solid var(--line)}
+.attgrid .attday{font-weight:500;font-size:11px;min-width:24px}
+.attgrid .attday.today{color:var(--accent)}
+.attgrid .attday.future{font-style:italic}
+.attgrid .attname{position:sticky;left:0;background:var(--card);text-align:left;padding:3px 12px 3px 10px;font-weight:500;color:var(--ink);z-index:1;border-right:1px solid var(--line)}
+.attgrid .attrate{position:sticky;right:0;background:var(--card);padding:0 10px;color:var(--ink-soft);border-left:1px solid var(--line);font-variant-numeric:tabular-nums}
+.attmenuback{position:fixed;inset:0;z-index:60}
+.attmenu{position:fixed;z-index:61;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:4px;min-width:200px}
+.attmenuhead{padding:4px 8px 6px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.attopt{display:flex;gap:8px;align-items:center;width:100%;background:none;border:0;padding:5px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;border-radius:4px;text-align:left}
+.attopt:hover{background:var(--paper)}
+.recaproom{border:1px solid var(--line);border-radius:6px;padding:6px 12px;margin:8px 0}
+.recaprow{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px}
+.recapk{min-width:120px;color:var(--ink-soft)}
+.recaproom .meta{margin:4px 0 0}
