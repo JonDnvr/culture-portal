@@ -22,5 +22,8 @@ export const FILTERS = [
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
 export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request']);
-export const filterName = (key) => FILTER[key]?.name ?? 'Discussion guide';
+import { relabel } from './itemCore.js';
+/** A filter's name and description, in the org's own words for each kind. */
+export const filterName = (key, labels) => relabel(FILTER[key]?.name ?? 'Discussion guide', labels);
+export const filterAbout = (key, labels) => relabel(FILTER[key]?.about ?? '', labels);
 

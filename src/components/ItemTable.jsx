@@ -153,7 +153,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
-    { key: 'linked', label: 'Linked', value: (i) => linkedCount(i), title: 'Decisions and commitments linked to it' }
+    { key: 'linked', label: 'Linked', value: (i) => linkedCount(i), title: `${labels.decision.many} and ${labels.commitment.many.toLowerCase()} linked to it` }
   ];
   // What hangs off it: decisions that solve an issue, commitments toward it.
   const linkedCount = (i) => items.filter((x) => x.parent_id === i.id && ['decision', 'commitment'].includes(x.kind)).length;

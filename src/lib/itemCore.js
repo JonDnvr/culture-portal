@@ -22,6 +22,28 @@ export function labelsFor(org) {
   return out;
 }
 
+/**
+ * Fixed text that names a kind ("Issues", "a commitment") said in the org's
+ * own words from Admin: plural first, then singular, capitalized or not.
+ */
+export function relabel(text, labels) {
+  if (!text || !labels) return text;
+  let out = text;
+  for (const [k, [one, many]] of Object.entries(DEFAULT_LABELS)) {
+    const L = labels[k];
+    if (!L || (L.one === one && L.many === many)) continue;
+    for (const [from, to] of [[many, L.many], [one, L.one]]) {
+      out = out.replace(new RegExp(String.raw`\b${from}\b`, 'g'), to)
+        .replace(new RegExp(String.raw`\b${from.toLowerCase()}\b`, 'g'), to.toLowerCase());
+      // "a commitment" becomes "an action item", and back.
+      const vowel = /^[aeiou]/i.test(to);
+      out = out.replace(new RegExp(String.raw`\b(a|an|A|An) (${to}|${to.toLowerCase()})\b`, 'g'),
+        (m, art, word) => `${art[0]}${vowel ? 'n' : ''} ${word}`);
+    }
+  }
+  return out;
+}
+
 export const STATES = {
   goal: [['open', 'Open'], ['done', 'Hit'], ['dropped', 'Dropped']],
   rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],

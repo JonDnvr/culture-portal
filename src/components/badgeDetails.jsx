@@ -4,6 +4,7 @@ import {
   FLUENCY_STEPS, weekKey, lastPeriods, cadenceOf, UNIT
 } from '../lib/gamify.js';
 import { Modal, N, Avatar, findPerson } from './ui.jsx';
+import { labelsFor, relabel } from '../lib/itemCore.js';
 import { FluencyBadge, fluencyName, Medal, Metronome, Nodes, WeekMarks } from './badges.jsx';
 
 /**
@@ -106,8 +107,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
       title={`Practiced ${p.count} of ${p.of}`}
       status={<><N n={behavior.number} /> {behavior.title} · {scopeName}</>}
       how={<>A ritual or a system recorded against this {ctx.term.one}, one mark per {UNIT[p.cad?.kind ?? 'weekly'].one} across the
-        organization's recent window of {p.of} {UNIT[p.cad?.kind ?? 'weekly'].many}. A commitment tied to it counts when it is done,
-        and a decision when the issue it solves is closed. The weekly practice session counts as discussion rather than practice.</>}>
+        organization's recent window of {p.of} {UNIT[p.cad?.kind ?? 'weekly'].many}. {relabel('A commitment tied to it counts when it is done, and a decision when the issue it solves is closed.', labelsFor(ctx.org))} The weekly practice session counts as discussion rather than practice.</>}>
       <div className="marksline">
         <WeekMarks marks={p.marks} /><span className="meta">oldest {UNIT[p.cad?.kind ?? 'weekly'].one} first</span>
       </div>
@@ -116,7 +116,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
         <div className="runlist">
           {closedItems.map((it) => (
             <div key={it.id} className="runrow">
-              <span><b>{it.item.title}</b><small>{it.item.kind === 'commitment' ? 'Commitment done' : 'Decision; its issue closed'}</small></span>
+              <span><b>{it.item.title}</b><small>{relabel(it.item.kind === 'commitment' ? 'Commitment done' : 'Decision; its issue closed', labelsFor(ctx.org))}</small></span>
               <span className="w">{new Date(it.held_at).toLocaleDateString()}</span>
             </div>
           ))}

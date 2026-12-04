@@ -4,7 +4,7 @@ import { BNum, useToast } from './ui.jsx';
 import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
 import { PostForm } from '../views/Connection.jsx';
-import { FILTER, EXECUTE_FILTERS, filterName } from '../lib/filters.js';
+import { EXECUTE_FILTERS, filterName, filterAbout } from '../lib/filters.js';
 
 // Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
 const PeriodList = lazy(() => import('./FilterPeriod.jsx'));
@@ -18,7 +18,7 @@ export function filterOf(ctx, ritual) {
   const custom = ritual?.custom_filter_id ? (ctx.ritualFilters ?? []).find((f) => f.id === ritual.custom_filter_id) : null;
   return {
     key: custom?.base ?? ritual?.filter ?? 'discussion',
-    name: custom?.name ?? filterName(ritual?.filter),
+    name: custom?.name ?? filterName(ritual?.filter, labelsFor(ctx?.org)),
     custom,
     settings: { ...(custom?.settings ?? {}), ...(ritual?.settings ?? {}) }
   };
@@ -60,7 +60,7 @@ export default function RitualScreen({ ctx, ritual, onNotes, people = null }) {
       {f.key === 'discussion' ? <PracticeStrip ritual={ritual} whole /> : <PracticeStrip ritual={ritual} />}
       {f.key !== 'discussion' && (
         <div className="filterscreen">
-          <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key)}` : ''}</div>
+          <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
           <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} />
         </div>
       )}
@@ -81,7 +81,7 @@ function FilterBody({ ctx, f, ritual, onNotes, people }) {
   if (key === 'wrap_up') return <WrapUp ctx={ctx} st={st} onNotes={onNotes} />;
   if (key === 'rsvp') return <Links st={st} />;
   if (key === 'invite') return <p className="meta">A calendar invite with the link and the agenda. It goes out on its own once the system has a rhythm with the Rhythm switch on.</p>;
-  return <p className="meta">{FILTER[key]?.about}</p>;
+  return <p className="meta">{filterAbout(key, labelsFor(ctx.org))}</p>;
 }
 
 /**
