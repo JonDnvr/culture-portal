@@ -23,7 +23,7 @@ export default function Conviction({ ctx }) {
     <>
       <div className="dateline">Does it hold when it costs something?</div>
       <h1 className="pagetitle">Survey</h1>
-      <p className="lede">What people report about the {ctx.term.many}, and whether the systems and rituals are actually running. Measures now live in Execute, under their theme.</p>
+      <p className="lede">Are {ctx.term.many} and rhythm building culture.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast, confirmAction } from '../components/ui.jsx';
-import { saveMeasureGoal, saveMeasureValue } from '../lib/api.js';
+import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js';
 import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
-import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8 } from '../components/PeriodBar.jsx';
+import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, Owner8, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
   versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair } from '../lib/versions.js';
@@ -134,6 +134,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     ? <>{versionName(ver, ctx.org, null, { withDate: false })}<span className="thdate">{caption}</span></>
     : caption);
   const SUM_WORD = { avg: 'avg', sum: 'sum', last: 'last' };
+  const ownerCell = (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={(ctx.canLead || r.owner_id === ctx.userId) && r.active !== false} label={`Owner of ${r.name}`}
+    onChange={async (o) => { try { await updateMeasure(r.id, { owner_id: o }); await ctx.refreshItems(); } catch (e) { toast(e.message); } }} />;
   const cut30 = (t) => (String(t ?? '').length > 30 ? `${String(t).slice(0, 30).trimEnd()}…` : t);
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
@@ -141,7 +143,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
       show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
-    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: ownerCell },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
       show: (r) => { const x = sumUp(r, roll.thisV); return x === null ? <span className="gap">&mdash;</span> : <>{fmtNum(x)}{r.unit && <div className="s">{r.unit}</div>}</>; } },
     { key: 'zone', label: 'Zone', filter: true,
@@ -167,7 +169,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
       show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
-    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, show: ownerCell },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),
       show: (r) => (r._.latest ? <>{fmtNum(r._.latest.value)}{r.unit && <div className="s">{r.unit}</div>}</> : <span className="gap">&mdash;</span>) },
     { key: 'zone', label: 'Zone', value: (r) => (r._.z ? ZONE_SHORT[r._.z] : ''), sort: (r) => (r._.s ?? ''), filter: true,

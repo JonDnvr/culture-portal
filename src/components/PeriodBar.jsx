@@ -45,17 +45,44 @@ export function CodeSelect({ code, onChange, label }) {
  * The same compact picker for any short choice in a list (an issue's
  * priority or status): the box shows the short form, the open list the meaning.
  */
-export function PickBox({ value, options, onChange, label, cls = '' }) {
+export function PickBox({ value, options, onChange, label, cls = '', plain = false }) {
   const cur = options.find(([v]) => String(v) === String(value ?? ''));
   return (
     <span className="codepick">
       <span className={`codesel faux wide ${cls}`} aria-hidden="true">{cur?.[1] ?? '·'}</span>
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} aria-label={label} title={cur?.[2] ?? ''}>
-        {options.map(([v, sh, lg]) => <option key={v} value={v}>{sh === lg ? lg : `${sh} ${lg}`}</option>)}
+        {options.map(([v, sh, lg]) => <option key={v} value={v} disabled={v === '' && plain}>{plain || sh === lg ? lg : `${sh} ${lg}`}</option>)}
       </select>
     </span>
   );
 }
+
+/**
+ * An owner, changed right in the list: the box shows the first eight letters
+ * of the name, the list shows everyone who can own it.
+ */
+export function OwnerPick({ ctx, id, canSet, onChange, label = 'Owner' }) {
+  if (!canSet) return <Owner8 ctx={ctx} id={id} />;
+  const people = [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
+  const short = (n) => (n.length > 8 ? n.slice(0, 8) : n);
+  const opts = [
+    ...(people.some((p) => p.user_id === id) ? [] : [['', id ? short(personName(ctx, id)) : '·', 'Choose an owner…']]),
+    ...people.map((p) => [p.user_id, short(p.display_name), p.display_name])
+  ];
+  return <PickBox value={people.some((p) => p.user_id === id) ? id : ''} options={opts} plain cls="ownerbox" label={label}
+    onChange={(v) => { if (v && v !== id) onChange(v); }} />;
+}
+
+/** A due date, changed right in the list. Moving it is how a commitment is moved. */
+export function DueCell({ value, canSet, onChange, label = 'Due' }) {
+  if (!canSet) return <>{value ? fmtShortDay(value) : <span className="gap">&mdash;</span>}</>;
+  return (
+    <input type="date" className="field inline duecell" value={value ?? ''} aria-label={label}
+      onChange={(e) => { if (e.target.value && e.target.value !== value) onChange(e.target.value); }} />
+  );
+}
+const fmtShortDay = (d) => { const [y, m, dd] = String(d).split('-'); return `${Number(m)}/${Number(dd)}`; };
 
 const SHORT_KIND = { quarter: 'Qtr', year: 'Yr', three_year: '3 Yr' };
 

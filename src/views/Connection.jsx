@@ -33,7 +33,7 @@ export default function Connection({ ctx }) {
     <>
       <div className="dateline">{ctx.term.Many} named out loud, and the record of them happening</div>
       <h1 className="pagetitle">Recognize</h1>
-      <p className="lede">Recognition tells people which {ctx.term.many} matter. Stories are how {ctx.term.many} become beliefs.</p>
+      <p className="lede">Recognize greatness and build beliefs.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'recognition'} onClick={() => setTab('recognition')}>Recognition</button>
         <button className="tab" aria-pressed={tab === 'stories'} onClick={() => setTab('stories')}>Stories</button>

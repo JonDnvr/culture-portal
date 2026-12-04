@@ -27,10 +27,13 @@ const ALL = 'All';
 
 export default function Cadence({ ctx }) {
   const { term } = ctx;
+  // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
+  const [only, setOnly] = useState(null);
   // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior.
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
   const [tab, setTabState] = useState(hint?.tab ?? window.__cpCadenceTab ?? 'week');
-  const setTab = (t) => { window.__cpCadenceTab = t; setTabState(t); };
+  const setTab = (t) => { window.__cpCadenceTab = t; setTabState(t); setOnly(null); };
+  const show = (t, o) => { setTab(t); setOnly(o); window.scrollTo(0, 0); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
   useEffect(() => { ctx.refreshActivity(); }, []);
@@ -42,7 +45,7 @@ export default function Cadence({ ctx }) {
           : `Week of ${new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`}
       </div>
       <h1 className="pagetitle">Practice</h1>
-      <p className="lede">One {term.one} at a time, carried by practices nobody has to remember.</p>
+      <p className="lede">One {term.one} at a time, with practices to build stronger culture.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         <button className="tab" aria-pressed={tab === 'rituals'} onClick={() => setTab('rituals')}>Rituals</button>
@@ -50,9 +53,9 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions</button>
       </div>
       {tab === 'week' && <ThisWeek ctx={ctx} />}
-      {tab === 'sessions' && <Sessions ctx={ctx} />}
-      {tab === 'rituals' && <Rituals ctx={ctx} initialBehavior={hint?.tab === 'rituals' ? hint.behavior : null} />}
-      {tab === 'systems' && <Systems ctx={ctx} initialBehavior={hint?.tab === 'systems' ? hint.behavior : null} />}
+      {tab === 'sessions' && <Sessions ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {tab === 'rituals' && <Rituals ctx={ctx} initialBehavior={hint?.tab === 'rituals' ? hint.behavior : null} onShow={show} />}
+      {tab === 'systems' && <Systems ctx={ctx} initialBehavior={hint?.tab === 'systems' ? hint.behavior : null} only={only} onShowAll={() => setOnly(null)} />}
     </>
   );
 }
@@ -204,7 +207,7 @@ function ThisWeek({ ctx }) {
  * and behavior like the other Cadence tabs, and with the team toggle, search
  * and "See more" that Recognition and Stories use.
  */
-function Sessions({ ctx }) {
+function Sessions({ ctx, only = null, onShowAll }) {
   const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior, term } = ctx;
   const [kind, setKind] = useState(ALL);
   const [value, setValue] = useState(ALL);
@@ -222,6 +225,7 @@ function Sessions({ ctx }) {
   for (const it of activity.iterations) if (it.parent_id) (includedIn[it.parent_id] ??= []).push(it);
 
   const rows = activity.iterations.filter((it) => {
+    if (only?.ritualId) return it.ritual_id === only.ritualId;
     const bs = (it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean);
     // An included ritual shows on its session's row, except when listing rituals.
     if (it.parent_id && kind !== 'ritual' && listed.has(it.parent_id)) return false;
@@ -277,6 +281,7 @@ function Sessions({ ctx }) {
           </>
         } />
 
+      {only?.ritualId && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
       <div className="rowlist">
         {tools.shown.map((it) => (
           <div key={it.id} className="row sessrow">
@@ -465,7 +470,7 @@ const matches = (q, text) => {
 
 /* ------------------------------------------------------------------ rituals */
 
-function Rituals({ ctx, initialBehavior = null }) {
+function Rituals({ ctx, initialBehavior = null, onShow }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, openRecord, reload } = ctx;
   const [showArchived, setShowArchived] = useState(false);
   const rituals = showArchived ? (ctx.allRituals ?? ctx.rituals) : ctx.rituals;
@@ -537,7 +542,9 @@ function Rituals({ ctx, initialBehavior = null }) {
             <div className="tagrow">
               <Tag type="system">{filterOf(ctx, r).name}</Tag>
               {r.minutes ? <Tag type="plain">{r.minutes} min</Tag> : null}
-              {(r.systemIds ?? []).length ? <Tag type="system">In {r.systemIds.length} {r.systemIds.length === 1 ? 'system' : 'systems'}</Tag> : <Tag type="plain">Not in a system</Tag>}
+              {(r.systemIds ?? []).length
+                ? <Tag type="system" onClick={() => onShow?.('systems', { ids: r.systemIds, label: `the ${r.systemIds.length === 1 ? 'system' : `${r.systemIds.length} systems`} ${r.name} is in` })}>In {r.systemIds.length} {r.systemIds.length === 1 ? 'system' : 'systems'}</Tag>
+                : <Tag type="plain">Not in a system</Tag>}
             </div>
             <div className="tagrow">
               {r.applies_to_all
@@ -547,9 +554,9 @@ function Rituals({ ctx, initialBehavior = null }) {
                   : <Tag type="warn">Not applied to any {ctx.term.one}</Tag>}
             </div>
             <div className="tagrow">
-              <Tag type="ritual">Iterations ({mine.length})</Tag>
+              <Tag type="ritual" onClick={mine.length ? () => onShow?.('sessions', { ritualId: r.id, label: `runs of ${r.name}` }) : undefined}>Iterations ({mine.length})</Tag>
               {last
-                ? <Tag type="plain">Last run {new Date(last.held_at).toLocaleDateString()}</Tag>
+                ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {new Date(last.held_at).toLocaleDateString()}</Tag>
                 : <Tag type="warn">Never recorded</Tag>}
             </div>
             <div className="btnrow">
@@ -622,7 +629,7 @@ export async function dropRitual(ctx, r, toast) {
 
 /* ------------------------------------------------------------------ systems */
 
-function Systems({ ctx, initialBehavior = null }) {
+function Systems({ ctx, initialBehavior = null, only = null, onShowAll }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
   const [showArchived, setShowArchived] = useState(false);
   const systems = showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
@@ -644,6 +651,7 @@ function Systems({ ctx, initialBehavior = null }) {
     return behaviors.filter((b) => (b.rituals ?? []).some((r) => ids.has(r.id)) || rows.some(({ b: pb, p }) => pb.id === b.id && p.systemId === s.id));
   };
   const grouped = systems.filter((s) => {
+    if (only?.ids && !only.ids.includes(s.id)) return false;
     if (system !== ALL && s.id !== system) return false;
     const bs = (value !== ALL || category !== ALL || behavior !== ALL) ? carried(s) : null;
     if (behavior !== ALL && !bs.some((b) => b.id === behavior)) return false;
@@ -697,6 +705,7 @@ function Systems({ ctx, initialBehavior = null }) {
           </>
         } />
 
+      {only?.ids && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
       {!grouped.length && <div className="empty">No systems match.</div>}
 
       {grouped.map(({ system: s, items }) => {
@@ -1406,7 +1415,7 @@ function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
     <div className="capturebar">
       <div className="caprow">
         <span className="meta">Add from this block:</span>
-        {exec && ['issue', 'commitment', 'decision'].map((k) => (
+        {exec && ['issue', 'decision', 'commitment'].map((k) => (
           <button key={k} type="button" className="capadd" onClick={() => setOpen({ kind: k })}>+ {labels[k].one}</button>
         ))}
         <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>
@@ -1464,7 +1473,7 @@ function RunClock({ secs, min, label, small = false }) {
  * Nothing is pre-selected: the person recording says which behaviors the
  * session actually covered.
  */
-export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, onClose, onDone, toast }) {
+export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, onClose, onDone, toast }) {
   const { org, behaviors, teams, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -1487,6 +1496,9 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     return d.toISOString().slice(0, 16);
   });
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  // Who led it; whoever saves it is the recorder.
+  const [runBy, setRunBy] = useState(initial ? (initial.run_by ?? initial.recorded_by ?? '') : (ctx.userId ?? ''));
+  const runByName = () => (ctx.people ?? []).find((p) => p.user_id === runBy)?.display_name ?? (runBy === ctx.userId ? org.displayName : null);
   const [files, setFiles] = useState([]);
   const [removeIds, setRemoveIds] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -1604,7 +1616,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           teamId: undefined,
           heldAt: inSession ? undefined : new Date(when).toISOString(),
           notes: typed(),
-          isDraft: mode === 'published' ? undefined : asDraft, addFiles: files, removeFileIds: removeIds
+          isDraft: mode === 'published' ? undefined : asDraft, addFiles: files, removeFileIds: removeIds,
+          runBy: runBy || null, runByName: runBy ? runByName() : null
         });
         if (isSession) await setSessionRituals(org.id, initial.id, wantedRituals());
         await tieItems(initial.id);
@@ -1612,7 +1625,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         const id = await recordIteration(org.id, {
           ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamId || null,
           behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
-          runSeconds: Math.round(clock.total)
+          runSeconds: Math.round(clock.total), runBy: runBy || null, runByName: runBy ? runByName() : null,
+          parentId: parentSession?.id ?? null
         });
         if (isSession && ritIds.length) await setSessionRituals(org.id, id, wantedRituals());
         await tieItems(id);
@@ -1637,13 +1651,27 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     </div>
   );
 
+  // Cancelling a run in progress asks first: the clock, notes and ticks go.
+  const started = live && (clock.total >= 5 || notes.trim() || filterNotes.trim() || added.length || ritIds.length
+    || Object.values(blockNotes).some((x) => String(x).trim()) || files.length);
+  async function cancel() {
+    if (busy) return;
+    if (started && !(await confirmAction({
+      title: isSession ? 'Discard this session?' : 'Discard this run?',
+      body: `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
+      action: 'Discard'
+    }))) return;
+    onClose();
+  }
+
   const heading = initial
     ? `${mode === 'draft' ? 'Draft' : 'Edit'}: ${name ?? 'session'}`
     : ritual ? `Practice It: ${name}` : `Run a Session: ${name}`;
 
   return (
-    <Modal title={heading} onClose={onClose} wide
-      footer={<FormButtons mode={mode} busy={busy} onCancel={onClose} onSave={save} publishLabel="Publish Session" />}>
+    <Modal title={heading} onClose={cancel} wide
+      footer={<FormButtons mode={mode} busy={busy} onCancel={cancel} onSave={save} publishLabel="Publish Session" />}>
+      {parentSession && <p className="meta">Part of the {parentSession.system?.name ?? 'system'} session on {new Date(parentSession.held_at).toLocaleDateString()}: its date follows that session.</p>}
       {live
         ? <div className="runclockbar">
             <RunClock secs={clock.total} min={planned} label={isSession ? 'Session' : 'Run time'} />
@@ -1745,8 +1773,21 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
 
       {isSession && notesBlock}
 
-      <label className="fl" htmlFor="run-when">When it was run</label>
-      <input id="run-when" type="datetime-local" className="field inline" value={when} disabled={inSession} onChange={(e) => setWhen(e.target.value)} />
+      <div className="tworow">
+        <div>
+          <label className="fl" htmlFor="run-when">When it was run</label>
+          <input id="run-when" type="datetime-local" value={when} disabled={inSession || !!parentSession} onChange={(e) => setWhen(e.target.value)} />
+        </div>
+        <div>
+          <label className="fl" htmlFor="run-by">Run by</label>
+          <select id="run-by" className="field" value={runBy} onChange={(e) => setRunBy(e.target.value)}>
+            <option value="">Not said</option>
+            {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false).sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
+              .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+            {runBy && !(ctx.people ?? []).some((p) => p.user_id === runBy && p.in_org !== false) && <option value={runBy}>{runBy === ctx.userId ? `${org.displayName ?? 'You'} (you)` : (ctx.people ?? []).find((p) => p.user_id === runBy)?.display_name ?? 'Someone'}</option>}
+          </select>
+        </div>
+      </div>
       <p className="meta" style={{ marginTop: 6 }}>
         {inSession
           ? `Part of the ${initial.parentSystem?.name ?? 'system'} session: its date follows that session.`
