@@ -12,7 +12,7 @@ import {
   getSession, onAuthChange, signOut,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
-  listPeople, listTeams, listTeamMembers, listAwardTypes, listAwardGrants,
+  listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
@@ -28,6 +28,7 @@ import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
 import YourTeams, { newTeamRows } from './views/YourTeams.jsx';
+import { unreadNotices } from './views/TeamPage.jsx';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
@@ -236,7 +237,7 @@ function App() {
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
         iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms, teamMembers] = await Promise.all([
+        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -248,10 +249,11 @@ function App() {
         soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), []),
         soft(listRitualFilters(org.id), []),
         org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
-        soft(listTeamMembers(org.id), [])
+        soft(listTeamMembers(org.id), []),
+        soft(listMyNoticeReads(), [])
       ]);
       setData({
-        values, behaviors, categories, people, teams, teamMembers, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        values, behaviors, categories, people, teams, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
         // Archived systems and rituals stay in the record; pickers and lists use the active ones.
         allSystems: systems, systems: systems.filter((x) => !x.archived),
         allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
@@ -401,6 +403,15 @@ function App() {
       setData((d) => ({ ...d, teams, teamMembers, people }));
     },
     openTeams: () => setTeamsOpen(true),
+    // A team's own page, under Practice, Teams.
+    openTeam: (id) => {
+      setTeamsOpen(false);
+      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      window.__cpCadence = { tab: 'teams', teamId: id, back: true };
+      setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
+    },
+    // Notices you've just read come off the count on your name badge.
+    noticesRead: (ids) => setData((d) => ({ ...d, noticeReads: [...new Set([...(d.noticeReads ?? []), ...ids])] })),
     canEdit: EDITORS.includes(role) || isSuper,
     // The 6C category tags, on unless the organization switched them off.
     showCats: org.show_categories !== false,
@@ -520,7 +531,7 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
 
   const act = (fn) => () => { setOpen(false); fn(); };
   const first = (org.displayName ?? '').split(' ')[0];
-  const newTeams = newTeamRows(ctx).length;
+  const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length;
 
   return (
     <div className="memenu" ref={box}>
@@ -529,7 +540,7 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {draftCount + newTeams > 0 && (
-          <span className="countchip" aria-label={[draftCount && `${draftCount} drafts`, newTeams && `${newTeams} new teams`].filter(Boolean).join(', ')}>
+          <span className="countchip" aria-label={[draftCount && `${draftCount} drafts`, newTeams && `${newTeams} new on your teams`].filter(Boolean).join(', ')}>
             {draftCount + newTeams}
           </span>
         )}

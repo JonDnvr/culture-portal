@@ -8,7 +8,8 @@ export const DEFAULT_LABELS = {
   theme: ['Theme', 'Themes'], initiative: ['Initiative', 'Initiatives'], outcome: ['Outcome', 'Outcomes'],
   measure: ['Measure', 'Measures'],
   goal: ['Goal', 'Goals'], rock: ['Rock', 'Rocks'], issue: ['Issue', 'Issues'],
-  commitment: ['Commitment', 'Commitments'], decision: ['Decision', 'Decisions']
+  commitment: ['Commitment', 'Commitments'], decision: ['Decision', 'Decisions'],
+  notice: ['Notice', 'Notices']
 };
 export const KIND_ORDER = ['rock', 'issue', 'decision', 'commitment'];
 

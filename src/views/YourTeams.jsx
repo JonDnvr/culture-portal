@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, useToast, Tag } from '../components/ui.jsx';
 import { addToTeam, leaveTeam, keepTeam, createTeam } from '../lib/api.js';
+import { unreadNotices } from './TeamPage.jsx';
 
 const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
@@ -31,6 +32,8 @@ export default function YourTeams({ ctx, onClose }) {
   const onIds = new Set(mine.map((m) => m.team_id));
   const open = teams.filter((t) => !t.private && !onIds.has(t.id));
   const canAdd = (t) => ctx.canLead || t.created_by === userId;
+  const unreadList = unreadNotices(ctx);
+  const unreadOn = (tid) => unreadList.filter((n) => n.team_id === tid).length;
 
   const run = async (fn, done) => {
     setBusy(true);
@@ -89,8 +92,9 @@ export default function YourTeams({ ctx, onClose }) {
           {current.map((m) => {
             const t = teamOf(m.team_id);
             return (
-              <Row key={m.id} t={t} sub={`Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`}>
+              <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'notice' : 'notices'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`}>
                 <span className="teamacts">
+                  <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
                   {canAdd(t) && (adding === t.id ? <AddPerson t={t} />
                     : <button className="btn ghost small" onClick={() => setAdding(t.id)}>Add people</button>)}
                   <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>

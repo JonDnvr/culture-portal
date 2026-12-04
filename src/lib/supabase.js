@@ -1516,6 +1516,87 @@ export async function keepTeam(memberId) {
   if (error) throw error;
 }
 
+/* ------------------------------------------------------------------ notices */
+
+const fileKind = (f) => (f.type?.startsWith('image/') ? 'image' : f.type?.startsWith('video/') ? 'video' : 'file');
+
+/**
+ * Post or edit a notice on a team: a title, formatted text, and files. Pinned
+ * puts it above the rest on the team's page.
+ */
+export async function saveNotice(orgId, { id = null, teamId, title, body, pinned, addFiles = [], removeFileIds = [] }) {
+  const clean = String(title ?? '').trim();
+  if (!clean) throw new Error('Give the notice a title.');
+  const { data: { user } } = await supabase.auth.getUser();
+  const row = { title: clean, body: body?.trim() || null };
+  if (pinned !== undefined) row.pinned_at = pinned ? new Date().toISOString() : null;
+  const q = id
+    ? supabase.from('items').update(row).eq('id', id)
+    : supabase.from('items').insert({ ...row, org_id: orgId, kind: 'notice', level: 'team', team_id: teamId, owner_id: user.id, created_by: user.id });
+  const { data, error } = await q.select().single();
+  if (error) throw new Error(error.message.includes('notice') ? error.message : "That notice couldn't be saved.");
+  if (removeFileIds.length) {
+    const { data: gone } = await supabase.from('item_attachments').delete().in('id', removeFileIds).select('storage_path');
+    const paths = (gone ?? []).map((x) => x.storage_path);
+    if (paths.length) await supabase.storage.from('story-media').remove(paths).catch(() => {});
+  }
+  for (const file of addFiles) {
+    const path = `${orgId}/notices/${data.id}/${Date.now()}-${file.name}`;
+    const { error: upErr } = await supabase.storage.from('story-media').upload(path, file, { contentType: file.type });
+    if (upErr) throw upErr;
+    const { error: rowErr } = await supabase.from('item_attachments').insert({
+      item_id: data.id, storage_path: path, file_name: file.name, mime_type: file.type, byte_size: file.size, kind: fileKind(file)
+    });
+    if (rowErr) throw rowErr;
+  }
+  if (!id) await markNoticesRead([data.id]);
+  return data;
+}
+
+export async function pinNotice(id, pinned) {
+  const { error } = await supabase.from('items').update({ pinned_at: pinned ? new Date().toISOString() : null }).eq('id', id);
+  if (error) throw new Error('Only whoever posted it, or an admin, can pin it.');
+}
+
+/** Files on these items. */
+export async function listItemFiles(itemIds) {
+  if (!itemIds.length) return [];
+  const { data, error } = await supabase.from('item_attachments').select('*').in('item_id', itemIds).order('created_at');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Who has read these notices. */
+export async function listNoticeReads(itemIds) {
+  if (!itemIds.length) return [];
+  const { data, error } = await supabase.from('notice_reads').select('item_id, user_id, read_at').in('item_id', itemIds);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** The notices you've read, for the count on your name badge. */
+export async function listMyNoticeReads() {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data, error } = await supabase.from('notice_reads').select('item_id').eq('user_id', user.id);
+  if (error) throw error;
+  return (data ?? []).map((r) => r.item_id);
+}
+
+export async function markNoticesRead(itemIds) {
+  if (!itemIds.length) return;
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('notice_reads')
+    .upsert(itemIds.map((item_id) => ({ item_id, user_id: user.id })), { onConflict: 'item_id,user_id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+/** Archive a team; its open items go to the org ('org'), another team ('team'), or stay ('keep'). */
+export async function archiveTeam(teamId, move = 'keep', toTeamId = null) {
+  const { data, error } = await supabase.rpc('archive_team', { p_team: teamId, p_move: move, p_to: toTeamId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /* ----------------------------------------------------------- value awards */
 
 export async function listAwardTypes(orgId) {
