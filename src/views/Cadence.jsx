@@ -4,10 +4,11 @@ import {
   recordIteration, updateIteration,
   reorderBehaviors, createBehavior, markFluency,
   updatePlacement, removePlacement, saveSystem, setSystemAgenda,
-  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter
+  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
+import Rhythms, { RhythmsThisSpan } from './Rhythms.jsx';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
@@ -52,10 +53,12 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         <button className="tab" aria-pressed={tab === 'rituals'} onClick={() => setTab('rituals')}>Rituals</button>
         <button className="tab" aria-pressed={tab === 'systems'} onClick={() => setTab('systems')}>Systems</button>
+        {ctx.org.rhythms_enabled && <button className="tab" aria-pressed={tab === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>}
         <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions Run</button>
       </div>
-      {tab === 'week' && <ThisWeek ctx={ctx} />}
+      {tab === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
       {tab === 'sessions' && <Sessions ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {tab === 'rhythms' && ctx.org.rhythms_enabled && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
       {tab === 'rituals' && <Rituals ctx={ctx} initialBehavior={hint?.tab === 'rituals' ? hint.behavior : null} onShow={show} />}
       {tab === 'systems' && <Systems ctx={ctx} initialBehavior={hint?.tab === 'systems' ? hint.behavior : null} only={only} onShowAll={() => setOnly(null)} />}
     </>
@@ -64,7 +67,7 @@ export default function Cadence({ ctx }) {
 
 /* ---------------------------------------------------------------- this week */
 
-function ThisWeek({ ctx }) {
+function ThisWeek({ ctx, onRhythm }) {
   const { org, behaviors, rituals, canEdit, reload, openRecord, term } = ctx;
   const week = behaviors.find((b) => b.id === org.weekly_behavior_id) ?? behaviors[0];
   // The session script is a ritual that applies to every behavior, so editing
@@ -155,6 +158,14 @@ function ThisWeek({ ctx }) {
               </>
             ) : <div className="empty">No practice session ritual defined yet.</div>}
           </div>
+
+          {org.rhythms_enabled && (() => {
+            const t = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+            const end = cadenceOf(org).kind === 'month'
+              ? (() => { const d = new Date(`${t}T00:00:00Z`); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10); })()
+              : new Date(new Date(`${t}T00:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10);
+            return <RhythmsThisSpan ctx={ctx} from={t} to={end} onOpen={onRhythm} />;
+          })()}
 
           {runs.some((r) => (r.behavior_ids ?? []).includes(week.id)) && (
             <div className="panel" style={{ marginTop: 15 }}>
@@ -1069,7 +1080,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
   const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const setting = (k, v) => setF((x) => ({ ...x, settings: { ...x.settings, [k]: v } }));
-  const toggle = (id) => setIds(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const toggle = (id) => setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const usedIn = (initial?.systemIds ?? []).length;
 
   async function save() {
@@ -1227,7 +1238,9 @@ const linesOf = (text) => String(text ?? '').split('\n');
 /** The few settings each filter keeps on its ritual. */
 function FilterSettings({ filter, st, setting }) {
   const room = (
-    <label className="toggle small"><input type="checkbox" checked={st.owners_in_room !== false} onChange={(e) => setting('owners_in_room', e.target.checked)} /> Owners in the room only</label>
+    <select className="field inline" value={st.owners ?? (st.owners_in_room === false ? 'all' : 'room')} onChange={(e) => setting('owners', e.target.value)} aria-label="Whose rows, in a session from a rhythm">
+      <option value="all">Everyone's</option><option value="invited">Owners invited</option><option value="room">Owners in the room</option>
+    </select>
   );
   if (['rocks', 'measures', 'commitments', 'status_request'].includes(filter)) {
     return (
@@ -1408,7 +1421,7 @@ function RunClock({ secs, min, label, small = false }) {
  * Nothing is pre-selected: the person recording says which behaviors the
  * session actually covered.
  */
-export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, onClose, onDone, toast }) {
+export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, onClose, onDone, toast }) {
   const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -1426,14 +1439,27 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     : preselect.filter((id) => options.some((b) => b.id === id)));
   // Team comes from the rhythm later; a new run credits the recorder's own team, as before.
   const teamId = initial ? (initial.team_id ?? '') : (myTeamId ?? '');
+  // Run from a rhythm: its attendees, its date and its facilitator come with it.
+  const rhythm = rhythmIn ?? (initial?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === initial.rhythm_id) ?? null : null);
+  const atSchedule = !initial && scheduledFor && scheduledFor <= new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }) && rhythm?.starts_at;
   const [when, setWhen] = useState(() => {
-    const d = initial ? new Date(initial.held_at) : new Date();
+    const d = initial ? new Date(initial.held_at) : atSchedule ? new Date(`${scheduledFor}T${String(rhythm.starts_at).slice(0, 5)}`) : new Date();
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
   const [notes, setNotes] = useState(initial?.notes ?? '');
   // Who led it; whoever saves it is the recorder.
-  const [runBy, setRunBy] = useState(initial ? (initial.run_by ?? initial.recorded_by ?? '') : (ctx.userId ?? ''));
+  const [runBy, setRunBy] = useState(initial ? (initial.run_by ?? initial.recorded_by ?? '') : (rhythm?.facilitator_id ?? ctx.userId ?? ''));
+  // Who was invited (the rhythm's attendees) and who was in the room.
+  const withPeople = !!system && !!rhythm;
+  const [room, setRoom] = useState(() => (withPeople ? Object.fromEntries((rhythm.people ?? []).map((p) => [p.user_id, 'present'])) : {}));
+  useEffect(() => {
+    if (!initial || !withPeople) return;
+    listSessionPeople(initial.id).then((rows) => { if (rows.length) setRoom(Object.fromEntries(rows.map((x) => [x.user_id, x.status]))); }).catch(() => {});
+  }, []);
+  const people = withPeople
+    ? { invited: Object.keys(room), room: Object.entries(room).filter(([, st]) => st === 'present' || st === 'late').map(([u]) => u) }
+    : null;
   const runByName = () => (ctx.people ?? []).find((p) => p.user_id === runBy)?.display_name ?? (runBy === ctx.userId ? org.displayName : null);
   const [files, setFiles] = useState([]);
   const [removeIds, setRemoveIds] = useState([]);
@@ -1500,10 +1526,10 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
       .then(() => ctx.refreshActivity());
   }, []);
 
-  const toggle = (id) => setIds(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const toggle = (id) => setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const flip = (set, setter, id) => { const next = new Set(set); next.has(id) ? next.delete(id) : next.add(id); setter(next); };
   // Ticking a ritual only ticks it; Details opens and closes its practice.
-  const toggleRit = (id) => setRitIds(ritIds.includes(id) ? ritIds.filter((x) => x !== id) : [...ritIds, id]);
+  const toggleRit = (id) => setRitIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   // What an included ritual credits: the behavior of the week for the weekly
   // practice, otherwise the behaviors the ritual carries.
   const creditFor = (r) => r.applies_to_all
@@ -1547,14 +1573,17 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           runBy: runBy || null, runByName: runBy ? runByName() : null
         });
         if (isSession) await setSessionRituals(org.id, initial.id, wantedRituals());
+        if (withPeople) await setSessionPeople(initial.id, Object.entries(room).map(([user_id, status]) => ({ user_id, status })));
         await tieItems(initial.id);
       } else {
         const id = await recordIteration(org.id, {
           ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamId || null,
           behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
           runSeconds: Math.round(clock.total), runBy: runBy || null, runByName: runBy ? runByName() : null,
-          parentId: parentSession?.id ?? null
+          parentId: parentSession?.id ?? null,
+          rhythmId: rhythm?.id ?? null, scheduledFor: system && rhythm ? scheduledFor : null
         });
+        if (withPeople) await setSessionPeople(id, Object.entries(room).map(([user_id, status]) => ({ user_id, status })));
         if (isSession && ritIds.length) await setSessionRituals(org.id, id, wantedRituals());
         await tieItems(id);
       }
@@ -1604,13 +1633,27 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
-        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} />)}
+        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people} />)}
       {ritual && (
         <CaptureBar ctx={ctx} ritual={ritual} added={added} onAdded={addItem} notesOpen
           onNotes={() => document.getElementById('run-notes')?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
       )}
       {ritual && notesBlock}
 
+      {withPeople && (
+        <div className="whoshere">
+          <label className="fl">Who's here <span className="meta">· {rhythm.name}{scheduledFor ? `, ${new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span></label>
+          {Object.keys(room).map((u) => (
+            <div key={u} className="whorow">
+              <span className="grow">{(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
+              {[['present', 'Here'], ['late', 'Late'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
+                <button key={v} type="button" className="pill small" aria-pressed={room[u] === v} onClick={() => setRoom((m) => ({ ...m, [u]: v }))}>{t}</button>
+              ))}
+            </div>
+          ))}
+          <p className="meta">Lists in the session can show the owners invited, or only those in the room.</p>
+        </div>
+      )}
       {isSession && (
         <>
           {agenda.some((x) => x.part === 'before') && (
@@ -1637,7 +1680,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                       </div>
                       {open && (
                         <div className="xbody">
-                          <RitualScreen ctx={ctx} ritual={r} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))} />
+                          <RitualScreen ctx={ctx} ritual={r} people={people} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))} />
                           <CaptureBar ctx={ctx} ritual={r} added={added} onAdded={addItem} notesOpen={!!notesFor[r.id]}
                             onNotes={() => setNotesFor((m) => ({ ...m, [r.id]: !m[r.id] }))} />
                           {notesFor[r.id] && (

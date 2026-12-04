@@ -53,7 +53,7 @@ export function PracticeStrip({ ritual, whole = false }) {
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
  * a rating) goes to onNotes as text, so it is saved with the run.
  */
-export default function RitualScreen({ ctx, ritual, onNotes }) {
+export default function RitualScreen({ ctx, ritual, onNotes, people = null }) {
   const f = filterOf(ctx, ritual);
   return (
     <div className="ritualscreen">
@@ -61,14 +61,14 @@ export default function RitualScreen({ ctx, ritual, onNotes }) {
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key)}` : ''}</div>
-          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} />
+          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} />
         </div>
       )}
     </div>
   );
 }
 
-function FilterBody({ ctx, f, ritual, onNotes }) {
+function FilterBody({ ctx, f, ritual, onNotes, people }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
@@ -76,12 +76,34 @@ function FilterBody({ ctx, f, ritual, onNotes }) {
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} />;
-  if (['measures', 'rocks', 'strategy'].includes(key)) return <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} /></Suspense>;
-  if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <ItemList ctx={ctx} k={key} st={st} />;
+  if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
+  if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <ItemList ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
   if (key === 'wrap_up') return <WrapUp ctx={ctx} st={st} onNotes={onNotes} />;
   if (key === 'rsvp') return <Links st={st} />;
   if (key === 'invite') return <p className="meta">A calendar invite with the link and the agenda. It goes out on its own once the system has a rhythm with the Rhythm switch on.</p>;
   return <p className="meta">{FILTER[key]?.about}</p>;
+}
+
+/**
+ * In a session from a rhythm, a list can show everyone's rows, the owners
+ * invited, or only the owners in the room. The ritual sets where it starts.
+ */
+function Owners({ people, st, children }) {
+  const start = st.owners ?? (st.owners_in_room ? 'room' : 'all');
+  const [who, setWho] = useState(people ? start : 'all');
+  if (!people) return children(() => true);
+  const set = who === 'invited' ? new Set(people.invited) : who === 'room' ? new Set(people.room) : null;
+  return (
+    <>
+      <div className="ownersbar">
+        <span className="meta">Owners</span>
+        {[['all', 'Everyone'], ['invited', `Invited (${people.invited.length})`], ['room', `In the room (${people.room.length})`]].map(([v, t]) => (
+          <button key={v} type="button" className="pill small" aria-pressed={who === v} onClick={() => setWho(v)}>{t}</button>
+        ))}
+      </div>
+      {children(set ? (owner) => set.has(owner) : () => true)}
+    </>
+  );
 }
 
 function BehaviorWeek({ ctx }) {
@@ -171,12 +193,12 @@ function Links({ st }) {
 }
 
 /** Issues, commitments, decisions: the same lists as the Execute tabs. */
-function ItemList({ ctx, k, st }) {
+function ItemList({ ctx, k, st, ownerOk = () => true }) {
   const [open, setOpen] = useState(null);
   const labels = labelsFor(ctx.org);
   const view = st.view ?? null;
   const day = today();
-  const items = (ctx.items ?? []).filter((i) => !i.archived);
+  const items = (ctx.items ?? []).filter((i) => !i.archived && ownerOk(i.owner_id));
   const mine = (i) => i.owner_id === ctx.userId || i.created_by === ctx.userId;
   const scoped = (i) => !view?.scope || view.scope === 'all' || mine(i);
   let kind = 'issue';

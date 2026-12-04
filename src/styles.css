@@ -1308,3 +1308,15 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .statbtn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .itemrow .codepick{margin-right:4px}
 .runtime{color:var(--muted)} .recaphead{margin:16px 0 4px}
+
+/* R9 slice 3: rhythms */
+.kvrow{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--ink-soft);margin:4px 0 8px}
+.kvrow b{color:var(--ink);font-weight:600}
+.fourrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.whoshere{border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:0 0 12px}
+.whoshere .fl{margin-top:0}
+.whorow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 0;border-top:1px solid var(--line)}
+.whorow .grow{flex:1 1 160px}
+.pill.small{font-size:11.5px;padding:2px 9px}
+.ownersbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.rhythmleads .agendarow{cursor:default}

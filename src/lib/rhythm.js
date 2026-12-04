@@ -1,0 +1,111 @@
+/**
+ * R9 rhythms: when a rhythm's sessions fall, who is scribe next, and its Held
+ * streak. Dates are 'YYYY-MM-DD' strings in the portal's own time zone.
+ */
+const DAY = 86400000;
+const toDate = (s) => new Date(`${s}T00:00:00Z`);
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => iso(new Date(toDate(s).getTime() + n * DAY));
+export const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+const dow = (s) => toDate(s).getUTCDay();
+const lastDayOf = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+const monthDay = (y, m, d) => iso(new Date(Date.UTC(y, m, Math.min(d, lastDayOf(y, m)))));
+
+export const REPEATS = [
+  ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'],
+  ['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['yearly', 'Yearly'], ['none', 'No schedule']
+];
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const paused = (r, d) => (r.paused_at && d >= r.paused_at)
+  || (r.pauses ?? []).some((p) => d >= p.from && (!p.to || d < p.to));
+
+/** Every session date from `from` to `to`, inclusive, skipping pauses. */
+export function occurrences(r, from, to) {
+  if (!r || r.repeats === 'none') return [];
+  const start = r.starts_on ?? from;
+  const out = [];
+  const push = (d) => { if (d >= from && d <= to && d >= start && !paused(r, d)) out.push(d); };
+  const lo = from > start ? from : start;
+  if (['daily', 'weekdays', 'weekly', 'biweekly'].includes(r.repeats)) {
+    // The first session on or after the start, for weekly and every 2 weeks.
+    const want = r.on_day ?? dow(start);
+    const first = addDays(start, (want - dow(start) + 7) % 7);
+    for (let d = lo; d <= to; d = addDays(d, 1)) {
+      const wd = dow(d);
+      if (r.repeats === 'daily') push(d);
+      else if (r.repeats === 'weekdays') { if (wd >= 1 && wd <= 5) push(d); }
+      else if (wd === want) {
+        if (r.repeats === 'weekly') push(d);
+        else if (Math.round((toDate(d) - toDate(first)) / DAY) % 14 === 0) push(d);
+      }
+    }
+    return out;
+  }
+  const s = toDate(start);
+  const step = r.repeats === 'monthly' ? 1 : r.repeats === 'quarterly' ? 3 : 12;
+  const day = r.on_day ?? s.getUTCDate();
+  for (let i = 0; i < 600; i += 1) {
+    const total = s.getUTCMonth() + i * step;
+    const d = monthDay(s.getUTCFullYear() + Math.floor(total / 12), total % 12, day);
+    if (d > to) break;
+    push(d);
+  }
+  return out;
+}
+
+/** The next session date, today included. */
+export function nextOccurrence(r, from = todayISO()) {
+  if (!r || r.repeats === 'none') return null;
+  return occurrences(r, from, addDays(from, 400))[0] ?? null;
+}
+
+/** Plain words for a rhythm's schedule: "Tuesdays 10:00–11:30". */
+export function scheduleWords(r) {
+  const t = r.starts_at ? ` ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '';
+  const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+  switch (r.repeats) {
+    case 'daily': return `Daily${t}`;
+    case 'weekdays': return `Weekdays${t}`;
+    case 'weekly': return `${WEEKDAYS[r.on_day ?? 1]}s${t}`;
+    case 'biweekly': return `Every other ${WEEKDAYS[r.on_day ?? 1]}${t}`;
+    case 'monthly': return `Monthly on the ${ordinal(r.on_day ?? 1)}${t}`;
+    case 'quarterly': return `Quarterly on the ${ordinal(r.on_day ?? 1)}${t}`;
+    case 'yearly': return `Yearly${t}`;
+    default: return 'No schedule';
+  }
+}
+
+/** The session dates a run counts for: its scheduled date, or the day it was held. */
+const sessionDay = (it) => it.scheduled_for ?? String(it.held_at ?? '').slice(0, 10);
+
+/**
+ * Held: sessions in a row on the rhythm's own schedule, newest first. Today's
+ * session not yet run doesn't break it, and a pause skips its dates.
+ */
+export function heldStreak(r, sessions) {
+  if (!r || r.repeats === 'none') return 0;
+  const today = todayISO();
+  const held = new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id).map(sessionDay));
+  const from = r.starts_on ?? today;
+  const dates = occurrences(r, from, today).reverse();
+  let n = 0;
+  for (const d of dates) {
+    if (held.has(d)) n += 1;
+    else if (d === today) continue;
+    else break;
+  }
+  return n;
+}
+
+/** Who scribes next: a fixed person, the facilitator, or the next attendee in turn. */
+export function nextScribe(r, sessions) {
+  if (r.scribe === 'fixed') return r.scribe_id ?? null;
+  if (r.scribe === 'facilitator') return r.facilitator_id ?? null;
+  const people = [...(r.people ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  if (!people.length) return null;
+  const done = sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id).length;
+  return people[done % people.length].user_id;
+}
+
+export { addDays };

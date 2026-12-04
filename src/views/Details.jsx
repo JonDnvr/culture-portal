@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople
 } from '../lib/api.js';
 import { Tag, BNum, BehaviorTag, Avatar, findPerson } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
@@ -9,7 +9,7 @@ import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { ItemRow, ItemDialog, labelsFor } from '../components/items.jsx';
+import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -250,6 +250,11 @@ export function IterationPage({ ctx, id }) {
  */
 function SessionRun({ ctx, it, reload }) {
   const [run, setRun] = useState(null);
+  // From a rhythm: who was invited and who was in the room.
+  const [room, setRoom] = useState([]);
+  useEffect(() => { if (it.rhythm_id) listSessionPeople(it.id).then(setRoom).catch(() => setRoom([])); }, [it.id]);
+  const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
+  const names = (sts) => room.filter((x) => sts.includes(x.status)).map((x) => personName(ctx, x.user_id)).join(', ');
   const toast = useToast();
   const agenda = agendaOf(ctx, it.system_category_id).filter((x) => !x.ritual.archived || (it.included ?? []).some((k) => k.ritualId === x.ritual.id));
   const kids = it.included ?? [];
@@ -267,7 +272,13 @@ function SessionRun({ ctx, it, reload }) {
       <p className="meta">
         {it.run_seconds != null ? <>Session ran <b>{fmtClock(it.run_seconds)}</b>{planned ? ` of ${planned} min planned` : ''}. </> : null}
         {kids.length} {kids.length === 1 ? 'ritual' : 'rituals'} run.
+        {rhythm && <> Part of <b>{rhythm.name}</b>{it.scheduled_for ? `, the session for ${new Date(`${it.scheduled_for}T12:00:00`).toLocaleDateString()}` : ''}.</>}
       </p>
+      {room.length > 0 && (
+        <p className="meta">
+          In the room: {names(['present']) || 'nobody marked'}{names(['late']) ? ` · late: ${names(['late'])}` : ''}{names(['absent_notice']) ? ` · absent, told us: ${names(['absent_notice'])}` : ''}{names(['absent']) ? ` · absent: ${names(['absent'])}` : ''}. Invited: {room.length}.
+        </p>
+      )}
       {inMeeting.length > 0 && (
         <>
           <div className="partlabel">In the session</div>

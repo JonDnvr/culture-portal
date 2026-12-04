@@ -377,6 +377,71 @@ export async function deleteRitualFilter(id) {
   if (error) throw error;
 }
 
+/* ------------------------------------------------------------------ rhythms */
+
+/** R9: the org's rhythms that you can see, with their attendees and ritual leads. */
+export async function listRhythms(orgId) {
+  const { data, error } = await supabase.from('rhythms')
+    .select('*, rhythm_people ( user_id, position ), rhythm_rituals ( ritual_id, part, lead_user_id, delay_minutes )')
+    .eq('org_id', orgId).order('name');
+  if (error) throw error;
+  return data.map((r) => ({ ...r, people: r.rhythm_people ?? [], leads: r.rhythm_rituals ?? [] }));
+}
+
+/** A rhythm with its attendees (in scribe order) and, per ritual, who leads and when. */
+export async function saveRhythm(orgId, r, people, leads) {
+  const fields = {
+    system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null,
+    starts_on: r.starts_on, starts_at: r.starts_at || null, ends_at: r.ends_at || null,
+    facilitator_id: r.facilitator_id || null, scribe: r.scribe, scribe_id: r.scribe_id || null,
+    visibility: r.visibility
+  };
+  const q = r.id ? supabase.from('rhythms').update(fields).eq('id', r.id)
+    : supabase.from('rhythms').insert({ org_id: orgId, ...fields });
+  const { data, error } = await q.select().single();
+  if (error) throw error;
+  const id = data.id;
+  const { error: e1 } = await supabase.from('rhythm_people').delete().eq('rhythm_id', id);
+  if (e1) throw e1;
+  if (people.length) {
+    const { error: e2 } = await supabase.from('rhythm_people').insert(people.map((u, i) => ({ rhythm_id: id, user_id: u, position: i })));
+    if (e2) throw e2;
+  }
+  const { error: e3 } = await supabase.from('rhythm_rituals').delete().eq('rhythm_id', id);
+  if (e3) throw e3;
+  const rows = leads.filter((x) => x.lead_user_id || x.delay_minutes != null);
+  if (rows.length) {
+    const { error: e4 } = await supabase.from('rhythm_rituals').insert(rows.map((x) => ({ rhythm_id: id, ...x })));
+    if (e4) throw e4;
+  }
+  return data;
+}
+
+export async function updateRhythm(id, fields) {
+  const { error } = await supabase.from('rhythms').update(fields).eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteRhythm(id) {
+  const { error } = await supabase.from('rhythms').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Who was invited to a session and whether they were in the room. */
+export async function setSessionPeople(iterationId, rows) {
+  const { error: e1 } = await supabase.from('session_people').delete().eq('iteration_id', iterationId);
+  if (e1) throw e1;
+  if (!rows.length) return;
+  const { error } = await supabase.from('session_people').insert(rows.map((x) => ({ iteration_id: iterationId, user_id: x.user_id, status: x.status })));
+  if (error) throw error;
+}
+
+export async function listSessionPeople(iterationId) {
+  const { data, error } = await supabase.from('session_people').select('user_id, status').eq('iteration_id', iterationId);
+  if (error) throw error;
+  return data;
+}
+
 export async function deleteSystemCategory(id) {
   const { error } = await supabase.from('system_categories').delete().eq('id', id);
   if (error) throw error;
@@ -575,7 +640,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 
 /* -------------------------------------------------------------- iterations */
 
-export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null }) {
+export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null }) {
   if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
@@ -584,7 +649,8 @@ export async function recordIteration(orgId, { ritualId = null, systemId = null,
     behavior_ids: behaviorIds,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     held_at: heldAt ?? new Date().toISOString(), notes: notes ?? null, is_draft: !!isDraft,
-    run_seconds: runSeconds, run_by: runBy, run_by_name: runByName, parent_id: parentId
+    run_seconds: runSeconds, run_by: runBy, run_by_name: runByName, parent_id: parentId,
+    rhythm_id: rhythmId, scheduled_for: scheduledFor
   }).select().single();
   if (error) throw error;
 
