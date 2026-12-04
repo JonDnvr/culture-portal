@@ -844,8 +844,6 @@ td.ccell{text-align:center}
   background:var(--accent-soft);color:var(--accent);font-family:"Archivo";font-size:11.5px;font-weight:700;
   display:grid;place-items:center}
 .cardline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.demobox{border:1px dashed var(--muted);border-radius:6px;padding:10px 14px;margin-top:14px;background:var(--paper)}
-.demobox .fl{margin-top:0}
 .stripebox{border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:8px 0;background:var(--paper)}
 .stripebox .srow{display:flex;justify-content:space-between;gap:10px;font-family:"Archivo";font-size:13.5px;padding:3px 0}
 .stripebox .srow.total{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;font-weight:700}

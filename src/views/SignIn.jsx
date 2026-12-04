@@ -5,7 +5,7 @@ import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
 import {
   signIn, signOut, createPortal, requestAccess, requestPasswordReset, resetPassword,
-  listOrganizationNames, IS_LOCAL, getPlatformPricing
+  listOrganizationNames, getPlatformPricing
 } from '../lib/api.js';
 
 /**
@@ -297,7 +297,6 @@ function ForgotPassword({ onDone }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [hint, setHint] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -305,8 +304,6 @@ function ForgotPassword({ onDone }) {
     setBusy(true); setErr(null);
     try {
       const res = await requestPasswordReset(email);
-      // Local mode has no mail server, so it hands back the code directly.
-      if (res?.code) setHint(res.code);
       setStep(res?.hosted ? 'hosted' : 'code');
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
@@ -349,12 +346,6 @@ function ForgotPassword({ onDone }) {
 
         {step === 'code' && (
           <>
-            {hint && IS_LOCAL && (
-              <div className="notice">
-                Local mode has no mail server, so here is the code: <strong>{hint}</strong>.
-                In hosted mode it arrives by email.
-              </div>
-            )}
             <Field label="Code" value={code} onChange={(e) => setCode(e.target.value)} />
             <label className="fl">New password</label>
             <PasswordInput autoComplete="new-password" value={password}

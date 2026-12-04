@@ -15,7 +15,7 @@ import {
   listPeople, listTeams, listAwardTypes, listAwardGrants,
   listIterations, listRecognitions, listStories, listMyFluencyMarks,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters,
-  resetLocalData, ARRIVED_FROM_RESET, onPasswordRecovery
+  ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
 import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost } from './components/ui.jsx';
@@ -117,15 +117,8 @@ class ErrorBoundary extends React.Component {
       <div className="pad">
         <h1 className="pagetitle">Something broke</h1>
         <p className="lede">{String(this.state.error.message || this.state.error)}</p>
-        <p className="meta" style={{ maxWidth: '60ch' }}>
-          If this followed an update, the copy of the data saved in this browser is from an
-          older version. Clearing it rebuilds the seeded organizations and signs you out.
-        </p>
         <div className="btnrow">
-          <button className="btn" onClick={() => { resetLocalData(); window.location.reload(); }}>
-            Clear local data and reload
-          </button>
-          <button className="btn ghost" onClick={() => window.location.reload()}>Just reload</button>
+          <button className="btn" onClick={() => window.location.reload()}>Reload</button>
         </div>
       </div>
     );

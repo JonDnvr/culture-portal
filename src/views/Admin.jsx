@@ -8,9 +8,9 @@ import {
   getBilling,
   sendWelcomeEmail,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
-  listOutbox, setAutoAdvance, IS_LOCAL,
+  setAutoAdvance,
   createTeam, setMemberTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing,
-  resetLocalData, signOut, getPulseStatus, setPulseClosePct, closePulseRound
+  getPulseStatus, setPulseClosePct, closePulseRound
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
@@ -83,13 +83,10 @@ export default function Admin({ ctx }) {
 
 
   const [requests, setRequests] = useState([]);
-  const [outbox, setOutbox] = useState([]);
-  const [showMail, setShowMail] = useState(null);
 
   const loadMembers = () => {
     listMembers(org.id).then(setMembers).catch((e) => toast(e.message));
     listAccessRequests(org.id).then(setRequests).catch(() => setRequests([]));
-    listOutbox(org.id).then(setOutbox).catch(() => setOutbox([]));
   };
   useEffect(() => { loadMembers(); }, [org.id]);
   useEffect(() => {
@@ -554,52 +551,9 @@ export default function Admin({ ctx }) {
         </div>
       </section>
 
-      {IS_LOCAL && ctx.role === 'champion' && (
-        <section>
-          <div className="sectionhead"><h2>Demo data</h2><span className="note">Demo only, culture champion only</span></div>
-          <div className="panel">
-            <p className="meta" style={{ marginTop: 0 }}>
-              Puts everything in this demo back to the seeded organizations, people and content, and signs you out.
-            </p>
-            <div className="btnrow">
-              <button className="btn ghost small danger" onClick={async () => {
-                if (!(await confirmAction({ title: 'Reset the demo data?', body: 'Everything goes back to the seeded organizations, people and content, and you are signed out. This cannot be undone.', action: 'Reset' }))) return;
-                resetLocalData(); signOut();
-              }}>Reset demo data</button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {IS_LOCAL && outbox.length > 0 && (
-        <section>
-          <div className="sectionhead">
-            <h2>Email outbox</h2>
-            <span className="note">Local mode only, nothing is actually sent ({outbox.length})</span>
-          </div>
-          <div className="rowlist">
-            {outbox.slice(0, 8).map((m) => (
-              <div key={m.id} className="row">
-                <div>
-                  <div className="t">{m.subject}</div>
-                  <div className="s">To {m.to} / {new Date(m.at).toLocaleString()}</div>
-                </div>
-                <button className="btn ghost small" onClick={() => setShowMail(m)}>Read</button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       </>
       )}
 
-      {showMail && (
-        <Modal title={showMail.subject} onClose={() => setShowMail(null)} wide
-          footer={<button className="btn ghost" onClick={() => setShowMail(null)}>Close</button>}>
-          <div className="meta">To {showMail.to}</div>
-          <pre>{showMail.body}</pre>
-        </Modal>
-      )}
 
       <AdminTabs tab={tab} setTab={setTab} orgName={org.name} isSuper={isSuper} foot />
 
