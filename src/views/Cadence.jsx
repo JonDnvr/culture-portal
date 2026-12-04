@@ -9,6 +9,7 @@ import {
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmsThisSpan } from './Rhythms.jsx';
+import TeamPage, { unreadNotices } from './TeamPage.jsx';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
@@ -44,10 +45,10 @@ function usePlaybookFilters(initialBehavior = null) {
 
 export default function Cadence({ ctx }) {
   const { term } = ctx;
-  // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
-  const [only, setOnly] = useState(null);
-  // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior.
+  // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior, or on a team's page.
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
+  // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
+  const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : null));
   // Four tabs. Older links (Rituals, Systems, Rhythms, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.
@@ -141,11 +142,15 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const rows = ctx.teamMembers ?? [];
+  const [teamId, setTeamId] = useState(only?.teamId ?? null);
   if (only?.rhythmId && ctx.org.rhythms_enabled) return <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />;
+  if (teamId) return <TeamPage ctx={ctx} teamId={teamId} onBack={() => { setTeamId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
   const mine = (t) => rows.find((m) => m.team_id === t.id && m.user_id === ctx.userId && !m.left_on);
   const onIt = (t) => rows.filter((m) => m.team_id === t.id && !m.left_on)
     .map((m) => ctx.people.find((p) => p.user_id === m.user_id)).filter(Boolean);
   const teams = [...ctx.teams].sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
+  const unreadList = unreadNotices(ctx);
+  const unread = (t) => unreadList.filter((n) => n.team_id === t.id).length;
   const run = async (fn, msg) => {
     setBusy(true);
     try { const r = await fn(); await ctx.refreshTeams(); toast(typeof msg === 'function' ? msg(r) : msg); }
@@ -168,7 +173,9 @@ function TeamsTab({ ctx, only, onShowAll }) {
             const me = mine(t);
             return (
               <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'}>
-                <div className="tn">{t.name}{t.private && <> <Tag>Private</Tag></>}</div>
+                <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
+                {t.private && <Tag>Private</Tag>}
+                {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
                 {t.purpose && <p className="meta">{t.purpose}</p>}
                 <div className="people">
                   {people.slice(0, 8).map((p) => <Avatar key={p.user_id} person={p} name={p.display_name} size={24} />)}

@@ -192,6 +192,13 @@ export const addToTeam = (...a) => impl.addToTeam(...a);
 export const leaveTeam = (...a) => impl.leaveTeam(...a);
 export const removeFromTeam = (...a) => impl.removeFromTeam(...a);
 export const keepTeam = (...a) => impl.keepTeam(...a);
+export const saveNotice = (...a) => impl.saveNotice(...a);
+export const pinNotice = (...a) => impl.pinNotice(...a);
+export const listItemFiles = (...a) => impl.listItemFiles(...a);
+export const listNoticeReads = (...a) => impl.listNoticeReads(...a);
+export const listMyNoticeReads = (...a) => impl.listMyNoticeReads(...a);
+export const markNoticesRead = (...a) => impl.markNoticesRead(...a);
+export const archiveTeam = (...a) => impl.archiveTeam(...a);
 
 /* value awards: an organization's catalog, and the grants leaders make from it */
 export const listAwardTypes = (...a) => impl.listAwardTypes(...a);

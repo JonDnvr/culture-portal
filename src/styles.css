@@ -1382,3 +1382,14 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .sysgroup.shut{padding-bottom:0}
 .sysgroup.shut .sectionhead{margin-bottom:0}
 .systoggle{margin-right:6px;font-size:13px;text-decoration:none}
+/* A team's page */
+.teamtitle{font-size:30px;line-height:1.15}
+.teamcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:22px;margin-top:22px;align-items:start}
+.teampage .sectionhead h3{font-size:18px}
+.notice{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 15px;margin-top:10px}
+.notice.pinned{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.noticehead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.noticehead h4{font-size:18px;margin:0}
+.pinlabel{font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.teamcard .tn.linkbtn{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:18px;line-height:1.25;color:var(--ink);cursor:pointer}
+.teamcard .tn.linkbtn:hover{text-decoration:underline}
