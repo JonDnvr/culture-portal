@@ -575,7 +575,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 
 /* -------------------------------------------------------------- iterations */
 
-export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null }) {
+export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null }) {
   if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
@@ -584,7 +584,7 @@ export async function recordIteration(orgId, { ritualId = null, systemId = null,
     behavior_ids: behaviorIds,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     held_at: heldAt ?? new Date().toISOString(), notes: notes ?? null, is_draft: !!isDraft,
-    run_seconds: runSeconds
+    run_seconds: runSeconds, run_by: runBy, run_by_name: runByName, parent_id: parentId
   }).select().single();
   if (error) throw error;
 
@@ -687,8 +687,8 @@ export async function getIteration(id) {
   // session knows which session it was part of.
   if (row.system) {
     const { data: kids } = await supabase.from('iterations')
-      .select('id, ritual_id, rituals ( id, name )').eq('parent_id', row.id);
-    row.included = (kids ?? []).map((k) => ({ id: k.id, ritualId: k.ritual_id, name: k.rituals?.name ?? 'Ritual' }));
+      .select('id, ritual_id, run_seconds, held_at, created_at, rituals ( id, name )').eq('parent_id', row.id);
+    row.included = (kids ?? []).map((k) => ({ id: k.id, ritualId: k.ritual_id, name: k.rituals?.name ?? 'Ritual', runSeconds: k.run_seconds, createdAt: k.created_at }));
   } else if (row.parent_id) {
     await attachParents([row]);
   }
@@ -1575,10 +1575,10 @@ export async function updateRecognition(id, { behaviorId, recipientUserId, recip
   }, { addFiles, removeFileIds });
 }
 
-export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraft, addFiles, removeFileIds }) =>
+export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraft, addFiles, removeFileIds, runBy, runByName }) =>
   updateRecord('iteration', id, {
     behavior_ids: behaviorIds, team_id: teamId === undefined ? undefined : (teamId || null),
-    held_at: heldAt, notes, is_draft: draftField(isDraft)
+    held_at: heldAt, notes, is_draft: draftField(isDraft), run_by: runBy, run_by_name: runByName
   }, { addFiles, removeFileIds });
 
 export const updateAwardGrant = (id, { citation, isDraft, grantedAt, addFiles, removeFileIds }) =>

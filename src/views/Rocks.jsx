@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
-import { setItemWeek } from '../lib/api.js';
+import { setItemWeek, saveItem } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
-import { VersionBar, Owner8, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
+import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf } from '../lib/versions.js';
 
@@ -146,7 +146,9 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       } },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },
-    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), show: (r) => <Owner8 ctx={ctx} id={r.owner_id} /> },
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true,
+      show: (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={(ctx.canLead || r.owner_id === ctx.userId) && !r.archived && v.status !== 'closed'} label={`Owner of ${r.title}`}
+        onChange={async (o) => { try { await saveItem(ctx.org.id, { id: r.id, owner_id: o }); await ctx.refreshItems(); } catch (e) { window.alert(e.message); } }} /> },
     { key: 'status', label: 'Status', value: (r) => rockStatus(r, v)[1], filter: true, sort: (r) => { const c = r.status_code; return c ? CODE_ORDER.indexOf(c) : 9; },
       show: (r) => { const [tone, label] = rockStatus(r, v); return <StatusChip tone={tone}>{label}</StatusChip>; } },
     { key: 'off', label: 'Wks off', value: offWeeks },

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
-import { Owner8, PickBox } from './PeriodBar.jsx';
+import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
 
 /**
@@ -125,6 +125,16 @@ export function resultText(i) {
 }
 const RESULT_TONE = { Kept: 'st-good', 'Kept, moved': 'st-good', 'Cancelled in time': 'st-closed', 'Done late': 'st-bad', Missed: 'st-bad', Overdue: 'st-bad', 'Moved, on time': 'st-warn', 'On time': 'st-open' };
 
+/** The thing an issue is tied to, to open it: { item } | { measure } | { initiative } | { theme }. */
+export function tiedTarget(ctx, i) {
+  const s = ctx.strategy ?? {};
+  if (i.parent_id) { const r = (ctx.items ?? []).find((x) => x.id === i.parent_id); if (r) return { item: r }; }
+  if (i.measure_id) { const m = (ctx.measures ?? []).find((x) => x.id === i.measure_id); if (m) return { measure: m }; }
+  if (i.initiative_id) { const n = (s.initiatives ?? []).find((x) => x.id === i.initiative_id); if (n && !n.is_default) return { initiative: n }; }
+  if (i.theme_id) { const t = (s.themes ?? []).find((x) => x.id === i.theme_id); if (t) return { theme: t }; }
+  return null;
+}
+
 /** What an issue is tied to: a rock, a measure, an initiative or a theme. */
 export function tiedTo(ctx, i, labels) {
   const s = ctx.strategy ?? {};
@@ -135,7 +145,7 @@ export function tiedTo(ctx, i, labels) {
   return '';
 }
 
-function columnsFor(kind, ctx, labels, onOpen) {
+function columnsFor(kind, ctx, labels, onOpen, onTied) {
   const items = ctx.items ?? [];
   const parentTitle = (i) => items.find((x) => x.id === i.parent_id)?.title ?? '';
   const title = { key: 'title', label: labels[kind].one, value: (i) => i.title, main: true,
@@ -162,7 +172,12 @@ function columnsFor(kind, ctx, labels, onOpen) {
     catch (e) { window.alert(e.message); }
   };
   const status = { key: 'status', label: 'Status', value: statusText, show: statePick, filter: true };
-  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> });
+  const saveField = async (i, fields) => {
+    try { await saveItem(ctx.org.id, { id: i.id, ...fields }); await ctx.refreshItems?.(); }
+    catch (e) { window.alert(e.message); }
+  };
+  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true,
+    show: (i) => <OwnerPick ctx={ctx} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
   if (kind === 'issue') {
     const decisionFor = (i) => items.find((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);
     const issueTitle = { ...title, show: (i) => {
@@ -182,7 +197,9 @@ function columnsFor(kind, ctx, labels, onOpen) {
           : i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
       status,
       owner('Owns solving it'),
-      { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true },
+      { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true,
+        show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
+          return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } },
       { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true },
       ...created
     ];
@@ -190,7 +207,8 @@ function columnsFor(kind, ctx, labels, onOpen) {
   if (kind === 'commitment') {
     return [
       title, owner('Owner'),
-      { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '', show: (i) => fmtDay(i.due_on) },
+      { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '',
+        show: (i) => <DueCell value={i.due_on} canSet={canSet(i) && !i.archived && !CLOSED_STATES.has(i.state)} label={`Due date of ${i.title}`} onChange={(v) => saveField(i, { due_on: v })} /> },
       status,
       { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
       { key: 'parent', label: 'Toward', value: (i) => parentTitle(i) || (ctx.measures ?? []).find((m) => m.id === i.measure_id)?.name || '', filter: true },
@@ -205,8 +223,8 @@ function columnsFor(kind, ctx, labels, onOpen) {
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters, view, right }) {
-  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen), [kind, ctx, labels]);
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters, view, right, onTied }) {
+  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied), [kind, ctx, labels]);
   return (
     <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable"
       filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right}

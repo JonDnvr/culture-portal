@@ -1300,3 +1300,9 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .pickeropt:hover,.pickeropt[aria-selected="true"]{background:var(--paper)}
 .seg.small button{font-size:12px;padding:3px 8px}
 .sysgroup > .btnrow{margin-top:10px}
+
+/* Lists: owners and due dates in place; session records */
+.codesel.ownerbox{min-width:76px;text-align:left;font-weight:500}
+.duecell{width:128px;padding:2px 6px;font-size:12.5px}
+.sessionrun{margin-top:10px}
+.sessionrun li.notrun span:first-child{color:var(--muted)}
