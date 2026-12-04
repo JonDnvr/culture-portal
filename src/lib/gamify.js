@@ -137,7 +137,8 @@ export function periodsBetween(from, to = new Date(), cad = WEEKLY) {
  */
 export function inScope(it, scope) {
   if (!scope || scope.kind === 'org') return true;
-  if (scope.kind === 'team') return it.team_id === scope.teamId;
+  // A run the whole org practiced, or one that names the team, counts for it too.
+  if (scope.kind === 'team') return it.team_id === scope.teamId || !!it.practiced_org || (it.practiced_team_ids ?? []).includes(scope.teamId);
   return true;
 }
 

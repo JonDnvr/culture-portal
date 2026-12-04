@@ -1358,30 +1358,8 @@ function ItemNames({ ctx, toast }) {
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
 
-  // Super user only: Execute and Miles, switched on per organization.
-  const toggleExecute = async (on) => {
-    try { await updateOrganization(org.id, { execute_enabled: on }); await refreshOrgs(); toast(on ? 'Execute is on for this organization.' : 'Execute is off for this organization.'); }
-    catch (e) { toast(e.message); }
-  };
-  const toggleRhythms = async (on) => {
-    try { await updateOrganization(org.id, { rhythms_enabled: on }); await refreshOrgs(); toast(on ? 'Rhythms are on for this organization.' : 'Rhythms are off for this organization.'); }
-    catch (e) { toast(e.message); }
-  };
-
   return (
     <div className="panel">
-      {ctx.isSuper && (
-        <label className="toggle" style={{ marginBottom: 12 }}>
-          <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggleRhythms(e.target.checked)} />
-          <span><b>Rhythms are on for this organization.</b> Only the super user sees this. On, Practice gets a Rhythms tab: systems run on a schedule for a set of attendees.</span>
-        </label>
-      )}
-      {ctx.isSuper && (
-        <label className="toggle" style={{ marginBottom: 12 }}>
-          <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggleExecute(e.target.checked)} />
-          <span><b>Execute is on for this organization.</b> Only the super user sees this. Off, the organization keeps its measures and sees no themes, rocks or items. Miles is always on.</span>
-        </label>
-      )}
       <label className="fl">What you call each part of Execute</label>
       {Object.entries(DEFAULT_LABELS).map(([k, [one, many]]) => (
         <div className="tworow" key={k} style={{ marginBottom: 6 }}>

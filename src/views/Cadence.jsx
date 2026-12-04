@@ -55,7 +55,7 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={tab === 'rituals'} onClick={() => setTab('rituals')}>Rituals</button>
         <button className="tab" aria-pressed={tab === 'systems'} onClick={() => setTab('systems')}>Systems</button>
         {ctx.org.rhythms_enabled && <button className="tab" aria-pressed={tab === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>}
-        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions Run</button>
+        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Session History</button>
       </div>
       {tab === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
       {tab === 'sessions' && <Sessions ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
@@ -262,7 +262,7 @@ function Sessions({ ctx, only = null, onShowAll }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>Sessions Run</h2>
+        <h2>Session History</h2>
         <span className="note">Every ritual and system run. Open one for its recap.</span>
       </div>
       <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />
@@ -1440,6 +1440,17 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     : preselect.filter((id) => options.some((b) => b.id === id)));
   // Team comes from the rhythm later; a new run credits the recorder's own team, as before.
   const teamId = initial ? (initial.team_id ?? '') : (myTeamId ?? '');
+  // A ritual run on its own: who practiced it, the whole org, teams and people, any mix.
+  const askWho = !!ritual && !system && !initial?.parent_id && !parentSession;
+  const [practiced, setPracticed] = useState(() => {
+    if (initial && (initial.practiced_org || initial.practiced_team_ids?.length || initial.practiced_user_ids?.length)) {
+      return { org: !!initial.practiced_org, teams: initial.practiced_team_ids ?? [], people: initial.practiced_user_ids ?? [] };
+    }
+    return teamId ? { org: false, teams: [teamId], people: [] } : { org: true, teams: [], people: [] };
+  });
+  const flipWho = (k, id) => setPracticed((p) => ({ ...p, [k]: p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id] }));
+  // Team credit: the one team picked, else none.
+  const practicedTeam = practiced.teams.length === 1 ? practiced.teams[0] : null;
   // Run from a rhythm: its attendees, its date and its facilitator come with it.
   const rhythm = rhythmIn ?? (initial?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === initial.rhythm_id) ?? null : null);
   const atSchedule = !initial && scheduledFor && scheduledFor <= new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }) && rhythm?.starts_at;
@@ -1569,13 +1580,15 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     // A session can name no behaviors; a ritual run says which it covered,
     // unless the ritual carries none (a seeded invite or RSVP).
     if (!isSession && options.length && !ids.length) return toast(`Pick the ${term.many} this run covered.`);
+    if (askWho && !practiced.org && !practiced.teams.length && !practiced.people.length) return toast('Say who practiced it: the org, a team or people.');
     setBusy(true);
     try {
       if (initial) {
         await updateIteration(initial.id, {
           behaviorIds: ids,
           // An included ritual's date and team are its session's; the database keeps them in step.
-          teamId: undefined,
+          teamId: askWho ? practicedTeam : undefined,
+          practiced: askWho ? practiced : undefined,
           heldAt: inSession ? undefined : new Date(when).toISOString(),
           notes: typed(),
           isDraft: mode === 'published' ? undefined : asDraft, addFiles: files, removeFileIds: removeIds,
@@ -1586,7 +1599,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         await tieItems(initial.id);
       } else {
         const id = await recordIteration(org.id, {
-          ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamId || null,
+          ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: askWho ? practicedTeam : (teamId || null), practiced: askWho ? practiced : null,
           behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
           runSeconds: Math.round(clock.total), runBy: runBy || null, runByName: runBy ? runByName() : null,
           parentId: parentSession?.id ?? null,
@@ -1762,6 +1775,31 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           </select>
         </div>
       </div>
+      {askWho && (
+        <>
+          <label className="fl">Who practiced</label>
+          <div className="tagrow">
+            <button type="button" className="pill" aria-pressed={practiced.org} onClick={() => setPracticed((p) => ({ ...p, org: !p.org }))}>{org.name ?? 'Whole org'}</button>
+            {(ctx.teams ?? []).map((t) => (
+              <button key={t.id} type="button" className="pill" aria-pressed={practiced.teams.includes(t.id)} onClick={() => flipWho('teams', t.id)}>{t.name}</button>
+            ))}
+          </div>
+          <div className="tagrow" style={{ marginTop: 6 }}>
+            {practiced.people.map((u) => (
+              <button key={u} type="button" className="pill" aria-pressed="true" title="Remove" onClick={() => flipWho('people', u)}>
+                {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'} ×
+              </button>
+            ))}
+            <select className="field inline" value="" aria-label="Add a person who practiced" onChange={(e) => e.target.value && flipWho('people', e.target.value)}>
+              <option value="">+ Person</option>
+              {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !practiced.people.includes(p.user_id))
+                .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
+                .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+            </select>
+          </div>
+          <p className="meta">Pick as many as took part. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
+        </>
+      )}
       <p className="meta" style={{ marginTop: 6 }}>
         {inSession
           ? `Part of the ${initial.parentSystem?.name ?? 'system'} session: its date follows that session.`

@@ -669,7 +669,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 
 /* -------------------------------------------------------------- iterations */
 
-export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null }) {
+export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null, practiced = null }) {
   if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
@@ -679,7 +679,8 @@ export async function recordIteration(orgId, { ritualId = null, systemId = null,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     held_at: heldAt ?? new Date().toISOString(), notes: notes ?? null, is_draft: !!isDraft,
     run_seconds: runSeconds, run_by: runBy, run_by_name: runByName, parent_id: parentId,
-    rhythm_id: rhythmId, scheduled_for: scheduledFor
+    rhythm_id: rhythmId, scheduled_for: scheduledFor,
+    ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }).select().single();
   if (error) throw error;
 
@@ -1670,10 +1671,11 @@ export async function updateRecognition(id, { behaviorId, recipientUserId, recip
   }, { addFiles, removeFileIds });
 }
 
-export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraft, addFiles, removeFileIds, runBy, runByName }) =>
+export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraft, addFiles, removeFileIds, runBy, runByName, practiced }) =>
   updateRecord('iteration', id, {
     behavior_ids: behaviorIds, team_id: teamId === undefined ? undefined : (teamId || null),
-    held_at: heldAt, notes, is_draft: draftField(isDraft), run_by: runBy, run_by_name: runByName
+    held_at: heldAt, notes, is_draft: draftField(isDraft), run_by: runBy, run_by_name: runByName,
+    ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }, { addFiles, removeFileIds });
 
 export const updateAwardGrant = (id, { citation, isDraft, grantedAt, addFiles, removeFileIds }) =>
