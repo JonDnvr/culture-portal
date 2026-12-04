@@ -187,7 +187,7 @@ export function IterationPage({ ctx, id }) {
         <button className="btn ghost small" onClick={ctx.back}>Back</button>
       </div>
       <div className="detailhead">
-        <div className="kicker">{it.system ? 'System session' : 'Ritual iteration'} {it.is_draft && <DraftTag />}</div>
+        <div className="kicker">Recap · {it.system ? 'system session' : it.parent_id ? 'ritual in a session' : 'ritual run'} {it.is_draft && <DraftTag />}</div>
         <RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />
       </div>
       <BehaviorHeader behavior={behavior} ctx={ctx} />
@@ -222,10 +222,10 @@ export function IterationPage({ ctx, id }) {
       </div>
 
       <p className="byline who2">
-        <Avatar person={findPerson(ctx.people, { id: it.recorded_by, name: it.recorded_by_name })} name={it.recorded_by_name} size={22} />
+        <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })} name={it.run_by_name ?? it.recorded_by_name} size={22} />
         {it.run_by_name && it.run_by !== it.recorded_by ? <>Run by {it.run_by_name} · recorded by {it.recorded_by_name}</> : <>Run and recorded by {it.recorded_by_name}</>}
         {ctx.teams.find((t) => t.id === it.team_id) ? ` for ${ctx.teams.find((t) => t.id === it.team_id).name}` : ''}
-        &nbsp;/&nbsp; run {when(it.held_at)}
+        &nbsp;/&nbsp; run {when(it.held_at)}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}
       </p>
       {it.behaviors?.length > 1 && (
         <div className="tagrow">
@@ -234,6 +234,7 @@ export function IterationPage({ ctx, id }) {
           ))}
         </div>
       )}
+      <h4 className="recaphead">Notes</h4>
       {it.notes
         ? <Rich text={it.notes} className="recordbody" />
         : <p className="quiet">No notes were written for this run.</p>}
@@ -412,10 +413,10 @@ export function RitualPage({ ctx, id }) {
                   </div>
                   <div className="s who2">
                     <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.recorded_by_name}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
+                    {r.run_by_name ?? r.recorded_by_name}{r.run_seconds != null ? ` · ran ${fmtClock(r.run_seconds)}` : ''}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
                   </div>
                 </div>
-                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Open</button>
+                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Recap</button>
               </div>
             ))}
           </div>
@@ -495,10 +496,10 @@ export function PlacementPage({ ctx, id }) {
                   </div>
                   <div className="s who2">
                     <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.recorded_by_name}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
+                    {r.run_by_name ?? r.recorded_by_name}{r.run_seconds != null ? ` · ran ${fmtClock(r.run_seconds)}` : ''}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
                   </div>
                 </div>
-                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Open</button>
+                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Recap</button>
               </div>
             ))}
           </div>
