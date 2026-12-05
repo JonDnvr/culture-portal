@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive } from '../lib/api.js';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
 import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
@@ -36,7 +36,7 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
   const [modal, setModal] = useState(null);
   const toast = useToast();
   const opened = rhythms.find((r) => r.id === openId);
-  if (opened) return <RhythmPage ctx={ctx} r={opened} backLabel={backLabel} onBack={() => { setOpenId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
+  if (opened) return <RhythmPage ctx={ctx} r={opened} backLabel={backLabel} autoRun={only?.run ?? null} onBack={() => { setOpenId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
   return (
     <section>
       <div className="sectionhead">
@@ -178,7 +178,7 @@ function RaisedItems({ ctx, raised, labels, onOpen }) {
 }
 
 /** One rhythm: its schedule and people, the next session, what its sessions raised, past sessions and attendance. */
-function RhythmPage({ ctx, r, onBack, backLabel }) {
+function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const [run, setRun] = useState(null);           // { system } or { ritual, min }
   const [editing, setEditing] = useState(false);
   const [openItem, setOpenItem] = useState(null);
@@ -198,6 +198,32 @@ function RhythmPage({ ctx, r, onBack, backLabel }) {
   const today = todayISO();
   const runDate = next ?? today;
   const meetingMin = agenda.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
+  // What this rhythm has emailed, and the date each part sends for: Before, the
+  // next session; After, the last one held.
+  const [sends, setSends] = useState([]);
+  const loadSends = () => listRhythmSends(r.id).then(setSends).catch(() => setSends([]));
+  useEffect(() => { loadSends(); }, [r.id]);
+  const lastDate = sessions[0] ? sessionDay(sessions[0]) : null;
+  const dateFor = (part) => (part === 'after' ? lastDate ?? runDate : runDate);
+  const [preview, setPreview] = useState(null);
+  // A link from an email ("Answer in the portal") opens that ritual's Practice It.
+  useEffect(() => {
+    if (!autoRun) return;
+    const x = agenda.find((y) => y.ritual.id === autoRun.ritualId) ?? null;
+    const ritual = x?.ritual ?? (ctx.allRituals ?? ctx.rituals).find((y) => y.id === autoRun.ritualId);
+    if (ritual) { setAgendaOpen(true); setRun({ ritual, min: x?.min ?? null }); }
+  }, []);
+  async function email(x, mode) {
+    const onDate = dateFor(x.part);
+    if (mode === 'send' && !(await confirmAction({ title: `Send ${x.ritual.name} now?`, body: `It goes by email to everyone ${r.name} invites for ${fmtDate(onDate)}, except anyone who has turned meeting emails off.`, action: 'Send', danger: false }))) return;
+    try {
+      const res = await sendRhythmEmail({ rhythmId: r.id, ritualId: x.ritual.id, part: x.part, onDate, test: mode === 'test', preview: mode === 'preview' });
+      if (mode === 'preview') return setPreview({ name: x.ritual.name, date: onDate, mails: res.preview ?? [], needsSession: res.needsSession });
+      toast(res.sent ? (mode === 'test' ? 'A test is in your inbox.' : `Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`)
+        : res.needsSession ? `Nothing to send yet: the ${fmtDate(onDate)} session hasn't been recorded.` : 'Nobody had anything to get from it.');
+      if (mode === 'send') loadSends();
+    } catch (e) { toast(e.message); }
+  }
 
   async function pause() {
     try {
@@ -284,6 +310,17 @@ function RhythmPage({ ctx, r, onBack, backLabel }) {
                       {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
                       <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords(l?.delay_minutes, part, x.ritual.filter)}${next && l?.delay_minutes != null ? ` · ${fmtDate(addDays(next, Math.round(l.delay_minutes / 1440)))}` : ''}`}</span>
                       {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Practice It</button>}
+                      {part !== 'meeting' && canRun && (() => {
+                        const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
+                        return (
+                          <span className="sendrow">
+                            {s && <span className="meta">Sent {fmtDate(String(s.sent_at).slice(0, 10))} to {s.recipients}</span>}
+                            {ctx.org.rhythm_emails_enabled && <button className="btn ghost small" onClick={() => email(x, 'send')}>{s ? 'Send again' : 'Send now'}</button>}
+                            <button className="linkbtn2" onClick={() => email(x, 'preview')}>Preview</button>
+                            <button className="linkbtn2" onClick={() => email(x, 'test')}>Send me a test</button>
+                          </span>
+                        );
+                      })()}
                     </li>
                   );
                 })}
@@ -317,6 +354,23 @@ function RhythmPage({ ctx, r, onBack, backLabel }) {
       {run?.system && (
         <RecordIteration ctx={ctx} system={run.system} rhythm={r} scheduledFor={next ?? null} toast={toast}
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.reload(); }} />
+      )}
+      {preview && (
+        <Modal title={`Preview: ${preview.name}, ${fmtDate(preview.date)}`} wide onClose={() => setPreview(null)}
+          footer={<button className="btn ghost" onClick={() => setPreview(null)}>Close</button>}>
+          {preview.mails.length ? (
+            <>
+              <p className="meta">{preview.mails.length} {preview.mails.length === 1 ? 'email' : 'emails'}, one to each person{ctx.org.rhythm_emails_enabled ? '' : '. Rhythm emails are off for this organization, so only Send me a test sends'}.</p>
+              {preview.mails.slice(0, 3).map((m, i) => (
+                <div key={i} className="mailpreview">
+                  <div className="meta">To {m.to} · <b>{m.subject}</b>{m.ics ? ' · invite.ics attached' : ''}</div>
+                  <iframe title={m.subject} sandbox="" srcDoc={m.html} />
+                </div>
+              ))}
+              {preview.mails.length > 3 && <p className="meta">And {preview.mails.length - 3} more like these.</p>}
+            </>
+          ) : <p className="meta">{preview.needsSession ? `Nothing yet: it sends once the ${fmtDate(preview.date)} session is recorded.` : 'Nobody would get one: no one invited has anything for it, or everyone has meeting emails off.'}</p>}
+        </Modal>
       )}
       {run?.ritual && (
         <RecordIteration ctx={ctx} ritual={run.ritual} suggested={run.min} rhythm={r} toast={toast}
@@ -642,7 +696,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
               );
             })}
           </div>
-          <p className="meta">Days before and after are counted from the session date. Before and After rituals send by email once that's built; until then, Practice It runs them by hand.</p>
+          <p className="meta">Days before and after are counted from the session date. Before rituals send at 7:00 that morning; After rituals right after the session, or at 9:00 on the day. With rhythm emails on, each goes by email on its own; Practice It runs one by hand.</p>
         </>
       )}
     </Modal>

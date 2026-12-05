@@ -48,9 +48,11 @@ function usePlaybookFilters(initialBehavior = null) {
 export default function Cadence({ ctx }) {
   const { term } = ctx;
   // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior, or on a team's page.
-  const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
+  // Read here, cleared after mounting: React's development mode runs this twice.
+  const [hint] = useState(() => window.__cpCadence ?? null);
+  useEffect(() => { window.__cpCadence = null; }, []);
   // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
-  const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : null));
+  const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : hint?.rhythmId ? { rhythmId: hint.rhythmId, run: hint.run ?? null } : null));
   // Five tabs. Older links (Rituals, Systems, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.

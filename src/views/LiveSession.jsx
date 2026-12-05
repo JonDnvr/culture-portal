@@ -4,6 +4,8 @@ import RitualScreen from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
 import { saveItem } from '../lib/execute.js';
+import { labelsFor, isOpen, personName } from '../components/items.jsx';
+import { Rich } from '../components/RichText.jsx';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
   closeRating, subscribeLive, setSessionRituals
@@ -220,6 +222,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
               );
             })}
           </ul>
+          <LastSession ctx={ctx} it={it} />
         </aside>
 
         <main className="livemain">
@@ -252,6 +255,43 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
           ) : <p className="empty">This session has no blocks.</p>}
         </main>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The last session at hand: the one before this, of the same rhythm (or the
+ * same system), with what it decided and raised, which of those are still
+ * open, and its notes on request.
+ */
+function LastSession({ ctx, it }) {
+  const [notes, setNotes] = useState(false);
+  const same = (x) => (it.rhythm_id ? x.rhythm_id === it.rhythm_id : it.system_category_id ? x.system_category_id === it.system_category_id : x.ritual_id === it.ritual_id);
+  const last = (ctx.activity?.iterations ?? [])
+    .filter((x) => x.id !== it.id && !x.parent_id && !x.is_draft && x.status !== 'live' && same(x) && String(x.held_at) < String(it.started_at ?? it.held_at))
+    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)))[0];
+  if (!last) return null;
+  const labels = labelsFor(ctx.org);
+  const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice');
+  return (
+    <div className="lastsession">
+      <div className="partlabel" style={{ marginTop: 16 }}>Last session · {new Date(last.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
+      {raised.length ? (
+        <ul className="plainlist">
+          {raised.map((i) => (
+            <li key={i.id}>
+              <span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title}
+              <span className="meta">{i.owner_id ? ` · ${personName(ctx, i.owner_id)}` : ''}{i.kind !== 'decision' ? (isOpen(i) ? ' · still open' : ' · done') : ''}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="meta">Nothing was raised in it.</p>}
+      {last.notes && (
+        <>
+          <button type="button" className="xlink" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? 'Hide its notes ▴' : 'Its notes ▾'}</button>
+          {notes && <div className="lastnotes"><Rich text={last.notes} /></div>}
+        </>
+      )}
     </div>
   );
 }
