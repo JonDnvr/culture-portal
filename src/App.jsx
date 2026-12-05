@@ -18,14 +18,14 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast } from './components/ui.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
+import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, setRsvp } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -136,7 +136,8 @@ export default function AppWithBoundary() {
 
 /**
  * Links in emails end in ?open=story:<id>, recognition:<id>, billing or awards
- * (R7.2). The parameter is read once, kept through sign-in, and acted on as
+ * (R7.2); and from a rhythm's emails, rhythm:<id>, run:<rhythm>:<ritual>:<date>,
+ * rsvp:<rhythm>:<date>:<accepted|declined>, iteration:<id>, mine or emailprefs. The parameter is read once, kept through sign-in, and acted on as
  * soon as an organization's data has loaded; then it leaves the address bar.
  */
 const PENDING_OPEN = (() => {
@@ -153,10 +154,20 @@ function OpenLink({ ctx }) {
       u.searchParams.delete('open');
       window.history.replaceState(null, '', u.pathname + u.search + u.hash);
     } catch { /* the address bar is cosmetic */ }
-    const [kind, id] = PENDING_OPEN.split(':');
-    if ((kind === 'story' || kind === 'recognition') && id) ctx.openRecord(kind, id);
+    const [kind, id, a, b] = PENDING_OPEN.split(':');
+    if (['story', 'recognition', 'iteration'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
+    else if (kind === 'mine') ctx.goto('mine');
+    else if (kind === 'emailprefs') ctx.openEmailPrefs();
+    else if (kind === 'rhythm' && id) ctx.openRhythm(id);
+    else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
+    else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {
+      setRsvp(id, a, ctx.userId, b)
+        .then(() => showToast(b === 'accepted' ? "You're coming. Thanks for saying." : "Thanks for saying. You're marked as absent, told us."))
+        .catch((e) => showToast(e.message));
+      ctx.openRhythm(id);
+    }
   }, []);
   return null;
 }
@@ -427,6 +438,13 @@ function App() {
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
     openLive: (id) => setLiveId(id),
+    // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Practice It.
+    openRhythm: (id, run = null) => {
+      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      window.__cpCadence = { tab: 'rhythms', rhythmId: id, run, back: true };
+      setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
+    },
+    openEmailPrefs: () => setEmailOpen(true),
     // A team's own page, under Practice, Teams.
     openTeam: (id) => {
       setTeamsOpen(false);
@@ -744,18 +762,26 @@ function BillingBanner({ ctx }) {
 /** Anyone can stop portal email. Account and billing email still arrive. */
 function EmailPrefs({ onClose }) {
   const [on, setOn] = useState(null);
+  const [meet, setMeet] = useState(null);
   const toast = useToast();
-  useEffect(() => { getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true)); }, []);
+  useEffect(() => {
+    getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
+    getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
+  }, []);
   async function save() {
-    try { await setEmailOptOut(!on); toast(on ? 'You will get portal email.' : 'Portal email is off for you.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null}>Save</button></>}>
       <label className="toggle">
         <input type="checkbox" checked={!!on} onChange={(e) => setOn(e.target.checked)} />
         <span>Send me portal email: the weekly practice prompts, and stories, recognition and awards people share with me.</span>
+      </label>
+      <label className="toggle" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={!!meet} onChange={(e) => setMeet(e.target.checked)} />
+        <span>Send me meeting emails from the rhythms I'm in: invites, RSVPs, check-ins, status requests, what I own after a session, and recaps.</span>
       </label>
       <p className="meta">
         Turning this off stops those. Emails about your account, such as a password reset, still

@@ -1161,6 +1161,30 @@ export async function setEmailOptOut(optOut) {
   if (error) throw error;
 }
 
+/** Meeting emails (invites, RSVPs, check-ins, status, items owned, recaps): on unless turned off. */
+export async function getMyMeetingEmails() {
+  const { data } = await supabase.auth.getUser();
+  const { data: row } = await supabase.from('memberships').select('meeting_emails')
+    .eq('user_id', data?.user?.id ?? '').maybeSingle();
+  return row?.meeting_emails !== false;
+}
+
+export async function setMeetingEmails(on) {
+  const { error } = await supabase.rpc('set_my_meeting_emails', { p_on: !!on });
+  if (error) throw error;
+}
+
+/** Send a rhythm's Before or After ritual for a date now; a test goes only to you, a preview sends nothing. */
+export const sendRhythmEmail = (body) => invokeFunction('rhythm-emails', body);
+
+/** What a rhythm has sent: one row per ritual and session date. */
+export async function listRhythmSends(rhythmId) {
+  const { data, error } = await supabase.from('rhythm_sends').select('ritual_id, part, on_date, sent_at, recipients')
+    .eq('rhythm_id', rhythmId).order('on_date', { ascending: false }).limit(200);
+  if (error) throw error;
+  return data;
+}
+
 export async function getMyEmailOptOut() {
   const { data } = await supabase.auth.getUser();
   const { data: row } = await supabase.from('memberships').select('email_opt_out')

@@ -325,6 +325,10 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
             <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Practice is')} />
             <span><b>Practice is on for this organization.</b> On, Practice has Teams, Calendar and Playbook: team pages and notices, rhythms, sessions run live, and Start a Session. Off, Practice shows This Week alone.</span>
           </label>
+          <label className="toggle" style={{ marginBottom: 14 }}>
+            <input type="checkbox" checked={!!org.rhythm_emails_enabled} disabled={!org.rhythms_enabled} onChange={(e) => toggle('rhythm_emails_enabled', e.target.checked, 'Rhythm emails are')} />
+            <span><b>Rhythm emails are on.</b> Each rhythm emails its Before and After rituals to the people it invites, at the days it sets: invites, RSVPs, check-ins, status requests, what people own and recaps. Off, only Send me a test sends. Needs Practice on.</span>
+          </label>
           <div className="overridegrid">
             <div>
               <label className="fl">Kind</label>
