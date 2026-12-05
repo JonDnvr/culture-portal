@@ -1912,6 +1912,13 @@ export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraf
     ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }, { addFiles, removeFileIds });
 
+/** Archive a session, or bring it back: off Calendar and team pages until Archived is ticked. */
+export async function archiveIteration(id, on) {
+  const { data, error } = await supabase.from('iterations').update({ archived: !!on }).eq('id', id).select('id');
+  if (error) throw clean(error);
+  if (!data?.length) throw new Error(NOT_ALLOWED);
+}
+
 export const updateAwardGrant = (id, { citation, isDraft, grantedAt, addFiles, removeFileIds }) =>
   updateRecord('award', id, {
     citation: citation === undefined ? undefined : citation.trim(), is_draft: draftField(isDraft),

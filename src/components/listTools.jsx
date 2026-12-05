@@ -1,20 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { TeamScope } from './ui.jsx';
+import { TeamScope, pad } from './ui.jsx';
+
+export const ALL = 'All';
 
 const PAGE = 10;
 
 /**
  * The same three controls on every activity list: your team or the whole
- * organization, a search, and ten at a time with "See more".
+ * organization, a search, and ten at a time with "See more". FilterBar shows them.
  *
  * Search always looks across the whole organization, whatever the toggle
  * says: someone searching for a name wants every match, not only their team's.
  * Every word typed has to appear somewhere in the record.
  */
-export function useListTools({ ctx, rows, onTeam, text }) {
-  const team = ctx.teams.find((t) => t.id === ctx.myTeamId) ?? null;
+export function useListTools({ ctx, rows, onTeam, text, q: qIn, setQ: setQIn, scoped = true }) {
+  const team = scoped ? ctx.teams.find((t) => t.id === ctx.myTeamId) ?? null : null;
   const [scope, setScope] = useState('org');
-  const [q, setQ] = useState('');
+  // A page with one search for several lists passes its own.
+  const [qOwn, setQOwn] = useState('');
+  const q = qIn ?? qOwn;
+  const setQ = setQIn ?? setQOwn;
   const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => { setLimit(PAGE); }, [scope, q, rows.length]);
@@ -41,25 +46,6 @@ export function useListTools({ ctx, rows, onTeam, text }) {
   };
 }
 
-export function ListBar({ ctx, tools, placeholder, children }) {
-  const { team } = tools;
-  return (
-    <>
-      <div className="listbar">
-        <input type="search" className="searchbox" placeholder={placeholder ?? 'Search everything in the organization'}
-          value={tools.q} onChange={(e) => tools.setQ(e.target.value)} aria-label="Search" />
-        {team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} />}
-        {children}
-      </div>
-      <p className="searchnote">
-        {tools.searching
-          ? `${tools.total} match${tools.total === 1 ? '' : 'es'} across ${ctx.org.name}`
-          : `Showing ${Math.min(tools.shown.length, tools.total)} of ${tools.total}${tools.scope === 'team' && team ? ` for ${team.name}` : ''}, newest first`}
-      </p>
-    </>
-  );
-}
-
 export function MoreButton({ tools }) {
   if (!tools.hasMore) return null;
   return (
@@ -78,4 +64,45 @@ export function searchable(ctx, parts) {
 export function behaviorWords(b) {
   if (!b) return [];
   return [String(b.number), String(b.number).padStart(2, '0'), b.title, ...(b.values ?? []).map((v) => v.name), ...(b.categories ?? [])];
+}
+
+/** A "Show" checkbox, as Playbook's Systems and Rituals. */
+export const Check = ({ on, set, children }) => (
+  <label className="toggle small"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> {children}</label>
+);
+
+/**
+ * The filter bar Practice and Recognize share: search first, then each choice
+ * as a dropdown ("Value: all"), then the Show boxes, Clear, and the count on
+ * the right. With list tools it searches and scopes them (team as a dropdown).
+ */
+export function FilterBar({ ctx, term = ctx?.term, values = ctx?.values ?? [], behaviors = ctx?.behaviors ?? [], value, setValue, behavior, setBehavior,
+  categories = ctx?.showCats ? ctx.categories : null, category, setCategory, q, setQ, noun, shown, total, extra, onClear, tools = null }) {
+  const query = tools ? tools.q : q;
+  const setQuery = tools ? tools.setQ : setQ;
+  const active = query || value !== ALL || behavior !== ALL || (categories && category !== ALL);
+  return (
+    <div className="tablefilters">
+      <input type="search" className="field inline" placeholder={`Search ${noun}`} value={query}
+        onChange={(e) => setQuery(e.target.value)} aria-label="Search" />
+      <select className="field inline" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Filter by value">
+        <option value={ALL}>Value: all</option>
+        {values.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
+      </select>
+      {categories && (
+        <select className="field inline" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category">
+          <option value={ALL}>Category: all</option>
+          {categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+        </select>
+      )}
+      <select className="field inline" value={behavior} onChange={(e) => setBehavior(e.target.value)} aria-label={`Filter by ${term.one}`}>
+        <option value={ALL}>{term.One}: all</option>
+        {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
+      </select>
+      {tools?.team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} label="Whose" select />}
+      {extra}
+      {(active || onClear?.extra) && <button className="xlink" onClick={() => { setQuery(''); setValue(ALL); setBehavior(ALL); setCategory?.(ALL); onClear?.(); }}>Clear</button>}
+      {(total !== undefined || tools) && <span className="meta" style={{ marginLeft: 'auto' }}>{tools && shown === undefined ? tools.total : shown} of {total}</span>}
+    </div>
+  );
 }

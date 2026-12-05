@@ -27,9 +27,10 @@ import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut } from './lib/api.js';
 import Home from './views/Home.jsx';
-import YourTeams, { newTeamRows } from './views/YourTeams.jsx';
-import { unreadNotices } from './views/TeamPage.jsx';
-import LiveSession from './views/LiveSession.jsx';
+import { unreadNotices, newTeamRows } from './lib/teams.js';
+// Your teams and a live session pull in Practice's screens; they load when opened.
+const YourTeams = lazy(() => import('./views/YourTeams.jsx'));
+const LiveSession = lazy(() => import('./views/LiveSession.jsx'));
 import { subscribeOrgLive } from './lib/api.js';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
@@ -519,8 +520,10 @@ function App() {
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
-      {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
-      {liveId && <LiveSession ctx={ctx} iterationId={liveId} onClose={() => { setLiveId(null); refreshActivity?.(); }} />}
+      <Suspense fallback={null}>
+        {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
+        {liveId && <LiveSession ctx={ctx} iterationId={liveId} onClose={() => { setLiveId(null); refreshActivity?.(); }} />}
+      </Suspense>
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />

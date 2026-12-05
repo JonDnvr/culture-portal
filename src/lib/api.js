@@ -123,6 +123,7 @@ export const deleteStory = (...a) => impl.deleteStory(...a);
 export const updateStory = (...a) => impl.updateStory(...a);
 export const updateRecognition = (...a) => impl.updateRecognition(...a);
 export const updateIteration = (...a) => impl.updateIteration(...a);
+export const archiveIteration = (...a) => impl.archiveIteration(...a);
 export const updateAwardGrant = (...a) => impl.updateAwardGrant(...a);
 export const deleteAwardGrant = (...a) => impl.deleteAwardGrant(...a);
 export const deleteRecognition = (...a) => impl.deleteRecognition(...a);

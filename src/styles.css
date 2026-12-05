@@ -681,10 +681,6 @@ html,body{overflow-x:clip;max-width:100%}
 .vlist .linkbtn{text-align:left;display:inline;white-space:normal}
 
 /* lists: team or organization, search, and more */
-.listbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:14px 0 4px}
-.searchbox{flex:1;min-width:220px;max-width:420px;font-family:"Archivo";font-size:14px;padding:8px 11px;
-  border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
-.searchnote{font-family:"Archivo";font-size:12px;color:var(--muted);margin:6px 0 0}
 .moreline{display:flex;justify-content:center;margin:14px 0 4px}
 .feed .post .attachgrid{margin-top:10px}
 .attachgrid.compact{display:flex;flex-wrap:wrap;gap:8px}
@@ -1431,7 +1427,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .liveblockhead h2{font-size:26px;margin:2px 0 0}
 .liveblockhead .liveclock{margin-left:auto;font-size:18px}
 .livectl{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
-.liverate{max-width:640px}
 .rate10{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .livenow{margin:0 0 14px}
 .livenowrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--flag);border-radius:6px;padding:8px 12px;margin-bottom:6px}
@@ -1470,3 +1465,12 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .updgroup{border-bottom:1px solid var(--line)}
 .updgroup .row{border-bottom:0}
 .updlines{padding:0 15px 10px}
+/* R9.15: team faces under the name; header add buttons; system and ritual names open their page */
+.teamfaces{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 0 16px}
+.teamfaces .meta{margin-left:6px}
+.sectionhead .note.caprow{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;white-space:normal}
+.linkbtn.sysname{text-decoration:none;color:inherit}
+.linkbtn.sysname:hover,.placement .ph .psys.linkbtn:hover{text-decoration:underline}
+.raterecap .rate10{margin:6px 0 10px}
+.raterecap h4{margin:14px 0 6px}
+.tablefilters select.field.inline{max-width:240px}

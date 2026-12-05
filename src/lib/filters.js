@@ -13,7 +13,7 @@ export const FILTERS = [
   { key: 'commitments', name: 'Commitments', group: 'Execute', about: 'Status from each owner, as on the Commitments tab.' },
   { key: 'headlines', name: 'Headlines', group: 'Execute', about: 'Decisions told to this rhythm, and short headlines.' },
   { key: 'strategy', name: 'Strategy', group: 'Execute', about: 'Themes, initiatives, rocks and measures together.' },
-  { key: 'wrap_up', name: 'Wrap-up', group: 'Talk and culture', about: 'Read back what was decided, who else needs to hear, and ratings.' },
+  { key: 'wrap_up', name: 'Rating and recap', group: 'Talk and culture', about: 'What came out of the session, who else needs to hear, and everyone rates it 1 to 10.' },
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
   { key: 'status_request', name: 'Status request', group: 'Execute', about: 'Each owner updates their rocks, measures and commitments.' },

@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive } from '../lib/api.js';
 import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
-import { Modal, Tag, useToast, confirmAction } from '../components/ui.jsx';
+import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
-import { BackLink } from './TeamPage.jsx';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
@@ -650,27 +649,3 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
   );
 }
 
-/** This Week: the rhythms with a session in this span. */
-export function RhythmsThisSpan({ ctx, from, to, onOpen }) {
-  const rows = (ctx.rhythms ?? []).filter((r) => !r.archived && !r.paused_at)
-    .flatMap((r) => occurrences(r, from, to).map((d) => ({ r, d })))
-    .sort((a, b) => a.d.localeCompare(b.d) || String(a.r.starts_at ?? '').localeCompare(String(b.r.starts_at ?? '')));
-  if (!rows.length) return null;
-  const held = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && !it.parent_id).map((it) => `${it.rhythm_id}|${it.scheduled_for}`));
-  return (
-    <div className="panel" style={{ marginTop: 15 }}>
-      <div className="sectionhead"><h2 className="small">Rhythms</h2><span className="note">{rows.length} {rows.length === 1 ? 'session' : 'sessions'}</span></div>
-      <div className="rowlist flat">
-        {rows.map(({ r, d }) => (
-          <div key={`${r.id}|${d}`} className="row">
-            <div>
-              <div className="t">{r.name}</div>
-              <div className="s">{fmtDate(d)}{time(r)}{held.has(`${r.id}|${d}`) ? ' · held' : ''}</div>
-            </div>
-            <button className="btn ghost small" onClick={() => onOpen(r.id)}>Open</button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}

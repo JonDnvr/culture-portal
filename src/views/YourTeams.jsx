@@ -2,13 +2,10 @@ import React, { useState } from 'react';
 import { Modal, useToast, Tag } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
-import { unreadNotices, AddPeople, TeamEdit } from './TeamPage.jsx';
+import { AddPeople, TeamEdit } from './TeamPage.jsx';
+import { unreadNotices, newTeamRows } from '../lib/teams.js';
 
 const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-
-/** Teams you were just added to and haven't kept or left: the count on your name badge. */
-export const newTeamRows = (ctx) => (ctx.teamMembers ?? [])
-  .filter((m) => m.user_id === ctx.userId && !m.left_on && m.added_by && !m.seen_at);
 
 /**
  * Your teams, from the name badge: new notices to read, teams you were just

@@ -57,7 +57,7 @@ export function PracticeStrip({ ritual, whole = false }) {
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
  * a rating) goes to onNotes as text, so it is saved with the run.
  */
-export default function RitualScreen({ ctx, ritual, onNotes, people = null, behaviorId = null, onBehavior = null }) {
+export default function RitualScreen({ ctx, ritual, onNotes, people = null, behaviorId = null, onBehavior = null, live = null, added = [], onRate = null }) {
   const f = filterOf(ctx, ritual);
   return (
     <div className="ritualscreen">
@@ -65,14 +65,14 @@ export default function RitualScreen({ ctx, ritual, onNotes, people = null, beha
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
-          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} behaviorId={behaviorId} onBehavior={onBehavior} />
+          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} behaviorId={behaviorId} onBehavior={onBehavior} live={live} added={added} onRate={onRate} />
         </div>
       )}
     </div>
   );
 }
 
-function FilterBody({ ctx, f, ritual, onNotes, people, behaviorId, onBehavior }) {
+function FilterBody({ ctx, f, ritual, onNotes, people, behaviorId, onBehavior, live, added, onRate }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
@@ -82,7 +82,7 @@ function FilterBody({ ctx, f, ritual, onNotes, people, behaviorId, onBehavior })
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} />;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <ItemList ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
-  if (key === 'wrap_up') return <WrapUp ctx={ctx} st={st} onNotes={onNotes} />;
+  if (key === 'wrap_up') return <RateRecap ctx={ctx} st={st} onNotes={onNotes} live={live} added={added} onRate={onRate} />;
   if (key === 'rsvp') return <Links st={st} />;
   if (key === 'invite') return <p className="meta">A calendar invite with the link and the agenda. It goes out on its own once the system has a rhythm with the Rhythm switch on.</p>;
   return <p className="meta">{filterAbout(key, labelsFor(ctx.org))}</p>;
@@ -193,25 +193,67 @@ function CheckIn({ prompts, onNotes }) {
   );
 }
 
-function WrapUp({ ctx, st, onNotes }) {
+/**
+ * Rating and recap, run like any other ritual, near the end of a session:
+ * what came out of it so far, who else needs to hear, and a rating from 1 to
+ * 10. Live, each person's rating saves for the session at once and the
+ * numbers show once everyone in the room has rated; in a run on one screen,
+ * the rating saves with the run.
+ */
+function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null }) {
   const [tell, setTell] = useState(st.tell ?? '');
-  const [rating, setRating] = useState('');
-  const day = today();
+  const [own, setOwn] = useState({ rating: null, comment: '' });
   const labels = labelsFor(ctx.org);
-  const made = (ctx.items ?? []).filter((i) => String(i.created_at ?? '').slice(0, 10) === day && ['decision', 'commitment', 'issue'].includes(i.kind));
-  const push = (t, r) => onNotes?.([t.trim() && `Who else needs to hear: ${t.trim()}`, r && `Rating: ${r} of 10`].filter(Boolean).join('\n'));
+  const mine = live ? live.mine : own;
+  const setMine = (m) => { if (live) live.setMine(m); else { setOwn(m); onRate?.(m); push(tell, m); } };
+  const push = (t, m) => onNotes?.([t.trim() && `Who else needs to hear: ${t.trim()}`, m?.rating && `Rating: ${m.rating} of 10`].filter(Boolean).join('\n'));
+  const byId = Object.fromEntries((ctx.items ?? []).map((i) => [i.id, i]));
+  const made = live
+    ? (ctx.items ?? []).filter((i) => i.source_iteration_id === live.it.id && i.kind !== 'notice')
+    : added.filter((x) => x.kind !== 'award').map((x) => byId[x.id] ?? x);
+  const awards = added.filter((x) => x.kind === 'award').length;
+  const rated = live?.ratings.some((r) => r.user_id === ctx.userId);
   return (
-    <>
+    <div className="raterecap">
+      <h4>What came out of it</h4>
       {made.length ? (
         <ul className="plainlist">
-          {made.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind].one}</span> {i.title} <span className="meta">· {personName(ctx, i.owner_id)}</span></li>)}
+          {made.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title} {i.owner_id && <span className="meta">· {personName(ctx, i.owner_id)}</span>}</li>)}
         </ul>
-      ) : <p className="quiet">Nothing decided or committed today yet.</p>}
-      <label className="fl" htmlFor="wu-tell">Who else needs to hear</label>
-      <input id="wu-tell" type="text" value={tell} onChange={(e) => { setTell(e.target.value); push(e.target.value, rating); }} />
-      <label className="fl" htmlFor="wu-rate">Rate the session, 1 to 10</label>
-      <input id="wu-rate" type="number" min="1" max="10" className="field inline" value={rating} onChange={(e) => { setRating(e.target.value); push(tell, e.target.value); }} />
-    </>
+      ) : <p className="quiet">Nothing raised in this session yet.</p>}
+      {awards > 0 && <p className="meta">{awards} {awards === 1 ? 'award' : 'awards'} given.</p>}
+      {!live && (
+        <>
+          <label className="fl" htmlFor="wu-tell">Who else needs to hear</label>
+          <input id="wu-tell" type="text" value={tell} onChange={(e) => { setTell(e.target.value); push(e.target.value, own); }} />
+        </>
+      )}
+      <h4>How was this session?</h4>
+      <div className="rate10" role="group" aria-label="Your rating, 1 to 10">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button key={n} type="button" className="pill" aria-pressed={mine.rating === n} onClick={() => setMine({ ...mine, rating: n })}>{n}</button>
+        ))}
+      </div>
+      <label className="fl" htmlFor="rr-comment">A comment for the facilitator, optional</label>
+      <textarea id="rr-comment" rows={2} value={mine.comment} onChange={(e) => setMine({ ...mine, comment: e.target.value })} />
+      {live ? (
+        <>
+          <div className="btnrow">
+            <button className="btn small" onClick={live.rate}>{rated ? 'Change my rating' : 'Rate it'}</button>
+            {live.err && <span className="modalnote" role="alert"><span>{live.err}</span></span>}
+          </div>
+          {live.shown.length ? (
+            <p className="meta">Average {(live.shown.reduce((a, r) => a + r.rating, 0) / live.shown.length).toFixed(1)} from {live.shown.length}: {live.shown.map((r) => `${live.nameOf(r.user_id)} ${r.rating}`).join(', ')}.</p>
+          ) : <p className="meta">The numbers show once everyone in the room has rated{live.isLead ? ', or when you show them' : ''}.{live.isLead && live.ratings.length ? ` ${live.ratings.length} of ${live.inRoom} in.` : ''}</p>}
+          {live.isLead && live.ratings.some((r) => r.comment) && (
+            <ul className="plainlist">{live.ratings.filter((r) => r.comment).map((r) => <li key={r.user_id}><b>{live.nameOf(r.user_id)}</b> ({r.rating}): {r.comment}</li>)}</ul>
+          )}
+          {live.isLead && !live.it.rating_closed_at && !live.shown.length && live.ratings.length > 0 && (
+            <button className="btn ghost small" onClick={live.close}>Show the numbers</button>
+          )}
+        </>
+      ) : <p className="meta">Your rating is saved with the run.</p>}
+    </div>
   );
 }
 

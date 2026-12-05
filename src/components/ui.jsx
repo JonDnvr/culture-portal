@@ -172,12 +172,25 @@ export function CategoryBadge({ name }) {
 /** A footer button that leaves without saving. */
 const LEAVES = /^(cancel|close)$/i;
 
+/** Everything a person can set in a form, as one string to compare. */
+export function formState(root) {
+  if (!root) return '';
+  return [...root.querySelectorAll('input, select, textarea, [contenteditable="true"], button[aria-pressed]')].map((el) => {
+    if (el.tagName === 'BUTTON') return el.classList.contains('pwtoggle') ? '' : el.getAttribute('aria-pressed');
+    if (el.isContentEditable) return el.innerHTML;
+    if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
+    if (el.type === 'file') return el.files?.length ?? 0;
+    return el.value;
+  }).join('');
+}
+
 /**
  * Every pop-up. A click outside it does nothing, so a stray click cannot lose
- * a form. Once anything in it has been typed, picked or toggled, leaving
- * without saving asks first: Escape, the browser's Back button, and a footer
- * Cancel or Close all go through the same question. Saving closes it as
- * before, because the form that saved removes it.
+ * a form. Leaving without saving asks first only when something in it is
+ * different from how it opened: typed, picked or toggled, and not put back.
+ * Escape, the browser's Back button, and a footer Cancel or Close all go
+ * through the same question. Saving closes it as before, because the form
+ * that saved removes it.
  */
 export function Modal({ title, children, footer, onClose, wide, asksOnLeave = true }) {
   const scrim = useRef(null);
@@ -195,6 +208,15 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
     };
   }, []);
   const dirty = useRef(false);
+  const form = useRef(null);
+  // How the form stood before the first change: taken when it opens, and
+  // again on each focus or press until something changes, so anything it
+  // loaded after opening counts as the start.
+  const start = useRef(null);
+  useEffect(() => { start.current = formState(form.current); }, []);
+  const before = () => { if (!dirty.current) start.current = formState(form.current); };
+  const filed = useRef(false);   // a file chosen stays a change: the list shows it, not the input
+  const changedNow = () => filed.current || (dirty.current && formState(form.current) !== start.current);
   const asking = useRef(false);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
@@ -204,7 +226,7 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
 
   const leave = useCallback(async () => {
     if (asking.current) return;
-    if (dirty.current && asks.current) {
+    if (asks.current && changedNow()) {
       asking.current = true;
       const ok = await confirmAction({
         title: 'Leave without saving?',
@@ -231,14 +253,14 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
 
   // Typing, picking from a list, choosing a file, or pressing a pill or
   // toggle counts as a change. Showing a password does not.
-  const changed = () => { dirty.current = true; };
+  const changed = (e) => { dirty.current = true; if (e.target?.type === 'file' && e.target.files?.length) filed.current = true; };
   const clicked = (e) => {
     const b = e.target.closest?.('button[aria-pressed]');
     if (b && !b.classList.contains('pwtoggle')) dirty.current = true;
   };
   const footClick = (e) => {
     const b = e.target.closest?.('button');
-    if (b && dirty.current && asks.current && LEAVES.test(b.textContent.trim())) {
+    if (b && asks.current && LEAVES.test(b.textContent.trim()) && changedNow()) {
       e.preventDefault();
       e.stopPropagation();
       leave();
@@ -248,7 +270,8 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
   return (
     <div className="scrim" ref={scrim}>
       <div className={wide ? 'modal wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="form" onInputCapture={changed} onChangeCapture={changed} onClickCapture={clicked}>
+        <div className="form" ref={form} onFocusCapture={before} onPointerDownCapture={before} onKeyDownCapture={before}
+          onInputCapture={changed} onChangeCapture={changed} onClickCapture={clicked}>
           {title && <h3>{title}</h3>}
           {children}
         </div>
@@ -432,11 +455,16 @@ export function PasswordInput({ value, onChange, autoComplete = 'new-password', 
  * The organization, then each team you're on: the scope for badges, streaks
  * and lists. Picking a team remembers it for the other team views.
  */
-export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Show' }) {
+/** Back to the full list: plain, with an arrow, so it reads as the way out. */
+export function BackLink({ onClick, children }) {
+  return <button type="button" className="backlink" onClick={onClick}><span aria-hidden="true">←</span> {children}</button>;
+}
+
+export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Show', select = false }) {
   const teams = ctx.myTeams ?? [];
   if (!teams.length) return null;
   const pick = (id) => { if (id === 'org') setScope('org'); else { ctx.setViewTeam(id); setScope('team'); } };
-  if (teams.length > 3) {
+  if (select || teams.length > 3) {
     return (
       <select className="field inline" aria-label={label} disabled={disabled}
         value={scope === 'team' ? ctx.myTeamId ?? 'org' : 'org'} onChange={(e) => pick(e.target.value)}>

@@ -34,8 +34,9 @@ export function liveCredit(ctx, blocks) {
 /**
  * Live mode: one shared session. The facilitator moves through the agenda and
  * everyone sees the same block through its ritual's filter; anything saved
- * shows on every screen. Joining marks you in the room. Ending it asks each
- * person for a rating; the numbers show once everyone in the room has rated.
+ * shows on every screen. Joining marks you in the room. Rating and recap is a
+ * ritual on the agenda like any other; ending the session opens the recap on
+ * every screen.
  */
 export default function LiveSession({ ctx, iterationId, onClose }) {
   const toast = useToast();
@@ -72,7 +73,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
       await loadRoom();
     })();
     const stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
-      onSession: (row) => { if (row?.id) setIt(row); if (row?.status === 'closed') loadRoom(); },
+      onSession: (row) => { if (row?.id) setIt(row); },
       onRoom: () => { loadRoom(); },
       // Items change often in a session; one refetch after a quiet moment.
       onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
@@ -100,6 +101,8 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
+  // Once it ends, everyone lands on the recap.
+  useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
 
   const move = async (ritualId, nextBlocks = null) => {
     // The block being left keeps the time it ran.
@@ -126,10 +129,11 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
     move(current, next); setAdding(false);
   };
   const end = async () => {
-    if (!(await confirmAction({ title: 'End the session for everyone?', body: 'Everyone is asked for a rating, and the recap is made. Items saved in it stay.', action: 'End session', danger: false }))) return;
+    if (!(await confirmAction({ title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b));
     try {
       await liveSet(it.id, current, done, true);
+      if (ratings.length) await closeRating(it.id).catch(() => {});
       // A system session credits each block that ran, as a run of its ritual.
       if (it.system_category_id) {
         const ran = done.filter((b) => !b.skipped && (b.seconds || b.ritual_id === current));
@@ -219,38 +223,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
         </aside>
 
         <main className="livemain">
-          {ended ? (
-            <div className="liverate">
-              <h2>How was this session?</h2>
-              <div className="rate10" role="group" aria-label="Your rating, 1 to 10">
-                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                  <button key={n} type="button" className="pill" aria-pressed={mine.rating === n} onClick={() => setMine({ ...mine, rating: n })}>{n}</button>
-                ))}
-              </div>
-              <label className="fl" htmlFor="live-comment">A comment for the facilitator, optional</label>
-              <textarea id="live-comment" rows={3} value={mine.comment} onChange={(e) => setMine({ ...mine, comment: e.target.value })} />
-              <div className="btnrow"><button className="btn" onClick={rate}>{ratings.some((r) => r.user_id === ctx.userId) ? 'Change my rating' : 'Rate it'}</button>
-                <button className="btn ghost" onClick={() => { onClose(); ctx.openRecord('iteration', it.id); }}>Open the recap</button>
-                {rateErr && <span className="modalnote" role="alert"><span>{rateErr}</span></span>}</div>
-
-              <h3 style={{ marginTop: 22 }}>Ratings</h3>
-              {shown.length ? (
-                <>
-                  <p className="meta">Average {(shown.reduce((a, r) => a + r.rating, 0) / shown.length).toFixed(1)} from {shown.length}.</p>
-                  <ul className="plainlist">{shown.map((r) => <li key={r.user_id}>{nameOf(r.user_id)}: <b>{r.rating}</b></li>)}</ul>
-                </>
-              ) : <p className="meta">The numbers show once everyone in the room has rated{isLead ? ', or when you close rating' : ''}. {ratings.length && isLead ? `${ratings.length} of ${inRoom.length} in.` : ''}</p>}
-              {isLead && ratings.some((r) => r.comment) && (
-                <>
-                  <h3>Comments for you</h3>
-                  <ul className="plainlist">{ratings.filter((r) => r.comment).map((r) => <li key={r.user_id}><b>{nameOf(r.user_id)}</b> ({r.rating}): {r.comment}</li>)}</ul>
-                </>
-              )}
-              {isLead && !it.rating_closed_at && !shown.length && (
-                <button className="btn ghost small" onClick={() => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message))}>Close rating</button>
-              )}
-            </div>
-          ) : block ? (
+          {ended ? <p className="meta">The session has ended. Opening the recap…</p> : block ? (
             <>
               <div className="liveblockhead">
                 <div>
@@ -264,7 +237,9 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
                 )}
                 {look && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
-              <RitualScreen ctx={ctx} ritual={block.ritual} people={rhythm ? { invited, room: inRoom.map((p) => p.user_id) } : null} />
+              <RitualScreen ctx={ctx} ritual={block.ritual} people={rhythm ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+                live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
+                  close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />
               {isLead && (
                 <div className="btnrow livectl">

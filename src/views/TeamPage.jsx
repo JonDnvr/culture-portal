@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Avatar, useToast, confirmAction } from '../components/ui.jsx';
+import { Modal, Avatar, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
 import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen } from '../lib/itemCore.js';
+import { teamNotices } from '../lib/teams.js';
 import { ItemRow, ItemDialog } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
@@ -13,20 +14,6 @@ import {
 
 const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T12:00:00` : d)
   .toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-
-/** Notices first: the pinned one, then newest. */
-export const teamNotices = (ctx, teamId) => (ctx.items ?? [])
-  .filter((i) => i.kind === 'notice' && i.team_id === teamId && !i.archived)
-  .sort((a, b) => (!!b.pinned_at - !!a.pinned_at) || String(b.pinned_at ?? '').localeCompare(String(a.pinned_at ?? ''))
-    || String(b.created_at).localeCompare(String(a.created_at)));
-
-/** Notices on your teams, posted by someone else, that you haven't read. */
-export const unreadNotices = (ctx) => {
-  const read = new Set(ctx.noticeReads ?? []);
-  const mine = new Set(ctx.myTeamIds ?? []);
-  return (ctx.items ?? []).filter((i) => i.kind === 'notice' && mine.has(i.team_id) && !i.archived
-    && i.created_by !== ctx.userId && !read.has(i.id));
-};
 
 /**
  * Add people by picture and name: a search box over everyone in the org not
@@ -61,11 +48,11 @@ export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people'
 }
 
 /**
- * A team's own page, with no tabs of its own: notices, then the people and
- * the team's open items side by side, its rhythms, its sessions and the files
- * shared in its notices.
+ * A team's own page, with no tabs of its own: who's on it under its name,
+ * then notices, open items, its rhythms, its sessions (searched and filtered
+ * as on Calendar), then its people and the files shared in its notices.
  */
-export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm }) {
+export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm, sessions = null }) {
   const toast = useToast();
   const team = ctx.teams.find((t) => t.id === teamId);
   const [files, setFiles] = useState([]);
@@ -105,9 +92,6 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
     .sort((a, b) => a.kind.localeCompare(b.kind) || String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9'))), [ctx.items, teamId]);
   // Only rhythms for this team: one for chosen people, the org or another team stays off, wherever it was made.
   const rhythms = (ctx.rhythms ?? []).filter((r) => r.audience === 'team' && r.team_id === teamId && !r.archived);
-  const sessions = useMemo(() => (ctx.activity?.iterations ?? [])
-    .filter((it) => !it.parent_id && (it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId)))
-    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at))).slice(0, 8), [ctx.activity, teamId]);
 
   if (!team) {
     return (
@@ -135,8 +119,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <div className="detailhead">
         <h2 className="teamtitle">{team.name}</h2>
         <div className="btnrow" style={{ marginTop: 0 }}>
-          {canPost && <button className="btn small" onClick={() => setModal({ kind: 'notice' })}>Post a {labels.notice.one.toLowerCase()}</button>}
-          {canPost && onStartNow && <button className="btn ghost small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
+          {canPost && onStartNow && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
           {!ctx.isSuper && !me && !team.private && (
             <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
           )}
@@ -144,8 +127,18 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         </div>
       </div>
       {team.purpose && <p className="lede">{team.purpose}</p>}
+      <div className="people teamfaces" aria-label={`On ${team.name}`}>
+        {current.map((m) => {
+          const p = ctx.people.find((x) => x.user_id === m.user_id);
+          return <span key={m.id} title={p?.display_name ?? 'Someone'}><Avatar person={p} name={p?.display_name} size={30} /></span>;
+        })}
+        <span className="meta">{current.length} {current.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
+      </div>
 
-      <div className="sectionhead"><h3>{labels.notice.many} ({notices.length})</h3></div>
+      <div className="sectionhead">
+        <h3>{labels.notice.many} ({notices.length})</h3>
+        {canPost && <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'notice' })}>+ {labels.notice.one}</button></span>}
+      </div>
       {!notices.length && <p className="meta">No {labels.notice.many.toLowerCase()} yet.{canPost ? ` Post a ${labels.notice.one.toLowerCase()} for everyone on the team.` : ''}</p>}
       {notices.map((n, i) => {
         const nFiles = files.filter((f) => f.item_id === n.id);
@@ -179,9 +172,37 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         );
       })}
 
+      <div className="sectionhead" style={{ marginTop: 18 }}>
+        <h3>Open items ({items.length})</h3>
+        {exec && canPost && (
+          <span className="note caprow">
+            <span className="meta">Add to {team.name}:</span>
+            {['issue', 'decision', 'commitment'].map((k) => (
+              <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: seedFor(k) })}>+ {labels[k].one}</button>
+            ))}
+          </span>
+        )}
+      </div>
+      {items.length
+        ? <div className="rowlist">{items.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
+        : <p className="meta">Nothing open is on this team. A team item is one whose "Who can see it" is this team.</p>}
+
+      {ctx.org.rhythms_enabled && (
+        <>
+          <div className="sectionhead" style={{ marginTop: 18 }}>
+            <h3>Rhythms ({rhythms.length})</h3>
+            <span className="note">{ctx.canLead && onNewRhythm && <button className="btn ghost small" onClick={() => onNewRhythm(team.id)}>New rhythm</button>}</span>
+          </div>
+          <RhythmList ctx={ctx} rhythms={rhythms} teamId={team.id} onOpen={(id) => onOpenRhythm?.(id)}
+            empty={`No rhythm for ${team.name} yet. A rhythm whose "Who it's for" is this team shows here and invites whoever is on it.`} />
+        </>
+      )}
+
+      {sessions}
+
       <div className="two teamcols">
         <div>
-          <div className="sectionhead"><h3>People ({current.length})</h3></div>
+          <div className="sectionhead" style={{ marginTop: 18 }}><h3>People ({current.length})</h3></div>
           <div className="rowlist">
             {current.map((m) => {
               const p = ctx.people.find((x) => x.user_id === m.user_id);
@@ -211,55 +232,9 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
           {past.length > 0 && <p className="meta" style={{ marginTop: 8 }}>Before: {past.map((m) => `${nameOf(m.user_id)} (${fmt(m.joined_on)} to ${fmt(m.left_on)})`).join(', ')}</p>}
         </div>
         <div>
-          <div className="sectionhead"><h3>Open items ({items.length})</h3></div>
-          {items.length
-            ? <div className="rowlist">{items.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
-            : <p className="meta">Nothing open is on this team. A team item is one whose "Who can see it" is this team.</p>}
-          {exec && canPost && (
-            <div className="capturebar teamcapture">
-              <div className="caprow">
-                <span className="meta">Add to {team.name}:</span>
-                {['issue', 'decision', 'commitment'].map((k) => (
-                  <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: seedFor(k) })}>+ {labels[k].one}</button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {ctx.org.rhythms_enabled && (
-        <>
-          <div className="sectionhead" style={{ marginTop: 18 }}>
-            <h3>Rhythms ({rhythms.length})</h3>
-            <span className="note">{ctx.canLead && onNewRhythm && <button className="btn ghost small" onClick={() => onNewRhythm(team.id)}>New rhythm</button>}</span>
-          </div>
-          <RhythmList ctx={ctx} rhythms={rhythms} teamId={team.id} onOpen={(id) => onOpenRhythm?.(id)}
-            empty={`No rhythm for ${team.name} yet. A rhythm whose "Who it's for" is this team shows here and invites whoever is on it.`} />
-        </>
-      )}
-
-      <div className="two teamcols">
-        <div>
-          <div className="sectionhead" style={{ marginTop: 16 }}><h3>Sessions</h3></div>
-          {sessions.length ? (
-            <div className="rowlist">
-              {sessions.map((it) => (
-                <div key={it.id} className="row">
-                  <div>
-                    <div className="t">{it.system?.name ?? it.ritual?.name ?? 'A run'}</div>
-                    <div className="s">{fmt(it.held_at)}{it.recorded_by_name ? ` · ${it.recorded_by_name}` : ''}</div>
-                  </div>
-                  <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', it.id)}>Recap</button>
-                </div>
-              ))}
-            </div>
-          ) : <p className="meta">No sessions credited to this team yet.</p>}
-        </div>
-        <div>
           {files.length > 0 && (
             <>
-              <div className="sectionhead" style={{ marginTop: 16 }}><h3>Files</h3></div>
+              <div className="sectionhead" style={{ marginTop: 18 }}><h3>Files</h3></div>
               <Attachments files={files} compact />
             </>
           )}
@@ -278,11 +253,6 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       )}
     </section>
   );
-}
-
-/** Back to the full list: plain, with an arrow, so it reads as the way out. */
-export function BackLink({ onClick, children }) {
-  return <button type="button" className="backlink" onClick={onClick}><span aria-hidden="true">←</span> {children}</button>;
 }
 
 function NoticeForm({ ctx, team, notice, existing, toast, onClose, onDone }) {
