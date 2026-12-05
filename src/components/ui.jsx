@@ -179,7 +179,7 @@ const LEAVES = /^(cancel|close)$/i;
  * Cancel or Close all go through the same question. Saving closes it as
  * before, because the form that saved removes it.
  */
-export function Modal({ title, children, footer, onClose, wide }) {
+export function Modal({ title, children, footer, onClose, wide, asksOnLeave = true }) {
   const scrim = useRef(null);
   const [note, setNote] = useState(null);
   const noted = useRef({ text: null, at: 0 });
@@ -201,7 +201,7 @@ export function Modal({ title, children, footer, onClose, wide }) {
 
   const leave = useCallback(async () => {
     if (asking.current) return;
-    if (dirty.current) {
+    if (dirty.current && asksOnLeave) {
       asking.current = true;
       const ok = await confirmAction({
         title: 'Leave without saving?',
@@ -235,7 +235,7 @@ export function Modal({ title, children, footer, onClose, wide }) {
   };
   const footClick = (e) => {
     const b = e.target.closest?.('button');
-    if (b && dirty.current && LEAVES.test(b.textContent.trim())) {
+    if (b && dirty.current && asksOnLeave && LEAVES.test(b.textContent.trim())) {
       e.preventDefault();
       e.stopPropagation();
       leave();

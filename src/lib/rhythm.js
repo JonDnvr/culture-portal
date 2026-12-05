@@ -118,7 +118,7 @@ export { addDays, sessionDay };
 export const ATTEND = {
   present: 'Attended',
   accepted: 'RSVP accepted',
-  late: 'Late',
+  late: 'Arrived late',
   early: 'Left early',
   declined: 'RSVP declined',
   absent_notice: 'Absent, told us',

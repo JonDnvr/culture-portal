@@ -6,17 +6,29 @@ import { agendaOf } from '../lib/agenda.js';
 import { saveItem } from '../lib/execute.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive
+  closeRating, subscribeLive, setSessionRituals
 } from '../lib/api.js';
 
 const IN_ROOM = ['present', 'late', 'early'];
-const ROOM_WORDS = { present: 'Here', late: 'Late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
+const ROOM_WORDS = { present: 'Here', late: 'Arrived late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
 
 /** A system's In the session blocks, or the one ritual, as a live session's agenda. */
 export function liveBlocksFor(ctx, { system = null, ritual = null }) {
   if (ritual) return [{ ritual_id: ritual.id, min: ritual.minutes ?? null }];
   return agendaOf(ctx, system.id).filter((x) => x.part === 'meeting' && !x.ritual.archived)
     .map((x) => ({ ritual_id: x.ritual.id, min: x.min ?? null }));
+}
+
+/** The behaviors a live session credits: each ritual's, and this week's for the weekly practice. */
+export function liveCredit(ctx, blocks) {
+  const ids = new Set();
+  for (const b of blocks) {
+    const r = (ctx.allRituals ?? ctx.rituals).find((x) => x.id === b.ritual_id);
+    if (!r) continue;
+    if (r.applies_to_all) { if (ctx.org.weekly_behavior_id) ids.add(ctx.org.weekly_behavior_id); }
+    else ctx.behaviors.filter((x) => (x.rituals ?? []).some((y) => y.id === r.id)).forEach((x) => ids.add(x.id));
+  }
+  return [...ids];
 }
 
 /**
@@ -37,6 +49,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const [ratings, setRatings] = useState([]);    // all, with comments: the facilitator's view
   const [shown, setShown] = useState([]);        // everyone's numbers, once revealed
   const [adding, setAdding] = useState(false);
+  const [rateErr, setRateErr] = useState(null);   // stays beside the button until the next try
   const itemsTimer = useRef(null);
 
   const loadRoom = async () => {
@@ -114,8 +127,16 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   };
   const end = async () => {
     if (!(await confirmAction({ title: 'End the session for everyone?', body: 'Everyone is asked for a rating, and the recap is made. Items saved in it stay.', action: 'End session', danger: false }))) return;
-    try { await liveSet(it.id, current, it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b)), true); }
-    catch (e) { toast(e.message); }
+    const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b));
+    try {
+      await liveSet(it.id, current, done, true);
+      // A system session credits each block that ran, as a run of its ritual.
+      if (it.system_category_id) {
+        const ran = done.filter((b) => !b.skipped && (b.seconds || b.ritual_id === current));
+        await setSessionRituals(ctx.org.id, it.id, ran.map((b) => ({ ritualId: b.ritual_id, behaviorIds: liveCredit(ctx, [b]), runSeconds: b.seconds ?? null })))
+          .catch(() => {});
+      }
+    } catch (e) { toast(e.message); }
   };
   // Anything added here points back to the session.
   const onAdded = async (x) => {
@@ -123,8 +144,9 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
     if (x.kind !== 'award') { try { await saveItem(ctx.org.id, { id: x.id, source_iteration_id: it.id }); } catch { /* the item stays; only the link is missing */ } }
   };
   const rate = async () => {
-    if (!mine.rating) return toast('Pick a number from 1 to 10.');
-    try { await rateSession(it.id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { toast(e.message); }
+    setRateErr(null);
+    if (!mine.rating) return setRateErr('Pick a number from 1 to 10.');
+    try { await rateSession(it.id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { setRateErr(e.message); }
   };
 
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
@@ -208,7 +230,8 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
               <label className="fl" htmlFor="live-comment">A comment for the facilitator, optional</label>
               <textarea id="live-comment" rows={3} value={mine.comment} onChange={(e) => setMine({ ...mine, comment: e.target.value })} />
               <div className="btnrow"><button className="btn" onClick={rate}>{ratings.some((r) => r.user_id === ctx.userId) ? 'Change my rating' : 'Rate it'}</button>
-                <button className="btn ghost" onClick={() => { onClose(); ctx.openRecord('iteration', it.id); }}>Open the recap</button></div>
+                <button className="btn ghost" onClick={() => { onClose(); ctx.openRecord('iteration', it.id); }}>Open the recap</button>
+                {rateErr && <span className="modalnote" role="alert"><span>{rateErr}</span></span>}</div>
 
               <h3 style={{ marginTop: 22 }}>Ratings</h3>
               {shown.length ? (

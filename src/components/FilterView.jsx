@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Rich } from './RichText.jsx';
+import { plainText } from '../lib/format.js';
 import { BNum, useToast } from './ui.jsx';
 import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
@@ -35,15 +36,18 @@ export function PracticeStrip({ ritual, whole = false }) {
   const [shows, setShows] = useState(start);
   if (!text) return whole ? <p className="quiet">No practice written yet.</p> : null;
   if (whole) return <div className="practicewhole"><Rich text={text} /></div>;
-  const [first, ...rest] = text.split(/\n\s*\n/);
+  // Closed, it shows the practice's first line; Show, at the far right, opens the rest.
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const first = plainText(lines[0] ?? '').replace(/^[-*]\s+/, '');
+  const more = lines.length > 1 || first.length > 140;
+  const open = shows === 'open';
   return (
-    <div className="practicestrip">
+    <div className={open ? 'practicestrip open' : 'practicestrip'}>
       <span className="pslabel">The practice</span>
-      {shows === 'hidden'
-        ? <button className="xlink" onClick={() => setShows('open')}>Show ▾</button>
-        : shows === 'collapsed'
-          ? <><div className="psbody"><Rich text={first} /></div>{rest.length > 0 && <button className="xlink" onClick={() => setShows('open')}>Show ▾</button>}</>
-          : <><div className="psbody"><Rich text={text} /></div><button className="xlink" onClick={() => setShows(rest.length ? 'collapsed' : 'hidden')}>Hide ▴</button></>}
+      <div className="psbody">{open ? <Rich text={text} /> : <span className="psfirst">{first}</span>}</div>
+      {(more || open) && (
+        <button className="xlink pstoggle" aria-expanded={open} onClick={() => setShows(open ? 'collapsed' : 'open')}>{open ? 'Hide ▴' : 'Show ▾'}</button>
+      )}
     </div>
   );
 }
@@ -112,6 +116,7 @@ function Owners({ people, st, children }) {
  */
 function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
   const [own, setOwn] = useState(null);
+  const [full, setFull] = useState(false);
   const weekly = ctx.org.weekly_behavior_id;
   const active = ctx.behaviors.filter((x) => !x.archived).slice().sort((a, c) => a.number - c.number);
   const id = behaviorId ?? own ?? weekly;
@@ -132,6 +137,19 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
       {b.quick_tip && <div className="rulebox"><div className="lbl">Try this</div><div className="val">{b.quick_tip}</div></div>}
       {b.hard_rule && <div className="rulebox"><div className="lbl">The rule that makes it real</div><div className="val">{b.hard_rule}</div></div>}
       {b.questions?.[0] && <p className="bigq">{b.questions[0]}</p>}
+      <button type="button" className="xlink" aria-expanded={full} onClick={() => setFull(!full)}>
+        {full ? 'Hide the full behavior ▴' : 'Show the full behavior ▾'}
+      </button>
+      {full && (
+        <div className="bfull">
+          {b.description && <p>{b.description}</p>}
+          {[['Coaching tips', b.coaching_tips], ['Teaching points', b.teaching_points], ['Questions for discussion', b.questions]]
+            .filter(([, xs]) => (xs ?? []).length).map(([t, xs]) => (
+              <div key={t}><div className="partlabel">{t}</div><ul>{xs.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+            ))}
+          {b.failure_state && <><div className="partlabel">When we miss</div><p>{b.failure_state}</p></>}
+        </div>
+      )}
     </div>
   );
 }

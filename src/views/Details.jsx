@@ -283,7 +283,7 @@ function SessionRun({ ctx, it, reload }) {
       </p>
       {room.length > 0 && (
         <div className="recaproom">
-          {[['present', 'In the room'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
+          {[['present', 'In the room'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
             const who = names([st]);
             if (!who && !['present', 'absent'].includes(st)) return null;
             const none = !who && st === 'absent' && !names(['absent_notice']);

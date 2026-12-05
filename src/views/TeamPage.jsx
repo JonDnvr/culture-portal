@@ -98,7 +98,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         <h2 className="teamtitle">{team.name}</h2>
         <div className="btnrow" style={{ marginTop: 0 }}>
           {canPost && <button className="btn small" onClick={() => setModal({ kind: 'notice' })}>Post a {labels.notice.one.toLowerCase()}</button>}
-          {canPost && onStartNow && <button className="btn ghost small" onClick={() => onStartNow(team.id)}>Start now</button>}
+          {canPost && onStartNow && <button className="btn ghost small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
           {!ctx.isSuper && (me
             ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(team.id),
                 (how) => (how === 'removed' ? `You're off ${team.name}, as if you were never added.` : `You left ${team.name}.`))}>Leave</button>

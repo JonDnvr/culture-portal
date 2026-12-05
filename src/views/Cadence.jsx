@@ -10,7 +10,7 @@ import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmsThisSpan, RhythmForm } from './Rhythms.jsx';
 import TeamPage, { unreadNotices } from './TeamPage.jsx';
-import { liveBlocksFor } from './LiveSession.jsx';
+import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
 import { startLive } from '../lib/api.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
@@ -67,6 +67,9 @@ export default function Cadence({ ctx }) {
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
   useEffect(() => { ctx.refreshActivity(); }, []);
+  // The Practice switch, as Execute's works: off, Practice is This Week alone.
+  const on = !!ctx.org.rhythms_enabled;
+  const shown = on ? tab : 'week';
   return (
     <>
       <div className="dateline">
@@ -77,15 +80,19 @@ export default function Cadence({ ctx }) {
       <h1 className="pagetitle">Practice</h1>
       <p className="lede">One {term.one} at a time, with practices to build stronger culture.</p>
       <div className="tabs">
-        <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
-        <button className="tab" aria-pressed={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
-        <button className="tab" aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
-        <button className="tab" aria-pressed={tab === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+        <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
+        {on && (
+          <>
+            <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
+            <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
+            <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+          </>
+        )}
       </div>
-      {tab === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {tab === 'teams' && <TeamsTab key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {tab === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {tab === 'playbook' && (
+      {shown === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
+      {shown === 'teams' && <TeamsTab key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {shown === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
+      {shown === 'playbook' && (
         <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
           mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
       )}
@@ -177,11 +184,9 @@ function TeamsTab({ ctx, only, onShowAll }) {
         <div className="sectionhead">
           <h2>Teams</h2>
           <span className="note">
-            <button className="btn small" onClick={() => setModal({ kind: 'start', teamId: null })}>Start now</button>
-            {!ctx.isSuper && <> <button className="btn ghost small" onClick={ctx.openTeams}>Your teams</button></>}
+            {!ctx.isSuper && <button className="btn ghost small" onClick={ctx.openTeams}>Your teams</button>}
           </span>
         </div>
-        <p className="lede small">Anyone can start a team, and people join and leave teams as their work and practice call for. Your teams, Start a team and Past teams are under your name in the top bar.</p>
         {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start one from Your teams.' : ''}</div>}
         <div className="teamgrid">
           {teams.map((t) => {
@@ -241,12 +246,12 @@ function StartNow({ ctx, teamId = null, onClose }) {
     const ritual = kind === 'r' ? ctx.rituals.find((r) => r.id === id) : null;
     try {
       const row = await startLive(ctx.org.id, { systemId: system?.id ?? null, ritualId: ritual?.id ?? null, teamId,
-        blocks: liveBlocksFor(ctx, { system, ritual }) });
+        blocks: liveBlocksFor(ctx, { system, ritual }), behaviorIds: liveCredit(ctx, liveBlocksFor(ctx, { system, ritual })) });
       onClose(); ctx.openLive(row.id);
     } catch (e) { toast(e.message); }
   };
   return (
-    <Modal title="Start now" onClose={onClose}
+    <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
         <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
@@ -265,7 +270,6 @@ function StartNow({ ctx, teamId = null, onClose }) {
 
 /** Sessions coming up from the rhythms, then every past run on the same page. */
 function Calendar({ ctx, only, onShowAll, onRhythm }) {
-  const [starting, setStarting] = useState(false);
   const today = todayISO();
   const until = addDays(today, 14);
   const run = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && it.scheduled_for).map((it) => `${it.rhythm_id}:${it.scheduled_for}`));
@@ -278,10 +282,6 @@ function Calendar({ ctx, only, onShowAll, onRhythm }) {
   const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   return (
     <>
-      <div className="btnrow" style={{ marginTop: 0, justifyContent: 'flex-end' }}>
-        <button className="btn small" onClick={() => setStarting(true)}>Start now</button>
-      </div>
-      {starting && <StartNow ctx={ctx} onClose={() => setStarting(false)} />}
       {coming.length > 0 && (
         <section>
           <div className="sectionhead">
@@ -929,7 +929,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters 
         <h2>Systems</h2>
         <span className="note">
           {canMake && <button className="btn small" onClick={() => setModal({ kind: 'newSystem' })}>New system</button>}
-          {canMake && <button className="btn ghost small" onClick={() => setModal({ kind: 'library' })}>Add from the library</button>}
         </span>
       </div>
       {!embedded && (
@@ -1894,9 +1893,10 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     || Object.values(blockNotes).some((x) => String(x).trim()) || files.length);
   async function cancel() {
     if (busy) return;
-    if (started && !(await confirmAction({
-      title: isSession ? 'Discard this session?' : 'Discard this run?',
-      body: `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
+    // Always asks: leaving drops whatever this run holds.
+    if (!(await confirmAction({
+      title: initial ? 'Leave without saving?' : isSession ? 'Discard this session?' : 'Discard this run?',
+      body: initial ? 'Changes you made here are not saved.' : `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
       action: 'Discard'
     }))) return;
     onClose();
@@ -1907,7 +1907,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     : ritual ? `Practice It: ${name}` : `Run a Session: ${name}`;
 
   return (
-    <Modal title={heading} onClose={cancel} wide
+    <Modal title={heading} onClose={cancel} asksOnLeave={false} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={cancel} onSave={save} publishLabel="Publish Session" />}>
       {parentSession && <p className="meta">Part of the {parentSession.system?.name ?? 'system'} session on {new Date(parentSession.held_at).toLocaleDateString()}: its date follows that session.</p>}
       {live
@@ -1929,8 +1929,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           <label className="fl">Who's here <span className="meta">· {rhythm.name}{scheduledFor ? `, ${new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span></label>
           {Object.keys(room).map((u) => (
             <div key={u} className="whorow">
-              <span className="grow">{(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
-              {[['present', 'Here'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
+              <span className="grow whoname"><Avatar person={(ctx.people ?? []).find((p) => p.user_id === u)} name={(ctx.people ?? []).find((p) => p.user_id === u)?.display_name} size={24} /> {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
+              {[['present', 'Here'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
                 <button key={v} type="button" className="pill small" aria-pressed={room[u] === v} onClick={() => setRoom((m) => ({ ...m, [u]: v }))}>{t}</button>
               ))}
             </div>
@@ -2047,12 +2047,33 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
               <button key={t.id} type="button" className="pill" aria-pressed={practiced.teams.includes(t.id)} onClick={() => flipWho('teams', t.id)}>{t.name}</button>
             ))}
           </div>
+          {/* Each team picked shows everyone on it; pick the ones who were there. */}
+          {practiced.teams.map((tid) => {
+            const team = (ctx.teams ?? []).find((t) => t.id === tid);
+            const members = (ctx.teamMembers ?? []).filter((m) => m.team_id === tid && !m.left_on)
+              .map((m) => (ctx.people ?? []).find((p) => p.user_id === m.user_id)).filter(Boolean);
+            if (!team || !members.length) return null;
+            return (
+              <div key={tid} className="whoteam">
+                <span className="meta">{team.name}:</span>
+                {members.map((p) => (
+                  <button key={p.user_id} type="button" className="whochip" aria-pressed={practiced.people.includes(p.user_id)}
+                    onClick={() => flipWho('people', p.user_id)} title={practiced.people.includes(p.user_id) ? 'There. Click to take off.' : 'Click if they were there'}>
+                    <Avatar person={p} name={p.display_name} size={26} /><span>{p.display_name}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
           <div className="tagrow" style={{ marginTop: 6 }}>
-            {practiced.people.map((u) => (
-              <button key={u} type="button" className="pill" aria-pressed="true" title="Remove" onClick={() => flipWho('people', u)}>
-                {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'} ×
-              </button>
-            ))}
+            {practiced.people.filter((u) => !practiced.teams.some((tid) => (ctx.teamMembers ?? []).some((m) => m.team_id === tid && m.user_id === u && !m.left_on))).map((u) => {
+              const p = (ctx.people ?? []).find((x) => x.user_id === u);
+              return (
+                <button key={u} type="button" className="whochip" aria-pressed="true" title="Remove" onClick={() => flipWho('people', u)}>
+                  <Avatar person={p} name={p?.display_name} size={26} /><span>{p?.display_name ?? 'Someone'} ×</span>
+                </button>
+              );
+            })}
             <select className="field inline" value="" aria-label="Add a person who practiced" onChange={(e) => e.target.value && flipWho('people', e.target.value)}>
               <option value="">+ Person</option>
               {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !practiced.people.includes(p.user_id))
@@ -2060,7 +2081,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                 .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
           </div>
-          <p className="meta">Pick as many as took part. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
+          <p className="meta">Pick the teams, then the people on them who were there, or add anyone else. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
         </>
       )}
       <p className="meta" style={{ marginTop: 6 }}>

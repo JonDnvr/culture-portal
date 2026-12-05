@@ -445,14 +445,14 @@ export async function listSessionPeople(iterationId) {
 /* ------------------------------------------------------------------ live mode */
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
-export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks }) {
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [] }) {
   const { data: { user } } = await supabase.auth.getUser();
   const now = new Date().toISOString();
   const { data, error } = await supabase.from('iterations').insert({
     org_id: orgId, system_category_id: systemId, ritual_id: ritualId, rhythm_id: rhythmId, scheduled_for: scheduledFor,
     team_id: teamId, held_at: now, started_at: now, block_started_at: now, status: 'live', is_draft: false,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
-    run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: []
+    run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds
   }).select().single();
   if (error) throw new Error(error.message);
   await joinLive(data.id, false);

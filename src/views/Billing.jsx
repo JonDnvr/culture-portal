@@ -322,8 +322,8 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
             <span><b>Execute is on for this organization.</b> Off, the organization keeps its measures and sees no themes, rocks or items. Miles is always on.</span>
           </label>
           <label className="toggle" style={{ marginBottom: 14 }}>
-            <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Rhythms are')} />
-            <span><b>Rhythms are on for this organization.</b> On, Practice's Teams tab lists rhythms: systems run on a schedule for a set of attendees, and the Calendar shows what's coming up.</span>
+            <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Practice is')} />
+            <span><b>Practice is on for this organization.</b> On, Practice has Teams, Calendar and Playbook: team pages and notices, rhythms, sessions run live, and Start a Session. Off, Practice shows This Week alone.</span>
           </label>
           <div className="overridegrid">
             <div>

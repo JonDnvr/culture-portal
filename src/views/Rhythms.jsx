@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive } from '../lib/api.js';
-import { liveBlocksFor } from './LiveSession.jsx';
+import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { agendaOf } from '../lib/agenda.js';
@@ -145,7 +145,7 @@ function RhythmPage({ ctx, r, onBack }) {
                     <span className="teamacts">
                       <button className="btn small" onClick={async () => {
                         try {
-                          const row = await startLive(ctx.org.id, { systemId: sys.id, rhythmId: r.id, scheduledFor: next ?? null, teamId: r.team_id ?? null, blocks: liveBlocksFor(ctx, { system: sys }) });
+                          const row = await startLive(ctx.org.id, { systemId: sys.id, rhythmId: r.id, scheduledFor: next ?? null, teamId: r.team_id ?? null, blocks: liveBlocksFor(ctx, { system: sys }), behaviorIds: liveCredit(ctx, liveBlocksFor(ctx, { system: sys })) });
                           ctx.openLive(row.id);
                         } catch (e) { toast(e.message); }
                       }}>Start Live</button>

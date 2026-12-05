@@ -39,7 +39,11 @@ begin
     status = case when p_end then 'closed' else 'live' end,
     ended_at = case when p_end then now() else null end,
     ended_by = case when p_end then auth.uid() else null end,
-    run_seconds = case when p_end then greatest(0, extract(epoch from now() - coalesce(i.started_at, now()))::int) else run_seconds end
+    run_seconds = case when p_end then greatest(0, extract(epoch from now() - coalesce(i.started_at, now()))::int) else run_seconds end,
+    -- Ending records who was there: everyone in the room, and the team it ran for.
+    practiced_user_ids = case when p_end then coalesce((select array_agg(p.user_id) from session_people p
+                          where p.iteration_id = p_iteration and p.status in ('present','late','early')), '{}') else practiced_user_ids end,
+    practiced_team_ids = case when p_end and i.team_id is not null then array[i.team_id] else practiced_team_ids end
    where id = p_iteration;
 end $$;
 grant execute on function live_set(uuid, uuid, jsonb, boolean) to authenticated;
