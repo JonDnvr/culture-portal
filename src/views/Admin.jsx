@@ -540,6 +540,27 @@ export default function Admin({ ctx }) {
 
           <PulseRounds ctx={ctx} toast={toast} />
 
+          {org.rhythms_enabled && (
+            <div className="panel">
+              <label className="fl" htmlFor="rhTime">Meeting emails go out at</label>
+              <select id="rhTime" className="field" value={String(org.rhythm_email_time ?? '07:30').slice(0, 5)}
+                onChange={async (e) => {
+                  try { await updateOrganization(org.id, { rhythm_email_time: e.target.value }); toast(`Meeting emails go out at ${e.target.value} Mountain time.`); await refreshOrgs(); }
+                  catch (err) { toast(err.message); }
+                }}>
+                {Array.from({ length: 37 }, (_, i) => 4 * 60 + i * 30).map((m) => {
+                  const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+                  return <option key={v} value={v}>{new Date(`2000-01-01T${v}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</option>;
+                })}
+              </select>
+              <p className="meta">
+                Mountain time. Once a day at this time, each rhythm emails the Before and After rituals due that day, one email per person
+                holding all of them. An After set to 0 days goes when its session is saved.
+                {org.rhythm_emails_enabled ? '' : ' Rhythm emails are off for this organization; Horizon Line turns them on.'}
+              </p>
+            </div>
+          )}
+
         </div>
       </section>
 

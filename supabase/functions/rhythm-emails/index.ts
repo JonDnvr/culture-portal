@@ -1,11 +1,16 @@
 // supabase/functions/rhythm-emails/index.ts
 // R9: the plain emails a rhythm sends. Its system's Before and After rituals
-// go out at the days the rhythm sets for each session date, one email per
-// person, with buttons back into the portal. No AI here; that is R9.5.
+// go out at the days the rhythm sets for each session date: once a morning,
+// at the org's send time (each org has its own cron job, set by r9.17), and an
+// After at 0 days when the session is saved (a trigger on iterations). Each
+// person gets one email per rhythm holding everything due for them, with
+// buttons back into the portal. No AI here; that is R9.5.
 //
 //   supabase functions deploy rhythm-emails --no-verify-jwt
 //   supabase secrets set RHYTHM_CRON_SECRET=<a long random string>
-//   A cron job calls it every 5 minutes with the header x-cron-secret.
+//   and the same secret, with this function's address, in Vault (r9.17).
+// The jobs post { orgId }, or { orgId, rhythmId, onDate, event: 'session' },
+// with the header x-cron-secret; { preview: true } lists and sends nothing.
 //
 // Called by a signed-in person who runs the rhythm, it is Send now:
 //   { rhythmId, ritualId, part: 'before' | 'after', onDate: 'YYYY-MM-DD', test?: true }
@@ -49,22 +54,17 @@ const plusMinutes = (t: string, m: number) => {
 type Row = any;
 
 /**
- * When a Before or After ritual goes out for a session date, in Mountain time.
- * Before: 7:00 on the day so many days ahead; an invite with no day set goes
- * two weeks ahead. After: right after the session ends, or 9:00 so many days
- * later. A Before ritual with no day set is sent by hand only.
+ * When a Before or After ritual goes out for a session date, as Mountain
+ * 'YYYY-MM-DDTHH:MM' at the org's send time: Before, 1 day or more ahead;
+ * After, so many days later, or 'session' for 0 days (when the session is
+ * saved). A Before with no days set is sent by hand only.
  */
-function dueAt(r: Row, slot: Row, date: string): string | null {
-  const delay = slot.delay_minutes;
-  if (slot.part === 'before') {
-    if (delay == null) return slot.key === 'invite' ? `${addDays(date, -14)}T00:00` : null;
-    return `${addDays(date, -Math.round(Math.abs(delay) / 1440))}T07:00`;
-  }
-  const days = delay == null ? 0 : Math.round(Math.abs(delay) / 1440);
-  if (days) return `${addDays(date, days)}T09:00`;
-  const end = hhmm(r.ends_at) ?? (hhmm(r.starts_at) ? plusMinutes(hhmm(r.starts_at)!, 60) : '18:00');
-  return `${date}T${end}`;
+function dueAt(slot: Row, date: string, t: string): string | null {
+  const days = slot.delay_minutes == null ? null : Math.round(Math.abs(slot.delay_minutes) / 1440);
+  if (slot.part === 'before') return days == null ? null : `${addDays(date, -Math.max(1, days))}T${t}`;
+  return days ? `${addDays(date, days)}T${t}` : 'session';
 }
+const sendTime = (org: Row) => String(org.rhythm_email_time ?? '07:30').slice(0, 5);
 
 /** Everyone a rhythm invites for a date, with their email, who hasn't turned meeting emails off. */
 async function invitees(r: Row, date: string) {
@@ -97,14 +97,13 @@ async function sessionFor(r: Row, date: string) {
 const button = (label: string, href: string, ghost = false) =>
   `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;${ghost ? 'color:#3F5951;background:#fff;border:1px solid #3F5951' : 'color:#fff;background:#3F5951;border:1px solid #3F5951'};padding:9px 16px;border-radius:4px;text-decoration:none;display:inline-block;margin:0 6px 8px 0">${esc(label)}</a>`;
 
-type Mail = { subject: string; html: string; text: string; ics?: string };
+type Section = { subject: string; title: string; html: string; ics?: string };
 
-/** One email for one person, or null when there is nothing for them. */
-async function compose(ctx: { r: Row; org: Row; ritual: Row; key: string; date: string; part: string; session: Row | null; labels: Row }, p: Row): Promise<Mail | null> {
+/** One ritual's part of a person's email, or null when there is nothing in it for them. */
+async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: string; part: string; session: Row | null; labels: Row }, p: Row): Promise<Section | null> {
   const { r, org, ritual, key, date, session, labels } = ctx;
   const when = `${dayWords(date)}${hhmm(r.starts_at) ? `, ${hhmm(r.starts_at)}${hhmm(r.ends_at) ? `–${hhmm(r.ends_at)}` : ''}` : ''}`;
   const name = r.name;
-  const hi = `<p>Hi ${esc(String(p.display_name ?? '').split(' ')[0] || 'there')},</p>`;
   const practice = ritual.practice ? `<div style="border-left:3px solid #9C7A3C;padding-left:12px;margin:12px 0">${renderRich(ritual.practice)}</div>` : '';
   const st = { ...(ritual.custom?.settings ?? {}), ...(ritual.settings ?? {}) };
   const open = link(`rhythm:${r.id}`);
@@ -156,11 +155,24 @@ async function compose(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
     body = `<p>After ${esc(name)} on ${esc(dayWords(date))}: <b>${esc(ritual.name)}</b>.</p>${practice}<p>${button('Open it in the portal', answer)}</p>`;
   }
 
-  const foot = `<p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67;margin-top:24px">You get this because ${esc(org.name)} invites you to ${esc(name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns meeting emails off.</p>`;
+  return { subject, title: ritual.name, html: body, ics };
+}
+
+/** One person's email for a rhythm: every section due for them, with one greeting and one footer. */
+function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, replyTo: string | null) {
+  const many = parts.length > 1;
+  const subject = (test ? '[Test] ' : '') + (many ? `${r.name}: ${parts.map((x) => x.title).join(', ')}` : parts[0].subject);
+  const hi = `<p>Hi ${esc(String(p.display_name ?? '').split(' ')[0] || 'there')},</p>`;
+  const body = parts.map((x) => (many ? `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${esc(x.title)}</h3>` : '') + x.html).join('');
+  const foot = `<p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67;margin-top:24px">You get this because ${esc(org.name)} invites you to ${esc(r.name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns meeting emails off.</p>`;
   const html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#13262F;max-width:560px">${hi}${body}${foot}</div>`;
-  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li>/g, '\n- ').replace(/<\/p>|<br>/g, '\n\n').replace(/<[^>]+>/g, '')
+  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li>/g, '\n- ').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
-  return { subject, html, text, ics };
+  const ics = parts.find((x) => x.ics)?.ics;
+  return {
+    from: FROM, to: [p.email], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}),
+    ...(ics ? { attachments: [{ filename: 'invite.ics', content: btoa(unescape(encodeURIComponent(ics))), content_type: 'text/calendar' }] } : {})
+  };
 }
 
 /** A calendar file for one session, in Mountain time. */
@@ -180,42 +192,53 @@ function icsFor(r: Row, date: string, org: Row) {
   ].join('\r\n');
 }
 
-/** Sends one Before or After ritual for one date. Returns how many emails went. */
-async function sendSlot(r: Row, org: Row, slot: Row, date: string, opts: { onlyTo?: Row; replyTo?: string | null; preview?: boolean } = {}) {
-  const { data: ritual } = await admin.from('rituals').select('*').eq('id', slot.ritual_id).single();
-  let custom = null;
-  if (ritual.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', ritual.custom_filter_id).maybeSingle());
-  const key = custom?.base ?? ritual.filter ?? 'discussion';
-  const session = slot.part === 'after' ? await sessionFor(r, date) : null;
-  const people = opts.onlyTo ? [opts.onlyTo] : await invitees(r, date);
-  const ctx = { r, org, ritual: { ...ritual, custom }, key, date, part: slot.part, session, labels: org.item_labels ?? null };
-  const mails: Row[] = [];
-  for (const p of people) {
-    const m = await compose(ctx, p);
-    if (!m) continue;
-    mails.push({
-      from: FROM, to: [p.email], subject: opts.onlyTo ? `[Test] ${m.subject}` : m.subject, html: m.html, text: m.text,
-      ...(opts.replyTo ? { reply_to: opts.replyTo } : {}),
-      ...(m.ics ? { attachments: [{ filename: 'invite.ics', content: btoa(unescape(encodeURIComponent(m.ics))), content_type: 'text/calendar' }] } : {})
-    });
+type Due = { slot: Row; date: string };
+
+/**
+ * Sends what is due for one rhythm: each person gets one email holding every
+ * ritual due for them. Logs each ritual and date sent, unless a test or a
+ * preview. Returns how many emails went, and each ritual's count.
+ */
+async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; replyTo?: string | null; preview?: boolean; sentBy?: string | null } = {}) {
+  const byPerson = new Map<string, { p: Row; parts: Section[] }>();
+  const counts: { d: Due; n: number; waiting: boolean }[] = [];
+  for (const d of due) {
+    const { data: ritual } = await admin.from('rituals').select('*').eq('id', d.slot.ritual_id).single();
+    let custom = null;
+    if (ritual.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', ritual.custom_filter_id).maybeSingle());
+    const key = custom?.base ?? ritual.filter ?? 'discussion';
+    const session = d.slot.part === 'after' ? await sessionFor(r, d.date) : null;
+    const ctx = { r, org, ritual: { ...ritual, custom }, key, date: d.date, part: d.slot.part, session, labels: org.item_labels ?? null };
+    let n = 0;
+    for (const p of opts.onlyTo ? [opts.onlyTo] : await invitees(r, d.date)) {
+      const sec = await section(ctx, p);
+      if (!sec) continue;
+      const entry = byPerson.get(p.user_id) ?? { p, parts: [] };
+      entry.parts.push(sec); byPerson.set(p.user_id, entry); n += 1;
+    }
+    counts.push({ d, n, waiting: d.slot.part === 'after' && !session && ['items_owned', 'wrap_up'].includes(key) });
   }
-  const needsSession = slot.part === 'after' && !session && ['items_owned', 'wrap_up'].includes(key);
-  // A preview shows what would go, to whom, and sends nothing.
-  if (opts.preview) return { sent: 0, needsSession, preview: mails.map((m) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
-  if (!RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
-  // Resend takes up to 100 at a time; an attachment means one at a time.
-  for (let i = 0; i < mails.length; i += 100) {
-    const chunk = mails.slice(i, i + 100);
-    const batch = chunk.some((m) => m.attachments) ? chunk.map((m) => [m]) : [chunk];
-    for (const b of batch) {
-      const res = await fetch(b.length === 1 ? 'https://api.resend.com/emails' : 'https://api.resend.com/emails/batch', {
-        method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(b.length === 1 ? b[0] : b)
-      });
-      if (!res.ok) throw new Error(`Resend refused it: ${await res.text()}`);
+  const mails = [...byPerson.values()].map(({ p, parts }) => mailFor(org, r, p, parts, !!opts.onlyTo, opts.replyTo ?? null));
+  if (opts.preview) return { sent: 0, counts, preview: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
+  if (mails.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
+  // Resend takes up to 100 at a time; an email with an attachment goes on its own.
+  const plain = mails.filter((m: Row) => !m.attachments);
+  const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
+  for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));
+  for (const g of groups) {
+    const res = await fetch(g.length === 1 ? 'https://api.resend.com/emails' : 'https://api.resend.com/emails/batch', {
+      method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(g.length === 1 ? g[0] : g)
+    });
+    if (!res.ok) throw new Error(`Resend refused it: ${await res.text()}`);
+  }
+  if (!opts.onlyTo) {
+    for (const c of counts.filter((x) => !x.waiting)) {
+      await admin.from('rhythm_sends').upsert({ org_id: org.id, rhythm_id: r.id, ritual_id: c.d.slot.ritual_id, part: c.d.slot.part, on_date: c.d.date,
+        recipients: c.n, sent_by: opts.sentBy ?? null, sent_at: new Date().toISOString() }, { onConflict: 'rhythm_id,ritual_id,part,on_date' });
     }
   }
-  return { sent: mails.length, needsSession };
+  return { sent: mails.length, counts };
 }
 
 /** A rhythm's Before and After slots, with the rhythm's own day settings. */
@@ -230,44 +253,60 @@ async function slotsOf(r: Row) {
 }
 
 /**
- * The scheduled sweep: everything due in the last three days and not yet sent.
- * A preview sweep lists what would go, for every org with Practice on, and
- * sends and logs nothing.
+ * What is due for a rhythm now. The morning run: Before rituals for dates to
+ * come that haven't been run, and After rituals whose day has come, up to
+ * three days late; an After at 0 days once its session is saved (the save
+ * sends it; the morning catches any it missed). A session event: only its
+ * date's After rituals at 0 days.
  */
-async function sweep(preview = false) {
-  const now = nowMountain();
+async function dueFor(r: Row, org: Row, now: string, event: { onDate: string } | null) {
+  const slots = await slotsOf(r);
+  if (!slots.length) return [];
   const today = now.slice(0, 10);
+  const t = sendTime(org);
+  const { data: logged } = await admin.from('rhythm_sends').select('ritual_id, part, on_date').eq('rhythm_id', r.id).gte('on_date', addDays(today, -30));
+  const has = new Set((logged ?? []).map((x: Row) => `${x.ritual_id}|${x.part}|${x.on_date}`));
+  const { data: ran } = await admin.from('iterations').select('scheduled_for').eq('rhythm_id', r.id).is('parent_id', null)
+    .eq('is_draft', false).neq('status', 'live').not('scheduled_for', 'is', null);
+  const runDates = new Set((ran ?? []).map((x: Row) => x.scheduled_for));
+  const dates = event ? [event.onDate] : occurrences(r, addDays(today, -14), addDays(today, 15));
+  const out: Due[] = [];
+  for (const date of dates) {
+    for (const slot of slots) {
+      if (has.has(`${slot.ritual_id}|${slot.part}|${date}`)) continue;
+      const due = dueAt(slot, date, t);
+      if (!due) continue;
+      if (event) { if (due === 'session' && runDates.has(date)) out.push({ slot, date }); continue; }
+      if (due === 'session') { if (runDates.has(date) && date >= addDays(today, -3) && date <= today) out.push({ slot, date }); continue; }
+      if (due > now || due < `${addDays(today, -3)}T00:00`) continue;
+      if (slot.part === 'before' && (date < today || runDates.has(date))) continue;
+      out.push({ slot, date });
+    }
+  }
+  return out;
+}
+
+/** The morning run for one org (or every org with rhythm emails on), or a session's save. */
+async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
+  // A preview can ask as of another moment, to check what a morning will send.
+  const now = preview && at ? at : nowMountain();
   let q = admin.from('organizations').select('*').eq('rhythms_enabled', true);
+  if (orgId) q = q.eq('id', orgId);
   if (!preview) q = q.eq('rhythm_emails_enabled', true);
   const { data: orgs } = await q;
   const done: string[] = [];
   for (const org of orgs ?? []) {
-    const { data: rhythms } = await admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
+    let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
+    if (event) rq = rq.eq('id', event.rhythmId);
+    const { data: rhythms } = await rq;
     for (const r of rhythms ?? []) {
-      const slots = await slotsOf(r);
-      if (!slots.length) continue;
-      const { data: logged } = await admin.from('rhythm_sends').select('ritual_id, part, on_date').eq('rhythm_id', r.id).gte('on_date', addDays(today, -30));
-      const has = new Set((logged ?? []).map((x: Row) => `${x.ritual_id}|${x.part}|${x.on_date}`));
-      // Before a session, only for dates still to come that haven't been run.
-      const { data: ran } = await admin.from('iterations').select('scheduled_for').eq('rhythm_id', r.id).is('parent_id', null).not('scheduled_for', 'is', null);
-      const runDates = new Set((ran ?? []).map((x: Row) => x.scheduled_for));
+      const due = await dueFor(r, org, now, event ? { onDate: event.onDate } : null);
+      if (!due.length) continue;
       const replyTo = r.facilitator_id ? (await admin.from('memberships').select('email').eq('org_id', org.id).eq('user_id', r.facilitator_id).maybeSingle()).data?.email : null;
-      for (const date of occurrences(r, addDays(today, -14), addDays(today, 15))) {
-        for (const slot of slots) {
-          if (has.has(`${slot.ritual_id}|${slot.part}|${date}`)) continue;
-          if (slot.part === 'before' && (date < today || runDates.has(date))) continue;
-          const due = dueAt(r, slot, date);
-          // Due now, but not more than three days late: nothing old goes out when the switch is turned on.
-          if (!due || due > now || due < `${addDays(today, -3)}T00:00`) continue;
-          try {
-            const res = await sendSlot(r, org, slot, date, { replyTo, preview });
-            if (preview) { done.push(`${org.name} · ${r.name} · ${slot.part} ${slot.key} · ${date} (due ${due}): ${res.preview?.length ?? 0}${res.needsSession ? ', waiting for the session' : ''}`); continue; }
-            if (res.needsSession && due > `${addDays(today, -1)}T00:00`) continue;   // wait up to a day for the session to close
-            await admin.from('rhythm_sends').insert({ org_id: org.id, rhythm_id: r.id, ritual_id: slot.ritual_id, part: slot.part, on_date: date, recipients: res.sent });
-            done.push(`${org.name} · ${r.name} · ${slot.part} · ${date}: ${res.sent}`);
-          } catch (e) { console.error(r.name, slot.ritual_id, date, e); }
-        }
-      }
+      try {
+        const res = await runRhythm(r, org, due, { replyTo, preview });
+        done.push(`${org.name} · ${r.name}: ${res.preview?.length ?? res.sent} ${preview ? 'would go' : 'sent'} · ${res.counts.map((c: Row) => `${c.d.slot.part} ${c.d.slot.key} ${c.d.date} (${c.n}${c.waiting ? ', waiting for the session' : ''})`).join('; ')}`);
+      } catch (e) { console.error(org.name, r.name, e); done.push(`${org.name} · ${r.name}: failed, ${e instanceof Error ? e.message : e}`); }
     }
   }
   return done;
@@ -279,8 +318,11 @@ Deno.serve(async (req) => {
   if (cron !== null) {
     const secret = Deno.env.get('RHYTHM_CRON_SECRET');
     if (!secret || cron !== secret) return new Response('Forbidden', { status: 403 });
-    const preview = !!(await req.json().catch(() => ({})))?.preview;
-    return json({ now: nowMountain(), preview, sent: await sweep(preview) });
+    const body = await req.json().catch(() => ({}));
+    const event = body.event === 'session' && body.rhythmId && body.onDate ? { rhythmId: body.rhythmId, onDate: body.onDate } : null;
+    // A save is followed by its items being tied to the session; give that a moment.
+    if (event && !body.preview) await new Promise((ok) => setTimeout(ok, 20000));
+    return json({ now: nowMountain(), preview: !!body.preview, sent: await sweep(body.orgId ?? null, event, !!body.preview, body.at ?? null) });
   }
 
   // Send now, by someone who runs the rhythm.
@@ -300,13 +342,8 @@ Deno.serve(async (req) => {
   const { data: me } = await admin.from('memberships').select('user_id, display_name, email').eq('org_id', r.org_id).eq('user_id', user.id).maybeSingle();
   const to = test ? (me ?? { user_id: user.id, display_name: user.user_metadata?.display_name, email: user.email }) : undefined;
   try {
-    const res = await sendSlot(r, org, slot, onDate, { onlyTo: to, replyTo: me?.email ?? null, preview: !!preview });
-    if (preview) return json(res);
-    if (!test) {
-      await admin.from('rhythm_sends').upsert({ org_id: org.id, rhythm_id: r.id, ritual_id: ritualId, part, on_date: onDate, recipients: res.sent, sent_by: user.id, sent_at: new Date().toISOString() },
-        { onConflict: 'rhythm_id,ritual_id,part,on_date' });
-    }
-    return json({ sent: res.sent, test: !!test, needsSession: res.needsSession });
+    const res = await runRhythm(r, org, [{ slot, date: onDate }], { onlyTo: to, replyTo: me?.email ?? null, preview: !!preview, sentBy: user.id });
+    return json({ ...res, test: !!test, needsSession: res.counts.some((c: Row) => c.waiting) });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }

@@ -16,12 +16,14 @@ const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefin
 const time = (r) => (r.starts_at ? ` · ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '');
 
 /** Days before or after, as words. Null on an invite means "when the rhythm is saved". */
-function whenWords(min, part, filter) {
-  if (min == null) return part === 'before' ? (filter === 'invite' ? 'When saved' : 'Not set') : part === 'after' ? 'Right after' : '';
-  const days = Math.round(Math.abs(min) / 1440);
-  if (!days) return part === 'after' ? 'Right after' : 'Same day';
-  return `${days} day${days === 1 ? '' : 's'} ${min < 0 ? 'before' : 'after'}`;
+/** When a Before or After ritual goes out: whole days; Before 1 or more, After 0 (when the session is saved) or more. */
+function whenWords(min, part) {
+  const days = min == null ? null : Math.round(Math.abs(min) / 1440);
+  if (part === 'before') return days == null ? 'By hand' : `${Math.max(1, days)} day${Math.max(1, days) === 1 ? '' : 's'} before`;
+  if (part === 'after') return days ? `${days} day${days === 1 ? '' : 's'} after` : 'When the session is saved';
+  return '';
 }
+const dayOffset = (min, part) => (min == null ? (part === 'after' ? 0 : null) : (part === 'before' ? -Math.max(1, Math.round(Math.abs(min) / 1440)) : Math.round(Math.abs(min) / 1440)));
 
 const people = (ctx) => [...(ctx.people ?? [])].filter((p) => p.user_id && p.in_org !== false)
   .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
@@ -308,7 +310,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                       <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
                       <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                       {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
-                      <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords(l?.delay_minutes, part, x.ritual.filter)}${next && l?.delay_minutes != null ? ` · ${fmtDate(addDays(next, Math.round(l.delay_minutes / 1440)))}` : ''}`}</span>
+                      <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords((l ? l.delay_minutes : x.delay_minutes), part)}${next && dayOffset((l ? l.delay_minutes : x.delay_minutes), part) ? ` · ${fmtDate(addDays(next, dayOffset((l ? l.delay_minutes : x.delay_minutes), part)))}` : ''}`}</span>
                       {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Practice It</button>}
                       {part !== 'meeting' && canRun && (() => {
                         const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
@@ -681,10 +683,11 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
                   <span className="grow">{x.ritual.name} <span className="meta">· {PART_NAME[x.part].replace(' the session', '')}</span></span>
                   {x.part !== 'meeting' && (
                     <label className="meta delayfield">
-                      <input type="number" min="0" className="field inline" aria-label="Days"
+                      <input type="number" min={x.part === 'before' ? 1 : 0} step="1" className="field inline" aria-label="Days"
                         value={l.delay_minutes == null ? '' : Math.round(Math.abs(l.delay_minutes) / 1440)}
-                        placeholder={x.part === 'before' && x.ritual.filter === 'invite' ? 'saved' : '0'}
-                        onChange={(e) => setLead(x, 'delay_minutes', e.target.value === '' ? null : (x.part === 'before' ? -1 : 1) * Math.max(0, Number(e.target.value) || 0) * 1440)} />
+                        placeholder={x.part === 'before' ? 'by hand' : '0'}
+                        onChange={(e) => setLead(x, 'delay_minutes', e.target.value === '' ? null
+                          : x.part === 'before' ? -Math.max(1, Math.round(Number(e.target.value) || 1)) * 1440 : Math.max(0, Math.round(Number(e.target.value) || 0)) * 1440)} />
                       {' '}days {x.part === 'before' ? 'before' : 'after'}
                     </label>
                   )}
@@ -696,7 +699,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
               );
             })}
           </div>
-          <p className="meta">Days before and after are counted from the session date. Before rituals send at 7:00 that morning; After rituals right after the session, or at 9:00 on the day. With rhythm emails on, each goes by email on its own; Practice It runs one by hand.</p>
+          <p className="meta">Whole days from the session date: Before 1 or more (empty sends it by hand only), After 0 or more, where 0 goes out when the session is saved. With rhythm emails on, everything due for a person that day goes in one email, at the time set in Admin, Settings ({String(ctx.org.rhythm_email_time ?? '07:30').slice(0, 5)} Mountain).</p>
         </>
       )}
     </Modal>
