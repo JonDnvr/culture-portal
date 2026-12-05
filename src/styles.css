@@ -1379,9 +1379,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .teamcard .people{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
 .teamcard .tf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto}
 /* Playbook: a system is one line until opened */
-.sysgroup.shut{padding-bottom:0}
-.sysgroup.shut .sectionhead{margin-bottom:0}
-.systoggle{margin-right:6px;font-size:13px;text-decoration:none}
 /* A team's page */
 .teamtitle{font-size:30px;line-height:1.15}
 .teamcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:22px;margin-top:22px;align-items:start}

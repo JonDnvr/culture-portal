@@ -6,6 +6,7 @@ import {
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
   saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal
 } from '../lib/api.js';
+import { activeSession } from '../lib/sessionScope.js';
 
 // Bands live with the Execute screen's period data; tell it to reload.
 const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
@@ -109,7 +110,12 @@ async function saveAction(ctx, a, refresh = true) {
   if (a.type === 'item_update') { await applyItem(ctx, a.id, a.changes); await after(ctx.refreshItems); return saved(); }
   if (a.type === 'bands') { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.bands); periodsChanged(); return saved(); }
   let created = null;
-  if (a.type === 'item_new') created = await saveItem(ctx.org.id, a.row);
+  if (a.type === 'item_new') {
+    // Added while a session runs, it belongs to that session.
+    const s = activeSession();
+    created = await saveItem(ctx.org.id, s?.id ? { ...a.row, source_iteration_id: s.id } : a.row);
+    if (created?.id && !s?.id) s?.onItem?.({ id: created.id, kind: created.kind, title: created.title });
+  }
   else if (a.type === 'theme_new') created = await saveStrategy('themes', { ...a.row, org_id: ctx.org.id, position: (ctx.strategy?.themes ?? []).length });
   else if (a.type === 'initiative_new') created = await saveStrategy('initiatives', { ...a.row, org_id: ctx.org.id });
   else if (a.type === 'measure_new') {

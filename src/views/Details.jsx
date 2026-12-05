@@ -239,12 +239,12 @@ export function IterationPage({ ctx, id }) {
           ))}
         </div>
       )}
+      <SessionItems ctx={ctx} iteration={it} />
       <h4 className="recaphead">Notes</h4>
       {it.notes
         ? <Rich text={it.notes} className="recordbody" />
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
-      <SessionItems ctx={ctx} iteration={it} />
       <SessionRatings ctx={ctx} it={it} />
     </article>
   );
@@ -453,10 +453,16 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
       <BackLink onClick={onBack ?? ctx.back}>{backLabel}</BackLink>
       <div className="detailhead" style={{ marginTop: 10 }}>
         <div className="kicker">Ritual</div>
-        {ctx.canEdit && (
+        {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && (
           <div className="btnrow recordtools">
             <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
             {!ritual.applies_to_all && (
+              <button className="btn ghost small" onClick={async () => {
+                try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
+                catch (e) { toast(e.message); }
+              }}>{ritual.archived ? 'Restore' : 'Archive'}</button>
+            )}
+            {ctx.canEdit && !ritual.applies_to_all && (
               <button className="btn ghost small danger" onClick={async () => {
                 if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)();
               }}>Delete</button>
