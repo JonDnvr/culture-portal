@@ -1431,3 +1431,5 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .livenow{margin:0 0 14px}
 .livenowrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--flag);border-radius:6px;padding:8px 12px;margin-bottom:6px}
 @media (max-width:760px){.livebody{grid-template-columns:1fr}.liveagenda{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}}
+.modalnote{display:flex;align-items:flex-start;gap:8px;margin-right:auto;flex:1 1 260px;font-family:"Archivo";font-size:13px;color:var(--flag);border:1px solid var(--flag);border-radius:4px;padding:6px 10px}
+.modalnote span{flex:1}

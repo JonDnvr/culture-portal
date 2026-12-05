@@ -181,6 +181,19 @@ const LEAVES = /^(cancel|close)$/i;
  */
 export function Modal({ title, children, footer, onClose, wide }) {
   const scrim = useRef(null);
+  const [note, setNote] = useState(null);
+  const noted = useRef({ text: null, at: 0 });
+  // This dialog takes the messages while it's on top. One that arrives just
+  // before it closes (a "Saved") still shows, as a toast.
+  useEffect(() => {
+    const take = (text) => { noted.current = { text, at: Date.now() }; setNote(text); };
+    footNotes.push(take);
+    return () => {
+      const i = footNotes.indexOf(take);
+      if (i >= 0) footNotes.splice(i, 1);
+      if (noted.current.text && Date.now() - noted.current.at < 1500) showToast(noted.current.text);
+    };
+  }, []);
   const dirty = useRef(false);
   const asking = useRef(false);
   const latestClose = useRef(onClose);
@@ -236,7 +249,17 @@ export function Modal({ title, children, footer, onClose, wide }) {
           {title && <h3>{title}</h3>}
           {children}
         </div>
-        {footer && <div className="modalfoot" onClickCapture={footClick}>{footer}</div>}
+        {(footer || note) && (
+          <div className="modalfoot" onClickCapture={footClick}>
+            {note && (
+              <div className="modalnote" role="alert">
+                <span>{note}</span>
+                <button type="button" className="linkbtn2" aria-label="Dismiss this message" onClick={() => { noted.current.text = null; setNote(null); }}>✕</button>
+              </div>
+            )}
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -308,8 +331,25 @@ export function ConfirmHost() {
 }
 
 /** Minimal toast: no dependency, no provider, disappears on its own. */
+/**
+ * While a dialog is open, a message (most often what went wrong) stays in its
+ * footer, beside the save buttons, until it's dismissed or replaced. With no
+ * dialog open it shows as a toast.
+ */
+const footNotes = [];
+export function showToast(message, ms = 3500) {
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
 export function useToast() {
   return useCallback((message, ms = 3500) => {
+    const top = footNotes[footNotes.length - 1];
+    if (top) { top(message); return; }
     document.querySelector('.toast')?.remove();
     const el = document.createElement('div');
     el.className = 'toast';
