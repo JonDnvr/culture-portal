@@ -124,6 +124,7 @@ export const updateStory = (...a) => impl.updateStory(...a);
 export const updateRecognition = (...a) => impl.updateRecognition(...a);
 export const updateIteration = (...a) => impl.updateIteration(...a);
 export const archiveIteration = (...a) => impl.archiveIteration(...a);
+export const liveInvite = (...a) => impl.liveInvite(...a);
 export const getMyMeetingEmails = (...a) => impl.getMyMeetingEmails(...a);
 export const setMeetingEmails = (...a) => impl.setMeetingEmails(...a);
 export const sendRhythmEmail = (...a) => impl.sendRhythmEmail(...a);

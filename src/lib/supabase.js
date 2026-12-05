@@ -465,6 +465,12 @@ export async function getLiveSession(id) {
   return data;
 }
 
+/** The facilitator's invitations to a live session: who else sees it is live. */
+export async function liveInvite(id, userIds) {
+  const { error } = await supabase.rpc('live_invite', { p_iteration: id, p_users: userIds });
+  if (error) throw error;
+}
+
 /** The facilitator moves to a block, changes the blocks, or ends the session. */
 export async function liveSet(id, current, blocks = null, end = false) {
   const { error } = await supabase.rpc('live_set', { p_iteration: id, p_current: current, p_blocks: blocks, p_end: end });

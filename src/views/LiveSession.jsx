@@ -9,8 +9,9 @@ import { Rich } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite
 } from '../lib/api.js';
+import { liveAudience } from '../lib/teams.js';
 
 const IN_ROOM = ['present', 'late', 'early'];
 const ROOM_WORDS = { present: 'Here', late: 'Arrived late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
@@ -20,6 +21,21 @@ export function liveBlocksFor(ctx, { system = null, ritual = null }) {
   if (ritual) return [{ ritual_id: ritual.id, min: ritual.minutes ?? null }];
   return agendaOf(ctx, system.id).filter((x) => x.part === 'meeting' && !x.ritual.archived)
     .map((x) => ({ ritual_id: x.ritual.id, min: x.min ?? null }));
+}
+
+/**
+ * Start a live session and open it: a system or one ritual, for a rhythm's
+ * date, for a team, or on its own (then only whoever is invited sees it).
+ */
+export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null }) {
+  const blocks = liveBlocksFor(ctx, { system, ritual });
+  const row = await startLive(ctx.org.id, {
+    systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
+    scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
+    blocks, behaviorIds: liveCredit(ctx, blocks)
+  });
+  ctx.openLive(row.id);
+  return row;
 }
 
 /** The behaviors a live session credits: each ritual's, and this week's for the weekly practice. */
@@ -98,7 +114,10 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const block = blocks.find((b) => b.ritual_id === viewing) ?? blocks[0];
   const idx = blocks.findIndex((b) => b.ritual_id === current);
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
-  const invited = useMemo(() => (rhythm?.people ?? []).map((p) => p.user_id), [rhythm]);
+  // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
+  const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
+  const [inviting, setInviting] = useState(false);
+  const invite = (uid) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), uid])]).catch((e) => toast(e.message));
   const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
   const sessionSecs = it?.started_at ? (now - new Date(it.started_at).getTime()) / 1000 : 0;
   const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
@@ -207,6 +226,15 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
           <p className="meta" style={{ marginTop: 10 }}>{isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
           <div className="partlabel" style={{ marginTop: 16 }}>Who's here</div>
+          {isLead && !ended && (inviting ? (
+            <select className="field inline" value="" aria-label="Invite someone to this session" onChange={(e) => { if (e.target.value) invite(e.target.value); setInviting(false); }}>
+              <option value="">Invite someone…</option>
+              {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !invited.includes(p.user_id))
+                .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
+                .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+            </select>
+          ) : <button type="button" className="btn ghost small" onClick={() => setInviting(true)}>Invite someone</button>)}
+          {isLead && !ended && <p className="meta">Whoever you invite sees it is live at the top of the portal and can join.</p>}
           <ul className="liveroom">
             {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
               const st = room.find((p) => p.user_id === uid)?.status;
@@ -243,7 +271,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
                 )}
                 {look && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
-              <RitualScreen ctx={ctx} ritual={block.ritual} people={rhythm ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+              <RitualScreen ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />

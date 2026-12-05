@@ -27,7 +27,7 @@ import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, setRsvp } from './lib/api.js';
 import Home from './views/Home.jsx';
-import { unreadNotices, newTeamRows } from './lib/teams.js';
+import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
 const YourTeams = lazy(() => import('./views/YourTeams.jsx'));
 const LiveSession = lazy(() => import('./views/LiveSession.jsx'));
@@ -559,10 +559,8 @@ function App() {
 function LiveNow({ ctx, onJoin }) {
   const live = (ctx.activity?.iterations ?? []).filter((it) => it.status === 'live'
     && Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000);
-  const mine = live.filter((it) => {
-    const r = it.rhythm_id ? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id) : null;
-    return !r || (r.people ?? []).some((p) => p.user_id === ctx.userId) || it.recorded_by === ctx.userId;
-  });
+  // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
+  const mine = live.filter((it) => liveForMe(ctx, it));
   if (!mine.length) return null;
   const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name

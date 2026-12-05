@@ -119,7 +119,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <div className="detailhead">
         <h2 className="teamtitle">{team.name}</h2>
         <div className="btnrow" style={{ marginTop: 0 }}>
-          {canPost && onStartNow && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
+          {(canPost || ctx.canLead) && onStartNow && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
           {!ctx.isSuper && !me && !team.private && (
             <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
           )}
