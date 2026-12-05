@@ -20,3 +20,27 @@ export const unreadNotices = (ctx) => {
 /** Teams you were just added to and haven't kept or left: the count on your name badge. */
 export const newTeamRows = (ctx) => (ctx.teamMembers ?? [])
   .filter((m) => m.user_id === ctx.userId && !m.left_on && m.added_by && !m.seen_at);
+
+const onTeamNow = (ctx, teamId, uid) => (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === uid && !m.left_on);
+
+/**
+ * Everyone a live session is for, by id: its rhythm's people (the team's, the
+ * chosen ones, or null for the whole org), else its team's, plus whoever the
+ * facilitator invited. Whoever started or leads it is always in.
+ */
+export function liveAudience(ctx, it) {
+  const r = it.rhythm_id ? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id) : null;
+  const team = r ? (r.audience === 'team' ? r.team_id : null) : it.team_id;
+  if (r?.audience === 'org') return null;
+  const ids = new Set([it.recorded_by, it.run_by, ...(it.live_invites ?? [])].filter(Boolean));
+  if (team) (ctx.teamMembers ?? []).filter((m) => m.team_id === team && !m.left_on).forEach((m) => ids.add(m.user_id));
+  if (r && r.audience !== 'team') (r.people ?? []).forEach((p) => ids.add(p.user_id));
+  return ids;
+}
+
+/** Is this live session yours to join: you're in its audience. */
+export const liveForMe = (ctx, it) => {
+  const ids = liveAudience(ctx, it);
+  return !ids || ids.has(ctx.userId);
+};
+export { onTeamNow };

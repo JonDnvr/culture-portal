@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
-import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
+import { goLive as startLiveSession } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
@@ -239,11 +239,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
     try { await deleteRhythm(r.id); toast('Rhythm deleted.'); ctx.reload(); onBack(); } catch (e) { toast(e.message); }
   }
   async function goLive() {
-    try {
-      const blocks = liveBlocksFor(ctx, { system: sys });
-      const row = await startLive(ctx.org.id, { systemId: sys.id, rhythmId: r.id, scheduledFor: next ?? null, teamId: r.team_id ?? null, blocks, behaviorIds: liveCredit(ctx, blocks) });
-      ctx.openLive(row.id);
-    } catch (e) { toast(e.message); }
+    try { await startLiveSession(ctx, { system: sys, rhythm: r, date: next ?? null }); } catch (e) { toast(e.message); }
   }
 
   // The next session's date and time, always in view; the agenda opens below it.

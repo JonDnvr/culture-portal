@@ -11,9 +11,8 @@ import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage from './TeamPage.jsx';
 import { unreadNotices } from '../lib/teams.js';
-import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
+import { goLive } from './LiveSession.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
-import { startLive } from '../lib/api.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
@@ -267,18 +266,14 @@ function StartNow({ ctx, teamId = null, onClose }) {
     const [kind, id] = pick.split(':');
     const system = kind === 's' ? ctx.systems.find((s) => s.id === id) : null;
     const ritual = kind === 'r' ? ctx.rituals.find((r) => r.id === id) : null;
-    try {
-      const row = await startLive(ctx.org.id, { systemId: system?.id ?? null, ritualId: ritual?.id ?? null, teamId,
-        blocks: liveBlocksFor(ctx, { system, ritual }), behaviorIds: liveCredit(ctx, liveBlocksFor(ctx, { system, ritual })) });
-      onClose(); ctx.openLive(row.id);
-    } catch (e) { toast(e.message); }
+    try { onClose(); await goLive(ctx, { system, ritual, teamId }); } catch (e) { toast(e.message); }
   };
   return (
     <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
         <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
-      <p className="meta">Run a system or a single ritual now, with anyone. Start Live opens one shared screen everyone joins; Run it here records it on yours, and you say who was there.</p>
+      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run it here records it on your screen, and you say who was there.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
@@ -404,7 +399,12 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   <div className="t">{dayWords(d)}{r.starts_at ? `, ${String(r.starts_at).slice(0, 5)}` : ''} · {r.name}</div>
                   <div className="s">{[systemOf(r.system_category_id)?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
                 </div>
-                <div className="rowactions"><button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button></div>
+                <div className="rowactions">
+                  {ctx.canLead && systemOf(r.system_category_id) && (
+                    <button className="btn small" onClick={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}>Start Live</button>
+                  )}
+                  <button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button>
+                </div>
               </div>
             ))}
           </div>
@@ -904,6 +904,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   }).map((s) => ({ system: s, items: rows.filter(({ p }) => p.systemId === s.id) }));
 
   const canMake = ctx.canEdit || ctx.canLead;
+  const live = async (s) => { try { await goLive(ctx, { system: s }); } catch (e) { toast(e.message); } };
   // A system's own sessions, newest first; not ritual runs inside them, nor archived ones.
   const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
     .filter((it) => it.system_category_id === sid && !it.parent_id && !it.archived && it.status !== 'live')
@@ -996,7 +997,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   : <Tag type="warn">Never run</Tag>}
               </div>
               <div className="btnrow">
-                {canRunIt && <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
+                {canRunIt && ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
+                {canRunIt && <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
                 <button className="btn ghost small" onClick={open}>Open</button>
                 {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
               </div>
@@ -1025,7 +1027,10 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   <div className="partlabel partrow">
                     <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
                     {part === 'meeting' && !s.archived && list.length > 0 && (
-                      <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
+                      <span className="teamacts">
+                        {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
+                        <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
+                      </span>
                     )}
                   </div>
                   {list.length ? (
