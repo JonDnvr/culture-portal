@@ -6,6 +6,7 @@ import { agendaOf } from '../lib/agenda.js';
 import { saveItem } from '../lib/execute.js';
 import { labelsFor, isOpen, personName } from '../components/items.jsx';
 import { Rich } from '../components/RichText.jsx';
+import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
   closeRating, subscribeLive, setSessionRituals
@@ -103,6 +104,8 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
+  // While it's live, what Miles adds belongs to it.
+  useEffect(() => (it?.id && it.status === 'live' ? setActiveSession({ id: it.id }) : undefined), [it?.id, it?.status]);
   // Once it ends, everyone lands on the recap.
   useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
 

@@ -12,6 +12,7 @@ import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage from './TeamPage.jsx';
 import { unreadNotices } from '../lib/teams.js';
 import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
+import { setActiveSession } from '../lib/sessionScope.js';
 import { startLive } from '../lib/api.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
@@ -346,7 +347,8 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
   const rows = !shows.past ? [] : mine.filter((it) => {
     if (only?.ritualId) return it.ritual_id === only.ritualId;
     if (it.archived && !shows.archived) return false;
-    if (it.parent_id && kind !== 'ritual' && listed.has(it.parent_id)) return false;
+    // A ritual run inside a system session stays on that session's row, and goes with it.
+    if (it.parent_id && listed.has(it.parent_id)) return false;
     if (kind === 'none' || (kind === 'ritual' && isSystem(it)) || (kind === 'system' && !isSystem(it))) return false;
     return !narrowed || fits((it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean));
   });
@@ -821,15 +823,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
               {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'edit', ritual: r })}>Edit</button>
               )}
-              {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && !r.applies_to_all && (
-                <button className="btn ghost small" onClick={async () => {
-                  try { await updateRitual(r.id, { archived: !r.archived }); toast(r.archived ? 'Ritual restored.' : 'Ritual archived. The Archived box shows it again.'); reload(); }
-                  catch (e) { toast(e.message); }
-                }}>{r.archived ? 'Restore' : 'Archive'}</button>
-              )}
-              {canEdit && !r.applies_to_all && (
-                <button className="btn ghost small danger" onClick={() => dropRitual(ctx, r, toast)}>Delete</button>
-              )}
             </div>
           </div>
         );
@@ -886,8 +879,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const systems = showArchived || single ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
   const openRitual = (id) => (onOpen ? onOpen('ritual', id) : ctx.openRecord('ritual', id));
-  // In Playbook each system is one line until opened; a search or a link opens the ones it finds.
-  const [openSys, setOpenSys] = useState({});
   const [modal, setModal] = useState(null);
   const toast = useToast();
 
@@ -913,6 +904,10 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   }).map((s) => ({ system: s, items: rows.filter(({ p }) => p.systemId === s.id) }));
 
   const canMake = ctx.canEdit || ctx.canLead;
+  // A system's own sessions, newest first; not ritual runs inside them, nor archived ones.
+  const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
+    .filter((it) => it.system_category_id === sid && !it.parent_id && !it.archived && it.status !== 'live')
+    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
   const canEditSys = (s) => ctx.canEdit || (ctx.canLead && s.created_by === ctx.userId);
   const [openPl, setOpenPl] = useState({});
 
@@ -967,26 +962,59 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
       {grouped.map(({ system: s, items }) => {
         const slots = agendaOf(ctx, s.id);
         const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
-        const isOpen = !embedded || !!single || !!openSys[s.id] || !!q.trim() || !!only?.ids;
+        const runs = sessionsOf(s.id);
+        const canRunIt = !s.archived && slots.some((x) => x.part === 'meeting');
+        // On Playbook, each system is a card like a ritual's; its name and Open go to its own page.
+        if (embedded && !single) {
+          const carries = carried(s);
+          const rhythmsOn = (ctx.rhythms ?? []).filter((r) => r.system_category_id === s.id && !r.archived);
+          const open = () => (onOpen ? onOpen('system', s.id) : null);
+          return (
+            <div key={s.id} className="placement sys">
+              <div className="ph">
+                <button type="button" className="psys linkbtn" onClick={open}>{s.name}</button>
+                <span>{s.is_example && <> <Tag type="warn">Example</Tag></>}{s.archived && <> <Tag type="warn">Archived</Tag></>}</span>
+              </div>
+              {s.description && <div className="pact firstline">{String(s.description).split(/\n\s*\n/)[0]}</div>}
+              <div className="tagrow">
+                <Tag type="system">{slots.filter((x) => x.part === 'meeting').length} in the session{mins ? `, ${mins} min` : ''}</Tag>
+                {['before', 'after'].map((part) => {
+                  const n = slots.filter((x) => x.part === part).length;
+                  return n ? <Tag key={part} type="plain">{n} {part}</Tag> : null;
+                })}
+                {rhythmsOn.length > 0 && <Tag type="plain">{rhythmsOn.length === 1 ? `Rhythm: ${rhythmsOn[0].name}` : `In ${rhythmsOn.length} rhythms`}</Tag>}
+              </div>
+              <div className="tagrow">
+                {carries.length
+                  ? <>{carries.slice(0, 6).map((b) => <BehaviorTag key={b.id} behavior={b} onClick={() => openBehavior(b.id)} />)}{carries.length > 6 && <Tag type="plain">+{carries.length - 6} more</Tag>}</>
+                  : <Tag type="warn">Its rituals carry no {ctx.term.one} yet</Tag>}
+              </div>
+              <div className="tagrow">
+                <Tag type="system">Sessions ({runs.length})</Tag>
+                {runs[0]
+                  ? <Tag type="plain" onClick={() => ctx.openRecord('iteration', runs[0].id)}>Last run {new Date(runs[0].held_at).toLocaleDateString()}</Tag>
+                  : <Tag type="warn">Never run</Tag>}
+              </div>
+              <div className="btnrow">
+                {canRunIt && <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
+                <button className="btn ghost small" onClick={open}>Open</button>
+                {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
+              </div>
+            </div>
+          );
+        }
         return (
-          <div key={s.id} className={isOpen ? 'sysgroup' : 'sysgroup shut'}>
+          <div key={s.id} className="sysgroup">
             <div className="sectionhead">
               <h2 className={single ? '' : 'small'}>
-                {embedded && !single && (
-                  <button type="button" className="xlink systoggle" aria-expanded={isOpen}
-                    onClick={() => setOpenSys((m) => ({ ...m, [s.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button>
-                )}
-                {onOpen && !single ? <button type="button" className="linkbtn sysname" onClick={() => onOpen('system', s.id)}>{s.name}</button> : s.name}
+                {s.name}
                 {s.archived && <> <Tag type="warn">Archived</Tag></>}
               </h2>
               <span className="note">
                 {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
-                {!isOpen && !s.archived && slots.some((x) => x.part === 'meeting') && (
-                  <> <button className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button></>
-                )}
               </span>
             </div>
-            {isOpen && (
+            {(
               <>
             {s.description && <p className="meta">{s.description}</p>}
             {slots.length ? ['before', 'meeting', 'after'].map((part) => {
@@ -1047,6 +1075,26 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
+            )}
+            {single && (
+              <>
+                <div className="sectionhead" style={{ marginTop: 22 }}><h3>Recent sessions ({runs.length})</h3></div>
+                {runs.length ? (
+                  <div className="rowlist">
+                    {runs.slice(0, 8).map((it) => (
+                      <div key={it.id} className="row">
+                        <div>
+                          <div className="t">{new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                            {(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) && <> <Tag type="plain">{(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id).name}</Tag></>}</div>
+                          <div className="s">{it.run_by_name ?? it.recorded_by_name}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}{it.notes ? ` · ${plainText(it.notes).slice(0, 90)}` : ''}</div>
+                        </div>
+                        <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', it.id)}>Recap</button>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="meta">Not run yet.</p>}
+                {runs.length > 8 && <p className="meta">The Calendar has every one.</p>}
+              </>
             )}
               </>
             )}
@@ -1707,13 +1755,27 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   // Any run outside a rhythm (Start now, Practice It, Run a Session) says who was
   // there: the whole org, teams and people, any mix. A rhythm's session has its room.
   const askWho = !!(ritual || system) && !initial?.parent_id && !parentSession && !rhythmIn && !initial?.rhythm_id;
+  const membersOf = (tid) => (ctx.teamMembers ?? []).filter((m) => m.team_id === tid && !m.left_on).map((m) => m.user_id);
   const [practiced, setPracticed] = useState(() => {
     if (initial && (initial.practiced_org || initial.practiced_team_ids?.length || initial.practiced_user_ids?.length)) {
       return { org: !!initial.practiced_org, teams: initial.practiced_team_ids ?? [], people: initial.practiced_user_ids ?? [] };
     }
-    return teamId ? { org: false, teams: [teamId], people: [] } : { org: true, teams: [], people: [] };
+    // A team starts with everyone on it ticked; a run already recorded keeps who it named.
+    return teamId ? { org: false, teams: [teamId], people: membersOf(teamId) } : { org: true, teams: [], people: [] };
   });
   const flipWho = (k, id) => setPracticed((p) => ({ ...p, [k]: p[k].includes(id) ? p[k].filter((x) => x !== id) : [...p[k], id] }));
+  // Picking a team ticks everyone on it; taking it off takes off those on no other team picked.
+  const flipTeam = (tid) => setPracticed((p) => {
+    if (!p.teams.includes(tid)) return { ...p, teams: [...p.teams, tid], people: [...new Set([...p.people, ...membersOf(tid)])] };
+    const teams = p.teams.filter((x) => x !== tid);
+    const keep = new Set(teams.flatMap(membersOf));
+    const gone = new Set(membersOf(tid).filter((u) => !keep.has(u)));
+    return { ...p, teams, people: p.people.filter((u) => !gone.has(u)) };
+  });
+  const setTeamPeople = (tid, all) => setPracticed((p) => {
+    const ids = membersOf(tid);
+    return { ...p, people: all ? [...new Set([...p.people, ...ids])] : p.people.filter((u) => !ids.includes(u)) };
+  });
   // Team credit: the one team picked, else none.
   const practicedTeam = practiced.teams.length === 1 ? practiced.teams[0] : null;
   // Run from a rhythm: its attendees, its date and its facilitator come with it.
@@ -1777,6 +1839,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const [notesFor, setNotesFor] = useState({});          // which blocks have Notes open
   const [added, setAdded] = useState([]);                // items added from blocks, tied to the run on save
   const addItem = (x) => setAdded((a) => [...a, x]);
+  // While this run is open, what Miles adds belongs to it: tied now when editing a saved run, at save otherwise.
+  useEffect(() => setActiveSession(initial ? { id: initial.id } : { onItem: addItem }), []);
   // A Rating and recap block's rating, saved for this run once it's recorded.
   const [rating, setRating] = useState(null);
   const [showTpl, setShowTpl] = useState(!!placement);
@@ -2057,7 +2121,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           <div className="tagrow">
             <button type="button" className="pill" aria-pressed={practiced.org} onClick={() => setPracticed((p) => ({ ...p, org: !p.org }))}>{org.name ?? 'Whole org'}</button>
             {(ctx.teams ?? []).map((t) => (
-              <button key={t.id} type="button" className="pill" aria-pressed={practiced.teams.includes(t.id)} onClick={() => flipWho('teams', t.id)}>{t.name}</button>
+              <button key={t.id} type="button" className="pill" aria-pressed={practiced.teams.includes(t.id)} onClick={() => flipTeam(t.id)}>{t.name}</button>
             ))}
           </div>
           {/* Each team picked shows everyone on it; pick the ones who were there. */}
@@ -2069,6 +2133,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
             return (
               <div key={tid} className="whoteam">
                 <span className="meta">{team.name}:</span>
+                <button type="button" className="linkbtn2" disabled={members.every((p) => practiced.people.includes(p.user_id))} onClick={() => setTeamPeople(tid, true)}>All</button>
+                <button type="button" className="linkbtn2" disabled={!members.some((p) => practiced.people.includes(p.user_id))} onClick={() => setTeamPeople(tid, false)}>None</button>
                 {members.map((p) => (
                   <button key={p.user_id} type="button" className="whochip" aria-pressed={practiced.people.includes(p.user_id)}
                     onClick={() => flipWho('people', p.user_id)} title={practiced.people.includes(p.user_id) ? 'There. Click to take off.' : 'Click if they were there'}>
