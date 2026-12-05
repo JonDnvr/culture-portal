@@ -78,6 +78,14 @@ export async function listItemEvents(itemId) {
     || String(b.kind === 'code' ? b.from_val : '').localeCompare(String(a.kind === 'code' ? a.from_val : '')));
 }
 
+/** Changes to any item you can see between two moments: what a session updated. */
+export async function listItemEventsBetween(orgId, from, to) {
+  const { data, error } = await supabase.from('item_events').select('*').eq('org_id', orgId)
+    .gte('at', from).lte('at', to).neq('kind', 'created').order('at');
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function getFollowThrough(orgId) {
   const { data, error } = await supabase.rpc('my_follow_through', { p_org: orgId });
   if (error) throw error;

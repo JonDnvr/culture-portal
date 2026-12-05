@@ -198,10 +198,13 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
   const asking = useRef(false);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
+  // Read when leaving, so a dialog can say it has nothing unsaved any more.
+  const asks = useRef(asksOnLeave);
+  asks.current = asksOnLeave;
 
   const leave = useCallback(async () => {
     if (asking.current) return;
-    if (dirty.current && asksOnLeave) {
+    if (dirty.current && asks.current) {
       asking.current = true;
       const ok = await confirmAction({
         title: 'Leave without saving?',
@@ -235,7 +238,7 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
   };
   const footClick = (e) => {
     const b = e.target.closest?.('button');
-    if (b && dirty.current && asksOnLeave && LEAVES.test(b.textContent.trim())) {
+    if (b && dirty.current && asks.current && LEAVES.test(b.textContent.trim())) {
       e.preventDefault();
       e.stopPropagation();
       leave();

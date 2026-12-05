@@ -391,7 +391,7 @@ export async function listRhythms(orgId) {
 /** A rhythm with its attendees (in scribe order) and, per ritual, who leads and when. */
 export async function saveRhythm(orgId, r, people, leads) {
   const fields = {
-    system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null,
+    system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null, on_week: r.on_week ?? null,
     starts_on: r.starts_on, starts_at: r.starts_at || null, ends_at: r.ends_at || null,
     facilitator_id: r.facilitator_id || null, scribe: r.scribe, scribe_id: r.scribe_id || null,
     visibility: r.visibility, audience: r.audience ?? 'people', team_id: r.team_id || null
@@ -528,10 +528,15 @@ export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPre
 }
 
 /** New and ending live sessions in the org, so "Live now" shows without a reload. */
-export function subscribeOrgLive(orgId, onChange) {
-  const ch = supabase.channel(`org-live:${orgId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new ?? p.old))
-    .subscribe();
+export function subscribeOrgLive(orgId, onChange, onNotice = null) {
+  let ch = supabase.channel(`org-live:${orgId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new ?? p.old));
+  // A notice posted to one of your teams, so the count on your name badge shows it.
+  if (onNotice) {
+    ch = ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'items', filter: `org_id=eq.${orgId}` },
+      (p) => { if (p.new?.kind === 'notice') onNotice(p.new); });
+  }
+  ch.subscribe();
   return () => { supabase.removeChannel(ch); };
 }
 

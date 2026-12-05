@@ -1444,3 +1444,29 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .whochip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px 2px 2px;background:var(--card);font-family:"Archivo";font-size:13px;color:var(--ink-soft);cursor:pointer}
 .whochip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink);font-weight:600}
 .whochip[aria-pressed="false"] img,.whochip[aria-pressed="false"] .avatar{opacity:.55}
+/* Back to the full list */
+.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 14px 5px 10px;font-family:"Archivo";font-size:13px;font-weight:600;color:var(--accent);cursor:pointer}
+.backlink:hover{border-color:var(--accent);background:var(--accent-soft)}
+.backlink span{font-size:15px;line-height:1}
+/* Adding people by picture and name */
+.addpeople{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}
+.addpeoplehead{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.addpeoplehead input{flex:1}
+.whopick{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
+.whopick .whochip:hover{border-color:var(--accent);color:var(--ink)}
+.row.wrap{flex-wrap:wrap}
+.rowextra{flex-basis:100%}
+.noticebody{padding:8px 0 2px;border-top:1px dashed var(--line)}
+.teamcapture{margin-top:8px}
+/* A rhythm's next session */
+.nextsession{border:1px solid var(--line);border-radius:12px;padding:12px 15px;background:var(--card)}
+.nextrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.nextwhen{font-family:"Archivo";font-size:18px;font-weight:700;color:var(--ink)}
+.nextsession .agendapart{margin-top:10px}
+.placement .ph .psys.linkbtn{text-decoration:none}
+.placement .ph .psys.linkbtn:hover{text-decoration:underline}
+.tworow.tight{gap:6px;grid-template-columns:auto 1fr}
+/* Items a session updated */
+.updgroup{border-bottom:1px solid var(--line)}
+.updgroup .row{border-bottom:0}
+.updlines{padding:0 15px 10px}

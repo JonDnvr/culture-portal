@@ -32,7 +32,7 @@ import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 
 const ALL = 'All';
-const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar', rhythms: 'teams' }[t] ?? t);
+const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
 /** The filters Playbook's rituals and systems share: one bar for both. */
 function usePlaybookFilters(initialBehavior = null) {
@@ -51,7 +51,7 @@ export default function Cadence({ ctx }) {
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
   // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
   const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : null));
-  // Four tabs. Older links (Rituals, Systems, Rhythms, Session History) land on the tab that holds them now.
+  // Five tabs. Older links (Rituals, Systems, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.
   // Playbook's Show: systems, rituals, or both (both to start).
@@ -83,14 +83,16 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         {on && (
           <>
-            <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
             <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
+            <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
             <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+            <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
           </>
         )}
       </div>
       {shown === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {shown === 'teams' && <TeamsTab key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
       {shown === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
       {shown === 'playbook' && (
         <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
@@ -138,7 +140,7 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
 
 /**
  * Every team you can see, yours first: who's on it, why it exists, Join or
- * Leave. Rhythms follow, while they keep their own page.
+ * Leave, with Join a team and Start a team above. Rhythms have their own tab.
  */
 function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
@@ -154,8 +156,11 @@ function TeamsTab({ ctx, only, onShowAll }) {
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
     </>
   );
-  if (only?.rhythmId && ctx.org.rhythms_enabled) return <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />;
-  if (rhythmId && ctx.org.rhythms_enabled) return <Rhythms key={rhythmId} ctx={ctx} only={{ rhythmId }} onShowAll={() => setRhythmId(null)} />;
+  // A rhythm opened from a team's page comes back to that page.
+  if (rhythmId && ctx.org.rhythms_enabled) {
+    const from = ctx.teams.find((t) => t.id === teamId);
+    return <Rhythms key={rhythmId} ctx={ctx} only={{ rhythmId }} backLabel={from ? `Back to ${from.name}` : 'Back to all teams'} onShowAll={() => setRhythmId(null)} />;
+  }
   if (teamId) {
     return (
       <>
@@ -184,10 +189,16 @@ function TeamsTab({ ctx, only, onShowAll }) {
         <div className="sectionhead">
           <h2>Teams</h2>
           <span className="note">
-            {!ctx.isSuper && <button className="btn ghost small" onClick={ctx.openTeams}>Your teams</button>}
+            {!ctx.isSuper && (
+              <span className="teamacts">
+                <button className="btn small" onClick={() => ctx.openTeams('start')}>Start a team</button>
+                <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
+                <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
+              </span>
+            )}
           </span>
         </div>
-        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start one from Your teams.' : ''}</div>}
+        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start a team to begin.' : ''}</div>}
         <div className="teamgrid">
           {teams.map((t) => {
             const people = onIt(t);
@@ -214,7 +225,6 @@ function TeamsTab({ ctx, only, onShowAll }) {
           })}
         </div>
       </section>
-      {ctx.org.rhythms_enabled && <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />}
       {modals}
     </>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween
 } from '../lib/api.js';
 import { Tag, BNum, BehaviorTag, Avatar, findPerson } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
@@ -9,7 +9,7 @@ import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, HistoryLine, labelsFor, personName } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -346,13 +346,37 @@ function SessionRun({ ctx, it, reload }) {
 }
 
 /**
+ * The stretch of time a session ran: from its start (or its saved time less
+ * its run time) to when it ended or was saved, with a few minutes either side.
+ */
+function sessionWindow(it) {
+  const end = new Date(it.ended_at ?? it.created_at ?? it.held_at);
+  if (Number.isNaN(end.getTime())) return null;
+  const start = it.started_at ? new Date(it.started_at) : new Date(end.getTime() - (it.run_seconds ?? 3600) * 1000);
+  return { from: new Date(start.getTime() - 5 * 60000).toISOString(), to: new Date(end.getTime() + 15 * 60000).toISOString() };
+}
+
+/**
  * R8: what came out of a session. Anyone can add an item here; it remembers
- * the session it came from, and a draft session's items stay drafts.
+ * the session it came from, and a draft session's items stay drafts. Below
+ * the items it raised, the ones its people updated while it ran.
  */
 function SessionItems({ ctx, iteration }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
+  const [events, setEvents] = useState([]);
   const rows = (ctx.items ?? []).filter((i) => i.source_iteration_id === iteration.id);
+  useEffect(() => {
+    const w = sessionWindow(iteration);
+    if (!w) return;
+    listItemEventsBetween(ctx.org.id, w.from, w.to).then(setEvents).catch(() => setEvents([]));
+  }, [iteration.id]);
+  // Changes by the people who were there, to items this session didn't raise.
+  const there = new Set([...(iteration.practiced_user_ids ?? []), iteration.recorded_by, iteration.run_by, iteration.ended_by].filter(Boolean));
+  const raisedIds = new Set(rows.map((i) => i.id));
+  const changed = events.filter((e) => !raisedIds.has(e.item_id) && (!there.size || there.has(e.by)));
+  const updated = [...new Set(changed.map((e) => e.item_id))]
+    .map((id) => (ctx.items ?? []).find((i) => i.id === id)).filter((i) => i && i.kind !== 'notice');
   const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
     level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
@@ -365,6 +389,19 @@ function SessionItems({ ctx, iteration }) {
       {rows.length
         ? <div className="rowlist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />)}</div>
         : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
+      {updated.length > 0 && (
+        <>
+          <div className="scopelabel" style={{ marginTop: 14 }}>Updated in the session ({updated.length})</div>
+          <div className="rowlist">
+            {updated.map((i) => (
+              <div key={i.id} className="updgroup">
+                <ItemRow ctx={ctx} item={i} labels={labels} onOpen={setOpen} />
+                <div className="updlines">{changed.filter((e) => e.item_id === i.id).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {open && (
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />

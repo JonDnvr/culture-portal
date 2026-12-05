@@ -273,10 +273,14 @@ function App() {
   useEffect(() => {
     if (!org) return undefined;
     let t = null;
+    let n = null;
     const stop = subscribeOrgLive(org.id, (row) => {
       if (row && (row.status === 'live' || row.status === 'closed')) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
+    }, () => {
+      clearTimeout(n);
+      n = setTimeout(() => listItems(org.id).then((items) => setData((d) => ({ ...d, items }))).catch(() => {}), 600);
     });
-    return () => { clearTimeout(t); stop(); };
+    return () => { clearTimeout(t); clearTimeout(n); stop(); };
   }, [org?.id]);
   // The team you last picked for team views, per organization.
   useEffect(() => {
@@ -419,7 +423,8 @@ function App() {
       const [teams, teamMembers, people] = await Promise.all([listTeams(org.id), listTeamMembers(org.id), listPeople(org.id)]);
       setData((d) => ({ ...d, teams, teamMembers, people }));
     },
-    openTeams: () => setTeamsOpen(true),
+    // Your teams, opened at a section: 'join' or 'start'.
+    openTeams: (section = null) => setTeamsOpen(section || true),
     openLive: (id) => setLiveId(id),
     // A team's own page, under Practice, Teams.
     openTeam: (id) => {
@@ -514,7 +519,7 @@ function App() {
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
-      {teamsOpen && <YourTeams ctx={ctx} onClose={() => setTeamsOpen(false)} />}
+      {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
       {liveId && <LiveSession ctx={ctx} iterationId={liveId} onClose={() => { setLiveId(null); refreshActivity?.(); }} />}
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}

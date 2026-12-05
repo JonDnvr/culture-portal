@@ -230,7 +230,7 @@ export const getAiUsage = (...a) => impl.getAiUsage(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents, listItemEventsBetween,
   getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
 } from './execute.js';
