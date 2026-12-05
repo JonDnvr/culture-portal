@@ -123,6 +123,7 @@ export const deleteStory = (...a) => impl.deleteStory(...a);
 export const updateStory = (...a) => impl.updateStory(...a);
 export const updateRecognition = (...a) => impl.updateRecognition(...a);
 export const updateIteration = (...a) => impl.updateIteration(...a);
+export const archiveIteration = (...a) => impl.archiveIteration(...a);
 export const updateAwardGrant = (...a) => impl.updateAwardGrant(...a);
 export const deleteAwardGrant = (...a) => impl.deleteAwardGrant(...a);
 export const deleteRecognition = (...a) => impl.deleteRecognition(...a);
@@ -199,6 +200,17 @@ export const listNoticeReads = (...a) => impl.listNoticeReads(...a);
 export const listMyNoticeReads = (...a) => impl.listMyNoticeReads(...a);
 export const markNoticesRead = (...a) => impl.markNoticesRead(...a);
 export const archiveTeam = (...a) => impl.archiveTeam(...a);
+export const startLive = (...a) => impl.startLive(...a);
+export const getLiveSession = (...a) => impl.getLiveSession(...a);
+export const liveSet = (...a) => impl.liveSet(...a);
+export const joinLive = (...a) => impl.joinLive(...a);
+export const setRoomStatus = (...a) => impl.setRoomStatus(...a);
+export const rateSession = (...a) => impl.rateSession(...a);
+export const listRatings = (...a) => impl.listRatings(...a);
+export const listRatingsShown = (...a) => impl.listRatingsShown(...a);
+export const closeRating = (...a) => impl.closeRating(...a);
+export const subscribeLive = (...a) => impl.subscribeLive(...a);
+export const subscribeOrgLive = (...a) => impl.subscribeOrgLive(...a);
 
 /* value awards: an organization's catalog, and the grants leaders make from it */
 export const listAwardTypes = (...a) => impl.listAwardTypes(...a);
@@ -219,7 +231,7 @@ export const getAiUsage = (...a) => impl.getAiUsage(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents, listItemEventsBetween,
   getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
 } from './execute.js';

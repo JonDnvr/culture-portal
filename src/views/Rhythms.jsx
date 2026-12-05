@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp } from '../lib/api.js';
-import { Modal, Tag, useToast, confirmAction } from '../components/ui.jsx';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, startLive } from '../lib/api.js';
+import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
+import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
-import { REPEATS, WEEKDAYS, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
+import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
@@ -27,63 +29,166 @@ const people = (ctx) => [...(ctx.people ?? [])].filter((p) => p.user_id && p.in_
 export const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.created_by === ctx.userId || r.facilitator_id === ctx.userId));
 const sessionsOf = (ctx, r) => (ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id === r.id && !it.parent_id && it.system_category_id);
 
-/** The Rhythms tab: every rhythm you can see, and one opened as its own page. */
-export default function Rhythms({ ctx, only, onShowAll }) {
+/** The Rhythms tab: every rhythm you can see, with search and filters, and one opened as its own page. */
+export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all rhythms' }) {
   const rhythms = (ctx.rhythms ?? []).filter((r) => !r.archived);
   const [openId, setOpenId] = useState(only?.rhythmId ?? null);
   const [modal, setModal] = useState(null);
   const toast = useToast();
   const opened = rhythms.find((r) => r.id === openId);
-  if (opened) return <RhythmPage ctx={ctx} r={opened} onBack={() => { setOpenId(null); onShowAll?.(); }} />;
+  if (opened) return <RhythmPage ctx={ctx} r={opened} backLabel={backLabel} onBack={() => { setOpenId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
   return (
     <section>
       <div className="sectionhead">
         <h2>Rhythms</h2>
         <span className="note">{ctx.canLead && <button className="btn small" onClick={() => setModal({ kind: 'new' })}>New rhythm</button>}</span>
       </div>
-      <p className="lede small">A rhythm runs one system on a schedule for its attendees: who leads each ritual, and when the before and after rituals go out.</p>
-      {!rhythms.length && <div className="empty">No rhythms yet.{ctx.canLead ? ' New rhythm sets one up from any system.' : ''}</div>}
-      {rhythms.map((r) => {
-        const sys = (ctx.allSystems ?? ctx.systems).find((s) => s.id === r.system_category_id);
-        const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
-        const held = heldStreak(r, ctx.activity?.iterations ?? []);
-        return (
-          <div key={r.id} className="placement sys">
-            <div className="ph">
-              <span className="psys">{r.name}</span>
-              {r.paused_at && <Tag type="warn">Paused</Tag>}
-            </div>
-            <div className="tagrow">
-              <Tag type="system">{sys?.name ?? 'A system'}</Tag>
-              <Tag type="plain">{scheduleWords(r)}</Tag>
-              {r.facilitator_id && <Tag type="plain">Facilitator {personName(ctx, r.facilitator_id)}</Tag>}
-              <Tag type="plain">{r.people.length} {r.people.length === 1 ? 'attendee' : 'attendees'}</Tag>
-              {next && !r.paused_at && <Tag type="ritual">Next {fmtDate(next)}</Tag>}
-              <Tag type={held ? 'ritual' : 'plain'}>Held {held}</Tag>
-            </div>
-            <div className="btnrow">
-              <button className="btn small" onClick={() => setOpenId(r.id)}>Open</button>
-            </div>
-          </div>
-        );
-      })}
+      <p className="lede small">A rhythm runs one system on a schedule for a team, chosen people or the whole org: who leads each ritual, and when the before and after rituals go out.</p>
+      <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => { setOpenId(id); window.scrollTo(0, 0); }}
+        empty={`No rhythms yet.${ctx.canLead ? ' New rhythm sets one up from any system.' : ''}`} />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
     </section>
   );
 }
 
-/** One rhythm: its schedule and people, the next session's agenda, its sessions and what they raised. */
-function RhythmPage({ ctx, r, onBack }) {
-  const [tab, setTab] = useState('today');
+const ANY = 'any';
+const forWords = (ctx, r) => (r.audience === 'org' ? 'The whole org'
+  : r.audience === 'team' ? (ctx.teams.find((t) => t.id === r.team_id)?.name ?? 'A team') : 'Chosen people');
+
+/**
+ * Rhythms as cards, with search and filters above. On a team's page the list
+ * is already that team's, so it drops the who-it's-for and team filters.
+ */
+export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rhythms.' }) {
+  const [q, setQ] = useState('');
+  const [aud, setAud] = useState(ANY);
+  const [team, setTeam] = useState(ANY);
+  const [sysId, setSysId] = useState(ANY);
+  const [mine, setMine] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const systems = ctx.allSystems ?? ctx.systems;
+  const sysOf = (r) => systems.find((s) => s.id === r.system_category_id);
+  const usedSystems = systems.filter((s) => rhythms.some((r) => r.system_category_id === s.id));
+  const usedTeams = ctx.teams.filter((t) => rhythms.some((r) => r.audience === 'team' && r.team_id === t.id));
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = rhythms.filter((r) => {
+    if (aud !== ANY && r.audience !== aud) return false;
+    if (team !== ANY && !(r.audience === 'team' && r.team_id === team)) return false;
+    if (sysId !== ANY && r.system_category_id !== sysId) return false;
+    if (mine && !(r.people ?? []).some((p) => p.user_id === ctx.userId) && r.facilitator_id !== ctx.userId) return false;
+    if (!paused && r.paused_at) return false;
+    if (!words.length) return true;
+    const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r), r.facilitator_id && personName(ctx, r.facilitator_id)].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const active = q || aud !== ANY || team !== ANY || sysId !== ANY || mine || !paused;
+  if (!rhythms.length) return <div className="empty">{empty}</div>;
+  return (
+    <>
+      <div className="tablefilters">
+        <input type="search" className="field inline" placeholder="Search rhythms" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search rhythms" />
+        {!teamId && (
+          <select className="field inline" value={aud} onChange={(e) => setAud(e.target.value)} aria-label="Who it's for">
+            <option value={ANY}>For: anyone</option>
+            {FOR.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+        )}
+        {!teamId && usedTeams.length > 0 && (
+          <select className="field inline" value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Team">
+            <option value={ANY}>Team: all</option>
+            {usedTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        )}
+        {usedSystems.length > 1 && (
+          <select className="field inline" value={sysId} onChange={(e) => setSysId(e.target.value)} aria-label="System">
+            <option value={ANY}>System: all</option>
+            {usedSystems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+        <label className="toggle small"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Ones I'm in</label>
+        <label className="toggle small"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Paused</label>
+        {active && <button className="xlink" onClick={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(true); }}>Clear</button>}
+        <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {rhythms.length}</span>
+      </div>
+      {!shown.length && <div className="empty">No rhythm matches.</div>}
+      {shown.map((r) => {
+        const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
+        const held = heldStreak(r, ctx.activity?.iterations ?? []);
+        return (
+          <div key={r.id} className="placement sys">
+            <div className="ph">
+              <button type="button" className="psys linkbtn" onClick={() => onOpen(r.id)}>{r.name}</button>
+              {r.paused_at && <Tag type="warn">Paused</Tag>}
+            </div>
+            <div className="tagrow">
+              <Tag type="system">{sysOf(r)?.name ?? 'A system'}</Tag>
+              {!teamId && <Tag type="plain">For {r.audience === 'team' ? forWords(ctx, r) : forWords(ctx, r).toLowerCase()}</Tag>}
+              <Tag type="plain">{scheduleWords(r)}</Tag>
+              {r.facilitator_id && <Tag type="plain">Facilitator {personName(ctx, r.facilitator_id)}</Tag>}
+              <Tag type="plain">{r.people.length} {r.people.length === 1 ? 'attendee' : 'attendees'}</Tag>
+              {next && !r.paused_at && <Tag type="ritual">Next {fmtDate(next)}{time(r)}</Tag>}
+              <Tag type={held ? 'ritual' : 'plain'}>Held {held}</Tag>
+            </div>
+            <div className="btnrow">
+              <button className="btn small" onClick={() => onOpen(r.id)}>Open</button>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Items a rhythm's sessions raised: search, a type, newest first or by type, and closed ones on request. */
+function RaisedItems({ ctx, raised, labels, onOpen }) {
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState(ANY);
+  const [sort, setSort] = useState('newest');
+  const [closed, setClosed] = useState(false);
+  const kinds = [...new Set(raised.map((i) => i.kind))];
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const nOpen = raised.filter(isOpen).length;
+  const shown = raised
+    .filter((i) => closed || isOpen(i))
+    .filter((i) => kind === ANY || i.kind === kind)
+    .filter((i) => !words.length || words.every((w) => [i.title, i.body, personName(ctx, i.owner_id)].join(' ').toLowerCase().includes(w)))
+    .sort((a, b) => (sort === 'type' ? String(labels[a.kind]?.one ?? a.kind).localeCompare(String(labels[b.kind]?.one ?? b.kind)) : 0)
+      || String(b.created_at).localeCompare(String(a.created_at)));
+  if (!raised.length) return <div className="empty">Nothing raised in its sessions yet.</div>;
+  return (
+    <>
+      <div className="tablefilters">
+        <input type="search" className="field inline" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items raised" />
+        <select className="field inline" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
+          <option value={ANY}>Type: all</option>
+          {kinds.map((k) => <option key={k} value={k}>{labels[k]?.many ?? k}</option>)}
+        </select>
+        <select className="field inline" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+          <option value="newest">Newest first</option>
+          <option value="type">By type</option>
+        </select>
+        <label className="toggle small"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Show closed</label>
+        <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {closed ? raised.length : nOpen}{closed ? '' : ' open'}</span>
+      </div>
+      {shown.length
+        ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
+        : <div className="empty">{!closed && nOpen === 0 ? `All ${raised.length} are closed. Tick Show closed to see them.` : 'No item matches.'}</div>}
+    </>
+  );
+}
+
+/** One rhythm: its schedule and people, the next session, what its sessions raised, past sessions and attendance. */
+function RhythmPage({ ctx, r, onBack, backLabel }) {
   const [run, setRun] = useState(null);           // { system } or { ritual, min }
   const [editing, setEditing] = useState(false);
   const [openItem, setOpenItem] = useState(null);
+  const [agendaOpen, setAgendaOpen] = useState(false);
   const toast = useToast();
   const labels = labelsFor(ctx.org);
   const sys = (ctx.allSystems ?? ctx.systems).find((s) => s.id === r.system_category_id);
   const agenda = sys ? agendaOf(ctx, sys.id).filter((x) => !x.ritual.archived) : [];
   const lead = (x) => r.leads.find((l) => l.ritual_id === x.ritual.id && l.part === x.part);
-  const sessions = sessionsOf(ctx, r);
+  const sessions = sessionsOf(ctx, r).sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
   const ids = new Set(sessions.map((s) => s.id));
   const raised = (ctx.items ?? []).filter((i) => ids.has(i.source_iteration_id));
   const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
@@ -92,6 +197,7 @@ function RhythmPage({ ctx, r, onBack }) {
   const canRun = canRunRhythm(ctx, r);
   const today = todayISO();
   const runDate = next ?? today;
+  const meetingMin = agenda.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
 
   async function pause() {
     try {
@@ -104,16 +210,29 @@ function RhythmPage({ ctx, r, onBack }) {
     if (!(await confirmAction({ title: `Delete ${r.name}?`, body: 'The rhythm goes. Its sessions stay in the Calendar, without the rhythm. This cannot be undone.' }))) return;
     try { await deleteRhythm(r.id); toast('Rhythm deleted.'); ctx.reload(); onBack(); } catch (e) { toast(e.message); }
   }
+  async function goLive() {
+    try {
+      const blocks = liveBlocksFor(ctx, { system: sys });
+      const row = await startLive(ctx.org.id, { systemId: sys.id, rhythmId: r.id, scheduledFor: next ?? null, teamId: r.team_id ?? null, blocks, behaviorIds: liveCredit(ctx, blocks) });
+      ctx.openLive(row.id);
+    } catch (e) { toast(e.message); }
+  }
+
+  // The next session's date and time, always in view; the agenda opens below it.
+  const whenLine = r.repeats === 'none' ? 'No schedule: run it when it is needed.'
+    : next ? `${new Date(`${next}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${time(r)}`
+      : 'No date ahead on its schedule.';
 
   return (
     <section>
-      <div className="dateline"><button className="btn ghost small" onClick={onBack}>All rhythms</button></div>
-      <div className="sectionhead">
+      <BackLink onClick={onBack}>{backLabel}</BackLink>
+      <div className="sectionhead" style={{ marginTop: 10 }}>
         <h2>{r.name}{r.paused_at && <> <Tag type="warn">Paused</Tag></>}</h2>
         <span className="note"><Tag type="system">{sys?.name ?? 'A system'}</Tag></span>
       </div>
       <div className="kvrow">
         <span><b>{scheduleWords(r)}</b></span>
+        <span>For <b>{forWords(ctx, r)}</b></span>
         {r.facilitator_id && <span>Facilitator <b>{personName(ctx, r.facilitator_id)}</b></span>}
         {scribe && <span>Scribe {r.scribe === 'rotate' ? 'rotates · next ' : ''}<b>{personName(ctx, scribe)}</b></span>}
         <span>{VIS.find(([v]) => v === r.visibility)?.[1]}</span>
@@ -128,50 +247,57 @@ function RhythmPage({ ctx, r, onBack }) {
         </div>
       )}
 
-      <div className="tabs sub">
-        <button className="tab" aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Next session</button>
-        <button className="tab" aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')}>Sessions ({sessions.length})</button>
-        <button className="tab" aria-pressed={tab === 'attendance'} onClick={() => setTab('attendance')}>Attendance</button>
-        <button className="tab" aria-pressed={tab === 'items'} onClick={() => setTab('items')}>Items raised ({raised.length})</button>
+      {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
+      <div className="sectionhead rhsec"><h3>Next session</h3></div>
+      <div className="nextsession">
+        <div className="nextrow">
+          <div>
+            <div className="nextwhen">{r.paused_at ? `Paused since ${fmtDate(r.paused_at)}` : whenLine}</div>
+            {r.paused_at && next && <div className="meta">On its schedule it would be {fmtDate(next)}{time(r)}. Resume to hold it.</div>}
+          </div>
+          {ctx.canLead && sys && (
+            <span className="teamacts">
+              <button className="btn small" onClick={goLive}>Start Live</button>
+              <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
+            </span>
+          )}
+        </div>
+        {agenda.length > 0 ? (
+          <button type="button" className="xlink" aria-expanded={agendaOpen} onClick={() => setAgendaOpen(!agendaOpen)}>
+            {agendaOpen ? 'Hide the agenda ▴' : `Show the agenda ▾ · ${agenda.filter((x) => x.part === 'meeting').length} in the session${meetingMin ? `, ${meetingMin} min` : ''}`}
+          </button>
+        ) : <div className="meta">{sys?.name ?? 'This system'} has nothing on its agenda yet.</div>}
+        {agendaOpen && ['before', 'meeting', 'after'].map((part) => {
+          const list = agenda.filter((x) => x.part === part);
+          if (!list.length) return null;
+          const mins = list.reduce((a, x) => a + (x.min ?? 0), 0);
+          return (
+            <div key={part} className={`agendapart part-${part}`}>
+              <div className="partlabel partrow"><span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span></div>
+              <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
+                {list.map((x) => {
+                  const l = lead(x);
+                  return (
+                    <li key={x.id}>
+                      <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
+                      <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
+                      {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
+                      <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords(l?.delay_minutes, part, x.ritual.filter)}${next && l?.delay_minutes != null ? ` · ${fmtDate(addDays(next, Math.round(l.delay_minutes / 1440)))}` : ''}`}</span>
+                      {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Practice It</button>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          );
+        })}
       </div>
 
-      {tab === 'today' && (
-        <>
-          <p className="meta">{r.paused_at ? `Paused since ${fmtDate(r.paused_at)}.` : next ? <>Next: <b>{fmtDate(next)}{time(r)}</b>.</> : 'No schedule: run it when it is needed.'}</p>
-          {['before', 'meeting', 'after'].map((part) => {
-            const list = agenda.filter((x) => x.part === part);
-            if (!list.length) return null;
-            const mins = list.reduce((a, x) => a + (x.min ?? 0), 0);
-            return (
-              <div key={part} className={`agendapart part-${part}`}>
-                <div className="partlabel partrow">
-                  <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
-                  {part === 'meeting' && ctx.canLead && (
-                    <button className="btn small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
-                  )}
-                </div>
-                <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
-                  {list.map((x) => {
-                    const l = lead(x);
-                    return (
-                      <li key={x.id}>
-                        <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
-                        <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
-                        {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
-                        <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords(l?.delay_minutes, part, x.ritual.filter)}${next && l?.delay_minutes != null ? ` · ${fmtDate(addDays(next, Math.round(l.delay_minutes / 1440)))}` : ''}`}</span>
-                        {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Practice It</button>}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            );
-          })}
-          {!agenda.length && <div className="empty">{sys?.name ?? 'This system'} has nothing on its agenda yet.</div>}
-        </>
-      )}
+      <div className="sectionhead rhsec"><h3>Items raised ({raised.filter(isOpen).length} open)</h3></div>
+      <RaisedItems ctx={ctx} raised={raised} labels={labels} onOpen={setOpenItem} />
 
-      {tab === 'sessions' && (sessions.length ? (
+      <div className="sectionhead rhsec"><h3>Past Sessions ({sessions.length})</h3></div>
+      {(sessions.length ? (
         <div className="rowlist">
           {sessions.map((it) => (
             <div key={it.id} className="row">
@@ -185,11 +311,8 @@ function RhythmPage({ ctx, r, onBack }) {
         </div>
       ) : <div className="empty">No sessions run yet.</div>)}
 
-      {tab === 'attendance' && <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />}
-
-      {tab === 'items' && (raised.length
-        ? <div className="rowlist">{raised.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
-        : <div className="empty">Nothing raised in its sessions yet.</div>)}
+      <div className="sectionhead rhsec"><h3>Attendance</h3></div>
+      <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
 
       {run?.system && (
         <RecordIteration ctx={ctx} system={run.system} rhythm={r} scheduledFor={next ?? null} toast={toast}
@@ -361,7 +484,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
   const everyone = people(ctx);
   const [f, setF] = useState(() => ({
     id: initial?.id ?? null, system_category_id: initial?.system_category_id ?? systems[0]?.id ?? '',
-    name: initial?.name ?? '', repeats: initial?.repeats ?? 'weekly', on_day: initial?.on_day ?? 2,
+    name: initial?.name ?? '', repeats: initial?.repeats ?? 'weekly', on_day: initial?.on_day ?? 2, on_week: initial?.on_week ?? null,
     starts_on: initial?.starts_on ?? todayISO(), starts_at: initial?.starts_at ? String(initial.starts_at).slice(0, 5) : '',
     ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '', facilitator_id: initial?.facilitator_id ?? '',
     scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? '', visibility: initial?.visibility ?? 'org',
@@ -383,6 +506,9 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
     : f.audience === 'team' ? everyone.filter((p) => onTeamNow.includes(p.user_id))
       : everyone.filter((p) => ids.includes(p.user_id));
   const dayPicker = ['weekly', 'biweekly'].includes(f.repeats) ? 'weekday' : ['monthly', 'quarterly', 'yearly'].includes(f.repeats) ? 'monthday' : null;
+  // Monthly and quarterly fall on a day of the month, or on the nth weekday: the 2nd Tuesday.
+  const byWeek = ['monthly', 'quarterly'].includes(f.repeats) && !!f.on_week;
+  const onWeek = byWeek ? Number(f.on_week) : null;
 
   async function save() {
     if (!f.system_category_id) return toast('Pick the system it runs.');
@@ -393,7 +519,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
     setBusy(true);
     try {
       const rows = agenda.map(leadOf).map((l) => ({ ritual_id: l.ritual_id, part: l.part, lead_user_id: l.lead_user_id || null, delay_minutes: l.part === 'meeting' ? null : l.delay_minutes }));
-      const saved = await saveRhythm(ctx.org.id, { ...f, name: f.name.trim(), on_day: dayPicker ? Number(f.on_day) : null, team_id: f.audience === 'team' ? f.team_id : null },
+      const saved = await saveRhythm(ctx.org.id, { ...f, name: f.name.trim(), on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek, team_id: f.audience === 'team' ? f.team_id : null },
         f.audience === 'people' ? ids : [], rows);
       toast(initial ? 'Rhythm saved.' : 'Rhythm created.'); onDone(saved?.id);
     } catch (e) { toast(e.message); setBusy(false); }
@@ -422,15 +548,36 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
           <div><label className="fl" htmlFor="rh-on">On</label>
             <select id="rh-on" className="field" value={f.on_day} onChange={(e) => set('on_day', e.target.value)}>{WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select></div>
         )}
-        {dayPicker === 'monthday' && (
+        {dayPicker === 'monthday' && f.repeats !== 'yearly' && (
+          <div><label className="fl" htmlFor="rh-by">On</label>
+            <select id="rh-by" className="field" value={byWeek ? 'week' : 'day'}
+              onChange={(e) => setF((x) => (e.target.value === 'week'
+                ? { ...x, on_week: 1, on_day: Math.min(6, Number(x.on_day) || 2) }
+                : { ...x, on_week: null, on_day: Number(x.on_day) || 1 }))}>
+              <option value="day">A day of the month</option>
+              <option value="week">A weekday: the 2nd Tuesday</option>
+            </select></div>
+        )}
+        {dayPicker === 'monthday' && !byWeek && (
           <div><label className="fl" htmlFor="rh-on">Day of the month</label>
             <input id="rh-on" type="number" min="1" max="31" value={f.on_day} onChange={(e) => set('on_day', e.target.value)} /></div>
+        )}
+        {byWeek && (
+          <div><label className="fl" htmlFor="rh-nth">Which</label>
+            <div className="tworow tight">
+              <select id="rh-nth" className="field" value={f.on_week} onChange={(e) => set('on_week', Number(e.target.value))}>
+                {WEEK_OF_MONTH.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
+              </select>
+              <select className="field" aria-label="Weekday" value={f.on_day} onChange={(e) => set('on_day', e.target.value)}>
+                {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+            </div></div>
         )}
         <div><label className="fl" htmlFor="rh-start">Starting</label><input id="rh-start" type="date" value={f.starts_on} onChange={(e) => set('starts_on', e.target.value)} /></div>
         <div><label className="fl" htmlFor="rh-from">From</label><input id="rh-from" type="time" value={f.starts_at} onChange={(e) => set('starts_at', e.target.value)} /></div>
         <div><label className="fl" htmlFor="rh-to">To</label><input id="rh-to" type="time" value={f.ends_at} onChange={(e) => set('ends_at', e.target.value)} /></div>
       </div>
-      <p className="meta">Times are Mountain time.{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null }) ?? '') || 'none'}.` : ''}</p>
+      <p className="meta">Times are Mountain time.{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek }) ?? '') || 'none'}.` : ''}</p>
 
       <label className="fl">Who it's for</label>
       <div className="tagrow">{FOR.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.audience === v} onClick={() => set('audience', v)}>{t}</button>)}</div>
@@ -502,27 +649,3 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
   );
 }
 
-/** This Week: the rhythms with a session in this span. */
-export function RhythmsThisSpan({ ctx, from, to, onOpen }) {
-  const rows = (ctx.rhythms ?? []).filter((r) => !r.archived && !r.paused_at)
-    .flatMap((r) => occurrences(r, from, to).map((d) => ({ r, d })))
-    .sort((a, b) => a.d.localeCompare(b.d) || String(a.r.starts_at ?? '').localeCompare(String(b.r.starts_at ?? '')));
-  if (!rows.length) return null;
-  const held = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && !it.parent_id).map((it) => `${it.rhythm_id}|${it.scheduled_for}`));
-  return (
-    <div className="panel" style={{ marginTop: 15 }}>
-      <div className="sectionhead"><h2 className="small">Rhythms</h2><span className="note">{rows.length} {rows.length === 1 ? 'session' : 'sessions'}</span></div>
-      <div className="rowlist flat">
-        {rows.map(({ r, d }) => (
-          <div key={`${r.id}|${d}`} className="row">
-            <div>
-              <div className="t">{r.name}</div>
-              <div className="s">{fmtDate(d)}{time(r)}{held.has(`${r.id}|${d}`) ? ' · held' : ''}</div>
-            </div>
-            <button className="btn ghost small" onClick={() => onOpen(r.id)}>Open</button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}

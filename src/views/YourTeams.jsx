@@ -1,24 +1,26 @@
 import React, { useState } from 'react';
 import { Modal, useToast, Tag } from '../components/ui.jsx';
-import { addToTeam, leaveTeam, keepTeam, createTeam } from '../lib/api.js';
-import { unreadNotices } from './TeamPage.jsx';
+import { Rich } from '../components/RichText.jsx';
+import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
+import { AddPeople, TeamEdit } from './TeamPage.jsx';
+import { unreadNotices, newTeamRows } from '../lib/teams.js';
 
 const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
-/** Teams you were just added to and haven't kept or left: the count on your name badge. */
-export const newTeamRows = (ctx) => (ctx.teamMembers ?? [])
-  .filter((m) => m.user_id === ctx.userId && !m.left_on && m.added_by && !m.seen_at);
-
 /**
- * Your teams, from the name badge: teams you were just added to (Keep or
- * Leave), every team you're on, open teams to join, starting a team, and the
- * teams you've left. Leaders and up, and whoever started a team, add people.
+ * Your teams, from the name badge: new notices to read, teams you were just
+ * added to (Keep or Leave), every team you're on, open teams to join,
+ * starting a team, and the teams you've left. Leaders and up, and whoever
+ * started a team, add people. Everything here saves as it's pressed, so
+ * closing asks first only while a team being started has a name typed.
  */
-export default function YourTeams({ ctx, onClose }) {
+export default function YourTeams({ ctx, section = null, onClose }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const [show, setShow] = useState(null);           // 'join' | 'start' | 'past'
+  const [show, setShow] = useState(section);        // 'join' | 'start' | 'past'
   const [adding, setAdding] = useState(null);       // team id
+  const [editing, setEditing] = useState(null);     // a team
+  const [reading, setReading] = useState([]);       // notices opened here, kept in view once read
   const [f, setF] = useState({ name: '', purpose: '', isPrivate: false });
   const { org, userId, teams, people } = ctx;
   const rows = ctx.teamMembers ?? [];
@@ -34,6 +36,13 @@ export default function YourTeams({ ctx, onClose }) {
   const canAdd = (t) => ctx.canLead || t.created_by === userId;
   const unreadList = unreadNotices(ctx);
   const unreadOn = (tid) => unreadList.filter((n) => n.team_id === tid).length;
+  const canManage = (t) => ctx.canEdit || t.created_by === userId;
+  const noticeList = [...unreadList, ...(ctx.items ?? []).filter((i) => reading.includes(i.id) && !unreadList.includes(i))]
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const readIt = async (n) => {
+    setReading((r) => [...r, n.id]);
+    try { await markNoticesRead([n.id]); ctx.noticesRead([n.id]); } catch (e) { toast(e.message); }
+  };
 
   const run = async (fn, done) => {
     setBusy(true);
@@ -44,29 +53,56 @@ export default function YourTeams({ ctx, onClose }) {
     toast(how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}. What you did there stays on your record.`);
   });
 
-  const AddPerson = ({ t }) => {
-    const on = new Set(rows.filter((m) => m.team_id === t.id && !m.left_on).map((m) => m.user_id));
-    const choices = people.filter((p) => p.in_org && !on.has(p.user_id));
-    return (
-      <select className="field inline" aria-label={`Add someone to ${t.name}`} value="" disabled={busy}
-        onChange={(e) => e.target.value && run(() => addToTeam(org.id, t.id, e.target.value),
-          `${nameOf(e.target.value)} is on ${t.name} now. They'll see it on their name badge.`)}>
-        <option value="">Add someone…</option>
-        {choices.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-      </select>
-    );
-  };
+  // Pictures and names to pick from, under the team's row.
+  const adder = (t) => adding === t.id && (
+    <div className="rowextra">
+      <AddPeople ctx={ctx} team={t} busy={busy} onTeam={new Set(rows.filter((m) => m.team_id === t.id && !m.left_on).map((m) => m.user_id))}
+        onAdd={(p) => run(() => addToTeam(org.id, t.id, p.user_id), `${p.display_name} is on ${t.name} now. They'll see it on their name badge.`)}
+        label="Add people" />
+    </div>
+  );
+  const addBtn = (t) => canAdd(t) && (
+    <button className="btn ghost small" aria-pressed={adding === t.id} onClick={() => setAdding(adding === t.id ? null : t.id)}>Add people</button>
+  );
 
-  const Row = ({ t, sub, children }) => (
-    <div className="row">
+  const Row = ({ t, sub, children, extra }) => (
+    <div className="row wrap">
       <div><div className="t">{t.name}{t.private && <> <Tag>Private</Tag></>}</div><div className="s">{sub}</div></div>
       <div className="rowactions">{children}</div>
+      {extra}
     </div>
   );
 
   return (
-    <Modal title="Your teams" onClose={onClose} footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
+    <Modal title="Your teams" onClose={onClose} asksOnLeave={show === 'start' && !!f.name.trim()}
+      footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <div className="yourteams">
+      {noticeList.length > 0 && (
+        <>
+          <div className="scopelabel">New notices</div>
+          <div className="rowlist" style={{ marginTop: 6, marginBottom: 14 }}>
+            {noticeList.map((n) => {
+              const t = teamOf(n.team_id);
+              const open = reading.includes(n.id);
+              return (
+                <div key={n.id} className="row wrap">
+                  <div>
+                    <div className="t">{n.title}</div>
+                    <div className="s">{t?.name ?? 'A team'} · {nameOf(n.created_by)} · {new Date(n.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                  </div>
+                  <div className="rowactions">
+                    <span className="teamacts">
+                      {!open && <button className="btn small" onClick={() => readIt(n)}>Read it</button>}
+                      {t && <button className="btn ghost small" onClick={() => ctx.openTeam(t.id)}>Open the team</button>}
+                    </span>
+                  </div>
+                  {open && <div className="rowextra noticebody">{n.body ? <Rich text={n.body} /> : <span className="meta">No more to it than the title.</span>}</div>}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
       {fresh.length > 0 && (
         <>
           <div className="scopelabel">New</div>
@@ -92,11 +128,11 @@ export default function YourTeams({ ctx, onClose }) {
           {current.map((m) => {
             const t = teamOf(m.team_id);
             return (
-              <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'notice' : 'notices'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`}>
+              <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'notice' : 'notices'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
                 <span className="teamacts">
                   <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
-                  {canAdd(t) && (adding === t.id ? <AddPerson t={t} />
-                    : <button className="btn ghost small" onClick={() => setAdding(t.id)}>Add people</button>)}
+                  {addBtn(t)}
+                  {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}>Edit</button>}
                   <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
                 </span>
               </Row>
@@ -114,10 +150,9 @@ export default function YourTeams({ ctx, onClose }) {
       {show === 'join' && (open.length ? (
         <div className="rowlist">
           {open.map((t) => (
-            <Row key={t.id} t={t} sub={`${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`}>
+            <Row key={t.id} t={t} sub={`${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
               <span className="teamacts">
-                {canAdd(t) && (adding === t.id ? <AddPerson t={t} />
-                  : <button className="btn ghost small" onClick={() => setAdding(t.id)}>Add people</button>)}
+                {addBtn(t)}
                 <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(org.id, t.id, userId), `You joined ${t.name}.`)}>Join</button>
               </span>
             </Row>
@@ -153,6 +188,8 @@ export default function YourTeams({ ctx, onClose }) {
         </div>
       )}
       </div>
+      {editing && <TeamEdit team={editing} toast={toast} onClose={() => setEditing(null)}
+        onDone={async () => { setEditing(null); await ctx.refreshTeams(); }} />}
     </Modal>
   );
 }

@@ -1,27 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
   reorderBehaviors, createBehavior, markFluency,
   updatePlacement, removePlacement, saveSystem, setSystemAgenda,
-  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance
+  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession, archiveIteration
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
-import Rhythms, { RhythmsThisSpan, RhythmForm } from './Rhythms.jsx';
-import TeamPage, { unreadNotices } from './TeamPage.jsx';
+import Rhythms, { RhythmForm } from './Rhythms.jsx';
+import TeamPage from './TeamPage.jsx';
+import { unreadNotices } from '../lib/teams.js';
+import { liveBlocksFor, liveCredit } from './LiveSession.jsx';
+import { startLive } from '../lib/api.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, TeamScope } from '../components/ui.jsx';
-import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, BackLink } from '../components/ui.jsx';
+import { RecordActions, FormButtons, FileEditor, formMode, canModify } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
-import { Attachments } from './Details.jsx';
-import { useListTools, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
+import { Attachments, RitualPage } from './Details.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
@@ -29,8 +32,7 @@ import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 
-const ALL = 'All';
-const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar', rhythms: 'teams' }[t] ?? t);
+const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
 /** The filters Playbook's rituals and systems share: one bar for both. */
 function usePlaybookFilters(initialBehavior = null) {
@@ -49,19 +51,25 @@ export default function Cadence({ ctx }) {
   const [hint] = useState(() => { const h = window.__cpCadence; window.__cpCadence = null; return h ?? null; });
   // A ritual's "In 2 systems" or "Iterations (5)" opens that list, filtered.
   const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : null));
-  // Four tabs. Older links (Rituals, Systems, Rhythms, Session History) land on the tab that holds them now.
+  // Five tabs. Older links (Rituals, Systems, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.
-  const [pbShow, setPbShow] = useState(hint?.tab === 'rituals' ? 'rituals' : 'systems');
+  // Playbook's Show: systems, rituals, or both (both to start).
+  const [pbShow, setPbShow] = useState(hint?.tab === 'rituals' ? { systems: false, rituals: true }
+    : hint?.tab === 'systems' ? { systems: true, rituals: false } : { systems: true, rituals: true });
   const setTab = (t) => {
     const n = tabFor(t);
     window.__cpCadenceTab = n; setTabState(n); setOnly(null);
-    if (t === 'rituals' || t === 'systems') setPbShow(t);
+    if (t === 'rituals') setPbShow({ systems: false, rituals: true });
+    if (t === 'systems') setPbShow({ systems: true, rituals: false });
   };
   const show = (t, o) => { setTab(t); setOnly(o); window.scrollTo(0, 0); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
   useEffect(() => { ctx.refreshActivity(); }, []);
+  // The Practice switch, as Execute's works: off, Practice is This Week alone.
+  const on = !!ctx.org.rhythms_enabled;
+  const shown = on ? tab : 'week';
   return (
     <>
       <div className="dateline">
@@ -72,15 +80,21 @@ export default function Cadence({ ctx }) {
       <h1 className="pagetitle">Practice</h1>
       <p className="lede">One {term.one} at a time, with practices to build stronger culture.</p>
       <div className="tabs">
-        <button className="tab" aria-pressed={tab === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
-        <button className="tab" aria-pressed={tab === 'teams'} onClick={() => setTab('teams')}>Teams</button>
-        <button className="tab" aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
-        <button className="tab" aria-pressed={tab === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+        <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
+        {on && (
+          <>
+            <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
+            <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
+            <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+            <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
+          </>
+        )}
       </div>
-      {tab === 'week' && <ThisWeek ctx={ctx} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {tab === 'teams' && <TeamsTab key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {tab === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {tab === 'playbook' && (
+      {shown === 'week' && <ThisWeek ctx={ctx} />}
+      {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
+      {shown === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
+      {shown === 'playbook' && (
         <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
           mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
       )}
@@ -97,7 +111,15 @@ export default function Cadence({ ctx }) {
  */
 function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow }) {
   const fl = usePlaybookFilters(initialBehavior);
-  const systems = fl.showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
+  // A system or ritual opens as its own page here, with the way back to the list.
+  const [page, setPage] = useState(null);
+  const open = (kind, id) => { setPage({ kind, id }); window.scrollTo(0, 0); };
+  if (page) {
+    const back = () => { setPage(null); window.scrollTo(0, 0); };
+    return page.kind === 'ritual'
+      ? <RitualPage key={page.id} ctx={ctx} id={page.id} onBack={back} backLabel="Back to Playbook" />
+      : <section><BackLink onClick={back}>Back to Playbook</BackLink><Systems ctx={ctx} single={page.id} onOpen={open} /></section>;
+  }
   return (
     <section>
       <div className="sectionhead">
@@ -108,26 +130,17 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
         value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
         categories={ctx.showCats ? ctx.categories : null} category={fl.category} setCategory={fl.setCategory}
         q={fl.q} setQ={fl.setQ} noun="rituals and systems"
-        onClear={Object.assign(() => fl.setSystem(ALL), { extra: fl.system !== ALL })}
         extra={
           <>
-            <select className="field inline" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Show">
-              <option value="systems">Show: by system</option>
-              <option value="rituals">Show: every ritual, A to Z</option>
-            </select>
-            <select className="field inline" value={fl.system} onChange={(e) => fl.setSystem(e.target.value)} aria-label="Filter by system">
-              <option value={ALL}>System: all</option>
-              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <label className="toggle small"><input type="checkbox" checked={fl.showArchived} onChange={(e) => fl.setShowArchived(e.target.checked)} /> Archived</label>
+            <span className="meta">Show</span>
+            <Check on={mode.systems} set={(v) => setMode({ ...mode, systems: v })}>Systems</Check>
+            <Check on={mode.rituals} set={(v) => setMode({ ...mode, rituals: v })}>Rituals</Check>
+            <Check on={fl.showArchived} set={fl.setShowArchived}>Archived</Check>
           </>
         } />
-      {mode === 'systems' ? (
-        <>
-          <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} />
-          {!only?.ids && fl.system === ALL && <Rituals ctx={ctx} filters={fl} embedded loose onShow={onShow} />}
-        </>
-      ) : <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} />}
+      {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}
+      {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} onOpen={open} />}
+      {!mode.systems && !mode.rituals && <p className="empty">Tick Systems or Rituals to see them.</p>}
     </section>
   );
 }
@@ -136,7 +149,7 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
 
 /**
  * Every team you can see, yours first: who's on it, why it exists, Join or
- * Leave. Rhythms follow, while they keep their own page.
+ * Leave, with Join a team and Start a team above. Rhythms have their own tab.
  */
 function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
@@ -152,15 +165,19 @@ function TeamsTab({ ctx, only, onShowAll }) {
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
     </>
   );
-  if (only?.rhythmId && ctx.org.rhythms_enabled) return <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />;
-  if (rhythmId && ctx.org.rhythms_enabled) return <Rhythms key={rhythmId} ctx={ctx} only={{ rhythmId }} onShowAll={() => setRhythmId(null)} />;
+  // A rhythm opened from a team's page comes back to that page.
+  if (rhythmId && ctx.org.rhythms_enabled) {
+    const from = ctx.teams.find((t) => t.id === teamId);
+    return <Rhythms key={rhythmId} ctx={ctx} only={{ rhythmId }} backLabel={from ? `Back to ${from.name}` : 'Back to all teams'} onShowAll={() => setRhythmId(null)} />;
+  }
   if (teamId) {
     return (
       <>
         <TeamPage ctx={ctx} teamId={teamId} onBack={() => { setTeamId(null); onShowAll?.(); window.scrollTo(0, 0); }}
           onOpenRhythm={(id) => { setRhythmId(id); window.scrollTo(0, 0); }}
           onStartNow={(id) => setModal({ kind: 'start', teamId: id })}
-          onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })} />
+          onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })}
+          sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="sectionhead" style={{ marginTop: 18 }}><h3>Sessions</h3></div>} />} />
         {modals}
       </>
     );
@@ -182,12 +199,16 @@ function TeamsTab({ ctx, only, onShowAll }) {
         <div className="sectionhead">
           <h2>Teams</h2>
           <span className="note">
-            <button className="btn small" onClick={() => setModal({ kind: 'start', teamId: null })}>Start now</button>
-            {!ctx.isSuper && <> <button className="btn ghost small" onClick={ctx.openTeams}>Your teams</button></>}
+            {!ctx.isSuper && (
+              <span className="teamacts">
+                <button className="btn small" onClick={() => ctx.openTeams('start')}>Start a team</button>
+                <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
+                <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
+              </span>
+            )}
           </span>
         </div>
-        <p className="lede small">Anyone can start a team, and people join and leave teams as their work and practice call for. Your teams, Start a team and Past teams are under your name in the top bar.</p>
-        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start one from Your teams.' : ''}</div>}
+        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Start a team to begin.' : ''}</div>}
         <div className="teamgrid">
           {teams.map((t) => {
             const people = onIt(t);
@@ -214,7 +235,6 @@ function TeamsTab({ ctx, only, onShowAll }) {
           })}
         </div>
       </section>
-      {ctx.org.rhythms_enabled && <Rhythms ctx={ctx} only={only} onShowAll={onShowAll} />}
       {modals}
     </>
   );
@@ -240,10 +260,22 @@ function StartNow({ ctx, teamId = null, onClose }) {
     if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id) });
   };
   const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
+  const live = async () => {
+    const [kind, id] = pick.split(':');
+    const system = kind === 's' ? ctx.systems.find((s) => s.id === id) : null;
+    const ritual = kind === 'r' ? ctx.rituals.find((r) => r.id === id) : null;
+    try {
+      const row = await startLive(ctx.org.id, { systemId: system?.id ?? null, ritualId: ritual?.id ?? null, teamId,
+        blocks: liveBlocksFor(ctx, { system, ritual }), behaviorIds: liveCredit(ctx, liveBlocksFor(ctx, { system, ritual })) });
+      onClose(); ctx.openLive(row.id);
+    } catch (e) { toast(e.message); }
+  };
   return (
-    <Modal title="Start now" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={start} disabled={!pick}>Start</button></>}>
-      <p className="meta">Run a system or a single ritual now, with anyone. You'll say who was there, and they get the credit.</p>
+    <Modal title="Start a Session" onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
+        <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
+      <p className="meta">Run a system or a single ritual now, with anyone. Start Live opens one shared screen everyone joins; Run it here records it on yours, and you say who was there.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
@@ -256,55 +288,189 @@ function StartNow({ ctx, teamId = null, onClose }) {
 
 /* ---------------------------------------------------------------- calendar */
 
-/** Sessions coming up from the rhythms, then every past run on the same page. */
-function Calendar({ ctx, only, onShowAll, onRhythm }) {
-  const [starting, setStarting] = useState(false);
+const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+/**
+ * Sessions coming up from the rhythms, then every past run, under one filter
+ * bar: search, value, category and behavior reach both lists, and Show picks
+ * which. A team's page lists its own past sessions the same way, without the
+ * team dropdown. Archived sessions show only with Archived ticked.
+ */
+export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null, heading = null }) {
+  const { behaviors, teams, openRecord, openBehavior } = ctx;
+  const iterations = ctx.activity?.iterations ?? [];
+  const [value, setValue] = useState(ALL);
+  const [category, setCategory] = useState(ALL);
+  const [behavior, setBehavior] = useState(ALL);
+  const [q, setQ] = useState('');
+  const START = { coming: true, past: true, systems: true, rituals: true, archived: false };
+  const [shows, setShows] = useState(START);
+  const show = (k) => (v) => setShows((s) => ({ ...s, [k]: v }));
+  const [editing, setEditing] = useState(null);
+  const toast = useToast();
+  const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
+  const teamName = (id) => teams.find((t) => t.id === id)?.name;
+  const isSystem = (it) => !!(it.system_category_id ?? it.system);
+  const narrowed = value !== ALL || category !== ALL || behavior !== ALL;
+  const fits = (bs) => (behavior === ALL || bs.some((b) => b.id === behavior))
+    && (category === ALL || bs.some((b) => inCategory(b, category)))
+    && (value === ALL || bs.some((b) => b.values.some((v) => v.name === value)));
+
+  // Coming up: each rhythm's next two weeks not yet run. A rhythm runs a
+  // system, so it matches through the behaviors its agenda's rituals carry.
   const today = todayISO();
-  const until = addDays(today, 14);
-  const run = new Set((ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id && it.scheduled_for).map((it) => `${it.rhythm_id}:${it.scheduled_for}`));
-  const coming = ctx.org.rhythms_enabled && !only
+  const ran = new Set(iterations.filter((it) => it.rhythm_id && it.scheduled_for).map((it) => `${it.rhythm_id}:${it.scheduled_for}`));
+  const systemOf = (id) => (ctx.allSystems ?? ctx.systems).find((x) => x.id === id);
+  const carried = (sysId) => {
+    const ids = new Set(agendaOf(ctx, sysId).filter((x) => !x.ritual.applies_to_all).map((x) => x.ritual.id));
+    return behaviors.filter((b) => (b.rituals ?? []).some((r) => ids.has(r.id)));
+  };
+  const allComing = !teamId && !only && ctx.org.rhythms_enabled
     ? (ctx.rhythms ?? []).filter((r) => !r.archived)
-      .flatMap((r) => occurrences(r, today, until).filter((d) => !run.has(`${r.id}:${d}`)).map((d) => ({ r, d })))
+      .flatMap((r) => occurrences(r, today, addDays(today, 14)).filter((d) => !ran.has(`${r.id}:${d}`)).map((d) => ({ r, d })))
       .sort((a, b) => a.d.localeCompare(b.d) || String(a.r.starts_at ?? '').localeCompare(String(b.r.starts_at ?? '')))
-      .slice(0, 20)
     : [];
-  const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const coming = shows.coming && shows.systems
+    ? allComing.filter(({ r, d }) => (!narrowed || fits(carried(r.system_category_id)))
+      && matches(q, [r.name, systemOf(r.system_category_id)?.name, scheduleWords(r), dayWords(d), teamName(r.team_id)].join(' '))).slice(0, 20)
+    : [];
+
+  // Past: every run, a ritual run inside a session shown on its session's row.
+  const kind = shows.systems && shows.rituals ? ALL : shows.systems ? 'system' : shows.rituals ? 'ritual' : 'none';
+  const listed = new Set(iterations.map((it) => it.id));
+  const includedIn = {};
+  for (const it of iterations) if (it.parent_id) (includedIn[it.parent_id] ??= []).push(it);
+  const mine = teamId ? iterations.filter((it) => it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId)) : iterations;
+  const rows = !shows.past ? [] : mine.filter((it) => {
+    if (only?.ritualId) return it.ritual_id === only.ritualId;
+    if (it.archived && !shows.archived) return false;
+    if (it.parent_id && kind !== 'ritual' && listed.has(it.parent_id)) return false;
+    if (kind === 'none' || (kind === 'ritual' && isSystem(it)) || (kind === 'system' && !isSystem(it))) return false;
+    return !narrowed || fits((it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean));
+  });
+  const tools = useListTools({
+    ctx, rows, q, setQ, scoped: !teamId,
+    onTeam: (it, tid) => it.team_id === tid || (it.practiced_team_ids ?? []).includes(tid),
+    text: (it) => searchable(ctx, [
+      it.ritual?.name, it.system?.name, it.system ? 'system' : 'ritual', it.notes, it.recorded_by_name, it.run_by_name,
+      (includedIn[it.id] ?? []).map((k) => k.ritual?.name), it.parentSystem?.name,
+      teamName(it.team_id), new Date(it.held_at).toLocaleDateString(), dayWords(String(it.held_at).slice(0, 10)),
+      (it.behavior_ids ?? []).map((id) => behaviorWords(byId[id]))
+    ])
+  });
+  const archive = async (it) => {
+    try {
+      await archiveIteration(it.id, !it.archived);
+      toast(it.archived ? 'Session restored.' : 'Session archived. Tick Archived to see it again.');
+      await ctx.refreshActivity();
+    } catch (e) { toast(e.message); }
+  };
+  const changedShows = Object.keys(START).some((k) => shows[k] !== START[k]);
+
   return (
-    <>
-      <div className="btnrow" style={{ marginTop: 0, justifyContent: 'flex-end' }}>
-        <button className="btn small" onClick={() => setStarting(true)}>Start now</button>
-      </div>
-      {starting && <StartNow ctx={ctx} onClose={() => setStarting(false)} />}
+    <section>
+      {heading}
+      <FilterBar ctx={ctx} value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
+        category={category} setCategory={setCategory} q={q} setQ={setQ} tools={teamId ? null : tools}
+        noun={teamId ? 'sessions' : 'sessions, coming up and past'} shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => !it.archived && !(it.parent_id && listed.has(it.parent_id))).length}
+        onClear={Object.assign(() => setShows(START), { extra: changedShows })}
+        extra={
+          <>
+            <span className="meta">Show</span>
+            {allComing.length > 0 && <Check on={shows.coming} set={show('coming')}>Coming up</Check>}
+            {allComing.length > 0 && <Check on={shows.past} set={show('past')}>Past</Check>}
+            <Check on={shows.systems} set={show('systems')}>Systems</Check>
+            <Check on={shows.rituals} set={show('rituals')}>Rituals</Check>
+            <Check on={shows.archived} set={show('archived')}>Archived</Check>
+          </>
+        } />
+      {!teamId && <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />}
+      {only?.ritualId && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
+
       {coming.length > 0 && (
-        <section>
+        <>
           <div className="sectionhead">
             <h2>Coming up</h2>
             <span className="note">The next two weeks, from your rhythms</span>
           </div>
           <div className="rowlist">
-            {coming.map(({ r, d }) => {
-              const sys = (ctx.allSystems ?? ctx.systems).find((x) => x.id === r.system_category_id);
-              return (
-                <div key={`${r.id}:${d}`} className="row">
-                  <div>
-                    <div className="t">{dayWords(d)}{r.starts_at ? `, ${String(r.starts_at).slice(0, 5)}` : ''} · {r.name}</div>
-                    <div className="s">{[sys?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
-                  </div>
-                  <div className="rowactions"><button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button></div>
+            {coming.map(({ r, d }) => (
+              <div key={`${r.id}:${d}`} className="row">
+                <div>
+                  <div className="t">{dayWords(d)}{r.starts_at ? `, ${String(r.starts_at).slice(0, 5)}` : ''} · {r.name}</div>
+                  <div className="s">{[systemOf(r.system_category_id)?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
                 </div>
-              );
-            })}
+                <div className="rowactions"><button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button></div>
+              </div>
+            ))}
           </div>
-        </section>
+        </>
       )}
-      <Sessions ctx={ctx} only={only} onShowAll={onShowAll} title={coming.length ? 'Past' : 'Sessions'} />
-    </>
+
+      {shows.past && (
+        <>
+          {!teamId && (
+            <div className="sectionhead" style={{ marginTop: coming.length ? 22 : 0 }}>
+              <h2>{allComing.length ? 'Past' : 'Sessions'}</h2>
+              <span className="note">Every ritual and system run. Open one for its recap.</span>
+            </div>
+          )}
+          <div className="rowlist">
+            {tools.shown.map((it) => (
+              <div key={it.id} className="row sessrow">
+                <div>
+                  <div className="t">
+                    {it.ritual?.name ?? it.system?.name ?? 'Run'}
+                    <Tag type={it.system ? 'system' : 'ritual'}>{it.system ? 'System' : 'Ritual'}</Tag>
+                    {it.parent_id && <Tag type="system">in {it.parentSystem?.name ?? 'a system session'}</Tag>}
+                    {!teamId && teamName(it.team_id) && <Tag type="plain">{teamName(it.team_id)}</Tag>}
+                    {it.archived && <Tag type="warn">Archived</Tag>}
+                  </div>
+                  {(includedIn[it.id] ?? []).length > 0 && (
+                    <div className="tagrow">
+                      <span className="meta">Included:</span>
+                      {includedIn[it.id].map((k) => <Tag key={k.id} type="ritual">{k.ritual?.name ?? 'Ritual'}</Tag>)}
+                    </div>
+                  )}
+                  <div className="s who2">
+                    <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })}
+                      name={it.run_by_name ?? it.recorded_by_name} size={18} />
+                    {it.run_by_name ?? it.recorded_by_name} &nbsp;/&nbsp; {new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                    {it.run_seconds != null && <span className="runtime"> · ran {fmtClock(it.run_seconds)}</span>}
+                  </div>
+                  <div className="tagrow">
+                    {(it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean).map((b) => (
+                      <BehaviorTag key={b.id} behavior={b} onClick={() => openBehavior(b.id)} />
+                    ))}
+                  </div>
+                  {it.notes && <p className="quiet" style={{ margin: '6px 0 0' }}>{plainText(it.notes).slice(0, 220)}</p>}
+                  {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
+                </div>
+                <div className="rowactions">
+                  <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>
+                  {canModify(ctx, 'iteration', it) && it.status !== 'live' && (
+                    <button className="btn ghost small" onClick={() => archive(it)}>{it.archived ? 'Restore' : 'Archive'}</button>
+                  )}
+                  <RecordActions ctx={ctx} kind="iteration" row={it} toast={toast} onEdit={setEditing} />
+                </div>
+              </div>
+            ))}
+            {!tools.shown.length && <div className="row"><div className="s">{teamId && !mine.length ? 'No sessions credited to this team yet.' : 'Nothing matches.'}</div></div>}
+          </div>
+          <MoreButton tools={tools} />
+        </>
+      )}
+      {editing && (
+        <RecordEditor ctx={ctx} kind="iteration" row={editing} toast={toast}
+          onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
+      )}
+    </section>
   );
 }
 
 /* ---------------------------------------------------------------- this week */
 
-function ThisWeek({ ctx, onRhythm }) {
+function ThisWeek({ ctx }) {
   const { org, behaviors, rituals, canEdit, reload, openRecord, term } = ctx;
   const week = behaviors.find((b) => b.id === org.weekly_behavior_id) ?? behaviors[0];
   // The session script is a ritual that applies to every behavior, so editing
@@ -377,7 +543,7 @@ function ThisWeek({ ctx, onRhythm }) {
               <h2 className="small">Practice It</h2>
               <span className="note">
                 {canEdit && session && (
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'editSession' })}>Edit the practice</button>
+                  <button className="btn ghost small" onClick={() => setModal({ kind: 'editSession' })}>Edit the ritual</button>
                 )}
               </span>
             </div>
@@ -396,13 +562,6 @@ function ThisWeek({ ctx, onRhythm }) {
             ) : <div className="empty">No practice session ritual defined yet.</div>}
           </div>
 
-          {org.rhythms_enabled && (() => {
-            const t = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-            const end = cadenceOf(org).kind === 'month'
-              ? (() => { const d = new Date(`${t}T00:00:00Z`); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10); })()
-              : new Date(new Date(`${t}T00:00:00Z`).getTime() + 6 * 86400000).toISOString().slice(0, 10);
-            return <RhythmsThisSpan ctx={ctx} from={t} to={end} onOpen={onRhythm} />;
-          })()}
 
           {runs.some((r) => (r.behavior_ids ?? []).includes(week.id)) && (
             <div className="panel" style={{ marginTop: 15 }}>
@@ -434,7 +593,7 @@ function ThisWeek({ ctx, onRhythm }) {
       </div>
 
       {modal?.kind === 'editSession' && (
-        <RitualForm title="Edit the practice session" ctx={ctx} initial={session} toast={toast}
+        <RitualForm title={`Edit ritual: ${session.name}`} ctx={ctx} initial={session} toast={toast}
           onClose={() => setModal(null)}
           onSave={async (fields) => { await updateRitual(session.id, fields); toast('Practice updated.'); setModal(null); reload(); }} />
       )}
@@ -443,130 +602,6 @@ function ThisWeek({ ctx, onRhythm }) {
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
     </>
-  );
-}
-
-/* ----------------------------------------------------------------- sessions */
-
-/**
- * Every recorded run of a ritual or a system, newest first: filtered by value
- * and behavior like the other Cadence tabs, and with the team toggle, search
- * and "See more" that Recognition and Stories use.
- */
-function Sessions({ ctx, only = null, onShowAll, title = 'Session History' }) {
-  const { behaviors, values, systems, categories, teams, activity, openRecord, openBehavior } = ctx;
-  const [kind, setKind] = useState(ALL);
-  const [value, setValue] = useState(ALL);
-  const [category, setCategory] = useState(ALL);
-  const [behavior, setBehavior] = useState(ALL);
-  const [system, setSystem] = useState(ALL);
-  const [editing, setEditing] = useState(null);
-  const toast = useToast();
-  const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
-  const teamName = (id) => teams.find((t) => t.id === id)?.name;
-  const isSystem = (it) => !!(it.system_category_id ?? it.system);
-  // Rituals included in a system session (R6), by session.
-  const listed = new Set(activity.iterations.map((it) => it.id));
-  const includedIn = {};
-  for (const it of activity.iterations) if (it.parent_id) (includedIn[it.parent_id] ??= []).push(it);
-
-  const rows = activity.iterations.filter((it) => {
-    if (only?.ritualId) return it.ritual_id === only.ritualId;
-    const bs = (it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean);
-    // An included ritual shows on its session's row, except when listing rituals.
-    if (it.parent_id && kind !== 'ritual' && listed.has(it.parent_id)) return false;
-    if (kind === 'ritual' && isSystem(it)) return false;
-    if (kind === 'system' && !isSystem(it)) return false;
-    if (system !== ALL && (it.system_category_id ?? it.system?.id) !== system) return false;
-    if (behavior !== ALL && !bs.some((b) => b.id === behavior)) return false;
-    if (category !== ALL && !bs.some((b) => inCategory(b, category))) return false;
-    if (value !== ALL && !bs.some((b) => b.values.some((v) => v.name === value))) return false;
-    return true;
-  });
-
-  const tools = useListTools({
-    ctx, rows,
-    onTeam: (it, teamId) => it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId),
-    text: (it) => searchable(ctx, [
-      it.ritual?.name, it.system?.name, it.system ? 'system' : 'ritual', it.notes, it.recorded_by_name,
-      (includedIn[it.id] ?? []).map((k) => k.ritual?.name), it.parentSystem?.name,
-      teamName(it.team_id), new Date(it.held_at).toLocaleDateString(),
-      (it.behavior_ids ?? []).map((id) => behaviorWords(byId[id]))
-    ])
-  });
-
-  return (
-    <section>
-      <div className="sectionhead">
-        <h2>{title}</h2>
-        <span className="note">Every ritual and system run. Open one for its recap.</span>
-      </div>
-      <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />
-      <FilterBar term={ctx.term} values={values} behaviors={behaviors}
-        value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-        categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
-        q={tools.q} setQ={tools.setQ} noun="sessions" shown={tools.total} total={activity.iterations.length}
-        onClear={Object.assign(() => { setSystem(ALL); setKind(ALL); }, { extra: system !== ALL || kind !== ALL })}
-        extra={
-          <>
-            <select className="field inline" value={kind} aria-label="Show"
-              onChange={(e) => { setKind(e.target.value); if (e.target.value === 'ritual') setSystem(ALL); }}>
-              <option value={ALL}>Show: all</option><option value="ritual">Rituals</option><option value="system">Systems</option>
-            </select>
-            <select className="field inline" value={system} disabled={kind === 'ritual'} aria-label="Filter by system"
-              onChange={(e) => { setSystem(e.target.value); if (e.target.value !== ALL) setKind('system'); }}>
-              <option value={ALL}>System: all</option>
-              {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            {tools.team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} label="Whose" />}
-          </>
-        } />
-
-      {only?.ritualId && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
-      <div className="rowlist">
-        {tools.shown.map((it) => (
-          <div key={it.id} className="row sessrow">
-            <div>
-              <div className="t">
-                {it.ritual?.name ?? it.system?.name ?? 'Run'}
-                <Tag type={it.system ? 'system' : 'ritual'}>{it.system ? 'System' : 'Ritual'}</Tag>
-                {it.parent_id && <Tag type="system">in {it.parentSystem?.name ?? 'a system session'}</Tag>}
-                {teamName(it.team_id) && <Tag type="plain">{teamName(it.team_id)}</Tag>}
-              </div>
-              {(includedIn[it.id] ?? []).length > 0 && (
-                <div className="tagrow">
-                  <span className="meta">Included:</span>
-                  {includedIn[it.id].map((k) => <Tag key={k.id} type="ritual">{k.ritual?.name ?? 'Ritual'}</Tag>)}
-                </div>
-              )}
-              <div className="s who2">
-                <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })}
-                  name={it.run_by_name ?? it.recorded_by_name} size={18} />
-                {it.run_by_name ?? it.recorded_by_name} &nbsp;/&nbsp; {new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                {it.run_seconds != null && <span className="runtime"> · ran {fmtClock(it.run_seconds)}</span>}
-              </div>
-              <div className="tagrow">
-                {(it.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean).map((b) => (
-                  <BehaviorTag key={b.id} behavior={b} onClick={() => openBehavior(b.id)} />
-                ))}
-              </div>
-              {it.notes && <p className="quiet" style={{ margin: '6px 0 0' }}>{plainText(it.notes).slice(0, 220)}</p>}
-              {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
-            </div>
-            <div className="rowactions">
-              <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>
-              <RecordActions ctx={ctx} kind="iteration" row={it} toast={toast} onEdit={setEditing} />
-            </div>
-          </div>
-        ))}
-        {!tools.shown.length && <div className="row"><div className="s">Nothing matches.</div></div>}
-      </div>
-      <MoreButton tools={tools} />
-      {editing && (
-        <RecordEditor ctx={ctx} kind="iteration" row={editing} toast={toast}
-          onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
-      )}
-    </section>
   );
 }
 
@@ -670,38 +705,6 @@ export function Rotation({ ctx }) {
 
 /* ------------------------------------------------------------------ filters */
 
-/**
- * The filter bar the Execute lists use: search first, then each choice as a
- * dropdown ("Value: all"), then any toggles, Clear, and the count on the right.
- */
-function FilterBar({ term, values, behaviors, value, setValue, behavior, setBehavior,
-  categories, category, setCategory, q, setQ, noun, shown, total, extra, onClear }) {
-  const active = q || value !== ALL || behavior !== ALL || (categories && category !== ALL);
-  return (
-    <div className="tablefilters">
-      <input type="search" className="field inline" placeholder={`Search ${noun}`} value={q}
-        onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-      <select className="field inline" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Filter by value">
-        <option value={ALL}>Value: all</option>
-        {values.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
-      </select>
-      {categories && (
-        <select className="field inline" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category">
-          <option value={ALL}>Category: all</option>
-          {categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-        </select>
-      )}
-      <select className="field inline" value={behavior} onChange={(e) => setBehavior(e.target.value)} aria-label={`Filter by ${term.one}`}>
-        <option value={ALL}>{term.One}: all</option>
-        {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
-      </select>
-      {extra}
-      {(active || onClear?.extra) && <button className="xlink" onClick={() => { setQ(''); setValue(ALL); setBehavior(ALL); setCategory?.(ALL); onClear?.(); }}>Clear</button>}
-      {total !== undefined && <span className="meta" style={{ marginLeft: 'auto' }}>{shown} of {total}</span>}
-    </div>
-  );
-}
-
 /** Every word typed has to appear somewhere in the text. */
 const matches = (q, text) => {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -712,7 +715,7 @@ const matches = (q, text) => {
 
 /* ------------------------------------------------------------------ rituals */
 
-function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = false, embedded = false }) {
+function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters = null, loose = false, embedded = false }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, openRecord, reload } = ctx;
   // In Playbook the filters are Playbook's; on their own, the list keeps its own.
   const own = usePlaybookFilters(initialBehavior);
@@ -722,6 +725,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = 
   const toast = useToast();
 
   const runs = ctx.activity?.iterations ?? [];
+  const openIt = (id) => (onOpen ? onOpen('ritual', id) : openRecord('ritual', id));
 
   const carriers = (r) => behaviors.filter((b) => r.applies_to_all || b.rituals.some((x) => x.id === r.id));
   const runsFor = (r) => runs.filter((x) => x.ritual_id === r.id);
@@ -744,7 +748,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = 
   return (
     <section>
       <div className="sectionhead">
-        <h2>{embedded ? (loose ? 'Rituals on their own' : 'Every ritual, A to Z') : 'Rituals'}</h2>
+        <h2>{embedded && loose ? 'Rituals on their own' : 'Rituals'}</h2>
         <span className="note">
           {(canEdit || ctx.canLead) && <button className="btn small" onClick={() => setModal({ kind: 'new' })}>New ritual</button>}
         </span>
@@ -780,7 +784,8 @@ function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = 
         return (
           <div key={r.id} className="placement rit">
             <div className="ph">
-              <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
+              <button type="button" className="psys linkbtn" onClick={() => openIt(r.id)}>{r.name}</button>
+              <span>{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
             </div>
             {r.practice && <div className="pact firstline"><Rich text={String(r.practice).split(/\n\s*\n/)[0]} /></div>}
             <div className="tagrow">
@@ -810,7 +815,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, filters = null, loose = 
               })}>
                 Practice It
               </button>
-              <button className="btn ghost small" onClick={() => openRecord('ritual', r.id)}>Details</button>
+              <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
               {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'edit', ritual: r })}>Edit</button>
               )}
@@ -873,11 +878,12 @@ export async function dropRitual(ctx, r, toast) {
 
 /* ------------------------------------------------------------------ systems */
 
-function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters = null, embedded = false }) {
+function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen = null, single = null, filters = null, embedded = false }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
   const own = usePlaybookFilters(initialBehavior);
   const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
-  const systems = showArchived ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
+  const systems = showArchived || single ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
+  const openRitual = (id) => (onOpen ? onOpen('ritual', id) : ctx.openRecord('ritual', id));
   // In Playbook each system is one line until opened; a search or a link opens the ones it finds.
   const [openSys, setOpenSys] = useState({});
   const [modal, setModal] = useState(null);
@@ -893,6 +899,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters 
     return behaviors.filter((b) => (b.rituals ?? []).some((r) => ids.has(r.id)) || rows.some(({ b: pb, p }) => pb.id === b.id && p.systemId === s.id));
   };
   const grouped = systems.filter((s) => {
+    if (single) return s.id === single;
     if (only?.ids && !only.ids.includes(s.id)) return false;
     if (system !== ALL && s.id !== system) return false;
     const bs = (value !== ALL || category !== ALL || behavior !== ALL) ? carried(s) : null;
@@ -921,14 +928,15 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters 
 
   return (
     <section>
-      <div className="sectionhead">
-        <h2>Systems</h2>
-        <span className="note">
-          {canMake && <button className="btn small" onClick={() => setModal({ kind: 'newSystem' })}>New system</button>}
-          {canMake && <button className="btn ghost small" onClick={() => setModal({ kind: 'library' })}>Add from the library</button>}
-        </span>
-      </div>
-      {!embedded && (
+      {!single && (
+        <div className="sectionhead">
+          <h2>Systems</h2>
+          <span className="note">
+            {canMake && <button className="btn small" onClick={() => setModal({ kind: 'newSystem' })}>New system</button>}
+          </span>
+        </div>
+      )}
+      {!embedded && !single && (
         <>
           <p className="lede small">
             Each system is its rituals in order: before the session, in it, and after it.
@@ -952,21 +960,22 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters 
       )}
 
       {only?.ids && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
-      {!grouped.length && <div className="empty">No systems match.</div>}
+      {!grouped.length && <div className="empty">{single ? 'That system is no longer here.' : 'No systems match.'}</div>}
 
       {grouped.map(({ system: s, items }) => {
         const slots = agendaOf(ctx, s.id);
         const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
-        const isOpen = !embedded || !!openSys[s.id] || !!q.trim() || !!only?.ids;
+        const isOpen = !embedded || !!single || !!openSys[s.id] || !!q.trim() || !!only?.ids;
         return (
           <div key={s.id} className={isOpen ? 'sysgroup' : 'sysgroup shut'}>
             <div className="sectionhead">
-              <h2 className="small">
-                {embedded && (
+              <h2 className={single ? '' : 'small'}>
+                {embedded && !single && (
                   <button type="button" className="xlink systoggle" aria-expanded={isOpen}
                     onClick={() => setOpenSys((m) => ({ ...m, [s.id]: !isOpen }))}>{isOpen ? '▾' : '▸'}</button>
                 )}
-                {s.name}{s.archived && <> <Tag type="warn">Archived</Tag></>}
+                {onOpen && !single ? <button type="button" className="linkbtn sysname" onClick={() => onOpen('system', s.id)}>{s.name}</button> : s.name}
+                {s.archived && <> <Tag type="warn">Archived</Tag></>}
               </h2>
               <span className="note">
                 {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
@@ -993,7 +1002,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, filters 
                     <ol className={`agendalist ${part === 'meeting' ? 'numbered' : ''}`}>
                       {list.map((x) => (
                         <li key={x.id}>
-                          <button className="xlink strong" onClick={() => ctx.openRecord('ritual', x.ritual.id)}>{x.ritual.name}</button>
+                          <button className="xlink strong" onClick={() => openRitual(x.ritual.id)}>{x.ritual.name}</button>
                           <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && (
@@ -1553,7 +1562,7 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
  * from it, open its notes, or ask Miles. Items save as soon as they're added
  * and are tied to the run when it's saved.
  */
-function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
+export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();
@@ -1721,6 +1730,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   // Who was invited (the rhythm's attendees) and who was in the room.
   const withPeople = !!system && !!rhythm;
   const [room, setRoom] = useState(() => (withPeople ? Object.fromEntries((rhythm.people ?? []).map((p) => [p.user_id, 'present'])) : {}));
+  const [roomTouched, setRoomTouched] = useState(false);
   useEffect(() => {
     if (!withPeople) return;
     // A new session: anyone who declined that date starts as absent, told us.
@@ -1765,6 +1775,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const [notesFor, setNotesFor] = useState({});          // which blocks have Notes open
   const [added, setAdded] = useState([]);                // items added from blocks, tied to the run on save
   const addItem = (x) => setAdded((a) => [...a, x]);
+  // A Rating and recap block's rating, saved for this run once it's recorded.
+  const [rating, setRating] = useState(null);
   const [showTpl, setShowTpl] = useState(!!placement);
   const included = initial && isSession
     ? [...(ctx.activity?.iterations ?? []), ...(ctx.drafts?.iterations ?? [])].filter((k) => k.parent_id === initial.id)
@@ -1864,6 +1876,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         if (withPeople) await setSessionPeople(id, Object.entries(room).map(([user_id, status]) => ({ user_id, status })));
         if (isSession && ritIds.length) await setSessionRituals(org.id, id, wantedRituals());
         await tieItems(id);
+        if (rating?.rating && !asDraft) await rateSession(id, rating.rating, rating.comment).catch(() => {});
       }
       const withRituals = isSession && ritIds.length ? `, with ${ritIds.length} ritual${ritIds.length === 1 ? '' : 's'}` : '';
       toast(mode === 'published' ? 'Changes saved.'
@@ -1885,14 +1898,16 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     </div>
   );
 
-  // Cancelling a run in progress asks first: the clock, notes and ticks go.
-  const started = live && (clock.total >= 5 || notes.trim() || filterNotes.trim() || added.length || ritIds.length
-    || Object.values(blockNotes).some((x) => String(x).trim()) || files.length);
+  // Cancelling asks first only when it would lose something: notes, answers,
+  // ticks, picks, files or items added. The clock alone isn't worth keeping.
+  const snap = () => JSON.stringify([ids, notes, when, runBy, practiced, files.length, removeIds, ritIds, filterNotes, ritNotes, blockNotes, roomTouched, rating]);
+  const first = useRef(null);
+  if (first.current === null) first.current = snap();
   async function cancel() {
     if (busy) return;
-    if (started && !(await confirmAction({
-      title: isSession ? 'Discard this session?' : 'Discard this run?',
-      body: `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
+    if ((added.length || snap() !== first.current) && !(await confirmAction({
+      title: initial ? 'Leave without saving?' : isSession ? 'Discard this session?' : 'Discard this run?',
+      body: initial ? 'Changes you made here are not saved.' : `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
       action: 'Discard'
     }))) return;
     onClose();
@@ -1903,7 +1918,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     : ritual ? `Practice It: ${name}` : `Run a Session: ${name}`;
 
   return (
-    <Modal title={heading} onClose={cancel} wide
+    <Modal title={heading} onClose={cancel} asksOnLeave={false} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={cancel} onSave={save} publishLabel="Publish Session" />}>
       {parentSession && <p className="meta">Part of the {parentSession.system?.name ?? 'system'} session on {new Date(parentSession.held_at).toLocaleDateString()}: its date follows that session.</p>}
       {live
@@ -1911,7 +1926,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
-        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people}
+        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people} added={added} onRate={setRating}
             behaviorId={ritual.applies_to_all ? ids[0] ?? null : null}
             onBehavior={ritual.applies_to_all ? (id) => setIds([id]) : null} />)}
       {ritual && (
@@ -1925,9 +1940,9 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
           <label className="fl">Who's here <span className="meta">· {rhythm.name}{scheduledFor ? `, ${new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span></label>
           {Object.keys(room).map((u) => (
             <div key={u} className="whorow">
-              <span className="grow">{(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
-              {[['present', 'Here'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
-                <button key={v} type="button" className="pill small" aria-pressed={room[u] === v} onClick={() => setRoom((m) => ({ ...m, [u]: v }))}>{t}</button>
+              <span className="grow whoname"><Avatar person={(ctx.people ?? []).find((p) => p.user_id === u)} name={(ctx.people ?? []).find((p) => p.user_id === u)?.display_name} size={24} /> {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
+              {[['present', 'Here'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent']].map(([v, t]) => (
+                <button key={v} type="button" className="pill small" aria-pressed={room[u] === v} onClick={() => { setRoomTouched(true); setRoom((m) => ({ ...m, [u]: v })); }}>{t}</button>
               ))}
             </div>
           ))}
@@ -1960,7 +1975,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                       </div>
                       {open && (
                         <div className="xbody">
-                          <RitualScreen ctx={ctx} ritual={r} people={people} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
+                          <RitualScreen ctx={ctx} ritual={r} people={people} added={added} onRate={setRating} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
                             behaviorId={weekPick[r.id] ?? null} onBehavior={(id) => setWeekPick((m) => ({ ...m, [r.id]: id }))} />
                           <CaptureBar ctx={ctx} ritual={r} added={added} onAdded={addItem} notesOpen={!!notesFor[r.id]}
                             onNotes={() => setNotesFor((m) => ({ ...m, [r.id]: !m[r.id] }))} />
@@ -2043,12 +2058,33 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
               <button key={t.id} type="button" className="pill" aria-pressed={practiced.teams.includes(t.id)} onClick={() => flipWho('teams', t.id)}>{t.name}</button>
             ))}
           </div>
+          {/* Each team picked shows everyone on it; pick the ones who were there. */}
+          {practiced.teams.map((tid) => {
+            const team = (ctx.teams ?? []).find((t) => t.id === tid);
+            const members = (ctx.teamMembers ?? []).filter((m) => m.team_id === tid && !m.left_on)
+              .map((m) => (ctx.people ?? []).find((p) => p.user_id === m.user_id)).filter(Boolean);
+            if (!team || !members.length) return null;
+            return (
+              <div key={tid} className="whoteam">
+                <span className="meta">{team.name}:</span>
+                {members.map((p) => (
+                  <button key={p.user_id} type="button" className="whochip" aria-pressed={practiced.people.includes(p.user_id)}
+                    onClick={() => flipWho('people', p.user_id)} title={practiced.people.includes(p.user_id) ? 'There. Click to take off.' : 'Click if they were there'}>
+                    <Avatar person={p} name={p.display_name} size={26} /><span>{p.display_name}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
           <div className="tagrow" style={{ marginTop: 6 }}>
-            {practiced.people.map((u) => (
-              <button key={u} type="button" className="pill" aria-pressed="true" title="Remove" onClick={() => flipWho('people', u)}>
-                {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'} ×
-              </button>
-            ))}
+            {practiced.people.filter((u) => !practiced.teams.some((tid) => (ctx.teamMembers ?? []).some((m) => m.team_id === tid && m.user_id === u && !m.left_on))).map((u) => {
+              const p = (ctx.people ?? []).find((x) => x.user_id === u);
+              return (
+                <button key={u} type="button" className="whochip" aria-pressed="true" title="Remove" onClick={() => flipWho('people', u)}>
+                  <Avatar person={p} name={p?.display_name} size={26} /><span>{p?.display_name ?? 'Someone'} ×</span>
+                </button>
+              );
+            })}
             <select className="field inline" value="" aria-label="Add a person who practiced" onChange={(e) => e.target.value && flipWho('people', e.target.value)}>
               <option value="">+ Person</option>
               {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !practiced.people.includes(p.user_id))
@@ -2056,7 +2092,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                 .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
           </div>
-          <p className="meta">Pick as many as took part. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
+          <p className="meta">Pick the teams, then the people on them who were there, or add anyone else. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
         </>
       )}
       <p className="meta" style={{ marginTop: 6 }}>

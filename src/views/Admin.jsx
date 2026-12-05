@@ -283,34 +283,6 @@ export default function Admin({ ctx }) {
       </section>
 
       <section>
-        <div className="sectionhead">
-          <h2>Our Systems</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'system' })}>Add a system</button></span>
-        </div>
-        <p className="meta" style={{ marginTop: -6, marginBottom: 10 }}>
-          The ways {org.name} already runs, like hiring, meetings or reviews. Set them here, then build
-          {' '}{term.many} into them from Practice, Systems.
-        </p>
-        <div className="rowlist">
-          {systems.map((sys) => (
-            <div key={sys.id} className="row">
-              <div><div className="t">{sys.name}</div></div>
-              <div className="rowactions">
-                <span className={usage(sys) ? 'tag' : 'tag warn'}>{term.count(usage(sys))}</span>
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'system', s: sys })}>Edit</button>
-                <button className="btn ghost small danger" onClick={async () => {
-                  if (usage(sys) > 0) return toast(`Remove it from its ${term.count(usage(sys))} first, from Practice, Systems.`);
-                  if (!(await confirmAction({ title: `Delete the system "${sys.name}"?`, body: 'This cannot be undone.' }))) return;
-                  try { await deleteSystemCategory(sys.id); toast('System deleted.'); reload(); } catch (e) { toast(e.message); }
-                }}>Delete</button>
-              </div>
-            </div>
-          ))}
-          {!systems.length && <div className="row"><div className="s">No systems yet.</div></div>}
-        </div>
-      </section>
-
-      <section>
         <div className="sectionhead"><h2>Measures</h2></div>
         <p className="prose">
           Measures now live in Execute, under the theme they belong to, each with an owner. Existing

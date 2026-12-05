@@ -357,7 +357,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   );
 }
 
-function HistoryLine({ ctx, e }) {
+export function HistoryLine({ ctx, e }) {
   const [open, setOpen] = useState(false);
   const who = personName(ctx, e.by) || 'The system';
   const when = new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

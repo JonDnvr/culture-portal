@@ -5,10 +5,10 @@ import {
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
-import { pad, N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
-import { useListTools, ListBar, MoreButton, searchable, behaviorWords } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
 import { inCategory, categoriesOfValues } from '../lib/categories.js';
 import { onTeamAt } from '../lib/gamify.js';
 import { plainText } from '../lib/format.js';
@@ -26,7 +26,6 @@ function preview(text = '') {
     : { text: clean, more: false };
 }
 
-const ALL = 'All';
 
 export default function Connection({ ctx }) {
   const [tab, setTab] = useState('recognition');
@@ -44,44 +43,6 @@ export default function Connection({ ctx }) {
       {tab === 'stories' && <Stories ctx={ctx} />}
       {tab === 'good' && <WhatsGood ctx={ctx} />}
     </>
-  );
-}
-
-/**
- * Value pills, 6C category pills (when the organization shows them) and a
- * behavior dropdown, the same pattern as Clarity and Cadence, Systems.
- */
-function Filters({ ctx, value, setValue, category, setCategory, behavior, setBehavior }) {
-  const { values, behaviors, categories } = ctx;
-  return (
-    <div className="filters">
-      <div className="filterline">
-        <span className="fl2">Value</span>
-        <button className="pill" aria-pressed={value === ALL} onClick={() => setValue(ALL)}>All</button>
-        {values.map((v) => (
-          <button key={v.id} className="pill" aria-pressed={value === v.name} onClick={() => setValue(v.name)}>
-            {v.name}
-          </button>
-        ))}
-      </div>
-      {ctx.showCats && setCategory && (
-        <div className="filterline">
-          <span className="fl2">Category</span>
-          <button className="pill" aria-pressed={category === ALL} onClick={() => setCategory(ALL)}>All</button>
-          {(categories ?? []).map((c) => (
-            <button key={c.name} className="pill" aria-pressed={category === c.name}
-              onClick={() => setCategory(c.name)}>{c.name}</button>
-          ))}
-        </div>
-      )}
-      <div className="filterline">
-        <span className="fl2">{ctx.term.One}</span>
-        <select className="field inline" value={behavior} onChange={(e) => setBehavior(e.target.value)}>
-          <option value={ALL}>All {ctx.term.many}</option>
-          {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
-        </select>
-      </div>
-    </div>
   );
 }
 
@@ -128,8 +89,7 @@ export function Stories({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
-      <Filters ctx={ctx} {...f} />
-      <ListBar ctx={ctx} tools={tools} placeholder={`Search stories: a name, a word, a ${term.one}`} />
+      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.length} />
 
       <div className="feed">
         {tools.shown.map((s) => {
@@ -201,17 +161,18 @@ function Recognition({ ctx }) {
   const [openAward, setOpenAward] = useState(null);
   const toast = useToast();
   const f = useFilter(ctx, activity.recognitions);
+  const [shows, setShows] = useState({ recognition: true, award: true });
 
   // Value awards are recognition too, so they list here with their star. An
   // award has no behavior: a behavior filter leaves it out, and the value and
   // category filters read the Values it stands for.
-  const awards = (grants ?? []).map((g) => awardItem(ctx, g)).filter((a) => {
+  const awards = (shows.award ? grants ?? [] : []).map((g) => awardItem(ctx, g)).filter((a) => {
     if (f.behavior !== ALL) return false;
     if (f.value !== ALL && !a.valueNames.includes(f.value)) return false;
     if (f.category !== ALL && !a.valueCats.includes(f.category)) return false;
     return true;
   });
-  const rows = [...f.filtered.map((r) => ({ kind: 'recognition', id: r.id, at: r.created_at, r })), ...awards]
+  const rows = [...(shows.recognition ? f.filtered : []).map((r) => ({ kind: 'recognition', id: r.id, at: r.created_at, r })), ...awards]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
   const tools = useListTools({
@@ -235,8 +196,14 @@ function Recognition({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
-      <Filters ctx={ctx} {...f} />
-      <ListBar ctx={ctx} tools={tools} placeholder={`Search recognition: a name, a title, a ${term.one}`} />
+      <FilterBar ctx={ctx} {...f} tools={tools} noun={`recognition: a name, a title, a ${term.one}`}
+        total={activity.recognitions.length + (grants ?? []).length}
+        onClear={Object.assign(() => setShows({ recognition: true, award: true }), { extra: !shows.recognition || !shows.award })}
+        extra={<>
+          <span className="meta">Show</span>
+          <Check on={shows.recognition} set={(v) => setShows({ ...shows, recognition: v })}>Recognition</Check>
+          <Check on={shows.award} set={(v) => setShows({ ...shows, award: v })}>Value awards</Check>
+        </>} />
 
       <div className="feed">
         {tools.shown.map((x) => {
@@ -623,7 +590,7 @@ const KIND_LABEL = { recognition: 'Recognition', story: 'Story', award: 'Value a
  */
 function WhatsGood({ ctx }) {
   const { activity, grants, behaviors, values, teams, people, openRecord, openBehavior, term } = ctx;
-  const [kind, setKind] = useState(ALL);
+  const [shows, setShows] = useState({ recognition: true, story: true, award: true });
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
@@ -652,7 +619,7 @@ function WhatsGood({ ctx }) {
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
   const rows = all.filter((x) => {
-    if (kind !== ALL && x.kind !== kind) return false;
+    if (!shows[x.kind]) return false;
     if (behavior !== ALL && x.behavior?.id !== behavior) return false;
     // A behavior's own category; an award has no behavior, so its Values' categories.
     if (category !== ALL && !(x.behavior ? inCategory(x.behavior, category) : (x.valueCats ?? []).includes(category))) return false;
@@ -677,19 +644,15 @@ function WhatsGood({ ctx }) {
         <h2>What's Good</h2>
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
-      <div className="filters">
-        <div className="filterline">
-          <span className="fl2">Show</span>
-          {[ALL, 'recognition', 'story', 'award'].map((k) => (
-            <button key={k} className="pill" aria-pressed={kind === k} onClick={() => setKind(k)}>
-              {k === ALL ? 'All' : k === 'story' ? 'Stories' : k === 'award' ? 'Value awards' : 'Recognition'}
-            </button>
+      <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
+        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.length}
+        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true }), { extra: !Object.values(shows).every(Boolean) })}
+        extra={<>
+          <span className="meta">Show</span>
+          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards']].map(([k, t]) => (
+            <Check key={k} on={shows[k]} set={(v) => setShows({ ...shows, [k]: v })}>{t}</Check>
           ))}
-        </div>
-      </div>
-      <Filters ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
-        behavior={behavior} setBehavior={setBehavior} />
-      <ListBar ctx={ctx} tools={tools} placeholder={`Search: a person, a ${term.one}, a word from the story`} />
+        </>} />
 
       <div className="rowlist">
         {tools.shown.map((x) => {

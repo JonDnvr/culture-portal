@@ -176,6 +176,11 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     try { await saveItem(ctx.org.id, { id: i.id, ...fields }); await ctx.refreshItems?.(); }
     catch (e) { window.alert(e.message); }
   };
+  // What it's tied to, opening that rock, measure, initiative or theme.
+  const tied = { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true,
+    show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
+      return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } };
+  const openDays = { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true };
   const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true,
     show: (i) => <OwnerPick ctx={ctx} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
   if (kind === 'issue') {
@@ -189,6 +194,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     } };
     return [
       issueTitle,
+      owner('Owner'),
       { key: 'issue_type', label: 'Type', value: (i) => ISSUE_TYPE[i.issue_type] ?? 'Blocker', filter: true },
       { key: 'priority', label: 'Priority', value: (i) => (i.priority ? PRIORITY[i.priority] : ''), sort: (i) => i.priority ?? '', filter: true,
         show: (i) => (canSet(i) && !i.archived
@@ -196,11 +202,8 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
             options={[['', '·', 'Not set'], ['1', 'H', 'High'], ['2', 'M', 'Medium'], ['3', 'L', 'Low']]} />
           : i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
       status,
-      owner('Owns solving it'),
-      { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true,
-        show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
-          return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } },
-      { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true },
+      tied,
+      openDays,
       ...created
     ];
   }
@@ -211,7 +214,8 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
         show: (i) => <DueCell value={i.due_on} canSet={canSet(i) && !i.archived && !CLOSED_STATES.has(i.state)} label={`Due date of ${i.title}`} onChange={(v) => saveField(i, { due_on: v })} /> },
       status,
       { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
-      { key: 'parent', label: 'Toward', value: (i) => parentTitle(i) || (ctx.measures ?? []).find((m) => m.id === i.measure_id)?.name || '', filter: true },
+      tied,
+      openDays,
       ...created.filter((c) => c.key !== 'linked')
     ];
   }

@@ -45,14 +45,31 @@ export function occurrences(r, from, to) {
   const s = toDate(start);
   const step = r.repeats === 'monthly' ? 1 : r.repeats === 'quarterly' ? 3 : 12;
   const day = r.on_day ?? s.getUTCDate();
+  const nth = r.repeats !== 'yearly' && r.on_week ? Number(r.on_week) : null;
   for (let i = 0; i < 600; i += 1) {
     const total = s.getUTCMonth() + i * step;
-    const d = monthDay(s.getUTCFullYear() + Math.floor(total / 12), total % 12, day);
-    if (d > to) break;
-    push(d);
+    const y = s.getUTCFullYear() + Math.floor(total / 12);
+    const d = nth ? nthWeekday(y, total % 12, Number(r.on_day ?? 2), nth) : monthDay(y, total % 12, day);
+    if (d && d > to) break;
+    if (d) push(d);
   }
   return out;
 }
+
+/** The nth weekday of a month (n 1 to 4, or -1 for the last), as 'YYYY-MM-DD'. */
+function nthWeekday(y, m, wd, n) {
+  if (n === -1) {
+    const last = lastDayOf(y, m);
+    const lastDow = new Date(Date.UTC(y, m, last)).getUTCDay();
+    return iso(new Date(Date.UTC(y, m, last - ((lastDow - wd + 7) % 7))));
+  }
+  const firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay();
+  const day = 1 + ((wd - firstDow + 7) % 7) + (n - 1) * 7;
+  return day > lastDayOf(y, m) ? null : iso(new Date(Date.UTC(y, m, day)));
+}
+
+/** First, second, third, fourth or last, for "the 2nd Tuesday of each month". */
+export const WEEK_OF_MONTH = [[1, 'First'], [2, 'Second'], [3, 'Third'], [4, 'Fourth'], [-1, 'Last']];
 
 /** The next session date, today included; with sessions, the next one not yet run. */
 export function nextOccurrence(r, from = todayISO(), sessions = null) {
@@ -70,8 +87,15 @@ export function scheduleWords(r) {
     case 'weekdays': return `Weekdays${t}`;
     case 'weekly': return `${WEEKDAYS[r.on_day ?? 1]}s${t}`;
     case 'biweekly': return `Every other ${WEEKDAYS[r.on_day ?? 1]}${t}`;
-    case 'monthly': return `Monthly on the ${ordinal(r.on_day ?? 1)}${t}`;
-    case 'quarterly': return `Quarterly on the ${ordinal(r.on_day ?? 1)}${t}`;
+    case 'monthly':
+    case 'quarterly': {
+      const every = r.repeats === 'monthly' ? 'Monthly' : 'Quarterly';
+      if (r.on_week) {
+        const which = WEEK_OF_MONTH.find(([n]) => n === Number(r.on_week))?.[1]?.toLowerCase() ?? '';
+        return `${every} on the ${which} ${WEEKDAYS[r.on_day ?? 2]}${t}`;
+      }
+      return `${every} on the ${ordinal(r.on_day ?? 1)}${t}`;
+    }
     case 'yearly': return `Yearly${t}`;
     default: return 'No schedule';
   }
@@ -118,7 +142,7 @@ export { addDays, sessionDay };
 export const ATTEND = {
   present: 'Attended',
   accepted: 'RSVP accepted',
-  late: 'Late',
+  late: 'Arrived late',
   early: 'Left early',
   declined: 'RSVP declined',
   absent_notice: 'Absent, told us',

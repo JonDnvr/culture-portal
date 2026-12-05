@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, HistoryLine, labelsFor, personName } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -189,10 +189,8 @@ export function IterationPage({ ctx, id }) {
   ].filter(Boolean).join(', ');
   return (
     <article className="record">
-      <div className="dateline">
-        <button className="btn ghost small" onClick={ctx.back}>Back</button>
-      </div>
-      <div className="detailhead">
+      <BackLink onClick={ctx.back}>Back</BackLink>
+      <div className="detailhead" style={{ marginTop: 10 }}>
         <div className="kicker">Recap · {it.system ? 'system session' : it.parent_id ? 'ritual in a session' : 'ritual run'} {it.is_draft && <DraftTag />}</div>
         <RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />
       </div>
@@ -247,7 +245,32 @@ export function IterationPage({ ctx, id }) {
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
       <SessionItems ctx={ctx} iteration={it} />
+      <SessionRatings ctx={ctx} it={it} />
     </article>
+  );
+}
+
+/**
+ * The session's ratings from its Rating and recap: the average and each
+ * person's number once they show, and the comments for whoever led it.
+ */
+function SessionRatings({ ctx, it }) {
+  const [r, setR] = useState(null);
+  useEffect(() => {
+    Promise.all([listRatingsShown(it.id), listRatings(it.id)]).then(([shown, all]) => setR({ shown, all })).catch(() => setR(null));
+  }, [it.id]);
+  if (!r || (!r.shown.length && !r.all.length)) return null;
+  const comments = r.all.filter((x) => x.comment);
+  return (
+    <>
+      <h4 className="recaphead">Ratings</h4>
+      {r.shown.length
+        ? <p>Average <b>{(r.shown.reduce((a, x) => a + x.rating, 0) / r.shown.length).toFixed(1)}</b> from {r.shown.length}: {r.shown.map((x) => `${personName(ctx, x.user_id)} ${x.rating}`).join(', ')}.</p>
+        : <p className="meta">The numbers show once everyone in the room has rated, or the facilitator shows them.</p>}
+      {comments.length > 0 && (
+        <ul className="plainlist">{comments.map((x) => <li key={x.user_id}><b>{personName(ctx, x.user_id)}</b> ({x.rating}): {x.comment}</li>)}</ul>
+      )}
+    </>
   );
 }
 
@@ -283,7 +306,7 @@ function SessionRun({ ctx, it, reload }) {
       </p>
       {room.length > 0 && (
         <div className="recaproom">
-          {[['present', 'In the room'], ['late', 'Late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
+          {[['present', 'In the room'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
             const who = names([st]);
             if (!who && !['present', 'absent'].includes(st)) return null;
             const none = !who && st === 'absent' && !names(['absent_notice']);
@@ -346,13 +369,37 @@ function SessionRun({ ctx, it, reload }) {
 }
 
 /**
+ * The stretch of time a session ran: from its start (or its saved time less
+ * its run time) to when it ended or was saved, with a few minutes either side.
+ */
+function sessionWindow(it) {
+  const end = new Date(it.ended_at ?? it.created_at ?? it.held_at);
+  if (Number.isNaN(end.getTime())) return null;
+  const start = it.started_at ? new Date(it.started_at) : new Date(end.getTime() - (it.run_seconds ?? 3600) * 1000);
+  return { from: new Date(start.getTime() - 5 * 60000).toISOString(), to: new Date(end.getTime() + 15 * 60000).toISOString() };
+}
+
+/**
  * R8: what came out of a session. Anyone can add an item here; it remembers
- * the session it came from, and a draft session's items stay drafts.
+ * the session it came from, and a draft session's items stay drafts. Below
+ * the items it raised, the ones its people updated while it ran.
  */
 function SessionItems({ ctx, iteration }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
+  const [events, setEvents] = useState([]);
   const rows = (ctx.items ?? []).filter((i) => i.source_iteration_id === iteration.id);
+  useEffect(() => {
+    const w = sessionWindow(iteration);
+    if (!w) return;
+    listItemEventsBetween(ctx.org.id, w.from, w.to).then(setEvents).catch(() => setEvents([]));
+  }, [iteration.id]);
+  // Changes by the people who were there, to items this session didn't raise.
+  const there = new Set([...(iteration.practiced_user_ids ?? []), iteration.recorded_by, iteration.run_by, iteration.ended_by].filter(Boolean));
+  const raisedIds = new Set(rows.map((i) => i.id));
+  const changed = events.filter((e) => !raisedIds.has(e.item_id) && (!there.size || there.has(e.by)));
+  const updated = [...new Set(changed.map((e) => e.item_id))]
+    .map((id) => (ctx.items ?? []).find((i) => i.id === id)).filter((i) => i && i.kind !== 'notice');
   const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
     level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
@@ -365,6 +412,19 @@ function SessionItems({ ctx, iteration }) {
       {rows.length
         ? <div className="rowlist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />)}</div>
         : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
+      {updated.length > 0 && (
+        <>
+          <div className="scopelabel" style={{ marginTop: 14 }}>Updated in the session ({updated.length})</div>
+          <div className="rowlist">
+            {updated.map((i) => (
+              <div key={i.id} className="updgroup">
+                <ItemRow ctx={ctx} item={i} labels={labels} onOpen={setOpen} />
+                <div className="updlines">{changed.filter((e) => e.item_id === i.id).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {open && (
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
@@ -373,7 +433,7 @@ function SessionItems({ ctx, iteration }) {
   );
 }
 
-export function RitualPage({ ctx, id }) {
+export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const [ritual, reload] = useRecord(getRitual, id);
   const [runs, setRuns] = useState([]);
   const [editing, setEditing] = useState(false);
@@ -390,17 +450,15 @@ export function RitualPage({ ctx, id }) {
 
   return (
     <article className="record">
-      <div className="dateline">
-        <button className="btn ghost small" onClick={ctx.back}>Back</button>
-      </div>
-      <div className="detailhead">
+      <BackLink onClick={onBack ?? ctx.back}>{backLabel}</BackLink>
+      <div className="detailhead" style={{ marginTop: 10 }}>
         <div className="kicker">Ritual</div>
         {ctx.canEdit && (
           <div className="btnrow recordtools">
             <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
             {!ritual.applies_to_all && (
               <button className="btn ghost small danger" onClick={async () => {
-                if (await dropRitual(ctx, ritual, toast)) ctx.back();
+                if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)();
               }}>Delete</button>
             )}
           </div>
