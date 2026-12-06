@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { grantAward, updateAwardGrant } from '../lib/api.js';
 import { Modal, N, Avatar, Who, findPerson, useToast } from '../components/ui.jsx';
 import {
-  GoldStar, Crest, Seal, CairnDone, Medal, Lens, Scroll, Nodes, Converge, FluencyBadge
+  GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge
 } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail } from '../components/badgeDetails.jsx';
 import { PostForm, ShareRecord } from './Connection.jsx';
@@ -342,7 +342,7 @@ function GrantDetail({ ctx, grant, onClose, onEdit }) {
   const names = valueNames(ctx, grant.award);
   if (sharing) {
     return (
-      <ShareRecord kind="award" id={grant.id} onClose={onClose} toast={toast}
+      <ShareRecord ctx={ctx} kind="award" id={grant.id} onClose={onClose} toast={toast}
         summary={<div className="badgehead">
           <span className="badgeart"><Crest height={44} pips={Math.max(1, names.length)} /></span>
           <span><span className="kicker2">{names.join(' · ')}</span>

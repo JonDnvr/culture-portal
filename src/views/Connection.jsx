@@ -14,6 +14,7 @@ import { onTeamAt } from '../lib/gamify.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
 import { storyAbout, aboutWords } from '../lib/ties.js';
+import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 
 const PREVIEW = 260;
 
@@ -292,7 +293,7 @@ function Recognition({ ctx }) {
           onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
       )}
       {sharing && sharing.kind === 'award' && (
-        <ShareRecord kind="award" id={sharing.id} onClose={() => setSharing(null)} toast={toast}
+        <ShareRecord ctx={ctx} kind="award" id={sharing.id} onClose={() => setSharing(null)} toast={toast}
           summary={<>
             <p className="rectitle"><Crest height={18} pips={Math.max(1, (sharing.valueNames ?? []).length)} /> {sharing.title}</p>
             <p className="quiet">{sharing.by} gave {sharing.title} to {sharing.to}. {preview(sharing.text ?? '').text}</p>
@@ -493,23 +494,10 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
 
 /**
  * Asks for the team email after a story or recognition is published (R7.2).
- * Anything can call it; ShareHost, mounted once in the app, shows the pop-up.
+ * Anything can call it; ShareHost in App.jsx, mounted once, shows the pop-up.
  */
 export function offerTeamShare(kind, record) {
   window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind, record } }));
-}
-
-/** Mounted once in the app shell: opens ShareDialog when offerTeamShare is called. */
-export function ShareHost({ ctx }) {
-  const [open, setOpen] = useState(null);
-  const toast = useToast();
-  useEffect(() => {
-    const on = (e) => setOpen(e.detail);
-    window.addEventListener('cp-share', on);
-    return () => window.removeEventListener('cp-share', on);
-  }, []);
-  if (!open) return null;
-  return <ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} />;
 }
 
 /**
@@ -537,17 +525,9 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
   }, [org.id, record.id]);
 
   const authorTeam = people?.find((m) => m.userId === record.author_id)?.teamId ?? null;
-  const addresses = () => to.split(/[,;\s]+/).filter(Boolean);
-  // Adds a team's addresses (or everyone's) to whatever is already listed.
-  const add = (teamId) => {
-    const have = new Set(addresses().map((a) => a.toLowerCase()));
-    const more = (people ?? []).filter((m) => (teamId === 'all' || m.teamIds.includes(teamId)) && m.userId !== record.author_id)
-      .map((m) => m.email).filter((e) => !have.has(e.toLowerCase()));
-    setTo([...addresses(), ...more].join(', '));
-  };
 
   async function send() {
-    const recipients = addresses();
+    const recipients = splitAddresses(to);
     if (!recipients.length) return toast('Add at least one email address.');
     setBusy(true);
     try {
@@ -572,23 +552,10 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
       {!behavior && isStory && record.tie && <div className="tagrow"><StoryTag ctx={ctx} story={record} /></div>}
       <Rich className="quiet" text={record.body} />
 
-      <label className="fl" htmlFor="shareTo">Send to</label>
-      <textarea id="shareTo" rows={3} placeholder="Email addresses, separated by commas" value={to}
-        onChange={(e) => setTo(e.target.value)} />
-      <p className="meta" style={{ marginTop: 4 }}>
-        {people === null ? 'Finding your team…'
+      <Recipients ctx={ctx} people={people} value={to} onChange={setTo} exclude={record.author_id}
+        hint={people === null ? 'Finding your team…'
           : authorTeam ? `Started with ${teams.find((t) => t.id === authorTeam)?.name ?? 'the author'}'s team. Add or remove anyone.`
-            : 'The author is not on a team yet. Add a team, everyone, or type addresses.'}
-      </p>
-      {(people ?? []).length > 0 && (
-        <div className="tagrow">
-          <span className="meta">Add:</span>
-          {teams.map((t) => (
-            <button key={t.id} type="button" className="btn ghost small" onClick={() => add(t.id)}>{t.name}</button>
-          ))}
-          <button type="button" className="btn ghost small" onClick={() => add('all')}>Everyone in {org.name}</button>
-        </div>
-      )}
+            : 'The author is not on a team yet. Add a person, a team, everyone, or type addresses.'} />
 
       <label className="fl" htmlFor="shareNote">Add a note, optional</label>
       <RichTextArea id="shareNote" rows={3} value={note} onChange={setNote} />
@@ -604,14 +571,16 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
  * Emails a recognition or a Value award, formatted, with its files. Unlike a
  * story, the address line starts empty: this usually goes to one person.
  */
-export function ShareRecord({ kind, id, summary, onClose, toast }) {
+export function ShareRecord({ ctx, kind, id, summary, onClose, toast }) {
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState(null);
   const noun = kind === 'award' ? 'award' : 'recognition';
+  useEffect(() => { if (ctx?.org?.id) listTeamEmails(ctx.org.id).then(setPeople).catch(() => setPeople([])); }, [ctx?.org?.id]);
 
   async function send() {
-    const recipients = to.split(/[,;\s]+/).filter(Boolean);
+    const recipients = splitAddresses(to);
     if (!recipients.length) return toast('Add at least one email address.');
     setBusy(true);
     try {
@@ -632,9 +601,7 @@ export function ShareRecord({ kind, id, summary, onClose, toast }) {
         <button className="btn" onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send ${noun}`}</button>
       </>}>
       {summary}
-      <label className="fl" htmlFor="shareTo">Send to</label>
-      <textarea id="shareTo" rows={2} placeholder="Email addresses, separated by commas" value={to}
-        onChange={(e) => setTo(e.target.value)} />
+      <Recipients ctx={ctx} people={people} value={to} onChange={setTo} />
       <label className="fl" htmlFor="shareNote">Add a note, optional</label>
       <RichTextArea id="shareNote" rows={3} value={note} onChange={setNote} />
       <p className="meta" style={{ marginTop: 12 }}>

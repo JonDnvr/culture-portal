@@ -4,8 +4,6 @@
  * its Themes (stories.tie, with value_id or theme_id).
  */
 
-export const TIE_LABEL = { purpose: 'Purpose', vision: 'Vision', value: 'Value', theme: 'Theme' };
-
 /** { kind, label, title, text, behavior } for a story, or null when it has nothing. */
 export function storyAbout(ctx, s) {
   if (!s) return null;

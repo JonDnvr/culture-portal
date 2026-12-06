@@ -146,10 +146,6 @@ tr.flagged td.name{color:var(--flag)}
 .scrim{position:fixed;inset:0;background:rgba(10,18,15,.55);display:grid;place-items:center;padding:20px;z-index:50;overflow-y:auto}
 .modal{background:var(--card);border-radius:8px;max-width:680px;width:100%;overflow:hidden}
 .modalfoot{display:flex;justify-content:flex-end;gap:10px;padding:16px 32px;border-top:1px solid var(--line)}
-.tmpl{padding:24px 26px}
-.tmpl h3{font-size:21px}
-.tmpl pre{font-family:"Archivo";font-size:13.5px;line-height:1.6;white-space:pre-wrap;
-  background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:14px;margin-top:14px;color:var(--ink-soft)}
 .form{padding:30px 32px;max-height:78vh;overflow-y:auto}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--spruce);
   color:var(--paper);font-family:"Archivo";font-size:13.5px;padding:11px 18px;border-radius:4px;z-index:60}
@@ -315,7 +311,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 
 /* --- filters get room to breathe --- */
 .filters{margin-bottom:26px}
-.filterspace{height:14px}
 .filterline{margin-bottom:8px}
 .filterline + section,.filters + section{margin-top:10px}
 
@@ -591,7 +586,6 @@ html,body{overflow-x:clip;max-width:100%}
 .runrow b{display:block;font-weight:600;font-size:15px;line-height:1.3}
 .runrow small{display:block;font-family:"Archivo";font-size:12px;color:var(--muted);margin-top:2px}
 .runrow .w{font-family:"Archivo";font-size:11.5px;color:var(--muted);white-space:nowrap;padding-top:2px}
-.nostar{width:20px;height:20px;border-radius:50%;border:1px dashed var(--line);display:inline-block}
 
 /* --- home: badges and streaks --- */
 .homebadges{margin-top:30px}
@@ -840,9 +834,6 @@ td.ccell{text-align:center}
   background:var(--accent-soft);color:var(--accent);font-family:"Archivo";font-size:11.5px;font-weight:700;
   display:grid;place-items:center}
 .cardline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.stripebox{border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:8px 0;background:var(--paper)}
-.stripebox .srow{display:flex;justify-content:space-between;gap:10px;font-family:"Archivo";font-size:13.5px;padding:3px 0}
-.stripebox .srow.total{border-top:1px solid var(--line);margin-top:4px;padding-top:7px;font-weight:700}
 .overridegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .billbanner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;
   border:1px solid var(--flag);border-left-width:5px;border-radius:6px;background:var(--card);
@@ -1054,9 +1045,6 @@ td.ccell{text-align:center}
 .inithead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:15px}
 .xlink{background:none;border:0;padding:0 2px;cursor:pointer;font-family:"Archivo";font-size:12.5px;color:var(--spruce);text-decoration:underline}
 .execfilter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 14px}
-.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
-.statcell{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
-.statcell .v{font-family:"Archivo";font-size:22px;font-weight:700}
 .history{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
 .histline{padding:2px 0}
 .sessitems{margin-top:18px}
@@ -1082,7 +1070,6 @@ td.ccell{text-align:center}
 .mtable .s{font-family:"Archivo";font-size:12px;color:var(--muted)}
 .xlink.strong{font-family:inherit;font-size:15px;color:var(--ink);text-decoration:none;text-align:left}
 .xlink.strong:hover{text-decoration:underline}
-.rpgroup{font-family:"Archivo";font-size:13px;font-weight:700;margin:18px 0 0;color:var(--spruce)}
 /* Periods, measures grid, rock codes (R8.2) */
 .periodbar{display:flex;flex-direction:column;gap:8px;margin:0 0 4px}
 .periodbar .execfilter{margin:10px 0 6px}
@@ -1119,12 +1106,7 @@ span.codecell{cursor:default}
 .statechip.tone-bad{color:var(--flag);border-color:currentColor}
 .statechip.tone-done{color:var(--spruce);border-color:currentColor}
 .statechip.tone-muted{opacity:.75}
-.initrow td{background:var(--paper);font-size:14.5px}
 .rockname{padding-left:18px !important}
-.rockchip{display:block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:none;border:0;border-left:3px solid var(--line);padding:1px 6px;margin:2px 0;font-size:13px;cursor:pointer;color:var(--ink)}
-.rockchip.tone-good{border-left-color:var(--ok)} .rockchip.tone-warn{border-left-color:#B07A1E} .rockchip.tone-bad{border-left-color:var(--flag)} .rockchip.tone-done{border-left-color:var(--spruce)}
-.initline{font-size:13.5px;white-space:normal;max-width:220px}
-.initline.muted{color:var(--muted)}
 .rollup{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px}
 .themeoutcome{margin:4px 0;font-size:15px}
 .msline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)}
@@ -1168,7 +1150,6 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .pillbtn{background:none;cursor:pointer}
 .pillbtn:hover{text-decoration:underline}
 .barbtns{margin-left:auto;display:flex;gap:8px;align-items:center}
-.renamebtn{margin-left:8px;font-size:12px;font-weight:400}
 .renameform{display:flex;gap:6px;align-items:center}
 .closehint{margin:6px 0 0}
 .statechip.st-warn{color:#B07A1E;border-color:currentColor}
@@ -1206,7 +1187,6 @@ img.milesmark{object-fit:cover;background:none;vertical-align:middle;display:inl
 img.milesmark.big{width:28px;height:28px;margin-right:8px}
 .milestitle{display:flex;align-items:center}
 .rowlink.decision{color:var(--t-system, #2F5F8E)}
-.statesel{padding:2px 6px;font-size:12px;min-width:96px}
 .codesel.faux.wide{width:auto;min-width:30px;padding:2px 8px;font-weight:600}
 .codesel.faux.sp-working{color:#B07A1E;border-color:#B07A1E}
 .codesel.faux.sp-solved,.codesel.faux.sp-done{color:var(--ok);border-color:var(--ok)}
@@ -1304,8 +1284,6 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .duecell{width:128px;padding:2px 6px;font-size:12.5px}
 .sessionrun{margin-top:10px}
 .sessionrun li.notrun span:first-child{color:var(--muted)}
-.statbtn{font:inherit;text-align:left;cursor:pointer;color:inherit}
-.statbtn[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .itemrow .codepick{margin-right:4px}
 .runtime{color:var(--muted)} .recaphead{margin:16px 0 4px}
 
@@ -1449,7 +1427,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .row.wrap{flex-wrap:wrap}
 .rowextra{flex-basis:100%}
 .noticebody{padding:8px 0 2px;border-top:1px dashed var(--line)}
-.teamcapture{margin-top:8px}
 /* A rhythm's next session */
 .nextsession{border:1px solid var(--line);border-radius:12px;padding:12px 15px;background:var(--card)}
 .nextrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
@@ -1466,8 +1443,7 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .teamfaces{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 0 16px}
 .teamfaces .meta{margin-left:6px}
 .sectionhead .note.caprow{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;white-space:normal}
-.linkbtn.sysname{text-decoration:none;color:inherit}
-.linkbtn.sysname:hover,.placement .ph .psys.linkbtn:hover{text-decoration:underline}
+.placement .ph .psys.linkbtn:hover{text-decoration:underline}
 .raterecap .rate10{margin:6px 0 10px}
 .raterecap h4{margin:14px 0 6px}
 .tablefilters select.field.inline{max-width:240px}
@@ -1478,3 +1454,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .mailpreview iframe{width:100%;height:340px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:4px}
 .asyncanswer{margin:14px 0 6px}
 .asyncanswer textarea{width:100%}
+/* Who an email goes to: one pop-up shape for stories, recognition, awards and async runs. */
+.recipadd{margin-top:8px;align-items:center}
+.recipadd .picker{flex:1 1 240px}

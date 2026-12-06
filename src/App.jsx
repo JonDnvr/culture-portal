@@ -285,13 +285,22 @@ function App() {
   }, [org]);
 
   useEffect(() => { load(); }, [load]);
-  // A session going live, or ending, anywhere in the org shows without a reload.
+  // A session going live, opening, ending or closing anywhere in the org shows
+  // without a reload. Only a change of status reloads: a live session's row
+  // also changes each time its facilitator moves a block, and that needn't
+  // send every open portal back for the org's lists.
+  const seenStatus = useRef({});
   useEffect(() => {
     if (!org) return undefined;
     let t = null;
     let n = null;
+    seenStatus.current = {};
     const stop = subscribeOrgLive(org.id, (row) => {
-      if (row && ['live', 'open', 'closed'].includes(row.status)) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
+      if (!row?.id) return;
+      const was = seenStatus.current[row.id];
+      seenStatus.current[row.id] = row.status ?? null;
+      if (was === (row.status ?? null)) return;
+      if (['live', 'open', 'closed'].includes(row.status) || was) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
     }, () => {
       clearTimeout(n);
       n = setTimeout(() => listItems(org.id).then((items) => setData((d) => ({ ...d, items }))).catch(() => {}), 600);
