@@ -7,6 +7,7 @@ import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink } from '../compone
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
+import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
 import { ItemRow, ItemDialog, HistoryLine, labelsFor, personName } from '../components/items.jsx';
@@ -15,6 +16,7 @@ import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
 import { dropRitual, RitualForm, RecordIteration, PlacementForm, dropPlacement, agendaOf, fmtClock } from './Cadence.jsx';
 import { filterOf } from '../components/FilterView.jsx';
+import { useRecent } from '../components/listTools.jsx';
 
 /** Shared header: the behavior a record belongs to, with its description. */
 function BehaviorHeader({ behavior: given, ctx }) {
@@ -32,6 +34,20 @@ function BehaviorHeader({ behavior: given, ctx }) {
       <button className="btn ghost small" onClick={() => ctx.openBehavior(behavior.id)}>
         Open the full {ctx.term.one}
       </button>
+    </div>
+  );
+}
+
+/** A story about the Purpose, the Vision, a value or a theme, in place of a behavior. */
+function TieHeader({ ctx, story }) {
+  const a = story.tie ? storyAbout(ctx, story) : null;
+  if (!a) return null;
+  return (
+    <div className="recordhead">
+      <div className="kicker">{a.label}</div>
+      <h2 className="recordbehavior">{a.title}</h2>
+      {a.text && <p className="recorddesc">{a.text}</p>}
+      {a.kind === 'theme' && <button className="btn ghost small" onClick={() => ctx.goto('execute')}>Open Execute</button>}
     </div>
   );
 }
@@ -126,6 +142,7 @@ export function StoryPage({ ctx, id }) {
         <RecordTools ctx={ctx} kind="story" row={story} reload={reload} />
       </div>
       <BehaviorHeader behavior={story.behavior} ctx={ctx} />
+      <TieHeader ctx={ctx} story={story} />
       <p className="byline who2">
         <Avatar person={findPerson(ctx.people, { id: story.author_id, name: story.author_name })} name={story.author_name} size={24} />
         {story.author_name} &nbsp;/&nbsp; {when(story.created_at)}
@@ -464,6 +481,36 @@ function SessionItems({ ctx, iteration }) {
     </div>
   );
 }
+/** A ritual's or placement's recorded runs: the recent window, Older for the rest. */
+function RunList({ ctx, runs, title }) {
+  const recent = useRecent(ctx, runs);
+  return (
+    <section>
+      <div className="sectionhead">
+        <h2>{title}</h2><span className="note">{recent.older ? 'Recorded' : `Last ${recent.days} days`} ({recent.shown.length}){recent.box && <> {recent.box}</>}</span>
+      </div>
+      {recent.shown.length ? (
+        <div className="rowlist">
+          {recent.shown.map((r) => (
+            <div key={r.id} className="row">
+              <div>
+                <div className="t">
+                  {new Date(r.held_at).toLocaleDateString()}
+                  {r.parent_id && <> <Tag type="system">in {r.parentSystem?.name ?? 'a system session'}</Tag></>}
+                </div>
+                <div className="s who2">
+                  <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
+                  {r.run_by_name ?? r.recorded_by_name}{r.run_seconds != null ? ` · ran ${fmtClock(r.run_seconds)}` : ''}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
+                </div>
+              </div>
+              <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Recap</button>
+            </div>
+          ))}
+        </div>
+      ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet, or not recorded.'}</div>}
+    </section>
+  );
+}
 
 export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const [ritual, reload] = useRecord(getRitual, id);
@@ -525,30 +572,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         </div>
       )}
 
-      <section>
-        <div className="sectionhead">
-          <h2>Iterations</h2><span className="note">Recorded ({runs.length})</span>
-        </div>
-        {runs.length ? (
-          <div className="rowlist">
-            {runs.map((r) => (
-              <div key={r.id} className="row">
-                <div>
-                  <div className="t">
-                    {new Date(r.held_at).toLocaleDateString()}
-                    {r.parent_id && <> <Tag type="system">in {r.parentSystem?.name ?? 'a system session'}</Tag></>}
-                  </div>
-                  <div className="s who2">
-                    <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.run_by_name ?? r.recorded_by_name}{r.run_seconds != null ? ` · ran ${fmtClock(r.run_seconds)}` : ''}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
-                  </div>
-                </div>
-                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Recap</button>
-              </div>
-            ))}
-          </div>
-        ) : <div className="empty">Not run yet, or not recorded.</div>}
-      </section>
+      <RunList ctx={ctx} runs={runs} title="Iterations" />
       {practicing && (
         <RecordIteration ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual}
           readFor={ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : (ritual.behaviors ?? []).map((b) => b.id)}
@@ -610,28 +634,7 @@ export function PlacementPage({ ctx, id }) {
         {p.template ? <pre>{p.template}</pre> : <p className="quiet">No template written yet.{ctx.canEdit ? ' Use Edit to add one.' : ''}</p>}
       </div>
 
-      <section>
-        <div className="sectionhead"><h2>Runs</h2><span className="note">Recorded ({runs.length})</span></div>
-        {runs.length ? (
-          <div className="rowlist">
-            {runs.map((r) => (
-              <div key={r.id} className="row">
-                <div>
-                  <div className="t">
-                    {new Date(r.held_at).toLocaleDateString()}
-                    {r.parent_id && <> <Tag type="system">in {r.parentSystem?.name ?? 'a system session'}</Tag></>}
-                  </div>
-                  <div className="s who2">
-                    <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                    {r.run_by_name ?? r.recorded_by_name}{r.run_seconds != null ? ` · ran ${fmtClock(r.run_seconds)}` : ''}{r.notes ? ` / ${plainText(r.notes).slice(0, 80)}` : ''}
-                  </div>
-                </div>
-                <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', r.id)}>Recap</button>
-              </div>
-            ))}
-          </div>
-        ) : <div className="empty">Not run yet, or not recorded.</div>}
-      </section>
+      <RunList ctx={ctx} runs={runs} title="Runs" />
 
       {modal === 'run' && (
         <RecordIteration ctx={ctx} system={sys} placement={p} readFor={[b.id]}

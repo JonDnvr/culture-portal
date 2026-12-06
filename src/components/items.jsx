@@ -341,7 +341,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
       <label className="fl">{f.kind === 'issue' ? 'Description' : 'Details'}, optional</label>
       <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}
-        placeholder={f.kind === 'issue' ? 'The decision in one sentence, what you have tried, what you think, what you want from the group' : ''} />
+        placeholder={f.kind === 'issue' ? "Detailed description, ideal outcome, impact it's having (time, money, relationships, morale), background info, what's been tried, solutions considering, obstacles, how to evaluate options." : ''} />
       {f.kind === 'decision' && <p className="meta">Say why, and the options set aside.</p>}
 
       {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}

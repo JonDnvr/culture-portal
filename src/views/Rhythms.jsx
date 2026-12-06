@@ -6,6 +6,7 @@ import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.
 import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
+import { useRecent } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 
@@ -191,6 +192,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const agenda = sys ? agendaOf(ctx, sys.id).filter((x) => !x.ritual.archived) : [];
   const lead = (x) => r.leads.find((l) => l.ritual_id === x.ritual.id && l.part === x.part);
   const sessions = sessionsOf(ctx, r).sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
+  const pastShown = useRecent(ctx, sessions);
   const ids = new Set(sessions.map((s) => s.id));
   const raised = (ctx.items ?? []).filter((i) => ids.has(i.source_iteration_id));
   const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
@@ -316,8 +318,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                           <span className="sendrow">
                             {s && <span className="meta">Sent {fmtDate(String(s.sent_at).slice(0, 10))} to {s.recipients}</span>}
                             {ctx.org.rhythm_emails_enabled && <button className="btn ghost small" onClick={() => email(x, 'send')}>{s ? 'Send again' : 'Send now'}</button>}
-                            <button className="linkbtn2" onClick={() => email(x, 'preview')}>Preview</button>
-                            <button className="linkbtn2" onClick={() => email(x, 'test')}>Send me a test</button>
+                            {ctx.canEdit && <button className="linkbtn2" onClick={() => email(x, 'preview')}>Preview</button>}
+                            {ctx.canEdit && <button className="linkbtn2" onClick={() => email(x, 'test')}>Send me a test</button>}
                           </span>
                         );
                       })()}
@@ -333,10 +335,10 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <div className="sectionhead rhsec"><h3>Items raised ({raised.filter(isOpen).length} open)</h3></div>
       <RaisedItems ctx={ctx} raised={raised} labels={labels} onOpen={setOpenItem} />
 
-      <div className="sectionhead rhsec"><h3>Past Sessions ({sessions.length})</h3></div>
-      {(sessions.length ? (
+      <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
+      {(pastShown.shown.length ? (
         <div className="rowlist">
-          {sessions.map((it) => (
+          {pastShown.shown.map((it) => (
             <div key={it.id} className="row">
               <div>
                 <div className="t">{fmtDate(it.scheduled_for ?? String(it.held_at).slice(0, 10))}</div>
@@ -346,7 +348,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             </div>
           ))}
         </div>
-      ) : <div className="empty">No sessions run yet.</div>)}
+      ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet.'}</div>)}
 
       <div className="sectionhead rhsec"><h3>Attendance</h3></div>
       <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />

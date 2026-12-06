@@ -54,7 +54,8 @@ const RICH_NOTE = { p: 'margin:0 0 8px', ul: 'margin:0 0 8px;padding-left:20px',
 /** One layout for every kind: header, the behavior, the record, the files. */
 function layout(o: {
   accent: string; orgName: string; kicker: string; title: string; subtitle?: string;
-  behavior?: { number: number; title: string; description: string } | null;
+  // A behavior has a number; a story about the Purpose, Vision, a value or a theme has a label.
+  behavior?: { number?: number | null; label?: string; title: string; description: string | null } | null;
   values?: string[]; note?: string | null; body: string; byline: string; links: Link[];
   rich?: boolean; open?: string;
 }) {
@@ -73,8 +74,8 @@ function layout(o: {
   </div>
   ${o.behavior ? `
   <div style="margin:14px 30px 0;padding:12px 16px;background:#F7F8F6;border-left:3px solid ${esc(o.accent)}">
-    <p style="margin:0;font-size:16px"><b style="color:${esc(o.accent)}">${pad(o.behavior.number)}.</b> ${esc(o.behavior.title)}</p>
-    <p style="margin:4px 0 0;font-size:14px;color:#3E4A46">${esc(o.behavior.description)}</p>
+    <p style="margin:0;font-size:16px"><b style="color:${esc(o.accent)}">${o.behavior.number != null ? `${pad(o.behavior.number)}.` : `${esc(o.behavior.label ?? '')}:`}</b> ${esc(o.behavior.title)}</p>
+    ${o.behavior.description ? `<p style="margin:4px 0 0;font-size:14px;color:#3E4A46">${esc(o.behavior.description)}</p>` : ''}
   </div>` : ''}
   <div style="padding:18px 30px 6px">
     ${o.note ? `<div style="font-size:15px;font-style:italic;color:#3E4A46;margin:0 0 14px">${renderRich(o.note, RICH_NOTE)}</div>` : ''}
@@ -144,15 +145,26 @@ Deno.serve(async (req) => {
 
     if (kind === 'story') {
       const { data: s, error } = await asUser.from('stories').select(`
-          id, body, author_name, created_at,
+          id, body, author_name, created_at, tie,
           behaviors ( number, title, description ),
-          organizations ( name, accent ),
+          values_ ( name, description ),
+          themes ( title, description ),
+          organizations ( name, accent, mission, vision ),
           story_attachments ( file_name, storage_path, kind )`)
         .eq('id', id).single();
       if (error || !s) return json({ error: 'Story not found' }, 404);
-      const b = s.behaviors as { number: number; title: string; description: string };
-      const org = s.organizations as { name: string; accent: string };
-      subject = `${org.name}: a story about ${pad(b.number)}. ${b.title}`;
+      const org = s.organizations as { name: string; accent: string; mission: string | null; vision: string | null };
+      const v = s.values_ as { name: string; description: string | null } | null;
+      const t = s.themes as { title: string; description: string | null } | null;
+      // What the story is about: its behavior, or the Purpose, Vision, a value or a theme.
+      const b = s.tie === 'purpose' ? { label: 'Purpose', title: org.mission ?? 'Our purpose', description: null }
+        : s.tie === 'vision' ? { label: 'Vision', title: org.vision ?? 'Our vision', description: null }
+        : s.tie === 'value' && v ? { label: 'Value', title: v.name, description: v.description }
+        : s.tie === 'theme' && t ? { label: 'Theme', title: t.title, description: t.description }
+        : s.behaviors as { number: number; title: string; description: string } | null;
+      const about = !b ? 'a story' : 'number' in b ? `a story about ${pad(b.number)}. ${b.title}`
+        : s.tie === 'purpose' || s.tie === 'vision' ? `a story about our ${b.label.toLowerCase()}` : `a story about ${b.title}`;
+      subject = `${org.name}: ${about}`;
       html = layout({
         accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'A story',
         title: `${s.author_name} shared a story`, behavior: b, note, body: s.body, rich: true, open: `story:${id}`,
