@@ -25,9 +25,11 @@ export default function PersonPicker({
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const input = useRef(null);
-  const all = people ?? pickablePeople(ctx);
+  // Closed, a picker only needs its chosen person; the list is built when it opens
+  // (a table can have one picker per row).
+  const chosen = value ? (people ?? ctx.people ?? []).find((p) => p.user_id === value) ?? (ctx.people ?? []).find((p) => p.user_id === value) : null;
+  const all = open ? (people ?? pickablePeople(ctx)) : [];
   const skip = exclude instanceof Set ? exclude : new Set(exclude ?? []);
-  const chosen = value ? all.find((p) => p.user_id === value) ?? (ctx.people ?? []).find((p) => p.user_id === value) : null;
   const words = q.trim().toLowerCase();
   const list = all.filter((p) => !skip.has(p.user_id) && (!words || `${p.display_name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(words))).slice(0, 30);
   const free = onFree && q.trim() && (!freeTest || freeTest(q.trim())) && !list.some((p) => String(p.email ?? '').toLowerCase() === words) ? q.trim() : null;

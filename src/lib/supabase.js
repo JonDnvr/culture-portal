@@ -1176,11 +1176,6 @@ export async function clearExampleContent(orgId) {
   if (error) throw error;
 }
 
-export async function listOutbox() {
-  // Hosted mode sends real mail, so there is nothing to show here.
-  return [];
-}
-
 /**
  * Everyone in the organization who takes portal email, with their team, for
  * filling a share from a team (R7.2). People who opted out are left off.

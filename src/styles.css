@@ -58,8 +58,6 @@ section{margin-top:36px}
 .tab{font-family:"Archivo";font-size:13px;border:1px solid var(--line);background:var(--card);
   border-radius:4px;padding:7px 13px;cursor:pointer;color:var(--ink-soft)}
 .tab[aria-pressed="true"]{background:var(--spruce);border-color:var(--spruce);color:var(--paper);font-weight:600}
-.filterline{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.filterline .fl2{font-family:"Archivo";font-size:11.5px;color:var(--muted);width:66px;flex:0 0 66px}
 .pill{font-family:"Archivo";font-size:12px;border:1px solid var(--line);background:transparent;
   border-radius:999px;padding:4px 11px;cursor:pointer;color:var(--ink-soft)}
 .pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -169,9 +167,8 @@ tr.flagged td.name{color:var(--flag)}
   main{padding:22px 18px 60px}
   .pagetitle{font-size:28px}
   .weekwrap{grid-template-columns:1fr}
-  .filterline .fl2{width:100%;flex:1 1 100%}
 }
-@media print{.rail,.modalfoot,.btnrow,.notice,.tabs,.filterline{display:none !important}
+@media print{.rail,.modalfoot,.btnrow,.notice,.tabs{display:none !important}
   body{background:#fff}.scrim{position:static;background:none;padding:0}.modal{border:1px solid #999}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
 
@@ -268,7 +265,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 /* --- printed handout --- */
 .handout{display:none}
 @media print{
-  .rail,.tabs,.filterline,.btnrow,.notice,.pulsecheck,main .view > *:not(.handout){display:none !important}
+  .rail,.tabs,.btnrow,.notice,.pulsecheck,main .view > *:not(.handout){display:none !important}
   body{background:#fff;color:#000;font-size:11pt}
   main{padding:0}
   .handout{display:block;max-width:none}
@@ -311,8 +308,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 
 /* --- filters get room to breathe --- */
 .filters{margin-bottom:26px}
-.filterline{margin-bottom:8px}
-.filterline + section,.filters + section{margin-top:10px}
+.filters + section{margin-top:10px}
 
 /* --- this week --- */
 .bigq{font-size:19px;line-height:1.5;margin:0}
@@ -339,7 +335,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   section{margin-top:26px}
   .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;padding-bottom:4px}
   .tab{flex:0 0 auto;white-space:nowrap}
-  .filterline{align-items:flex-start}
   .field.inline{width:100%}
   .sectionhead{flex-direction:column;align-items:flex-start;gap:8px}
   .tworow{grid-template-columns:1fr}
@@ -778,7 +773,6 @@ html,body{overflow-x:clip;max-width:100%}
   main{padding:22px 20px 60px}
   .pagetitle{font-size:29px}
   .weekwrap{grid-template-columns:1fr}
-  .filterline .fl2{width:100%;flex:1 1 100%}
 }
 
 /* --- the organization's logo in place of the initials block --- */
@@ -1275,7 +1269,7 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .sysgroup > .btnrow{margin-top:10px}
 
 /* Lists: owners and due dates in place; session records */
-.codesel.ownerbox{min-width:76px;text-align:left;font-weight:500}
+
 .duecell{width:128px;padding:2px 6px;font-size:12.5px}
 .sessionrun{margin-top:10px}
 .sessionrun li.notrun span:first-child{color:var(--muted)}
@@ -1417,8 +1411,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .addpeople{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}
 .addpeoplehead{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .addpeoplehead input{flex:1}
-.whopick{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
-.whopick .whochip:hover{border-color:var(--accent);color:var(--ink)}
 .row.wrap{flex-wrap:wrap}
 .rowextra{flex-basis:100%}
 .noticebody{padding:8px 0 2px;border-top:1px dashed var(--line)}
