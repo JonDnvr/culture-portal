@@ -113,7 +113,9 @@ const sessionDay = (it) => it.scheduled_for ?? String(it.held_at ?? '').slice(0,
 export function heldStreak(r, sessions) {
   if (!r || r.repeats === 'none') return 0;
   const today = todayISO();
-  const held = new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id).map(sessionDay));
+  // An async run counts once at least half the people it was for responded.
+  const held = new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id && s.status !== 'open'
+    && !(s.async_invited && (s.async_responded ?? 0) * 2 < s.async_invited)).map(sessionDay));
   const from = r.starts_on ?? today;
   const dates = occurrences(r, from, today).reverse();
   let n = 0;

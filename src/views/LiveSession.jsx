@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Tag, useToast, confirmAction } from '../components/ui.jsx';
-import RitualScreen from '../components/FilterView.jsx';
+import { Avatar, Tag, useToast, confirmAction, Modal } from '../components/ui.jsx';
+import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
 import { saveItem } from '../lib/execute.js';
@@ -9,7 +9,7 @@ import { Rich } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 
@@ -38,6 +38,21 @@ export async function goLive(ctx, { system = null, ritual = null, rhythm = null,
   return row;
 }
 
+/**
+ * Start an async run: open until `until` for whoever it's for, answered on
+ * each person's own time. Returns the session; the caller emails it.
+ */
+export async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null }) {
+  const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => ({ ...b, behavior_ids: liveCredit(ctx, [b]) }));
+  const team = teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null;
+  const audience = liveAudience(ctx, { rhythm_id: rhythm?.id ?? null, team_id: team, recorded_by: ctx.userId });
+  return startAsync(ctx.org.id, {
+    systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null, scheduledFor: rhythm ? date : null,
+    teamId: team, blocks, behaviorIds: liveCredit(ctx, blocks), until, note,
+    invited: audience ? audience.size : (ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false).length
+  });
+}
+
 /** The behaviors a live session credits: each ritual's, and this week's for the weekly practice. */
 export function liveCredit(ctx, blocks) {
   const ids = new Set();
@@ -56,6 +71,11 @@ export function liveCredit(ctx, blocks) {
  * shows on every screen. Joining marks you in the room. Rating and recap is a
  * ritual on the agenda like any other; ending the session opens the recap on
  * every screen.
+ *
+ * An async run (status open) uses the same screen on each person's own time:
+ * anyone moves through the rituals, answers each one, adds items, rates it
+ * and says they're done. It closes at its deadline, or when its facilitator
+ * closes it.
  */
 export default function LiveSession({ ctx, iterationId, onClose }) {
   const toast = useToast();
@@ -70,6 +90,9 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const [shown, setShown] = useState([]);        // everyone's numbers, once revealed
   const [adding, setAdding] = useState(false);
   const [rateErr, setRateErr] = useState(null);   // stays beside the button until the next try
+  const [answers, setAnswers] = useState([]);     // async: everyone's answers, by ritual
+  const [draft, setDraft] = useState({});         // async: yours, by ritual, until saved
+  const loadAnswers = () => listAnswers(iterationId).then(setAnswers).catch(() => {});
   const itemsTimer = useRef(null);
 
   const loadRoom = async () => {
@@ -90,13 +113,15 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
         await joinLive(iterationId, late).catch(() => {});
       }
       await loadRoom();
+      if (row?.status === 'open' || row?.async_until) loadAnswers();
     })();
     const stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
       onSession: (row) => { if (row?.id) setIt(row); },
       onRoom: () => { loadRoom(); },
       // Items change often in a session; one refetch after a quiet moment.
       onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
-      onPresence: (ids) => setOnline(ids)
+      onPresence: (ids) => setOnline(ids),
+      onAnswers: () => loadAnswers()
     });
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { live = false; stop(); clearInterval(tick); clearTimeout(itemsTimer.current); };
@@ -109,10 +134,13 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const blocks = (it?.live_blocks ?? []).map((b) => ({ ...b, ritual: ritualOf(b.ritual_id) })).filter((b) => b.ritual);
   const isLead = !!it && (it.recorded_by === ctx.userId || it.run_by === ctx.userId || ctx.canEdit
     || (rhythm && (ctx.canEdit || (ctx.canLead && (rhythm.created_by === ctx.userId || rhythm.facilitator_id === ctx.userId)))));
-  const current = it?.current_block ?? null;
+  const isAsync = it?.status === 'open';
+  // Async, nobody leads the agenda: each person is on the ritual they picked.
+  const current = isAsync ? (look ?? blocks[0]?.ritual_id ?? null) : it?.current_block ?? null;
   const viewing = look ?? current;
   const block = blocks.find((b) => b.ritual_id === viewing) ?? blocks[0];
   const idx = blocks.findIndex((b) => b.ritual_id === current);
+  const until = it?.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
   const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
@@ -123,8 +151,10 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
-  // While it's live, what Miles adds belongs to it.
-  useEffect(() => (it?.id && it.status === 'live' ? setActiveSession({ id: it.id }) : undefined), [it?.id, it?.status]);
+  const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
+  const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
+  // While it's live or open, what Miles adds belongs to it.
+  useEffect(() => (it?.id && ['live', 'open'].includes(it.status) ? setActiveSession({ id: it.id }) : undefined), [it?.id, it?.status]);
   // Once it ends, everyone lands on the recap.
   useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
 
@@ -166,6 +196,20 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
       }
     } catch (e) { toast(e.message); }
   };
+  const closeNow = async () => {
+    if (!(await confirmAction({ title: 'Close it now?', body: `It closes for everyone and the recap is made from the answers so far: ${answered.size} of ${invited.length || answered.size} responded.`, action: 'Close it', danger: false }))) return;
+    try { if (ratings.length) await closeRating(it.id).catch(() => {}); await closeAsync(it.id); } catch (e) { toast(e.message); }
+  };
+  const done = async () => {
+    try { await joinLive(it.id, false); await loadRoom(); toast("Thanks. You're marked as done; you can still change your answers until it closes."); } catch (e) { toast(e.message); }
+  };
+  const save = async (rid) => {
+    const text = draft[rid] ?? '';
+    try { await saveAnswer(it.id, rid, text); setDraft((d) => { const n = { ...d }; delete n[rid]; return n; }); await loadAnswers(); toast(text.trim() ? 'Answer saved.' : 'Answer taken off.'); }
+    catch (e) { toast(e.message); }
+  };
+  const go = (d) => { const to = blocks[idx + d]; if (to) setLook(to.ritual_id); };
+
   // Anything added here points back to the session.
   const onAdded = async (x) => {
     setAdded((a) => [...a, x]);
@@ -183,19 +227,21 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">
-        {ended ? <Tag>Ended</Tag> : <span className="livedot">Live</span>}
+        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">Live</span>}
         <b>{title}</b>
         <span className="meta">{new Date(it.started_at ?? it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{system && rhythm ? ` · ${system.name}` : ''}</span>
-        <span className={plannedMin && sessionSecs > plannedMin * 60 ? 'liveclock over' : 'liveclock'} title="Session time">
-          {fmtClock(ended ? it.run_seconds ?? sessionSecs : sessionSecs)}{plannedMin ? ` / ${plannedMin} min` : ''}
-        </span>
+        {!isAsync && (
+          <span className={plannedMin && sessionSecs > plannedMin * 60 ? 'liveclock over' : 'liveclock'} title="Session time">
+            {fmtClock(ended ? it.run_seconds ?? sessionSecs : sessionSecs)}{plannedMin ? ` / ${plannedMin} min` : ''}
+          </span>
+        )}
         <span className="people liveppl" title="In the room">
           {inRoom.map((p) => (
             <span key={p.user_id} className={online.includes(p.user_id) ? 'on' : 'off'}>
               <Avatar person={ctx.people.find((x) => x.user_id === p.user_id)} name={nameOf(p.user_id)} size={24} />
             </span>
           ))}
-          <span className="meta">{inRoom.length} here</span>
+          <span className="meta">{isAsync ? `${answered.size} of ${invited.length || answered.size} responded` : `${inRoom.length} here`}</span>
         </span>
         <button className="btn ghost small" onClick={onClose}>{ended ? 'Close' : 'Leave'}</button>
       </div>
@@ -207,25 +253,25 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
             {blocks.map((b, i) => (
               <li key={b.ritual_id} className={[b.ritual_id === current ? 'cur' : '', b.ritual_id === viewing && b.ritual_id !== current ? 'look' : '', b.skipped ? 'skip' : ''].join(' ')}>
                 <button type="button" className="liveblock" disabled={ended}
-                  onClick={() => (isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id))}>
+                  onClick={() => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id))}>
                   <span className="n">{i + 1}</span>
                   <span className="nm">{b.ritual.name}{b.added && <span className="meta"> · added</span>}</span>
-                  <span className="mins">{b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
+                  <span className="mins">{isAsync ? (answers.some((a) => a.ritual_id === b.ritual_id && a.user_id === ctx.userId) ? '✓' : '') : b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
                 </button>
-                {isLead && !ended && <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button>}
+                {isLead && !ended && !isAsync && <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button>}
               </li>
             ))}
           </ol>
-          {isLead && !ended && (adding ? (
+          {isLead && !ended && !isAsync && (adding ? (
             <select className="field inline" value="" aria-label="Add a ritual for this run" onChange={(e) => addBlock(e.target.value)}>
               <option value="">Add a ritual…</option>
               {[...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))
                 .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           ) : <button type="button" className="btn ghost small" onClick={() => setAdding(true)}>Add a ritual</button>)}
-          <p className="meta" style={{ marginTop: 10 }}>{isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
+          <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
-          <div className="partlabel" style={{ marginTop: 16 }}>Who's here</div>
+          <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
           {isLead && !ended && (inviting ? (
             <select className="field inline" value="" aria-label="Invite someone to this session" onChange={(e) => { if (e.target.value) invite(e.target.value); setInviting(false); }}>
               <option value="">Invite someone…</option>
@@ -234,7 +280,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
                 .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
             </select>
           ) : <button type="button" className="btn ghost small" onClick={() => setInviting(true)}>Invite someone</button>)}
-          {isLead && !ended && <p className="meta">Whoever you invite sees it is live at the top of the portal and can join.</p>}
+          {isLead && !ended && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
           <ul className="liveroom">
             {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
               const st = room.find((p) => p.user_id === uid)?.status;
@@ -242,7 +288,7 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
                 <li key={uid}>
                   <span className={online.includes(uid) ? 'dot on' : 'dot'} aria-hidden="true" />
                   {nameOf(uid)}
-                  {isLead ? (
+                  {isAsync ? <span className="meta"> · {inRoom.some((p) => p.user_id === uid) ? 'Done' : answered.has(uid) ? 'Answering' : 'Not yet'}</span> : isLead ? (
                     <select className="field inline mini" value={st ?? ''} aria-label={`${nameOf(uid)}: attendance`}
                       onChange={(e) => setRoomStatus(it.id, uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
                       <option value="" disabled>Not here</option>
@@ -261,21 +307,51 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
             <>
               <div className="liveblockhead">
                 <div>
-                  <div className="partlabel">{viewing === current ? `Now · block ${idx + 1} of ${blocks.length}` : 'Looking ahead'}</div>
+                  <div className="partlabel">{isAsync ? `Ritual ${idx + 1} of ${blocks.length}` : viewing === current ? `Now · block ${idx + 1} of ${blocks.length}` : 'Looking ahead'}</div>
                   <h2>{block.ritual.name}</h2>
                 </div>
-                {viewing === current && (
+                {viewing === current && !isAsync && (
                   <span className={block.min && blockSecs > block.min * 60 ? 'liveclock over' : 'liveclock'} title="Block time">
                     {fmtClock(blockSecs)}{block.min ? ` / ${block.min} min` : ''}
                   </span>
                 )}
-                {look && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
+                {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
-              <RitualScreen ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+              <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+                onNotes={isAsync ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
                 live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
+              {isAsync && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
+                const all = answers.filter((a) => a.ritual_id === block.ritual_id);
+                const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
+                const val = draft[block.ritual_id] ?? mineNow;
+                return (
+                  <div className="asyncanswer">
+                    <label className="fl" htmlFor="as-answer">Your answer</label>
+                    <textarea id="as-answer" rows={4} value={val} onChange={(e) => setDraft((d) => ({ ...d, [block.ritual_id]: e.target.value }))}
+                      placeholder="What you'd say if you were in the room" />
+                    <div className="btnrow">
+                      <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : 'Save my answer'}</button>
+                    </div>
+                    {all.length > 0 && (
+                      <>
+                        <div className="partlabel" style={{ marginTop: 12 }}>Answers so far ({all.length})</div>
+                        <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
               <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />
-              {isLead && (
+              {isAsync && (
+                <div className="btnrow livectl">
+                  <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
+                  <button className="btn ghost" onClick={() => go(1)} disabled={idx >= blocks.length - 1}>Next</button>
+                  {!iAmDone && <button className="btn" onClick={done}>I'm done</button>}
+                  {isLead && <button className="btn ghost danger" style={{ marginLeft: 'auto' }} onClick={closeNow}>Close it now</button>}
+                </div>
+              )}
+              {isLead && !isAsync && (
                 <div className="btnrow livectl">
                   <button className="btn ghost" onClick={() => step(-1)} disabled={idx <= 0}>Back</button>
                   <button className="btn" onClick={() => step(1)} disabled={idx >= blocks.filter((b) => !b.skipped).length - 1}>Next block</button>
@@ -324,5 +400,53 @@ function LastSession({ ctx, it }) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Run it on everyone's own time: pick when it closes and add a note. It opens
+ * at once for whoever it's for (they see it at the top of the portal), and
+ * with rhythm emails on, each of them gets an email with the link.
+ */
+export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, date = null, teamId = null, onClose }) {
+  const toast = useToast();
+  const local = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+  const [until, setUntil] = useState(() => {
+    const t = rhythm?.ends_at ?? rhythm?.starts_at;
+    const at = date && t ? new Date(`${date}T${String(t).slice(0, 5)}`) : null;
+    return local(at && at > new Date(Date.now() + 3600000) ? at : Date.now() + 24 * 3600000);
+  });
+  const [note, setNote] = useState('');
+  const emailsOn = !!ctx.org.rhythm_emails_enabled;
+  const [email, setEmail] = useState(emailsOn);
+  const [busy, setBusy] = useState(false);
+  const name = rhythm?.name ?? system?.name ?? ritual?.name ?? 'This session';
+  const team = (ctx.teams ?? []).find((t) => t.id === (teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null)));
+  const forWords = rhythm ? `${rhythm.name}'s people` : team ? `everyone on ${team.name}` : 'whoever you invite once it opens';
+  const go = async () => {
+    if (new Date(until) <= new Date()) return toast('Pick a time to close it that is still to come.');
+    setBusy(true);
+    try {
+      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId, until: new Date(until).toISOString(), note });
+      let sent = null;
+      if (email && emailsOn) {
+        sent = await sendRhythmEmail({ asyncId: row.id }).catch((e) => { toast(e.message); return null; });
+      }
+      toast(sent?.sent ? `Open, and emailed to ${sent.sent} ${sent.sent === 1 ? 'person' : 'people'}.` : 'Open. They see it at the top of the portal.');
+      onClose(); ctx.openLive(row.id);
+    } catch (e) { toast(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title={`Run ${name} on everyone's own time`} onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open it'}</button></>}>
+      <p className="meta">It opens now for {forWords}. Each person answers its rituals, adds items and rates it in the portal, then says they're done. It closes at the time below, or when you close it, and counts as held if at least half respond.</p>
+      <label className="fl" htmlFor="as-until">It closes</label>
+      <input id="as-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
+      <label className="fl" htmlFor="as-note">A note at the top, optional</label>
+      <textarea id="as-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short week, so we're doing this one on our own time. Please answer by Thursday noon." />
+      {emailsOn
+        ? <label className="checkrow"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /><span>Email it to them now, with the link</span></label>
+        : <p className="meta">Rhythm emails are off for {ctx.org.name}, so nobody is emailed; they see it at the top of the portal.</p>}
+    </Modal>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers
 } from '../lib/api.js';
 import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
@@ -240,6 +240,7 @@ export function IterationPage({ ctx, id }) {
         </div>
       )}
       <SessionItems ctx={ctx} iteration={it} />
+      {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
       <h4 className="recaphead">Notes</h4>
       {it.notes
         ? <Rich text={it.notes} className="recordbody" />
@@ -247,6 +248,37 @@ export function IterationPage({ ctx, id }) {
       <Attachments files={it.attachments ?? []} />
       <SessionRatings ctx={ctx} it={it} />
     </article>
+  );
+}
+
+/**
+ * An async run's answers, ritual by ritual, and how many responded: it counts
+ * as held when at least half the people it was for did.
+ */
+function SessionAnswers({ ctx, it }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { listAnswers(it.id).then(setRows).catch(() => setRows([])); }, [it.id]);
+  const rituals = (it.live_blocks ?? []).map((b) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === b.ritual_id)).filter(Boolean);
+  const closed = it.status === 'closed';
+  return (
+    <>
+      <h4 className="recaphead">Answers</h4>
+      <p className="meta">
+        Run on everyone's own time, {closed ? `closed ${when(it.ended_at ?? it.async_until)}` : `open until ${when(it.async_until)}`}.
+        {it.async_invited ? ` ${it.async_responded ?? new Set(rows.map((r) => r.user_id)).size} of ${it.async_invited} responded${closed && (it.async_responded ?? 0) * 2 < it.async_invited ? ', fewer than half, so it does not count as held' : ''}.` : ''}
+      </p>
+      {rituals.map((r) => {
+        const mine = rows.filter((a) => a.ritual_id === r.id);
+        if (!mine.length) return null;
+        return (
+          <div key={r.id} className="block">
+            <h4>{r.name}</h4>
+            <ul className="plainlist">{mine.map((a) => <li key={a.user_id}><b>{personName(ctx, a.user_id)}</b>: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
+          </div>
+        );
+      })}
+      {!rows.length && <p className="quiet">Nobody answered.</p>}
+    </>
   );
 }
 
