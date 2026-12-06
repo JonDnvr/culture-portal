@@ -1759,7 +1759,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const teamId = initial ? (initial.team_id ?? '') : rhythmIn ? (rhythmIn.team_id ?? '') : (teamFor ?? myTeamId ?? '');
   // Any run outside a rhythm (Start now, Practice It, Run a Session) says who was
   // there: the whole org, teams and people, any mix. A rhythm's session has its room.
-  const askWho = !!(ritual || system) && !initial?.parent_id && !parentSession && !rhythmIn && !initial?.rhythm_id;
+  const askWhoAny = !!(ritual || system) && !initial?.parent_id && !parentSession && !rhythmIn && !initial?.rhythm_id;
   const membersOf = (tid) => (ctx.teamMembers ?? []).filter((m) => m.team_id === tid && !m.left_on).map((m) => m.user_id);
   const [practiced, setPracticed] = useState(() => {
     if (initial && (initial.practiced_org || initial.practiced_team_ids?.length || initial.practiced_user_ids?.length)) {
@@ -1796,15 +1796,20 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
   const [weekPick, setWeekPick] = useState({});
   // Who led it; whoever saves it is the recorder.
   const [runBy, setRunBy] = useState(initial ? (initial.run_by ?? initial.recorded_by ?? '') : (rhythm?.facilitator_id ?? ctx.userId ?? ''));
-  // Who was invited (the rhythm's attendees) and who was in the room.
-  const withPeople = !!system && !!rhythm;
-  const [room, setRoom] = useState(() => (withPeople ? Object.fromEntries((rhythm.people ?? []).map((p) => [p.user_id, 'present'])) : {}));
+  // Who was invited and who was in the room: a rhythm's session has its people
+  // (its team's, or the ones it names); a run started from a team has the team's.
+  const teamRoster = !rhythm && !inSession && !parentSession && (teamFor || initial?.team_id) ? (teamFor || initial.team_id) : null;
+  const rosterIds = system && rhythm ? (rhythm.audience === 'team' && rhythm.team_id ? membersOf(rhythm.team_id) : (rhythm.people ?? []).map((p) => p.user_id))
+    : teamRoster ? membersOf(teamRoster) : [];
+  const withPeople = rosterIds.length > 0;
+  const rosterName = rhythm?.name ?? (ctx.teams ?? []).find((t) => t.id === teamRoster)?.name ?? '';
+  const [room, setRoom] = useState(() => Object.fromEntries(rosterIds.map((u) => [u, !initial || !teamRoster || !(initial.practiced_user_ids ?? []).length || initial.practiced_user_ids.includes(u) ? 'present' : 'absent'])));
   const [roomTouched, setRoomTouched] = useState(false);
   useEffect(() => {
     if (!withPeople) return;
     // A new session: anyone who declined that date starts as absent, told us.
     if (!initial) {
-      if (scheduledFor) listRhythmAttendance(rhythm.id, []).then(({ rsvps }) => {
+      if (scheduledFor && rhythm) listRhythmAttendance(rhythm.id, []).then(({ rsvps }) => {
         const no = rsvps.filter((x) => x.on_date === scheduledFor && x.response === 'declined').map((x) => x.user_id);
         if (no.length) setRoom((m) => Object.fromEntries(Object.entries(m).map(([u, st]) => [u, no.includes(u) ? 'absent_notice' : st])));
       }).catch(() => {});
@@ -1812,6 +1817,10 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
     }
     listSessionPeople(initial.id).then((rows) => { if (rows.length) setRoom(Object.fromEntries(rows.map((x) => [x.user_id, x.status]))); }).catch(() => {});
   }, []);
+  // From a team, Who's here says who was there: the team, and those in the room.
+  const askWho = askWhoAny && !teamRoster;
+  const inRoomIds = Object.entries(room).filter(([, st]) => IN_ROOM.includes(st)).map(([u]) => u);
+  const who = teamRoster ? { org: false, teams: [teamRoster], people: inRoomIds } : practiced;
   const people = withPeople
     ? { invited: Object.keys(room), room: Object.entries(room).filter(([, st]) => IN_ROOM.includes(st)).map(([u]) => u) }
     : null;
@@ -1926,8 +1935,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         await updateIteration(initial.id, {
           behaviorIds: ids,
           // An included ritual's date and team are its session's; the database keeps them in step.
-          teamId: askWho ? practicedTeam : undefined,
-          practiced: askWho ? practiced : undefined,
+          teamId: teamRoster ? teamRoster : askWho ? practicedTeam : undefined,
+          practiced: askWhoAny ? who : undefined,
           heldAt: inSession ? undefined : new Date(when).toISOString(),
           notes: typed(),
           isDraft: mode === 'published' ? undefined : asDraft, addFiles: files, removeFileIds: removeIds,
@@ -1938,7 +1947,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         await tieItems(initial.id);
       } else {
         const id = await recordIteration(org.id, {
-          ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: askWho ? practicedTeam : (teamId || null), practiced: askWho ? practiced : null,
+          ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamRoster ? teamRoster : askWho ? practicedTeam : (teamId || null), practiced: askWhoAny ? who : null,
           behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
           runSeconds: Math.round(clock.total), runBy: runBy || null, runByName: runBy ? runByName() : null,
           parentId: parentSession?.id ?? null,
@@ -2008,7 +2017,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
 
       {withPeople && (
         <div className="whoshere">
-          <label className="fl">Who's here <span className="meta">· {rhythm.name}{scheduledFor ? `, ${new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span></label>
+          <label className="fl">Who's here <span className="meta">· {rosterName}{scheduledFor ? `, ${new Date(`${scheduledFor}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}</span></label>
           {Object.keys(room).map((u) => (
             <div key={u} className="whorow">
               <span className="grow whoname"><Avatar person={(ctx.people ?? []).find((p) => p.user_id === u)} name={(ctx.people ?? []).find((p) => p.user_id === u)?.display_name} size={24} /> {(ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? 'Someone'}</span>
