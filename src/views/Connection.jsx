@@ -107,7 +107,7 @@ export function Stories({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
-      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => !s.archived).length}
+      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => f.archived || !s.archived).length}
         onClear={Object.assign(() => f.setArchived(false), { extra: f.archived })}
         extra={<><span className="meta">Show</span><Check on={f.archived} set={f.setArchived}>Archived</Check></>} />
 
@@ -217,7 +217,7 @@ function Recognition({ ctx }) {
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
       <FilterBar ctx={ctx} {...f} tools={tools} noun={`recognition: a name, a title, a ${term.one}`}
-        total={activity.recognitions.filter((r) => !r.archived).length + (grants ?? []).filter((g) => !g.archived).length}
+        total={activity.recognitions.filter((r) => f.archived || !r.archived).length + (grants ?? []).filter((g) => f.archived || !g.archived).length}
         onClear={Object.assign(() => { setShows({ recognition: true, award: true }); f.setArchived(false); }, { extra: !shows.recognition || !shows.award || f.archived })}
         extra={<>
           <span className="meta">Show</span>
@@ -682,7 +682,7 @@ function WhatsGood({ ctx }) {
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
       <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
-        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.filter((x) => !x.row?.archived).length}
+        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.filter((x) => shows.archived || !x.row?.archived).length}
         onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true, archived: false }), { extra: !shows.recognition || !shows.story || !shows.award || shows.archived })}
         extra={<>
           <span className="meta">Show</span>

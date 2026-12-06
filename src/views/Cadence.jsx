@@ -220,7 +220,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
         {all.length > 0 && (
           <ListBar q={tq} setQ={setTq} placeholder="Search teams: a name, a person"
             shows={[{ label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
-            shown={teams.length} total={all.filter((t) => !t.archived).length} />
+            shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
         {!all.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Use + Team to start one.' : ''}</div>}
         {all.length > 0 && !teams.length && <div className="empty">No team matches.</div>}
@@ -411,7 +411,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
       {heading}
       <FilterBar ctx={ctx} value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
         category={category} setCategory={setCategory} q={q} setQ={setQ} tools={teamId ? null : tools}
-        noun={teamId ? 'sessions' : 'sessions, coming up and past'} shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => !it.archived && !(it.parent_id && listed.has(it.parent_id))).length}
+        noun={teamId ? 'sessions' : 'sessions, coming up and past'} shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => (shows.archived || !it.archived) && !(it.parent_id && listed.has(it.parent_id))).length}
         onClear={Object.assign(() => setShows(START), { extra: changedShows })}
         extra={
           <>

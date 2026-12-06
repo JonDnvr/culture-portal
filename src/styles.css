@@ -1462,7 +1462,8 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .personpicker .pickface{position:absolute;left:8px;top:50%;transform:translateY(-50%);display:flex;pointer-events:none}
 .personpicker input.haschosen{padding-left:34px}
 .personpicker input.haschosen::placeholder{color:var(--ink);opacity:1}
-.personpicker.compact{min-width:0;width:140px}
+.personpicker.compact{min-width:0;width:112px;max-width:100%}
+.personpicker input.field{width:100%;box-sizing:border-box}
 .personpicker.compact input{font-size:12px;padding:2px 6px}
 .personpicker.compact .pickface{left:5px}
 .personpicker.compact input.haschosen{padding-left:25px}
