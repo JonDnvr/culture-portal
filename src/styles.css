@@ -1468,3 +1468,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .personpicker.compact input.haschosen{padding-left:25px}
 .personpicker .pickerlist{min-width:220px}
 .pickeropt:disabled{opacity:.55;cursor:default}
+/* Session notes on the session screen, kept by whoever leads. */
+.livenotes{margin-top:12px}
+.livenotes textarea{width:100%}

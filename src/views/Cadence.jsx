@@ -268,14 +268,14 @@ function StartNow({ ctx, teamId = null, onClose }) {
   if (own) return <AsyncStart ctx={ctx} system={own.system ?? null} ritual={own.ritual ?? null} teamId={teamId} onClose={onClose} />;
   if (go) {
     return (
-      <RecordIteration ctx={ctx} ritual={go.ritual} system={go.system} teamFor={teamId} readFor={[]}
+      <RecordIteration ctx={ctx} ritual={go.ritual} system={go.system} teamFor={teamId} readFor={[]} record={!!go.record}
         onClose={onClose} onDone={() => { onClose(); ctx.reload(); }} toast={toast} />
     );
   }
-  const start = () => {
+  const start = (record = false) => {
     const [kind, id] = pick.split(':');
-    if (kind === 's') setGo({ system: ctx.systems.find((s) => s.id === id) });
-    if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id) });
+    if (kind === 's') setGo({ system: ctx.systems.find((s) => s.id === id), record });
+    if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id), record });
   };
   const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
   const live = async () => {
@@ -287,16 +287,17 @@ function StartNow({ ctx, teamId = null, onClose }) {
   return (
     <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn ghost" onClick={start} disabled={!pick}>Run It Here</button>
+        <button className="btn ghost" onClick={() => start(false)} disabled={!pick}>Run It Here</button>
         <button className="btn ghost" disabled={!pick} onClick={() => { const [k, id] = pick.split(':'); setOwn(k === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) }); }}>Run Async</button>
         <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
-      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run It Here records it on your screen, and you say who was there. Run Async opens it until a deadline for each person to answer on their own time.</p>
+      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run It Here runs it on the same screen, just for you and whoever you invite, and you mark who was there. Run Async opens it until a deadline for each person to answer on their own time.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
         <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
         <optgroup label="Rituals">{[...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>
       </select>
+      <p className="meta" style={{ marginTop: 10 }}>Already held it without the portal? <button type="button" className="xlink" disabled={!pick} onClick={() => start(true)}>Record a past session</button> with its date and who was there.</p>
     </Modal>
   );
 }
@@ -1758,7 +1759,29 @@ function RunClock({ secs, min, label, small = false }) {
  * Nothing is pre-selected: the person recording says which behaviors the
  * session actually covered.
  */
-export function RecordIteration({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, onClose, onDone, toast }) {
+export function RecordIteration(props) {
+  const { initial = null, record = false, scheduledFor = null } = props;
+  // Run It Here runs on the one session screen (Live mode's), private to you
+  // and whoever you invite. Editing a session, or recording one already held
+  // (a past date, or Record a past session), uses the form.
+  const past = scheduledFor && scheduledFor < todayISO();
+  if (!initial && !record && !past) return <RunHere {...props} />;
+  return <RecordForm {...props} />;
+}
+
+/** Starts Run It Here on the session screen, then gets out of the way. */
+function RunHere({ ctx, ritual, system, rhythm = null, scheduledFor = null, teamFor = null, parentSession = null, suggested = null, onClose, toast }) {
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    goLive(ctx, { system, ritual, rhythm, date: scheduledFor, teamId: teamFor ?? parentSession?.team_id ?? null, here: true, parentId: parentSession?.id ?? null, min: suggested })
+      .catch((e) => toast?.(e.message)).finally(() => onClose?.());
+  }, []);
+  return null;
+}
+
+function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, onClose, onDone, toast }) {
   const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -1887,7 +1910,8 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
 
   // Run time (R9.4): a clock for the whole run, and in a session one for each
   // ritual while it's the one open. Each ritual's suggested minutes come with it.
-  const live = !initial;
+  // The form records or edits a session; running one happens on the session screen.
+  const live = false;
   const [clock] = useState(() => makeRunClock(live));
   const [current, setCurrentState] = useState(null);
   const setCurrent = (id) => { clock.setCurrent(id); setCurrentState(id); };
@@ -1970,7 +1994,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         const id = await recordIteration(org.id, {
           ritualId: ritual?.id ?? null, systemId: system?.id ?? null, teamId: teamRoster ? teamRoster : askWho ? practicedTeam : (teamId || null), practiced: askWhoAny ? who : null,
           behaviorIds: ids, heldAt: new Date(when).toISOString(), notes: typed(), files, isDraft: asDraft,
-          runSeconds: Math.round(clock.total), runBy: runBy || null, runByName: runBy ? runByName() : null,
+          runSeconds: null, runBy: runBy || null, runByName: runBy ? runByName() : null,
           parentId: parentSession?.id ?? null,
           rhythmId: rhythm?.id ?? null, scheduledFor: system && rhythm ? scheduledFor : null
         });
@@ -2016,7 +2040,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
 
   const heading = initial
     ? `${mode === 'draft' ? 'Draft' : 'Edit'}: ${name ?? 'session'}`
-    : `Run It Here: ${name}`;
+    : `Record a session: ${name}`;
 
   return (
     <Modal title={heading} onClose={cancel} asksOnLeave={false} wide

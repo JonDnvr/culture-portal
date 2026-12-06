@@ -40,6 +40,8 @@ export function liveAudience(ctx, it) {
 
 /** Is this live session yours to join: you're in its audience. */
 export const liveForMe = (ctx, it) => {
+  // Run It Here shows only to whoever runs it and whoever they invite.
+  if (it.live_here) return [it.recorded_by, it.run_by, ...(it.live_invites ?? [])].includes(ctx.userId);
   const ids = liveAudience(ctx, it);
   return !ids || ids.has(ctx.userId);
 };

@@ -10,7 +10,7 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -50,12 +50,12 @@ export function liveBlocksFor(ctx, { system = null, ritual = null }) {
  * Start a live session and open it: a system or one ritual, for a rhythm's
  * date, for a team, or on its own (then only whoever is invited sees it).
  */
-export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null }) {
-  const blocks = liveBlocksFor(ctx, { system, ritual });
+export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null }) {
+  const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => (min && ritual ? { ...b, min } : b));
   const row = await startLive(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
     scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-    blocks, behaviorIds: liveCredit(ctx, blocks)
+    blocks, behaviorIds: liveCredit(ctx, blocks), here, parentId
   });
   ctx.openLive(row.id);
   return row;
@@ -181,6 +181,17 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const blockSecs = () => (it?.block_started_at ? (Date.now() - new Date(it.block_started_at).getTime()) / 1000 : 0);
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
+  // Session notes: whoever leads keeps them, as Run It Here's notes were; they go on the recap.
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notes, setNotes] = useState('');
+  const notesFor = useRef(null);
+  useEffect(() => { if (it && notesFor.current !== it.id) { notesFor.current = it.id; setNotes(it.notes ?? ''); } else if (it && !isLead) setNotes(it.notes ?? ''); }, [it?.id, it?.notes]);
+  const saveNotes = () => (it && notes !== (it.notes ?? '') ? updateIteration(it.id, { notes }).catch((e) => toast(e.message)) : Promise.resolve());
+  // Mark everyone it's for here, or nobody, in one go.
+  const markAll = async (status) => {
+    try { await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => setRoomStatus(it.id, u, status))); loadRoom(); }
+    catch (e) { toast(e.message); }
+  };
   const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
   const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
   // While it's live or open, what Miles adds belongs to it.
@@ -216,6 +227,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     if (!(await confirmAction({ title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
+      await saveNotes();
       await liveSet(it.id, current, done, true);
       if (ratings.length) await closeRating(it.id).catch(() => {});
       // A system session credits each block that ran, as a run of its ritual.
@@ -257,7 +269,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">
-        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">Live</span>}
+        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">{it.live_here ? 'Run here' : 'Live'}</span>}
         <b>{title}</b>
         <span className="meta">{fmtDay(it.started_at ?? it.held_at)}{system && rhythm ? ` · ${system.name}` : ''}</span>
         {!isAsync && (
@@ -304,6 +316,12 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
             <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} placeholder="Invite someone…" label="Invite someone to this session" />
           )}
           {isLead && !ended && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
+          {isLead && !ended && !isAsync && invited.length > 1 && (
+            <div className="btnrow" style={{ marginTop: 4 }}>
+              <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
+              <button type="button" className="btn ghost small" onClick={() => markAll('absent')}>None</button>
+            </div>
+          )}
           <ul className="liveroom">
             {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
               const st = room.find((p) => p.user_id === uid)?.status;
@@ -363,7 +381,16 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} />
+              {!isAsync && (notesOpen || notes) && (
+                <div className="livenotes">
+                  <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>
+                  {isLead && !ended
+                    ? <textarea id="live-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={saveNotes}
+                        placeholder="What was said and decided, for the recap." />
+                    : <Rich text={notes || 'No notes yet.'} />}
+                </div>
+              )}
               {isAsync && (
                 <div className="btnrow livectl">
                   <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
