@@ -13,10 +13,21 @@ import { inCategory, categoriesOfValues } from '../lib/categories.js';
 import { onTeamAt } from '../lib/gamify.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
+import { storyAbout, aboutWords } from '../lib/ties.js';
 
 const PREVIEW = 260;
 
 const byIdExample = (ctx, id) => !!ctx.behaviors.find((b) => b.id === id)?.is_example;
+
+/** The tag for what a story is about: its behavior, or the Purpose, Vision, a value or a theme. */
+export function StoryTag({ ctx, story }) {
+  const a = storyAbout(ctx, story);
+  if (!a) return null;
+  if (a.kind === 'behavior') return <BehaviorTag behavior={a.behavior} onClick={() => ctx.openBehavior(a.behavior.id)} />;
+  if (a.kind === 'value') return <Tag type="value">{a.name ?? a.title}</Tag>;
+  if (a.kind === 'theme') return <Tag type="system" onClick={() => ctx.goto('execute')}>Theme: {a.title}</Tag>;
+  return <Tag type="category" title={a.text || undefined}>{a.title}</Tag>;
+}
 
 /** First 260 characters, with a flag when there is more to read. */
 function preview(text = '') {
@@ -51,12 +62,14 @@ function useFilter(ctx, rows) {
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
   const byId = Object.fromEntries(ctx.behaviors.map((b) => [b.id, b]));
+  const valueName = Object.fromEntries((ctx.values ?? []).map((v) => [v.id, v.name]));
 
   const filtered = rows.filter((r) => {
     const b = byId[r.behavior_id];
     if (behavior !== ALL && r.behavior_id !== behavior) return false;
-    if (category !== ALL && !inCategory(b, category)) return false;
-    if (value !== ALL && (!b || !b.values.some((v) => v.name === value))) return false;
+    if (category !== ALL && (!b || !inCategory(b, category))) return false;
+    // A story about a value matches that value without a behavior.
+    if (value !== ALL && !(b ? b.values.some((v) => v.name === value) : r.tie === 'value' && valueName[r.value_id] === value)) return false;
     return true;
   });
 
@@ -69,7 +82,7 @@ function useFilter(ctx, rows) {
 const wasOn = (ctx, id, name, teamId, at) => onTeamAt(findPerson(ctx.people, { id, name }), teamId, at);
 
 export function Stories({ ctx }) {
-  const { openBehavior, openRecord, activity, term } = ctx;
+  const { openRecord, activity, term } = ctx;
   const [modal, setModal] = useState(null);
   const toast = useToast();
   const f = useFilter(ctx, activity.stories);
@@ -77,7 +90,7 @@ export function Stories({ ctx }) {
     ctx, rows: f.filtered,
     onTeam: (s, teamId) => wasOn(ctx, s.author_id, s.author_name, teamId, s.created_at),
     text: (s) => searchable(ctx, [s.author_name, s.body, new Date(s.created_at).toLocaleDateString(),
-      behaviorWords(ctx.behaviors.find((b) => b.id === s.behavior_id))])
+      behaviorWords(ctx.behaviors.find((b) => b.id === s.behavior_id)), aboutWords(ctx, s)])
   });
 
   return (
@@ -104,7 +117,7 @@ export function Stories({ ctx }) {
               {p.more ? <p>{p.text}</p> : <Rich text={s.body} />}
               <Attachments files={s.story_attachments ?? []} compact />
               <div className="tagrow">
-                <BehaviorTag behavior={s.behaviors} onClick={() => openBehavior(s.behaviors.id)} />
+                <StoryTag ctx={ctx} story={s} />
                 {byIdExample(ctx, s.behavior_id) && <Tag type="warn">Example</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
@@ -298,14 +311,25 @@ function Recognition({ ctx }) {
  * `initial` it edits that record; a draft can be saved again or published.
  */
 export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) {
-  const { org, behaviors, people, teams, userId, term } = ctx;
+  const { org, behaviors, people, teams, userId, term, values = [] } = ctx;
   const isRecognition = kind === 'recognition';
   const mode = formMode(initial);
   // Recognition starts with no behavior chosen, so nobody posts to the
   // first one on the list by accident.
   const [f, setF] = useState(() => initial
-    ? { behaviorId: initial.behavior_id ?? '', recipientId: initial.recipient_user_id ?? '', title: initial.title ?? '', body: initial.body ?? '', files: [], notify: !!initial.notify_team }
-    : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true });
+    ? { behaviorId: initial.behavior_id ?? '', recipientId: initial.recipient_user_id ?? '', title: initial.title ?? '', body: initial.body ?? '', files: [], notify: !!initial.notify_team,
+      tie: initial.tie ?? '', valueId: initial.value_id ?? '', themeId: initial.theme_id ?? '' }
+    : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true, tie: '', valueId: '', themeId: '' });
+  // A story can be about a behavior, or the Purpose, the Vision, a value or a theme.
+  const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || t.id === f.themeId);
+  const ties = isRecognition ? [] : [
+    ['', `A ${term.one}`],
+    (org.mission || f.tie === 'purpose') && ['purpose', 'Our purpose'],
+    (org.vision || f.tie === 'vision') && ['vision', 'Our vision'],
+    (values.length || f.tie === 'value') && ['value', 'A value'],
+    (themes.length || f.tie === 'theme') && ['theme', 'A theme']
+  ].filter(Boolean);
+  const tie = isRecognition ? '' : f.tie;
   const [removeIds, setRemoveIds] = useState([]);
   const [busy, setBusy] = useState(false);
   const existing = initial ? (initial.story_attachments ?? initial.attachments ?? []) : [];
@@ -322,7 +346,9 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
   async function save(asDraft) {
     if (isRecognition && !f.recipientId && !typedOnly) return toast('Choose the person you are recognizing.');
     if (isRecognition && !f.title.trim()) return toast('Give it a title: a short line saying what they did.');
-    if (!f.behaviorId) return toast(`Choose the ${term.one} this was.`);
+    if (tie === 'value' && !f.valueId) return toast('Choose the value this was.');
+    if (tie === 'theme' && !f.themeId) return toast('Choose the theme this was.');
+    if (!tie && !f.behaviorId) return toast(`Choose the ${term.one} this was.`);
     if (!f.body.trim()) return toast('Describe what happened first.');
     setBusy(true);
     const isDraft = mode === 'published' ? undefined : asDraft;
@@ -339,7 +365,7 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
         });
       } else if (initial) {
         saved = await updateStory(initial.id, {
-          behaviorId: f.behaviorId, body: f.body.trim(), isDraft, notifyTeam, addFiles: f.files, removeFileIds: removeIds
+          behaviorId: f.behaviorId, tie, valueId: f.valueId, themeId: f.themeId, body: f.body.trim(), isDraft, notifyTeam, addFiles: f.files, removeFileIds: removeIds
         });
       } else if (isRecognition) {
         saved = await createRecognition(org.id, {
@@ -349,7 +375,7 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
         });
       } else {
         saved = await createStory(org.id, {
-          behaviorId: f.behaviorId, body: f.body.trim(), authorName: org.displayName, files: f.files, isDraft: asDraft,
+          behaviorId: f.behaviorId, tie, valueId: f.valueId, themeId: f.themeId, body: f.body.trim(), authorName: org.displayName, files: f.files, isDraft: asDraft,
           notifyTeam
         });
       }
@@ -397,15 +423,55 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
             value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         </>
       )}
-      <label className="fl">Which {term.one}?</label>
-      <div className="tagrow" role="radiogroup" aria-label={`Which ${term.one}`}>
-        {behaviors.map((b) => (
-          <button key={b.id} type="button" className="pill" role="radio" aria-checked={f.behaviorId === b.id} aria-pressed={f.behaviorId === b.id}
-            onClick={() => setF({ ...f, behaviorId: b.id })}>
-            <N n={b.number} /> {b.title}{b.is_example ? ' (example)' : ''}
-          </button>
-        ))}
-      </div>
+      {ties.length > 1 && (
+        <>
+          <label className="fl">What is it about?</label>
+          <div className="tagrow" role="radiogroup" aria-label="What is it about">
+            {ties.map(([k, label]) => (
+              <button key={k || 'behavior'} type="button" className="pill" role="radio" aria-checked={tie === k} aria-pressed={tie === k}
+                onClick={() => setF({ ...f, tie: k })}>{label}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {!tie && (
+        <>
+          <label className="fl">Which {term.one}?</label>
+          <div className="tagrow" role="radiogroup" aria-label={`Which ${term.one}`}>
+            {behaviors.map((b) => (
+              <button key={b.id} type="button" className="pill" role="radio" aria-checked={f.behaviorId === b.id} aria-pressed={f.behaviorId === b.id}
+                onClick={() => setF({ ...f, behaviorId: b.id })}>
+                <N n={b.number} /> {b.title}{b.is_example ? ' (example)' : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {(tie === 'purpose' || tie === 'vision') && (
+        <p className="quiet">{(tie === 'purpose' ? org.mission : org.vision) || `No ${tie} written yet. An admin adds it in Admin, About us.`}</p>
+      )}
+      {tie === 'value' && (
+        <>
+          <label className="fl">Which value?</label>
+          <div className="tagrow" role="radiogroup" aria-label="Which value">
+            {values.map((v) => (
+              <button key={v.id} type="button" className="pill" role="radio" aria-checked={f.valueId === v.id} aria-pressed={f.valueId === v.id}
+                onClick={() => setF({ ...f, valueId: v.id })}>{v.name}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {tie === 'theme' && (
+        <>
+          <label className="fl">Which theme?</label>
+          <div className="tagrow" role="radiogroup" aria-label="Which theme">
+            {themes.map((t) => (
+              <button key={t.id} type="button" className="pill" role="radio" aria-checked={f.themeId === t.id} aria-pressed={f.themeId === t.id}
+                onClick={() => setF({ ...f, themeId: t.id })}>{t.title}</button>
+            ))}
+          </div>
+        </>
+      )}
       <label className="fl">{isRecognition ? 'What did they do, and what did it change?' : 'What happened, and who did it?'}</label>
       <RichTextArea id={isRecognition ? 'recBody' : 'storyBody'} rows={5} value={f.body}
         onChange={(body) => setF({ ...f, body })} />
@@ -503,6 +569,7 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
         <p className="rectitle">{record.recipient_user_id && <GoldStar size={16} />} {record.title || record.recipient}</p>
       )}
       {behavior && <div className="tagrow"><BehaviorTag behavior={behavior} /></div>}
+      {!behavior && isStory && record.tie && <div className="tagrow"><StoryTag ctx={ctx} story={record} /></div>}
       <Rich className="quiet" text={record.body} />
 
       <label className="fl" htmlFor="shareTo">Send to</label>
@@ -608,7 +675,10 @@ function WhatsGood({ ctx }) {
     })),
     ...activity.stories.map((st) => ({
       kind: 'story', row: st, id: st.id, at: st.created_at, by: st.author_name, byId: st.author_id,
-      text: st.body, behavior: byId[st.behavior_id]
+      text: st.body, behavior: byId[st.behavior_id],
+      // A story about a value carries it as an award does, for the tag and the Value filter.
+      ...(st.tie === 'value' && valueName[st.value_id] ? { valueNames: [valueName[st.value_id]] } : {}),
+      about: st.tie && st.tie !== 'value' ? st : null
     })),
     ...(grants ?? []).map((g) => ({
       kind: 'award', row: g, id: g.id, at: g.granted_at, by: g.granted_by_name, byId: g.granted_by,
@@ -634,7 +704,7 @@ function WhatsGood({ ctx }) {
   const tools = useListTools({
     ctx, rows,
     onTeam: (x, teamId) => x.team === teamId || was(x.byId, x.by, teamId, x.at) || (!!x.to && was(x.toId, x.to, teamId, x.at)),
-    text: (x) => searchable(ctx, [KIND_LABEL[x.kind], x.by, x.to, x.title, x.text, x.valueNames,
+    text: (x) => searchable(ctx, [KIND_LABEL[x.kind], x.by, x.to, x.title, x.text, x.valueNames, x.about ? aboutWords(ctx, x.about) : '',
       new Date(x.at).toLocaleDateString(), behaviorWords(x.behavior)])
   });
 
@@ -673,6 +743,7 @@ function WhatsGood({ ctx }) {
                 </div>
                 <div className="tagrow">
                   {x.behavior && <BehaviorTag behavior={x.behavior} onClick={() => openBehavior(x.behavior.id)} />}
+                  {x.about && <StoryTag ctx={ctx} story={x.about} />}
                   {(x.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}
                 </div>
                 {p.text && <p className="quiet" style={{ margin: '6px 0 0' }}>{p.text}</p>}

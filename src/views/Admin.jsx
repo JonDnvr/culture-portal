@@ -282,14 +282,6 @@ export default function Admin({ ctx }) {
         </div>
       </section>
 
-      <section>
-        <div className="sectionhead"><h2>Measures</h2></div>
-        <p className="prose">
-          Measures now live in Execute, under the theme they belong to, each with an owner. Existing
-          measures moved to a theme called High-Perf Culture.
-        </p>
-        <div className="btnrow"><button className="btn ghost small" onClick={() => ctx.goto('execute')}>Open Execute</button></div>
-      </section>
       </>
       )}
 
@@ -495,7 +487,7 @@ export default function Admin({ ctx }) {
                 try { await setRecentWindow(org.id, Number(e.target.value)); toast('Recent window set.'); await refreshOrgs(); reload(); }
                 catch (err) { toast(err.message); }
               }}>
-              {[14, 30, 45, 60, 90, 180].map((d) => <option key={d} value={d}>Last {d} days</option>)}
+              {[14, 30, 45, 60, 90, 180, 275, 365].map((d) => <option key={d} value={d}>Last {d} days</option>)}
             </select>
             <p className="meta">
               Used on {term.one} pages and in Survey. Badges count in the refresh cadence, so this

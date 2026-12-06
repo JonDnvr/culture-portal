@@ -106,3 +106,19 @@ export function FilterBar({ ctx, term = ctx?.term, values = ctx?.values ?? [], b
     </div>
   );
 }
+
+/**
+ * Session lists show the organization's recent window (Admin, What counts as
+ * recent); the Older box shows the rest. `box` is null when nothing is older.
+ */
+export function useRecent(ctx, rows, at = (it) => it.held_at) {
+  const days = ctx.org?.recent_days ?? 45;
+  const [older, setOlder] = useState(false);
+  const since = Date.now() - days * 86400000;
+  const isOld = (it) => new Date(at(it)).getTime() < since;
+  const oldCount = rows.filter(isOld).length;
+  return {
+    shown: older ? rows : rows.filter((r) => !isOld(r)), older, setOlder, isOld, oldCount, days,
+    box: oldCount > 0 ? <Check on={older} set={setOlder}>Older ({oldCount})</Check> : null
+  };
+}

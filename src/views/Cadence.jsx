@@ -24,7 +24,7 @@ import { RecordActions, FormButtons, FileEditor, formMode, canModify } from '../
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
 import { Attachments, RitualPage } from './Details.jsx';
-import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
@@ -291,6 +291,30 @@ function StartNow({ ctx, teamId = null, onClose }) {
 
 const dayWords = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
+/** A system page's sessions: the recent window, and Older for the rest. */
+function SystemSessions({ ctx, runs }) {
+  const recent = useRecent(ctx, runs);
+  return (
+    <>
+      <div className="sectionhead" style={{ marginTop: 22 }}><h3>{recent.older ? 'Sessions' : 'Recent sessions'} ({recent.shown.length})</h3>{recent.box && <span className="note">{recent.box}</span>}</div>
+      {recent.shown.length ? (
+        <div className="rowlist">
+          {recent.shown.map((it) => (
+            <div key={it.id} className="row">
+              <div>
+                <div className="t">{new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                  {(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) && <> <Tag type="plain">{(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id).name}</Tag></>}</div>
+                <div className="s">{it.run_by_name ?? it.recorded_by_name}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}{it.notes ? ` · ${plainText(it.notes).slice(0, 90)}` : ''}</div>
+              </div>
+              <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', it.id)}>Recap</button>
+            </div>
+          ))}
+        </div>
+      ) : <p className="meta">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet.'}</p>}
+    </>
+  );
+}
+
 /**
  * Sessions coming up from the rhythms, then every past run, under one filter
  * bar: search, value, category and behavior reach both lists, and Show picks
@@ -304,7 +328,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
   const [q, setQ] = useState('');
-  const START = { coming: true, past: true, systems: true, rituals: true, archived: false };
+  const START = { coming: true, past: true, systems: true, rituals: true, archived: false, older: false };
   const [shows, setShows] = useState(START);
   const show = (k) => (v) => setShows((s) => ({ ...s, [k]: v }));
   const [editing, setEditing] = useState(null);
@@ -342,9 +366,15 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
   const includedIn = {};
   for (const it of iterations) if (it.parent_id) (includedIn[it.parent_id] ??= []).push(it);
   const mine = teamId ? iterations.filter((it) => it.team_id === teamId || (it.practiced_team_ids ?? []).includes(teamId)) : iterations;
+  // Past shows the organization's recent window; Older shows the rest.
+  const recentDays = ctx.org?.recent_days ?? 45;
+  const since = Date.now() - recentDays * 86400000;
+  const isOld = (it) => new Date(it.held_at).getTime() < since;
+  const hasOld = mine.some((it) => !it.archived && isOld(it));
   const rows = !shows.past ? [] : mine.filter((it) => {
     if (only?.ritualId) return it.ritual_id === only.ritualId;
     if (it.archived && !shows.archived) return false;
+    if (isOld(it) && !shows.older) return false;
     // A ritual run inside a system session stays on that session's row, and goes with it.
     if (it.parent_id && listed.has(it.parent_id)) return false;
     if (kind === 'none' || (kind === 'ritual' && isSystem(it)) || (kind === 'system' && !isSystem(it))) return false;
@@ -384,6 +414,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
             <Check on={shows.systems} set={show('systems')}>Systems</Check>
             <Check on={shows.rituals} set={show('rituals')}>Rituals</Check>
             <Check on={shows.archived} set={show('archived')}>Archived</Check>
+            {hasOld && <Check on={shows.older} set={show('older')}>Older than {recentDays} days</Check>}
           </>
         } />
       {!teamId && <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />}
@@ -1087,26 +1118,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
             )}
-            {single && (
-              <>
-                <div className="sectionhead" style={{ marginTop: 22 }}><h3>Recent sessions ({runs.length})</h3></div>
-                {runs.length ? (
-                  <div className="rowlist">
-                    {runs.slice(0, 8).map((it) => (
-                      <div key={it.id} className="row">
-                        <div>
-                          <div className="t">{new Date(it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                            {(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) && <> <Tag type="plain">{(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id).name}</Tag></>}</div>
-                          <div className="s">{it.run_by_name ?? it.recorded_by_name}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}{it.notes ? ` · ${plainText(it.notes).slice(0, 90)}` : ''}</div>
-                        </div>
-                        <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', it.id)}>Recap</button>
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="meta">Not run yet.</p>}
-                {runs.length > 8 && <p className="meta">The Calendar has every one.</p>}
-              </>
-            )}
+            {single && <SystemSessions ctx={ctx} runs={runs} />}
               </>
             )}
           </div>

@@ -1428,16 +1428,29 @@ function attachmentKind(file) {
 }
 
 /**
+ * What a story is about: a behavior, or (with tie) the Purpose, the Vision, a
+ * value or a theme. The other columns are cleared so only one holds.
+ */
+function storyTie({ behaviorId, tie, valueId, themeId }) {
+  const t = tie || null;
+  return {
+    behavior_id: t ? null : (behaviorId || null), tie: t,
+    value_id: t === 'value' ? (valueId || null) : null,
+    theme_id: t === 'theme' ? (themeId || null) : null
+  };
+}
+
+/**
  * Any member can add a story. Files go to the story-media bucket under
  * {org_id}/{story_id}/, which is what the storage policies key on.
  */
-export async function createStory(orgId, { behaviorId, body, authorName, files = [], isDraft = false, notifyTeam = false }) {
+export async function createStory(orgId, { behaviorId, tie = null, valueId = null, themeId = null, body, authorName, files = [], isDraft = false, notifyTeam = false }) {
   const { data: { user } } = await supabase.auth.getUser();
   const { data: story, error } = await supabase
     .from('stories')
     .insert({
       org_id: orgId,
-      behavior_id: behaviorId,
+      ...storyTie({ behaviorId, tie, valueId, themeId }),
       author_id: user.id,
       author_name: authorName,
       body,
@@ -1961,9 +1974,10 @@ async function deleteRecord(kind, id) {
 
 const draftField = (isDraft) => (isDraft === undefined ? undefined : !!isDraft);
 
-export const updateStory = (id, { behaviorId, body, isDraft, notifyTeam, addFiles, removeFileIds }) =>
+export const updateStory = (id, { behaviorId, tie, valueId, themeId, body, isDraft, notifyTeam, addFiles, removeFileIds }) =>
   updateRecord('story', id, {
-    behavior_id: behaviorId, body, is_draft: draftField(isDraft),
+    ...(behaviorId === undefined && tie === undefined ? {} : storyTie({ behaviorId, tie, valueId, themeId })),
+    body, is_draft: draftField(isDraft),
     notify_team: notifyTeam === undefined ? undefined : !!notifyTeam
   }, { addFiles, removeFileIds });
 
