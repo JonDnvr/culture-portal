@@ -465,6 +465,45 @@ export async function getLiveSession(id) {
   return data;
 }
 
+/**
+ * An async run: a session people answer on their own time until `until`. It
+ * opens at once for whoever it's for; the starter can email it to them.
+ */
+export async function startAsync(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], until, note = null, invited = null }) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const now = new Date().toISOString();
+  const name = user.user_metadata?.display_name ?? user.email;
+  const { data, error } = await supabase.from('iterations').insert({
+    org_id: orgId, system_category_id: systemId, ritual_id: ritualId, rhythm_id: rhythmId, scheduled_for: scheduledFor,
+    team_id: teamId, held_at: now, started_at: now, status: 'open', is_draft: false, async_until: until, async_note: note || null,
+    async_invited: invited, recorded_by: user.id, recorded_by_name: name, run_by: user.id, run_by_name: name,
+    live_blocks: blocks, current_block: null, behavior_ids: behaviorIds
+  }).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** Every answer in a session, and yours to save while it's open. */
+export async function listAnswers(iterationId) {
+  const { data, error } = await supabase.from('session_answers').select('ritual_id, user_id, answer, answered_at').eq('iteration_id', iterationId).order('answered_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function saveAnswer(iterationId, ritualId, answer) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const q = answer.trim()
+    ? supabase.from('session_answers').upsert({ iteration_id: iterationId, ritual_id: ritualId, user_id: user.id, answer: answer.trim(), answered_at: new Date().toISOString() }, { onConflict: 'iteration_id,ritual_id,user_id' })
+    : supabase.from('session_answers').delete().eq('iteration_id', iterationId).eq('ritual_id', ritualId).eq('user_id', user.id);
+  const { error } = await q;
+  if (error) throw error;
+}
+
+export async function closeAsync(id) {
+  const { error } = await supabase.rpc('close_async', { p_iteration: id });
+  if (error) throw error;
+}
+
 /** The facilitator's invitations to a live session: who else sees it is live. */
 export async function liveInvite(id, userIds) {
   const { error } = await supabase.rpc('live_invite', { p_iteration: id, p_users: userIds });
@@ -521,11 +560,12 @@ export async function closeRating(id) {
  * who's in the room, ratings, and items and codes anywhere in the org.
  * Presence says who has it open right now. Returns a function to stop.
  */
-export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPresence }) {
+export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPresence, onAnswers }) {
   const ch = supabase.channel(`live:${id}`, { config: { presence: { key: me } } })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `id=eq.${id}` }, (p) => onSession?.(p.new))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_people', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_ratings', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'session_answers', filter: `iteration_id=eq.${id}` }, () => onAnswers?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: `org_id=eq.${orgId}` }, () => onItems?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'item_weeks' }, () => onItems?.())
     .on('presence', { event: 'sync' }, () => onPresence?.(Object.keys(ch.presenceState())))

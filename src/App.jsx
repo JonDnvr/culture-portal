@@ -25,7 +25,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, setRsvp } from './lib/api.js';
+import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -161,6 +161,7 @@ function OpenLink({ ctx }) {
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
+    else if (kind === 'async' && id) ctx.openLive(id);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
     else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {
       setRsvp(id, a, ctx.userId, b)
@@ -287,7 +288,7 @@ function App() {
     let t = null;
     let n = null;
     const stop = subscribeOrgLive(org.id, (row) => {
-      if (row && (row.status === 'live' || row.status === 'closed')) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
+      if (row && ['live', 'open', 'closed'].includes(row.status)) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
     }, () => {
       clearTimeout(n);
       n = setTimeout(() => listItems(org.id).then((items) => setData((d) => ({ ...d, items }))).catch(() => {}), 600);
@@ -557,8 +558,15 @@ function App() {
  * to, or that anyone can join, with Join.
  */
 function LiveNow({ ctx, onJoin }) {
-  const live = (ctx.activity?.iterations ?? []).filter((it) => it.status === 'live'
-    && Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000);
+  // An async run past its deadline closes the first time anyone's portal sees it.
+  const overdue = (ctx.activity?.iterations ?? []).filter((it) => it.status === 'open' && it.async_until && new Date(it.async_until) < new Date()).map((it) => it.id).join(',');
+  useEffect(() => {
+    if (!overdue) return;
+    Promise.all(overdue.split(',').map((id) => closeAsync(id).catch(() => {}))).then(() => ctx.refreshActivity?.());
+  }, [overdue]);
+  // Live for 12 hours at most; an async run while it's open.
+  const live = (ctx.activity?.iterations ?? []).filter((it) => (it.status === 'live'
+    && Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000) || (it.status === 'open' && new Date(it.async_until) > new Date()));
   // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
   const mine = live.filter((it) => liveForMe(ctx, it));
   if (!mine.length) return null;
@@ -569,10 +577,12 @@ function LiveNow({ ctx, onJoin }) {
     <div className="livenow">
       {mine.map((it) => (
         <div key={it.id} className="livenowrow">
-          <span className="livedot">Live now</span>
+          <span className="livedot">{it.status === 'open' ? 'Open now' : 'Live now'}</span>
           <b>{nameOf(it)}</b>
-          <span className="meta">started {new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by {it.recorded_by_name ?? 'someone'}</span>
-          <button className="btn small" onClick={() => onJoin(it.id)}>Join</button>
+          <span className="meta">{it.status === 'open'
+            ? `answer by ${new Date(it.async_until).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · from ${it.recorded_by_name ?? 'someone'}`
+            : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
+          <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : 'Join'}</button>
         </div>
       ))}
     </div>

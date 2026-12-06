@@ -11,7 +11,7 @@ import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage from './TeamPage.jsx';
 import { unreadNotices } from '../lib/teams.js';
-import { goLive } from './LiveSession.jsx';
+import { goLive, AsyncStart } from './LiveSession.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
@@ -250,6 +250,8 @@ function StartNow({ ctx, teamId = null, onClose }) {
   const toast = useToast();
   const [pick, setPick] = useState('');
   const [go, setGo] = useState(null);
+  const [own, setOwn] = useState(null);   // { system } or { ritual }, run on everyone's own time
+  if (own) return <AsyncStart ctx={ctx} system={own.system ?? null} ritual={own.ritual ?? null} teamId={teamId} onClose={onClose} />;
   if (go) {
     return (
       <RecordIteration ctx={ctx} ritual={go.ritual} system={go.system} teamFor={teamId} readFor={[]}
@@ -272,8 +274,9 @@ function StartNow({ ctx, teamId = null, onClose }) {
     <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
+        <button className="btn ghost" disabled={!pick} onClick={() => { const [k, id] = pick.split(':'); setOwn(k === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) }); }}>On their own time</button>
         <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
-      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run it here records it on your screen, and you say who was there.</p>
+      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run it here records it on your screen, and you say who was there. On their own time opens it until a deadline for each person to answer.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
@@ -429,6 +432,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                     {it.parent_id && <Tag type="system">in {it.parentSystem?.name ?? 'a system session'}</Tag>}
                     {!teamId && teamName(it.team_id) && <Tag type="plain">{teamName(it.team_id)}</Tag>}
                     {it.archived && <Tag type="warn">Archived</Tag>}
+                    {it.status === 'open' && <Tag type="live">Open until {new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</Tag>}
                   </div>
                   {(includedIn[it.id] ?? []).length > 0 && (
                     <div className="tagrow">
@@ -451,8 +455,10 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
                 </div>
                 <div className="rowactions">
-                  <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>
-                  {canModify(ctx, 'iteration', it) && it.status !== 'live' && (
+                  {it.status === 'open'
+                    ? <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
+                    : <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>}
+                  {canModify(ctx, 'iteration', it) && !['live', 'open'].includes(it.status) && (
                     <button className="btn ghost small" onClick={() => archive(it)}>{it.archived ? 'Restore' : 'Archive'}</button>
                   )}
                   <RecordActions ctx={ctx} kind="iteration" row={it} toast={toast} onEdit={setEditing} />

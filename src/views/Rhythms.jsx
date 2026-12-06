@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
-import { goLive as startLiveSession } from './LiveSession.jsx';
+import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
 import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
@@ -208,6 +208,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const lastDate = sessions[0] ? sessionDay(sessions[0]) : null;
   const dateFor = (part) => (part === 'after' ? lastDate ?? runDate : runDate);
   const [preview, setPreview] = useState(null);
+  const [asyncOpen, setAsyncOpen] = useState(false);
   // A link from an email ("Answer in the portal") opens that ritual's Practice It.
   useEffect(() => {
     if (!autoRun) return;
@@ -283,6 +284,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             <span className="teamacts">
               <button className="btn small" onClick={goLive}>Start Live</button>
               <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
+              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>On their own time</button>
             </span>
           )}
         </div>
@@ -353,6 +355,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         <RecordIteration ctx={ctx} system={run.system} rhythm={r} scheduledFor={next ?? null} toast={toast}
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.reload(); }} />
       )}
+      {asyncOpen && <AsyncStart ctx={ctx} system={sys} rhythm={r} date={next ?? null} onClose={() => setAsyncOpen(false)} />}
       {preview && (
         <Modal title={`Preview: ${preview.name}, ${fmtDate(preview.date)}`} wide onClose={() => setPreview(null)}
           footer={<button className="btn ghost" onClick={() => setPreview(null)}>Close</button>}>

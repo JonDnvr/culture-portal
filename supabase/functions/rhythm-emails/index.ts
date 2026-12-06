@@ -194,6 +194,89 @@ function icsFor(r: Row, date: string, org: Row) {
 
 type Due = { slot: Row; date: string };
 
+/** Sends through Resend: up to 100 at a time; an email with an attachment goes on its own. */
+async function deliver(mails: Row[]) {
+  if (mails.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
+  const plain = mails.filter((m: Row) => !m.attachments);
+  const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
+  for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));
+  for (const g of groups) {
+    const res = await fetch(g.length === 1 ? 'https://api.resend.com/emails' : 'https://api.resend.com/emails/batch', {
+      method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(g.length === 1 ? g[0] : g)
+    });
+    if (!res.ok) throw new Error(`Resend refused it: ${await res.text()}`);
+  }
+}
+
+/* ------------------------------------------------------------ async runs */
+
+const deadline = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** Everyone an async run is for: its rhythm's or team's people, the invited, and whoever opened it. */
+async function asyncPeople(it: Row) {
+  let people: Row[] = [];
+  const date = it.scheduled_for ?? nowMountain().slice(0, 10);
+  if (it.rhythm_id) {
+    const { data: r } = await admin.from('rhythms').select('*').eq('id', it.rhythm_id).maybeSingle();
+    if (r) people = await invitees(r, date);
+  } else if (it.team_id) {
+    people = await invitees({ id: null, org_id: it.org_id, audience: 'team', team_id: it.team_id }, date);
+  }
+  const more = [...new Set([...(it.live_invites ?? []), it.recorded_by].filter(Boolean))].filter((u) => !people.some((p) => p.user_id === u));
+  if (more.length) {
+    const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive').eq('org_id', it.org_id).in('user_id', more);
+    people = [...people, ...(data ?? []).filter((m: Row) => m.email && m.meeting_emails !== false && !m.inactive)];
+  }
+  return people;
+}
+
+/** The email that opens an async run, or reminds those who haven't answered. */
+async function asyncMails(it: Row, org: Row, reminder: boolean) {
+  const name = it.rhythm_id ? (await admin.from('rhythms').select('name').eq('id', it.rhythm_id).maybeSingle()).data?.name
+    : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
+      : (await admin.from('rituals').select('name').eq('id', it.ritual_id).maybeSingle()).data?.name;
+  const ids = (it.live_blocks ?? []).map((b: Row) => b.ritual_id);
+  const { data: rituals } = ids.length ? await admin.from('rituals').select('id, name').in('id', ids) : { data: [] };
+  const list = ids.map((id: string) => (rituals ?? []).find((x: Row) => x.id === id)?.name).filter(Boolean);
+  let people = await asyncPeople(it);
+  if (reminder) {
+    const { data: a } = await admin.from('session_answers').select('user_id').eq('iteration_id', it.id);
+    const { data: p } = await admin.from('session_people').select('user_id').eq('iteration_id', it.id).in('status', ['present', 'late', 'early']);
+    const done = new Set([...(a ?? []), ...(p ?? [])].map((x: Row) => x.user_id));
+    people = people.filter((x) => !done.has(x.user_id));
+  }
+  const replyTo = (await admin.from('memberships').select('email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data?.email ?? null;
+  const sec: Section = {
+    subject: reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`,
+    title: name ?? 'Session',
+    html: (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
+      `<p>${reminder ? 'This is still open for you' : `${esc(it.recorded_by_name ?? 'Someone')} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
+      (list.length ? `<ul>${list.map((n: string) => `<li>${esc(n)}</li>`).join('')}</ul>` : '') +
+      `<p>${button('Answer now', link(`async:${it.id}`))}</p>`
+  };
+  return people.map((p) => mailFor(org, { name }, p, [sec], false, replyTo));
+}
+
+/** The morning run's part for async runs: close those past their deadline; remind those closing within a day. */
+async function asyncSweep(org: Row, preview: boolean) {
+  const out: string[] = [];
+  const { data: open } = await admin.from('iterations').select('*').eq('org_id', org.id).eq('status', 'open');
+  for (const it of open ?? []) {
+    if (!it.async_until) continue;
+    const left = new Date(it.async_until).getTime() - Date.now();
+    if (left <= 0) {
+      if (!preview) { const { error } = await admin.rpc('close_async', { p_iteration: it.id }); if (error) console.error(error); }
+      out.push(`${org.name}: closed an async run past its deadline`);
+    } else if (left < 30 * 3600000 && !it.async_reminded_at && org.rhythm_emails_enabled) {
+      const mails = await asyncMails(it, org, true);
+      if (!preview) { await deliver(mails); await admin.from('iterations').update({ async_reminded_at: new Date().toISOString() }).eq('id', it.id); }
+      out.push(`${org.name}: reminded ${mails.length} about an async run`);
+    }
+  }
+  return out;
+}
+
 /**
  * Sends what is due for one rhythm: each person gets one email holding every
  * ritual due for them. Logs each ritual and date sent, unless a test or a
@@ -220,18 +303,7 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; rep
   }
   const mails = [...byPerson.values()].map(({ p, parts }) => mailFor(org, r, p, parts, !!opts.onlyTo, opts.replyTo ?? null));
   if (opts.preview) return { sent: 0, counts, preview: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
-  if (mails.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
-  // Resend takes up to 100 at a time; an email with an attachment goes on its own.
-  const plain = mails.filter((m: Row) => !m.attachments);
-  const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
-  for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));
-  for (const g of groups) {
-    const res = await fetch(g.length === 1 ? 'https://api.resend.com/emails' : 'https://api.resend.com/emails/batch', {
-      method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(g.length === 1 ? g[0] : g)
-    });
-    if (!res.ok) throw new Error(`Resend refused it: ${await res.text()}`);
-  }
+  await deliver(mails);
   if (!opts.onlyTo) {
     for (const c of counts.filter((x) => !x.waiting)) {
       await admin.from('rhythm_sends').upsert({ org_id: org.id, rhythm_id: r.id, ritual_id: c.d.slot.ritual_id, part: c.d.slot.part, on_date: c.d.date,
@@ -296,6 +368,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   const { data: orgs } = await q;
   const done: string[] = [];
   for (const org of orgs ?? []) {
+    if (!event) done.push(...await asyncSweep(org, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);
     const { data: rhythms } = await rq;
@@ -330,7 +403,17 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId } = await req.json().catch(() => ({}));
+  if (asyncId) {
+    const { data: may } = await asUser.rpc('can_lead_session', { p_iteration: asyncId });
+    if (!may) return json({ error: 'Only whoever opened it can email it.' }, 403);
+    const { data: it } = await admin.from('iterations').select('*').eq('id', asyncId).single();
+    const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
+    if (it.status !== 'open') return json({ error: 'It is not open any more.' }, 400);
+    if (!org.rhythm_emails_enabled) return json({ error: `Rhythm emails are off for ${org.name}; they see it at the top of the portal.` }, 400);
+    try { const mails = await asyncMails(it, org, false); await deliver(mails); return json({ sent: mails.length }); }
+    catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
+  }
   if (!rhythmId || !ritualId || !['before', 'after'].includes(part) || !/^\d{4}-\d{2}-\d{2}$/.test(onDate ?? '')) return json({ error: 'Say which rhythm, ritual, part and date.' }, 400);
   const { data: may } = await asUser.rpc('can_run_rhythm', { r: rhythmId });
   if (!may) return json({ error: 'Only whoever runs this rhythm can send it.' }, 403);
