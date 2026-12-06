@@ -338,7 +338,7 @@ export function ConfirmHost() {
           <button className="btn danger" disabled={word.trim() !== 'Delete'} onClick={() => done('delete')}>Delete for good</button>
         </>}>
         <p className="confirmbody">
-          {c.body ? `${c.body} ` : ''}Deleting removes it completely and can't be undone. Anything attached to it stays, but is no longer attached.
+          {c.body ? `${c.body} Deleting removes it completely and can't be undone.` : "Deleting removes it completely and can't be undone. Anything attached to it stays, but is no longer attached."}
           {c.canArchive ? ' Archiving keeps it and its history, out of view until you show archived.' : ''}
         </p>
         <label className="fl" htmlFor="del-word">Type Delete to confirm</label>
