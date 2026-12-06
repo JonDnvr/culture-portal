@@ -273,7 +273,8 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     if (!draft) return;
     setThreadId(null); setMessages([]); setErr(''); setShowPast(false);
     const t = draft.form?.title || draft.form?.name;
-    setText(`Help me draft a new ${String(draft.label).toLowerCase()}${t ? `: "${t}"` : ''}. `);
+    // An email link's question (draft.ask), or a New form's draft.
+    setText(draft.ask ?? `Help me draft a new ${String(draft.label).toLowerCase()}${t ? `: "${t}"` : ''}. `);
     setTimeout(() => { const el = inputRef.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 50);
   }, [draft?.n]);
 
@@ -291,7 +292,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     setErr(''); setText(''); setBusy(true);
     setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
     try {
-      const formOpen = draft && ctx.draftTarget?.kind ? { kind: ctx.draftTarget.kind, label: draft.label, form: draft.form } : undefined;
+      const formOpen = draft?.label && ctx.draftTarget?.kind ? { kind: ctx.draftTarget.kind, label: draft.label, form: draft.form } : undefined;
       const r = await askMiles({ thread_id: threadId, message, page: { ...page, draft: formOpen }, org_id: ctx.org.id });
       setThreadId(r.thread_id);
       setMessages((m) => [...m, r.message]);
@@ -387,7 +388,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
         </div>
       )}
 
-      {draft && ctx.draftTarget && (
+      {draft?.label && ctx.draftTarget && (
         <p className="milesdraftnote">Drafting a new {String(draft.label).toLowerCase()} for the form. Tell {name} what you need; it asks before it assumes, and its card can fill the form.</p>
       )}
       <div className="milesbody" onClick={follow}>

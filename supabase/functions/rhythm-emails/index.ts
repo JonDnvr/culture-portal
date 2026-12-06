@@ -67,7 +67,7 @@ function dueAt(slot: Row, date: string, t: string): string | null {
 const sendTime = (org: Row) => String(org.rhythm_email_time ?? '07:30').slice(0, 5);
 
 /** Everyone a rhythm invites for a date, with their email, who hasn't turned meeting emails off. */
-async function invitees(r: Row, date: string) {
+async function invitees(r: Row, date: string, all = false) {
   let ids: string[] = [];
   if (r.audience === 'team' && r.team_id) {
     const { data } = await admin.from('team_members').select('user_id, joined_on, left_on').eq('team_id', r.team_id);
@@ -82,7 +82,7 @@ async function invitees(r: Row, date: string) {
   if (!ids.length) return [];
   const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive')
     .eq('org_id', r.org_id).in('user_id', [...new Set(ids)]);
-  return (data ?? []).filter((m: Row) => m.email && m.meeting_emails !== false && !m.inactive);
+  return (data ?? []).filter((m: Row) => all || (m.email && m.meeting_emails !== false && !m.inactive));
 }
 
 /** The session run for a rhythm's date, if it has run. */
@@ -214,48 +214,150 @@ async function deliver(mails: Row[]) {
 const deadline = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Everyone an async run is for: its rhythm's or team's people, the invited, and whoever opened it. */
-async function asyncPeople(it: Row) {
-  let people: Row[] = [];
+async function asyncIds(it: Row) {
   const date = it.scheduled_for ?? nowMountain().slice(0, 10);
+  let ids: string[] = [];
   if (it.rhythm_id) {
     const { data: r } = await admin.from('rhythms').select('*').eq('id', it.rhythm_id).maybeSingle();
-    if (r) people = await invitees(r, date);
+    if (r) ids = (await invitees(r, date, true)).map((m: Row) => m.user_id);
   } else if (it.team_id) {
-    people = await invitees({ id: null, org_id: it.org_id, audience: 'team', team_id: it.team_id }, date);
+    ids = (await invitees({ id: null, org_id: it.org_id, audience: 'team', team_id: it.team_id }, date, true)).map((m: Row) => m.user_id);
   }
-  const more = [...new Set([...(it.live_invites ?? []), it.recorded_by].filter(Boolean))].filter((u) => !people.some((p) => p.user_id === u));
-  if (more.length) {
-    const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive').eq('org_id', it.org_id).in('user_id', more);
-    people = [...people, ...(data ?? []).filter((m: Row) => m.email && m.meeting_emails !== false && !m.inactive)];
-  }
-  return people;
+  return [...new Set([...ids, ...(it.live_invites ?? []), it.recorded_by].filter(Boolean))];
 }
 
-/** The email that opens an async run, or reminds those who haven't answered. */
-async function asyncMails(it: Row, org: Row, reminder: boolean) {
+/** Members who get async emails: an address, active, and async emails left on. */
+async function asyncMembers(orgId: string, ids: string[] | null, emails: string[] | null = null) {
+  let q = admin.from('memberships').select('user_id, display_name, email, async_emails, inactive').eq('org_id', orgId);
+  if (ids) q = q.in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+  const { data } = await q;
+  const want = emails ? new Set(emails.map((e) => e.toLowerCase())) : null;
+  return (data ?? []).filter((m: Row) => m.email && !m.inactive && (!want || want.has(String(m.email).toLowerCase())));
+}
+
+const OWN_KINDS: Row = { rocks: ['rock'], commitments: ['commitment'], issues: ['issue'], status_request: ['rock', 'commitment'] };
+// What Miles is asked to help with, by ritual kind; the portal builds the words.
+const MILES_KINDS = new Set(['rocks', 'commitments', 'issues', 'measures', 'status_request', 'headlines']);
+
+/** Each person's open rocks, commitments and issues, and the measures they own, with each rock's latest code. */
+async function ownedBy(orgId: string, ids: string[]) {
+  const by: Row = {};
+  if (!ids.length) return by;
+  const { data: items } = await admin.from('items').select('id, kind, title, due_on, state, owner_id').eq('org_id', orgId)
+    .in('owner_id', ids).in('kind', ['rock', 'commitment', 'issue']).eq('archived', false);
+  const open = (items ?? []).filter((i: Row) => !CLOSED.has(i.state));
+  const rocks = open.filter((i: Row) => i.kind === 'rock').map((i: Row) => i.id);
+  const { data: weeks } = rocks.length ? await admin.from('item_weeks').select('item_id, week_ending, code').in('item_id', rocks).order('week_ending', { ascending: false }) : { data: [] };
+  const code: Row = {};
+  for (const w of weeks ?? []) code[w.item_id] ??= w.code;
+  const { data: measures } = await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true);
+  for (const id of ids) {
+    by[id] = {
+      items: open.filter((i: Row) => i.owner_id === id).map((i: Row) => ({ ...i, code: code[i.id] ?? null })),
+      measures: (measures ?? []).filter((m: Row) => m.owner_id === id)
+    };
+  }
+  return by;
+}
+
+/** The rituals in an async run, in order, with each one's kind (its filter, or its custom filter's base). */
+async function asyncRituals(it: Row) {
+  const ids = (it.live_blocks ?? []).filter((b: Row) => !b.skipped).map((b: Row) => b.ritual_id);
+  if (!ids.length) return [];
+  const { data: rituals } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings, practice').in('id', ids);
+  const cids = [...new Set((rituals ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
+  const { data: customs } = cids.length ? await admin.from('ritual_filters').select('id, base, settings').in('id', cids) : { data: [] };
+  return ids.map((id: string) => {
+    const r = (rituals ?? []).find((x: Row) => x.id === id);
+    if (!r) return null;
+    const c = (customs ?? []).find((x: Row) => x.id === r.custom_filter_id);
+    return { ...r, key: c?.base ?? r.filter ?? 'discussion', st: { ...(c?.settings ?? {}), ...(r.settings ?? {}) } };
+  }).filter(Boolean) as Row[];
+}
+
+const firstPara = (s: string | null) => {
+  const t = String(s ?? '').replace(/<[^>]+>/g, ' ').split(/\n\s*\n|\n/).map((x) => x.trim()).find(Boolean) ?? '';
+  return t.length > 260 ? `${t.slice(0, 260).trimEnd()}…` : t;
+};
+
+/** One ritual's part of one person's async email: what it asks of them, with their own items, and links straight to it. */
+function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row) {
+  const one = (k: string) => org.item_labels?.[k]?.[0] || ({ rock: 'Rock', issue: 'Issue', commitment: 'Commitment' } as Row)[k] || k;
+  const many = (k: string) => org.item_labels?.[k]?.[1] || `${one(k)}s`;
+  const go = link(`async:${it.id}:${ritual.id}`);
+  const miles = link(`async:${it.id}:${ritual.id}:miles`);
+  const key = ritual.key;
+  const li = (i: Row) => `<li>${i.code ? `<b style="font-family:Arial,sans-serif;font-size:12px;color:${({ G: '#2F6B4F', Y: '#9C7A3C', R: '#8E3B2F', C: '#3F5951' } as Row)[i.code] ?? '#5F6C67'}">${esc(i.code)}</b> ` : ''}${esc(i.title)}${i.due_on ? ` <span style="color:#5F6C67">· due ${esc(dayWords(i.due_on))}</span>` : ''}</li>`;
+  const list = (rows: Row[], fmt: (x: Row) => string) => `<ul>${rows.slice(0, 8).map(fmt).join('')}${rows.length > 8 ? `<li>and ${rows.length - 8} more</li>` : ''}</ul>`;
+  let body = '';
+  if (OWN_KINDS[key] || key === 'measures') {
+    const kinds: string[] = OWN_KINDS[key] ?? [];
+    const rows = (mine?.items ?? []).filter((i: Row) => kinds.includes(i.kind));
+    const ms = key === 'measures' || key === 'status_request' ? (mine?.measures ?? []) : [];
+    const what = key === 'status_request' ? 'Update yours before it closes' : key === 'rocks' ? `Give each of your ${many('rock').toLowerCase()} this week's code`
+      : key === 'commitments' ? `Say where each of your ${many('commitment').toLowerCase()} stands` : key === 'issues' ? `Update the ${many('issue').toLowerCase()} you own, or raise one`
+        : "Enter this week's number for each measure you own";
+    body = (rows.length || ms.length)
+      ? `<p>${esc(what)}:</p>${rows.length ? list(rows, (i) => (kinds.length > 1 ? li({ ...i, title: `${one(i.kind)}: ${i.title}` }) : li(i))) : ''}${ms.length ? list(ms, (m) => `<li>${esc(m.name)}${m.unit ? ` <span style="color:#5F6C67">(${esc(m.unit)})</span>` : ''}</li>`) : ''}`
+      : `<p>You have nothing open here. ${key === 'issues' ? `Raise an ${one('issue').toLowerCase()} if something is in the way.` : 'Open it to see the rest of the group.'}</p>`;
+  } else if (key === 'check_in') {
+    const prompts = (ritual.st.prompts ?? ['Yesterday', 'Today', 'Blocked']).filter(Boolean);
+    body = `<p>Answer: ${prompts.map((x: string) => `<b>${esc(x)}</b>`).join(' · ')}</p>`;
+  } else if (key === 'headlines') {
+    body = '<p>Share your headlines: short news the group should hear, good or bad.</p>';
+  } else if (key === 'wrap_up') {
+    body = '<p>When you have answered the rest, rate it 1 to 10 and say what would make it better.</p>';
+  } else {
+    const p = firstPara(ritual.practice);
+    body = p ? `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46">${esc(p)}</p>` : '';
+  }
+  const buttons = MILES_KINDS.has(key)
+    ? `${button('Update with Miles', miles)}${button('Open it', go, true)}`
+    : button(key === 'wrap_up' ? 'Rate it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
+  return `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${esc(ritual.name)}</h3>${body}<p>${buttons}</p>`;
+}
+
+/**
+ * Each person's email for an async run: the note, when it closes, then every
+ * ritual in it with what it asks of them and their own items, each with a link
+ * straight to that ritual (and Miles, for updates). `to` limits it to those
+ * addresses; a reminder goes only to whoever hasn't answered.
+ */
+async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null } = {}) {
+  const { reminder = false, to = null, note = null } = opts;
   const name = it.rhythm_id ? (await admin.from('rhythms').select('name').eq('id', it.rhythm_id).maybeSingle()).data?.name
     : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
       : (await admin.from('rituals').select('name').eq('id', it.ritual_id).maybeSingle()).data?.name;
-  const ids = (it.live_blocks ?? []).map((b: Row) => b.ritual_id);
-  const { data: rituals } = ids.length ? await admin.from('rituals').select('id, name').in('id', ids) : { data: [] };
-  const list = ids.map((id: string) => (rituals ?? []).find((x: Row) => x.id === id)?.name).filter(Boolean);
-  let people = await asyncPeople(it);
+  let people = to ? await asyncMembers(org.id, null, to) : await asyncMembers(org.id, await asyncIds(it));
+  const optedOut = people.filter((p) => p.async_emails === false);
+  people = people.filter((p) => p.async_emails !== false);
   if (reminder) {
     const { data: a } = await admin.from('session_answers').select('user_id').eq('iteration_id', it.id);
     const { data: p } = await admin.from('session_people').select('user_id').eq('iteration_id', it.id).in('status', ['present', 'late', 'early']);
     const done = new Set([...(a ?? []), ...(p ?? [])].map((x: Row) => x.user_id));
     people = people.filter((x) => !done.has(x.user_id));
   }
-  const replyTo = (await admin.from('memberships').select('email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data?.email ?? null;
-  const sec: Section = {
-    subject: reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`,
-    title: name ?? 'Session',
-    html: (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
-      `<p>${reminder ? 'This is still open for you' : `${esc(it.recorded_by_name ?? 'Someone')} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
-      (list.length ? `<ul>${list.map((n: string) => `<li>${esc(n)}</li>`).join('')}</ul>` : '') +
-      `<p>${button('Answer now', link(`async:${it.id}`))}</p>`
-  };
-  return people.map((p) => mailFor(org, { name }, p, [sec], false, replyTo));
+  const rituals = await asyncRituals(it);
+  const owned = await ownedBy(org.id, people.map((p) => p.user_id));
+  const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
+  const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
+  const mails = people.map((p) => {
+    const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
+      (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
+      `<p>${reminder ? `<b>${esc(name)}</b> is still open for you` : `${esc(by)} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
+      `<p>${button(reminder ? 'Answer now' : 'Start answering', link(`async:${it.id}`))}</p>` +
+      rituals.map((r) => asyncBlock(it, org, r, owned[p.user_id])).join('') +
+      `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46;margin-top:18px">Each link opens the portal right at that ritual. Update with Miles opens Miles there too: tell it what changed, and it proposes the updates for you to save. When you've answered, press I'm done.</p>`;
+    const subject = reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`;
+    const m = mailFor(org, { name }, p, [{ subject, title: name ?? 'Session', html }], false, sender?.email ?? null);
+    // Its own opt-out, not meeting emails.
+    m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+      `You get this because ${esc(org.name)} asked for your answers to ${esc(name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
+    m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${org.name} asked for your answers to ${name}. Email preferences turns these emails off: ${link('emailprefs')}`);
+    return m;
+  });
+  const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
+  return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
 }
 
 /** The morning run's part for async runs: close those past their deadline; remind those closing within a day. */
@@ -269,7 +371,7 @@ async function asyncSweep(org: Row, preview: boolean) {
       if (!preview) { const { error } = await admin.rpc('close_async', { p_iteration: it.id }); if (error) console.error(error); }
       out.push(`${org.name}: closed an async run past its deadline`);
     } else if (left < 30 * 3600000 && !it.async_reminded_at && org.rhythm_emails_enabled) {
-      const mails = await asyncMails(it, org, true);
+      const { mails } = await asyncMails(it, org, { reminder: true });
       if (!preview) { await deliver(mails); await admin.from('iterations').update({ async_reminded_at: new Date().toISOString() }).eq('id', it.id); }
       out.push(`${org.name}: reminded ${mails.length} about an async run`);
     }
@@ -403,16 +505,24 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note } = await req.json().catch(() => ({}));
   if (asyncId) {
+    // Sent by hand, as a story is: to the addresses chosen, each email made for its person.
     const { data: may } = await asUser.rpc('can_lead_session', { p_iteration: asyncId });
     if (!may) return json({ error: 'Only whoever opened it can email it.' }, 403);
     const { data: it } = await admin.from('iterations').select('*').eq('id', asyncId).single();
     const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
     if (it.status !== 'open') return json({ error: 'It is not open any more.' }, 400);
-    if (!org.rhythm_emails_enabled) return json({ error: `Rhythm emails are off for ${org.name}; they see it at the top of the portal.` }, 400);
-    try { const mails = await asyncMails(it, org, false); await deliver(mails); return json({ sent: mails.length }); }
-    catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
+    const list = Array.isArray(sendTo) ? sendTo.map((e: unknown) => String(e).trim()).filter(Boolean).slice(0, 500) : null;
+    if (!list?.length) return json({ error: 'Add at least one email address.' }, 400);
+    const { data: me } = await admin.from('memberships').select('display_name, email').eq('org_id', it.org_id).eq('user_id', user.id).maybeSingle();
+    try {
+      const res = await asyncMails(it, org, { to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
+      if (preview) return json({ preview: true, mails: res.mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html })), optedOut: res.optedOut, missing: res.missing });
+      await deliver(res.mails);
+      await admin.from('iterations').update({ async_emailed_at: new Date().toISOString(), async_emailed: res.mails.length }).eq('id', it.id);
+      return json({ sent: res.mails.length, optedOut: res.optedOut, missing: res.missing });
+    } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
   if (!rhythmId || !ritualId || !['before', 'after'].includes(part) || !/^\d{4}-\d{2}-\d{2}$/.test(onDate ?? '')) return json({ error: 'Say which rhythm, ritual, part and date.' }, 400);
   const { data: may } = await asUser.rpc('can_run_rhythm', { r: rhythmId });

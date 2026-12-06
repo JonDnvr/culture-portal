@@ -25,7 +25,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -61,6 +61,7 @@ const IterationPage = detailPage('IterationPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
 function prefetchScreens() {
@@ -69,7 +70,7 @@ function prefetchScreens() {
   else setTimeout(go, 2500);
 }
 
-/** Opens the share dialog when a story or recognition asks for it; the dialog loads then. */
+/** Opens the share dialog when a story, a recognition or an async run asks for it; the dialog loads then. */
 function ShareHost({ ctx }) {
   const [open, setOpen] = useState(null);
   const toast = useToast();
@@ -79,6 +80,7 @@ function ShareHost({ ctx }) {
     return () => window.removeEventListener('cp-share', on);
   }, []);
   if (!open) return null;
+  if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
 
@@ -161,7 +163,7 @@ function OpenLink({ ctx }) {
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
-    else if (kind === 'async' && id) ctx.openLive(id);
+    else if (kind === 'async' && id) ctx.openLive(id, a ? { ritualId: a, miles: b === 'miles' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
     else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {
       setRsvp(id, a, ctx.userId, b)
@@ -217,6 +219,7 @@ function App() {
   const [viewTeam, setViewTeam] = useState(null);
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [liveId, setLiveId] = useState(null);
+  const [liveAt, setLiveAt] = useState(null);     // { ritualId, miles } from an email link
 
   useEffect(() => {
     getSession().then(setSession);
@@ -394,6 +397,8 @@ function App() {
     },
     openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
     openMiles: () => setMilesOpen(true),
+    // Miles opened with a question started for you to finish.
+    openMilesAsk: (ask) => { setMilesDraft({ ask, n: Date.now() }); setMilesOpen(true); },
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamIds, myTeams, rhythms,
@@ -438,7 +443,7 @@ function App() {
     },
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
-    openLive: (id) => setLiveId(id),
+    openLive: (id, at = null) => { setLiveId(id); setLiveAt(at); },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Practice It.
     openRhythm: (id, run = null) => {
       setHistory((h) => [...h, { view, behaviorId, detail }]);
@@ -541,7 +546,7 @@ function App() {
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
       <Suspense fallback={null}>
         {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
-        {liveId && <LiveSession ctx={ctx} iterationId={liveId} onClose={() => { setLiveId(null); refreshActivity?.(); }} />}
+        {liveId && <LiveSession key={liveId} ctx={ctx} iterationId={liveId} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
       </Suspense>
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
@@ -771,18 +776,20 @@ function BillingBanner({ ctx }) {
 function EmailPrefs({ onClose }) {
   const [on, setOn] = useState(null);
   const [meet, setMeet] = useState(null);
+  const [own, setOwn] = useState(null);
   const toast = useToast();
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
     getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
+    getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null}>Save</button></>}>
       <label className="toggle">
         <input type="checkbox" checked={!!on} onChange={(e) => setOn(e.target.checked)} />
         <span>Send me portal email: the weekly practice prompts, and stories, recognition and awards people share with me.</span>
@@ -790,6 +797,10 @@ function EmailPrefs({ onClose }) {
       <label className="toggle" style={{ marginTop: 10 }}>
         <input type="checkbox" checked={!!meet} onChange={(e) => setMeet(e.target.checked)} />
         <span>Send me meeting emails from the rhythms I'm in: invites, RSVPs, check-ins, status requests, what I own after a session, and recaps.</span>
+      </label>
+      <label className="toggle" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={!!own} onChange={(e) => setOwn(e.target.checked)} />
+        <span>Send me sessions to answer on my own time: the email asking for my answers, with my own rocks, commitments and issues in it, and a reminder before it closes.</span>
       </label>
       <p className="meta">
         Turning this off stops those. Emails about your account, such as a password reset, still
