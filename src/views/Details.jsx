@@ -17,6 +17,7 @@ import { RecordEditor } from './RecordEditor.jsx';
 import { dropRitual, RitualForm, RecordIteration, PlacementForm, dropPlacement, agendaOf, fmtClock } from './Cadence.jsx';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent } from '../components/listTools.jsx';
+import { goLive, AsyncStart } from './LiveSession.jsx';
 
 /** Shared header: the behavior a record belongs to, with its description. */
 function BehaviorHeader({ behavior: given, ctx }) {
@@ -517,6 +518,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const [runs, setRuns] = useState([]);
   const [editing, setEditing] = useState(false);
   const [practicing, setPracticing] = useState(false);
+  const [asyncing, setAsyncing] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -551,9 +553,14 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
       </div>
       <h2 className="recordbehavior">{ritual.name}</h2>
       <p className="byline">{filterOf(ctx, ritual).name}{ritual.minutes ? ` · ${ritual.minutes} min suggested` : ''}</p>
-      {ctx.canLead && (
-        <div className="btnrow"><button className="btn small" onClick={() => setPracticing(true)}>Practice It</button></div>
+      {ctx.canLead && !ritual.archived && (
+        <div className="btnrow">
+          <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
+          <button className="btn ghost small" onClick={() => setPracticing(true)}>Practice It</button>
+          <button className="btn ghost small" onClick={() => setAsyncing(true)}>Start Async Run</button>
+        </div>
       )}
+      {asyncing && <AsyncStart ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual} onClose={() => setAsyncing(false)} />}
 
       {ritual.applies_to_all
         ? <div className="tagrow"><Tag type="ritual">Applies to every {ctx.term.one}</Tag></div>
