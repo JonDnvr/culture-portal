@@ -856,6 +856,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
               })}>
                 Practice It
               </button>
+              {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>On their own time</button>}
               <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
               {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'edit', ritual: r })}>Edit</button>
@@ -889,6 +890,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
         <RecordIteration ctx={ctx} ritual={modal.ritual} readFor={modal.readFor ?? []} preselect={modal.preselect ?? []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} ritual={modal.ritual} onClose={() => setModal(null)} />}
     </section>
   );
 }
@@ -1036,6 +1038,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               <div className="btnrow">
                 {canRunIt && ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                 {canRunIt && <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
+                {canRunIt && ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>On their own time</button>}
                 <button className="btn ghost small" onClick={open}>Open</button>
                 {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
               </div>
@@ -1067,6 +1070,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                       <span className="teamacts">
                         {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                         <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
+                        {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>On their own time</button>}
                       </span>
                     )}
                   </div>
@@ -1144,6 +1148,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         <RecordIteration ctx={ctx} system={modal.s} placement={modal.p} readFor={modal.b ? [modal.b.id] : []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system} onClose={() => setModal(null)} />}
       {modal?.kind === 'editPlacement' && (
         <PlacementForm ctx={ctx} system={modal.s} placement={modal.p} behavior={modal.b} toast={toast}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
