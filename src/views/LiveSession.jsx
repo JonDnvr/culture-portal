@@ -12,9 +12,30 @@ import {
   closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
+import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 
 const IN_ROOM = ['present', 'late', 'early'];
 const ROOM_WORDS = { present: 'Here', late: 'Arrived late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
+
+/**
+ * A clock counting up from `from`: only it re-renders each second, not the
+ * screen around it. `stopped` (seconds) shows a fixed time instead.
+ */
+function LiveClock({ from, min, title, stopped = null }) {
+  const [now, setNow] = useState(Date.now());
+  const ticking = stopped == null && !!from;
+  useEffect(() => {
+    if (!ticking) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [ticking]);
+  const secs = stopped ?? (from ? Math.max(0, (now - new Date(from).getTime()) / 1000) : 0);
+  return (
+    <span className={min && secs > min * 60 ? 'liveclock over' : 'liveclock'} title={title}>
+      {fmtClock(secs)}{min ? ` / ${min} min` : ''}
+    </span>
+  );
+}
 
 /** A system's In the session blocks, or the one ritual, as a live session's agenda. */
 export function liveBlocksFor(ctx, { system = null, ritual = null }) {
@@ -85,7 +106,6 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   // A block someone looks at ahead of the facilitator; async, the ritual an email link opened.
   const [look, setLook] = useState(startAt?.ritualId ?? null);
   const [added, setAdded] = useState([]);
-  const [now, setNow] = useState(Date.now());
   const [mine, setMine] = useState({ rating: null, comment: '' });
   const [ratings, setRatings] = useState([]);    // all, with comments: the facilitator's view
   const [shown, setShown] = useState([]);        // everyone's numbers, once revealed
@@ -124,8 +144,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
       onPresence: (ids) => setOnline(ids),
       onAnswers: () => loadAnswers()
     });
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => { live = false; stop(); clearInterval(tick); clearTimeout(itemsTimer.current); };
+    return () => { live = false; stop(); clearTimeout(itemsTimer.current); };
   }, [iterationId]);
 
   const rhythm = it?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
@@ -157,8 +176,8 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const [inviting, setInviting] = useState(false);
   const invite = (uid) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), uid])]).catch((e) => toast(e.message));
   const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
-  const sessionSecs = it?.started_at ? (now - new Date(it.started_at).getTime()) / 1000 : 0;
-  const blockSecs = it?.block_started_at ? (now - new Date(it.block_started_at).getTime()) / 1000 : 0;
+  // The clocks tick on their own (LiveClock); the block's time is read when a block is left.
+  const blockSecs = () => (it?.block_started_at ? (Date.now() - new Date(it.block_started_at).getTime()) / 1000 : 0);
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
   const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
@@ -171,7 +190,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const move = async (ritualId, nextBlocks = null) => {
     // The block being left keeps the time it ran.
     const kept = (nextBlocks ?? it.live_blocks).map((b) => (b.ritual_id === current
-      ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b));
+      ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try { await liveSet(it.id, ritualId, kept); setLook(null); } catch (e) { toast(e.message); }
   };
   const step = (d) => {
@@ -194,7 +213,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   };
   const end = async () => {
     if (!(await confirmAction({ title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
-    const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs) } : b));
+    const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
       await liveSet(it.id, current, done, true);
       if (ratings.length) await closeRating(it.id).catch(() => {});
@@ -241,9 +260,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
         <b>{title}</b>
         <span className="meta">{new Date(it.started_at ?? it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{system && rhythm ? ` · ${system.name}` : ''}</span>
         {!isAsync && (
-          <span className={plannedMin && sessionSecs > plannedMin * 60 ? 'liveclock over' : 'liveclock'} title="Session time">
-            {fmtClock(ended ? it.run_seconds ?? sessionSecs : sessionSecs)}{plannedMin ? ` / ${plannedMin} min` : ''}
-          </span>
+          <LiveClock from={it.started_at} min={plannedMin} title="Session time" stopped={ended ? it.run_seconds : null} />
         )}
         <span className="people liveppl" title="In the room">
           {inRoom.map((p) => (
@@ -321,9 +338,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
                   <h2>{block.ritual.name}</h2>
                 </div>
                 {viewing === current && !isAsync && (
-                  <span className={block.min && blockSecs > block.min * 60 ? 'liveclock over' : 'liveclock'} title="Block time">
-                    {fmtClock(blockSecs)}{block.min ? ` / ${block.min} min` : ''}
-                  </span>
+                  <LiveClock from={it.block_started_at} min={block.min} title="Block time" stopped={ended ? 0 : null} />
                 )}
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
@@ -506,7 +521,6 @@ export function milesAsk(ctx, ritual, name) {
 export function AsyncShareDialog({ ctx, it, onClose }) {
   const toast = useToast();
   const { org } = ctx;
-  const teams = (ctx.teams ?? []).filter((t) => !t.archived);
   const [people, setPeople] = useState(null);
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
@@ -525,16 +539,9 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
     }).catch(() => setPeople([]));
   }, [it.id]);
 
-  const addresses = () => to.split(/[,;\s]+/).filter(Boolean);
-  const add = (teamId) => {
-    const have = new Set(addresses().map((a) => a.toLowerCase()));
-    const more = (people ?? []).filter((m) => m.on && (teamId === 'all' || m.teamIds.includes(teamId)) && m.userId !== ctx.userId)
-      .map((m) => m.email).filter((e) => !have.has(e.toLowerCase()));
-    setTo([...addresses(), ...more].join(', '));
-  };
   const off = forThem(people ?? []).filter((m) => !m.on);
   const send = async (asPreview) => {
-    const list = addresses();
+    const list = splitAddresses(to);
     if (!list.length) return toast('Add at least one email address.');
     setBusy(true);
     try {
@@ -556,19 +563,10 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
         <button className="btn" onClick={() => send(false)} disabled={busy}>{busy ? 'Working…' : 'Send'}</button>
       </>}>
       <p className="meta">Open for answers until {it.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'its deadline'}.</p>
-      <label className="fl" htmlFor="asyncTo">Send to</label>
-      <textarea id="asyncTo" rows={3} placeholder="Email addresses, separated by commas" value={to} onChange={(e) => setTo(e.target.value)} />
-      <p className="meta" style={{ marginTop: 4 }}>
-        {people === null ? 'Finding who it is for…' : 'Started with the people it is for, without you. Add or remove anyone in the organization.'}
-        {off.length > 0 && ` ${off.map((m) => m.name ?? m.email).join(', ')} turned these emails off; they still see it at the top of the portal.`}
-      </p>
-      {(people ?? []).length > 0 && (
-        <div className="tagrow">
-          <span className="meta">Add:</span>
-          {teams.map((t) => <button key={t.id} type="button" className="btn ghost small" onClick={() => add(t.id)}>{t.name}</button>)}
-          <button type="button" className="btn ghost small" onClick={() => add('all')}>Everyone in {org.name}</button>
-        </div>
-      )}
+      <Recipients ctx={ctx} id="asyncTo" value={to} onChange={setTo} exclude={ctx.userId}
+        people={people?.map((m) => ({ ...m, off: !m.on }))}
+        hint={<>{people === null ? 'Finding who it is for…' : 'Started with the people it is for, without you. Add or remove anyone in the organization.'}
+          {off.length > 0 && ` ${off.map((m) => m.name ?? m.email).join(', ')} turned these emails off; they still see it at the top of the portal.`}</>} />
       <label className="fl" htmlFor="asyncNote">Add a note, optional</label>
       <RichTextArea id="asyncNote" rows={3} value={note} onChange={setNote} />
       <p className="meta" style={{ marginTop: 12 }}>

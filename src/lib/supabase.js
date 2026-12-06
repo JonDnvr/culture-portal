@@ -567,7 +567,7 @@ export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPre
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_ratings', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_answers', filter: `iteration_id=eq.${id}` }, () => onAnswers?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: `org_id=eq.${orgId}` }, () => onItems?.())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'item_weeks' }, () => onItems?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'item_weeks', filter: `org_id=eq.${orgId}` }, () => onItems?.())
     .on('presence', { event: 'sync' }, () => onPresence?.(Object.keys(ch.presenceState())))
     .subscribe((status) => { if (status === 'SUBSCRIBED') ch.track({ at: Date.now() }); });
   return () => { supabase.removeChannel(ch); };
