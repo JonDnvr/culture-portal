@@ -11,6 +11,7 @@ import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } fr
 import { termFor } from '../lib/term.js';
 import { categoriesOf } from '../lib/categories.js';
 import { plainText } from '../lib/format.js';
+import { fmtDay } from '../lib/dates.js';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -129,7 +130,7 @@ export default function Behavior({ ctx, id }) {
               <>
                 <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
                 {' '}
-                <button className="btn small" onClick={() => setModal({ kind: 'newRitual' })}>New ritual</button>
+                <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
               </>
             ) : `${b.rituals.length} applied`}
           </span>
@@ -152,7 +153,7 @@ export default function Behavior({ ctx, id }) {
               </div>
               <div className="btnrow">
                 {r.practice
-                  ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', r })}>Run a Session</button>
+                  ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', r })}>Run It Here</button>
                   : canEdit
                     ? <button className="btn ghost small" onClick={() => setModal({ kind: 'writePractice', r })}>Write the practice</button>
                     : <button className="btn ghost small" disabled>No practice written</button>}
@@ -193,7 +194,7 @@ export default function Behavior({ ctx, id }) {
               ))}
             </p>
             <div className="btnrow">
-              <button className="btn ghost small" onClick={() => setModal({ kind: 'runHeld', s })}>Run a Session</button>
+              <button className="btn ghost small" onClick={() => setModal({ kind: 'runHeld', s })}>Run It Here</button>
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Systems, Edit agenda puts a ritual on a system.</div>}
@@ -216,7 +217,7 @@ export default function Behavior({ ctx, id }) {
             <p className="pact">{p.artifact}</p>
             <div className="btnrow">
               {p.template
-                ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Run a Session</button>
+                ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Run It Here</button>
                 : canEdit
                   ? <button className="btn ghost small" onClick={() => setModal({ kind: 'writeTemplate', p })}>Write the template</button>
                   : <button className="btn ghost small" disabled>No template yet</button>}
@@ -355,7 +356,7 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
             <span className="rr-text">{it.text}</span>
           </span>
           <span className="rr-side">
-            <span className="rr-when">{new Date(it.when).toLocaleDateString()}</span>
+            <span className="rr-when">{fmtDay(it.when)}</span>
             {it.extra > 0 && <span className="rr-extra">{it.extra} file{it.extra === 1 ? '' : 's'}</span>}
           </span>
         </button>
@@ -534,7 +535,7 @@ function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEF
             {available.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>)}
           </select>
         </>
-      ) : <div className="empty">Every ritual is already applied here. Use "New ritual" to write another.</div>}
+      ) : <div className="empty">Every ritual is already applied here. Use + Ritual to write another.</div>}
     </Modal>
   );
 }

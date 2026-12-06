@@ -5,6 +5,7 @@ import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -15,7 +16,8 @@ const OUTCOME_TEXT = {
 };
 
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-export const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+// One day format everywhere (lib/dates.js); kept here for the screens that import it from items.
+export { fmtDay };
 export const quarterLabel = (d) => {
   if (!d) return '';
   const x = new Date(`${d}T12:00:00`);
@@ -187,7 +189,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <div className="createdline meta">
         {isNew
           ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
-          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {new Date(f.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {fmtDay(f.created_at)}
             {f.source === 'coach' ? ', with Miles' : ''}
             {sessionOf(ctx, f.source_iteration_id) ? <>, from {sessionOf(ctx, f.source_iteration_id)}</> : ''}.</>}
         {isNew && <MilesDraftButton ctx={ctx} kind={f.kind} form={f} />}
@@ -360,7 +362,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 export function HistoryLine({ ctx, e }) {
   const [open, setOpen] = useState(false);
   const who = personName(ctx, e.by) || 'The system';
-  const when = new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = fmtDayTime(e.at);
   const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email' : '';
   const text = {
     created: 'created it',
@@ -383,7 +385,7 @@ export function sessionOf(ctx, iterationId) {
   const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
   if (!it) return 'a session';
   const name = it.ritual?.name ?? (ctx.rituals ?? []).find((r) => r.id === it.ritual_id)?.name ?? 'a session';
-  return `${name}, ${new Date(it.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  return `${name}, ${fmtDay(it.held_at)}`;
 }
 
 /** What an issue is tied to: a theme, an initiative, a rock or a measure. */

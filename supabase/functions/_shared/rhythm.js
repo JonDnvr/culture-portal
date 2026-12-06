@@ -1,5 +1,5 @@
 /**
- * A copy of src/lib/rhythm.js for the rhythm-emails function; change both.
+ * The one copy: the rhythm-emails function and the portal (src/lib/rhythm.js) both read it.
  *
  * R9 rhythms: when a rhythm's sessions fall, who is scribe next, and its Held
  * streak. Dates are 'YYYY-MM-DD' strings in the portal's own time zone.

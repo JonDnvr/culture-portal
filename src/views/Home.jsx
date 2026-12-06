@@ -3,6 +3,7 @@ import { N, Tag } from '../components/ui.jsx';
 import HomeBadges from './HomeBadges.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
 import { categoriesOf, inCategory } from '../lib/categories.js';
+import { fmtDay } from '../lib/dates.js';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -248,7 +249,7 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
       ].join('') : ''}
     </div>`).join('')}
 
-  <footer>${esc(org.name)} culture portal${full ? ', full handout' : ''} &nbsp;/&nbsp; ${new Date().toLocaleDateString()}</footer>
+  <footer>${esc(org.name)} culture portal${full ? ', full handout' : ''} &nbsp;/&nbsp; ${fmtDay()}</footer>
 </div>
 </body></html>`;
 

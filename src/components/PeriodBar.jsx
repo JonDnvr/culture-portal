@@ -8,8 +8,9 @@ import {
   versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf
 } from '../lib/versions.js';
 import { labelsFor, personName } from './items.jsx';
+import { fmtDay } from '../lib/dates.js';
 
-const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: '2-digit' }) : '');
+const fmtDate = fmtDay;
 
 /** Where a version stands, in a few words. */
 export function versionState(v, org) {

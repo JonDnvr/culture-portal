@@ -15,6 +15,7 @@ import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
 import { storyAbout, aboutWords } from '../lib/ties.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 const PREVIEW = 260;
 
@@ -90,7 +91,7 @@ export function Stories({ ctx }) {
   const tools = useListTools({
     ctx, rows: f.filtered,
     onTeam: (s, teamId) => wasOn(ctx, s.author_id, s.author_name, teamId, s.created_at),
-    text: (s) => searchable(ctx, [s.author_name, s.body, new Date(s.created_at).toLocaleDateString(),
+    text: (s) => searchable(ctx, [s.author_name, s.body, fmtDay(s.created_at),
       behaviorWords(ctx.behaviors.find((b) => b.id === s.behavior_id)), aboutWords(ctx, s)])
   });
 
@@ -99,7 +100,7 @@ export function Stories({ ctx }) {
       <div className="sectionhead">
         <h2>Stories</h2>
         <span className="note">
-          <button className="btn small" onClick={() => setModal({ kind: 'add' })}>Add a story</button>
+          <button type="button" className="capadd" onClick={() => setModal({ kind: 'add' })}>+ Story</button>
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
@@ -114,7 +115,7 @@ export function Stories({ ctx }) {
                 <Avatar person={findPerson(ctx.people, { id: s.author_id, name: s.author_name })} name={s.author_name} size={22} />
                 {s.author_name}
               </span>
-              <span className="when">{new Date(s.created_at).toLocaleDateString()}</span>
+              <span className="when">{fmtDay(s.created_at)}</span>
               {p.more ? <p>{p.text}</p> : <Rich text={s.body} />}
               <Attachments files={s.story_attachments ?? []} compact />
               <div className="tagrow">
@@ -196,9 +197,9 @@ function Recognition({ ctx }) {
       : wasOn(ctx, x.r.author_id, x.r.author_name, teamId, x.r.created_at)
         || wasOn(ctx, x.r.recipient_user_id, x.r.recipient, teamId, x.r.created_at),
     text: (x) => x.kind === 'award'
-      ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, new Date(x.at).toLocaleDateString()])
+      ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, fmtDay(x.at)])
       : searchable(ctx, [x.r.author_name, x.r.recipient, x.r.title, x.r.body,
-        new Date(x.r.created_at).toLocaleDateString(), behaviorWords(ctx.behaviors.find((b) => b.id === x.r.behavior_id))])
+        fmtDay(x.r.created_at), behaviorWords(ctx.behaviors.find((b) => b.id === x.r.behavior_id))])
   });
 
   return (
@@ -206,7 +207,7 @@ function Recognition({ ctx }) {
       <div className="sectionhead">
         <h2>Recognition</h2>
         <span className="note">
-          <button className="btn small" onClick={() => setAdding(true)}>Recognize someone</button>
+          <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Recognition</button>
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
@@ -231,7 +232,7 @@ function Recognition({ ctx }) {
                   <Avatar person={findPerson(ctx.people, { id: x.toId, name: x.to })} name={x.to} size={22} />
                   {x.to}
                 </span>
-                <span className="when">{new Date(x.at).toLocaleDateString()}</span>
+                <span className="when">{fmtDay(x.at)}</span>
                 <p className="rectitle"><Crest height={18} pips={Math.max(1, x.valueNames.length)} /> {x.title}</p>
                 <p>{p.text}</p>
                 <Attachments files={x.row.attachments ?? []} compact />
@@ -260,7 +261,7 @@ function Recognition({ ctx }) {
                 <Avatar person={findPerson(ctx.people, { id: r.recipient_user_id, name: r.recipient })} name={r.recipient} size={22} />
                 {r.recipient}
               </span>
-              <span className="when">{new Date(r.created_at).toLocaleDateString()}</span>
+              <span className="when">{fmtDay(r.created_at)}</span>
               {r.title && (
                 <p className="rectitle">{r.recipient_user_id && <GoldStar size={16} />} {r.title}</p>
               )}
@@ -672,7 +673,7 @@ function WhatsGood({ ctx }) {
     ctx, rows,
     onTeam: (x, teamId) => x.team === teamId || was(x.byId, x.by, teamId, x.at) || (!!x.to && was(x.toId, x.to, teamId, x.at)),
     text: (x) => searchable(ctx, [KIND_LABEL[x.kind], x.by, x.to, x.title, x.text, x.valueNames, x.about ? aboutWords(ctx, x.about) : '',
-      new Date(x.at).toLocaleDateString(), behaviorWords(x.behavior)])
+      fmtDay(x.at), behaviorWords(x.behavior)])
   });
 
   return (
@@ -706,7 +707,7 @@ function WhatsGood({ ctx }) {
                 </div>
                 <div className="s who2">
                   <Avatar person={findPerson(people, { id: x.byId, name: x.by })} name={x.by} size={18} />
-                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {fmtDay(x.at)}
                 </div>
                 <div className="tagrow">
                   {x.behavior && <BehaviorTag behavior={x.behavior} onClick={() => openBehavior(x.behavior.id)} />}
@@ -744,7 +745,7 @@ function AwardDetail({ award, onClose }) {
       footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="rectitle"><Crest height={20} pips={Math.max(1, (award.valueNames ?? []).length)} /> {award.title ?? 'Value award'}</p>
       <div className="tagrow">{(award.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}</div>
-      <p className="meta">Conferred on {award.to} by {award.by}, {new Date(award.at).toLocaleDateString()}</p>
+      <p className="meta">Conferred on {award.to} by {award.by}, {fmtDay(award.at)}</p>
       <p className="confirmbody" style={{ whiteSpace: 'pre-wrap' }}>{award.text}</p>
       {(award.row.attachments ?? []).length > 0 && <Attachments files={award.row.attachments} />}
     </Modal>

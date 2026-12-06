@@ -5,6 +5,7 @@ import {
   deleteStory, deleteRecognition, deleteIteration, deleteAwardGrant,
   updateStory, updateRecognition, updateIteration, updateAwardGrant
 } from '../lib/api.js';
+import { fmtDay } from '../lib/dates.js';
 
 /**
  * Edit, publish and delete for the four kinds of record people make: stories,
@@ -155,4 +156,4 @@ export function draftSummary(ctx, kind, r) {
 }
 
 export const draftDate = (kind, r) =>
-  new Date(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at).toLocaleDateString();
+  fmtDay(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at);

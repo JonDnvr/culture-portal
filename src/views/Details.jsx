@@ -18,6 +18,7 @@ import { dropRitual, RitualForm, RecordIteration, PlacementForm, dropPlacement, 
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent } from '../components/listTools.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 /** Shared header: the behavior a record belongs to, with its description. */
 function BehaviorHeader({ behavior: given, ctx }) {
@@ -124,9 +125,7 @@ function RecordTools({ ctx, kind, row, reload, extra }) {
   );
 }
 
-const when = (iso) => new Date(iso).toLocaleString(undefined, {
-  weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
-});
+const when = fmtDayTime;
 
 export function StoryPage({ ctx, id }) {
   const [story, reload] = useRecord(getStory, id);
@@ -136,7 +135,7 @@ export function StoryPage({ ctx, id }) {
   return (
     <article className="record">
       <div className="dateline">
-        <button className="btn ghost small" onClick={ctx.back}>Back</button>
+        <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
       </div>
       <div className="detailhead">
         <div className="kicker">Story {story.is_draft && <DraftTag />}</div>
@@ -164,7 +163,7 @@ export function RecognitionPage({ ctx, id }) {
   return (
     <article className="record">
       <div className="dateline">
-        <button className="btn ghost small" onClick={ctx.back}>Back</button>
+        <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
       </div>
       <div className="detailhead">
         <div className="kicker">Recognition {rec.is_draft && <DraftTag />}</div>
@@ -195,7 +194,7 @@ export function RecognitionPage({ ctx, id }) {
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
   if (it === undefined) return <div className="empty">Loading…</div>;
-  if (!it) return <div className="empty">That iteration is no longer here.</div>;
+  if (!it) return <div className="empty">That session is no longer here.</div>;
 
   const behavior = it.behaviors?.[0] ?? null;
 
@@ -207,7 +206,7 @@ export function IterationPage({ ctx, id }) {
   ].filter(Boolean).join(', ');
   return (
     <article className="record">
-      <BackLink onClick={ctx.back}>Back</BackLink>
+      <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
       <div className="detailhead" style={{ marginTop: 10 }}>
         <div className="kicker">Recap · {it.system ? 'system session' : it.parent_id ? 'ritual in a session' : 'ritual run'} {it.is_draft && <DraftTag />}</div>
         <RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />
@@ -326,7 +325,7 @@ function SessionRatings({ ctx, it }) {
 
 /**
  * What a system session ran, in agenda order, with each ritual's time; and
- * its After rituals, each done or still open, with Practice It to do it now.
+ * its After rituals, each done or still open, with Run It Here to do it now.
  */
 function SessionRun({ ctx, it, reload }) {
   const [run, setRun] = useState(null);
@@ -352,7 +351,7 @@ function SessionRun({ ctx, it, reload }) {
       <p className="meta">
         {it.run_seconds != null ? <>Session ran <b>{fmtClock(it.run_seconds)}</b>{planned ? ` of ${planned} min planned` : ''}. </> : null}
         {kids.length} {kids.length === 1 ? 'ritual' : 'rituals'} run.
-        {rhythm && <> Part of <b>{rhythm.name}</b>{it.scheduled_for ? `, the session for ${new Date(`${it.scheduled_for}T12:00:00`).toLocaleDateString()}` : ''}.</>}
+        {rhythm && <> Part of <b>{rhythm.name}</b>{it.scheduled_for ? `, the session for ${fmtDay(`${it.scheduled_for}T12:00:00`)}` : ''}.</>}
       </p>
       {room.length > 0 && (
         <div className="recaproom">
@@ -402,7 +401,7 @@ function SessionRun({ ctx, it, reload }) {
                   {k ? <button className="xlink strong" onClick={() => ctx.openRecord('iteration', k.id)}>{x.ritual.name}</button> : <span>{x.ritual.name}</span>}
                   <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                   {k ? <span className="statechip st-good">Done</span> : <span className="statechip st-open">Open</span>}
-                  {!k && ctx.canLead && !it.is_draft && <button className="btn small" onClick={() => setRun(x.ritual)}>Practice It</button>}
+                  {!k && ctx.canLead && !it.is_draft && <button className="btn small" onClick={() => setRun(x.ritual)}>Run It Here</button>}
                 </li>
               );
             })}
@@ -496,7 +495,7 @@ function RunList({ ctx, runs, title }) {
             <div key={r.id} className="row">
               <div>
                 <div className="t">
-                  {new Date(r.held_at).toLocaleDateString()}
+                  {fmtDay(r.held_at)}
                   {r.parent_id && <> <Tag type="system">in {r.parentSystem?.name ?? 'a system session'}</Tag></>}
                 </div>
                 <div className="s who2">
@@ -508,7 +507,7 @@ function RunList({ ctx, runs, title }) {
             </div>
           ))}
         </div>
-      ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet, or not recorded.'}</div>}
+      ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Never run.'}</div>}
     </section>
   );
 }
@@ -531,7 +530,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
 
   return (
     <article className="record">
-      <BackLink onClick={onBack ?? ctx.back}>{backLabel}</BackLink>
+      <BackLink onClick={onBack ?? ctx.back}>{onBack ? backLabel : ctx.backLabel}</BackLink>
       <div className="detailhead" style={{ marginTop: 10 }}>
         <div className="kicker">Ritual</div>
         {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && (
@@ -556,8 +555,8 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
       {ctx.canLead && !ritual.archived && (
         <div className="btnrow">
           <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
-          <button className="btn ghost small" onClick={() => setPracticing(true)}>Practice It</button>
-          <button className="btn ghost small" onClick={() => setAsyncing(true)}>Start Async Run</button>
+          <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
+          <button className="btn ghost small" onClick={() => setAsyncing(true)}>Run Async</button>
         </div>
       )}
       {asyncing && <AsyncStart ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual} onClose={() => setAsyncing(false)} />}
@@ -579,7 +578,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         </div>
       )}
 
-      <RunList ctx={ctx} runs={runs} title="Iterations" />
+      <RunList ctx={ctx} runs={runs} title="Sessions" />
       {practicing && (
         <RecordIteration ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual}
           readFor={ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : (ritual.behaviors ?? []).map((b) => b.id)}
@@ -618,11 +617,11 @@ export function PlacementPage({ ctx, id }) {
 
   return (
     <article className="record">
-      <div className="dateline"><button className="btn ghost small" onClick={ctx.back}>Back</button></div>
+      <div className="dateline"><BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink></div>
       <div className="detailhead">
         <div className="kicker">System</div>
         <div className="btnrow recordtools">
-          <button className="btn small" onClick={() => setModal('run')}>Practice It</button>
+          <button className="btn small" onClick={() => setModal('run')}>Run It Here</button>
           {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}>Edit</button>}
           {ctx.canEdit && (
             <button className="btn ghost small danger" onClick={async () => {
@@ -641,7 +640,7 @@ export function PlacementPage({ ctx, id }) {
         {p.template ? <pre>{p.template}</pre> : <p className="quiet">No template written yet.{ctx.canEdit ? ' Use Edit to add one.' : ''}</p>}
       </div>
 
-      <RunList ctx={ctx} runs={runs} title="Runs" />
+      <RunList ctx={ctx} runs={runs} title="Sessions" />
 
       {modal === 'run' && (
         <RecordIteration ctx={ctx} system={sys} placement={p} readFor={[b.id]}

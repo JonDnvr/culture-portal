@@ -6,6 +6,7 @@ import {
 import { Modal, N, Avatar, findPerson } from './ui.jsx';
 import { labelsFor, relabel } from '../lib/itemCore.js';
 import { FluencyBadge, fluencyName, Medal, Metronome, Nodes, WeekMarks } from './badges.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 /**
  * Per-behavior badges for the person looking: their own fluency, and their
@@ -117,7 +118,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
           {closedItems.map((it) => (
             <div key={it.id} className="runrow">
               <span><b>{it.item.title}</b><small>{relabel(it.item.kind === 'commitment' ? 'Commitment done' : 'Decision; its issue closed', labelsFor(ctx.org))}</small></span>
-              <span className="w">{new Date(it.held_at).toLocaleDateString()}</span>
+              <span className="w">{fmtDay(it.held_at)}</span>
             </div>
           ))}
         </div>
@@ -142,14 +143,14 @@ export function ConnectionDetail({ ctx, behavior, scopeName, recentDays, onClose
           <button key={r.id} className="runrow" onClick={() => open('recognition', r.id)}>
             <Avatar person={findPerson(ctx.people, { id: r.recipient_user_id, name: r.recipient })} name={r.recipient} size={22} />
             <span><b>{r.title || r.recipient}</b><small>{r.author_name} recognized {r.recipient}</small></span>
-            <span className="w">{new Date(r.created_at).toLocaleDateString()}</span>
+            <span className="w">{fmtDay(r.created_at)}</span>
           </button>
         ))}
         {stories.map((s) => (
           <button key={s.id} className="runrow" onClick={() => open('story', s.id)}>
             <Avatar person={findPerson(ctx.people, { id: s.author_id, name: s.author_name })} name={s.author_name} size={22} />
             <span><b>Story</b><small>{s.author_name}</small></span>
-            <span className="w">{new Date(s.created_at).toLocaleDateString()}</span>
+            <span className="w">{fmtDay(s.created_at)}</span>
           </button>
         ))}
       </div>
@@ -175,7 +176,7 @@ export function RunList({ ctx, rows, onClose, empty }) {
               {team(it.team_id) ? ` · ${team(it.team_id)}` : ''} · {it.recorded_by_name}
             </small>
           </span>
-          <span className="w">{new Date(it.held_at).toLocaleDateString()}</span>
+          <span className="w">{fmtDay(it.held_at)}</span>
         </button>
       ))}
     </div>

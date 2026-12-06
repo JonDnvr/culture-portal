@@ -4,8 +4,9 @@ import { Rich } from '../components/RichText.jsx';
 import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
 import { AddPeople, TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, newTeamRows } from '../lib/teams.js';
+import { fmtDay } from '../lib/dates.js';
 
-const fmt = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const fmt = (d) => (d ? fmtDay(`${d}T12:00:00`) : '');
 
 /**
  * Your teams, from the name badge: new notices to read, teams you were just
@@ -88,7 +89,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
                 <div key={n.id} className="row wrap">
                   <div>
                     <div className="t">{n.title}</div>
-                    <div className="s">{t?.name ?? 'A team'} · {nameOf(n.created_by)} · {new Date(n.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                    <div className="s">{t?.name ?? 'A team'} · {nameOf(n.created_by)} · {fmtDay(n.created_at)}</div>
                   </div>
                   <div className="rowactions">
                     <span className="teamacts">
@@ -143,7 +144,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
 
       <div className="btnrow" style={{ marginTop: 12 }}>
         <button className="btn ghost small" aria-pressed={show === 'join'} onClick={() => setShow(show === 'join' ? null : 'join')}>Join a team</button>
-        <button className="btn ghost small" aria-pressed={show === 'start'} onClick={() => setShow(show === 'start' ? null : 'start')}>Start a team</button>
+        <button type="button" className="capadd" aria-pressed={show === 'start'} onClick={() => setShow(show === 'start' ? null : 'start')}>+ Team</button>
         {past.length > 0 && <button className="btn ghost small" aria-pressed={show === 'past'} onClick={() => setShow(show === 'past' ? null : 'past')}>Past teams</button>}
       </div>
 

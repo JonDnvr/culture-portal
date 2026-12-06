@@ -5,6 +5,7 @@ import { FileEditor } from '../components/records.jsx';
 import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
+import { fmtDay } from '../lib/dates.js';
 import { ItemRow, ItemDialog } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
@@ -12,8 +13,7 @@ import {
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam
 } from '../lib/api.js';
 
-const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T12:00:00` : d)
-  .toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const fmt = fmtDay;
 
 /**
  * Add people by picture and name: a search box over everyone in the org not
@@ -191,7 +191,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         <>
           <div className="sectionhead" style={{ marginTop: 18 }}>
             <h3>Rhythms ({rhythms.length})</h3>
-            <span className="note">{ctx.canLead && onNewRhythm && <button className="btn ghost small" onClick={() => onNewRhythm(team.id)}>New rhythm</button>}</span>
+            <span className="note">{ctx.canLead && onNewRhythm && <button type="button" className="capadd" onClick={() => onNewRhythm(team.id)}>+ Rhythm</button>}</span>
           </div>
           <RhythmList ctx={ctx} rhythms={rhythms} teamId={team.id} onOpen={(id) => onOpenRhythm?.(id)}
             empty={`No rhythm for ${team.name} yet. A rhythm whose "Who it's for" is this team shows here and invites whoever is on it.`} />

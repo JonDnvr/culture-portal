@@ -13,6 +13,7 @@ import {
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 const IN_ROOM = ['present', 'late', 'early'];
 const ROOM_WORDS = { present: 'Here', late: 'Arrived late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
@@ -169,7 +170,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     asked.current = true;
     ctx.openMilesAsk?.(milesAsk(ctx, r, rhythm?.name ?? system?.name ?? solo?.name ?? 'this session'));
   }, [it?.id]);
-  const until = it?.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const until = it?.async_until ? fmtDayTime(it.async_until) : '';
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
   const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
@@ -258,7 +259,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
       <div className="livebar">
         {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">Live</span>}
         <b>{title}</b>
-        <span className="meta">{new Date(it.started_at ?? it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{system && rhythm ? ` · ${system.name}` : ''}</span>
+        <span className="meta">{fmtDay(it.started_at ?? it.held_at)}{system && rhythm ? ` · ${system.name}` : ''}</span>
         {!isAsync && (
           <LiveClock from={it.started_at} min={plannedMin} title="Session time" stopped={ended ? it.run_seconds : null} />
         )}
@@ -408,7 +409,7 @@ function LastSession({ ctx, it }) {
   const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice');
   return (
     <div className="lastsession">
-      <div className="partlabel" style={{ marginTop: 16 }}>Last session · {new Date(last.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
+      <div className="partlabel" style={{ marginTop: 16 }}>Last session · {fmtDay(last.held_at)}</div>
       {raised.length ? (
         <ul className="plainlist">
           {raised.map((i) => (
@@ -562,7 +563,7 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
         <button className="btn ghost" onClick={() => send(true)} disabled={busy}>Preview</button>
         <button className="btn" onClick={() => send(false)} disabled={busy}>{busy ? 'Working…' : 'Send'}</button>
       </>}>
-      <p className="meta">Open for answers until {it.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'its deadline'}.</p>
+      <p className="meta">Open for answers until {it.async_until ? fmtDayTime(it.async_until) : 'its deadline'}.</p>
       <Recipients ctx={ctx} id="asyncTo" value={to} onChange={setTo} exclude={ctx.userId}
         people={people?.map((m) => ({ ...m, off: !m.on }))}
         hint={<>{people === null ? 'Finding who it is for…' : 'Started with the people it is for, without you. Add or remove anyone in the organization.'}

@@ -814,7 +814,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 /* -------------------------------------------------------------- iterations */
 
 export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null, practiced = null }) {
-  if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
+  if (!!ritualId === !!systemId) throw new Error('A session runs one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
   const { data: it, error } = await supabase.from('iterations').insert({

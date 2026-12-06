@@ -35,6 +35,7 @@ import { subscribeOrgLive } from './lib/api.js';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
+import { fmtDayTime } from './lib/dates.js';
 
 // Every other screen loads on first visit, and is fetched in the background
 // once the portal is idle, so moving between screens stays instant.
@@ -97,6 +98,10 @@ const NAV = [
   { id: 'connection', label: 'Recognize', short: 'Recognize', sub: 'Recognition, stories', roles: ALL_ROLES },
   { id: 'conviction', label: 'Survey', short: 'Survey', sub: 'Is it holding?', roles: ['leader', ...EDITORS] }
 ];
+
+// Back's words for each page and record kind.
+const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system' };
 
 // In the header, beside your name: Awards, then Admin.
 const FOOT = [
@@ -397,8 +402,14 @@ function App() {
     ? { ...r, people: (data.teamMembers ?? []).filter((m) => m.team_id === r.team_id && !m.left_on).map((m, i) => ({ user_id: m.user_id, position: i })) }
     : r.audience === 'org' ? { ...r, people: inOrg.map((p, i) => ({ user_id: p.user_id, position: i })) } : r));
 
+  // Where Back goes, in words: "Back to Recognize", "Back to the story".
+  const prevPage = history[history.length - 1];
+  const backLabel = !prevPage ? 'Back to Home'
+    : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
+      : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
+        : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, ...data, reload: load, refreshActivity, term,
+    org, role, isSuper, ...data, reload: load, refreshActivity, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
@@ -453,7 +464,7 @@ function App() {
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
     openLive: (id, at = null) => { setLiveId(id); setLiveAt(at); },
-    // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Practice It.
+    // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
     openRhythm: (id, run = null) => {
       setHistory((h) => [...h, { view, behaviorId, detail }]);
       window.__cpCadence = { tab: 'rhythms', rhythmId: id, run, back: true };
@@ -594,7 +605,7 @@ function LiveNow({ ctx, onJoin }) {
           <span className="livedot">{it.status === 'open' ? 'Open now' : 'Live now'}</span>
           <b>{nameOf(it)}</b>
           <span className="meta">{it.status === 'open'
-            ? `answer by ${new Date(it.async_until).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · from ${it.recorded_by_name ?? 'someone'}`
+            ? `answer by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
           <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : 'Join'}</button>
         </div>

@@ -9,11 +9,12 @@ import { filterOf } from '../components/FilterView.jsx';
 import { useRecent } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
-const fmtDate = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '');
+const fmtDate = (d) => (d ? fmtDay(`${d}T12:00:00`) : '');
 const time = (r) => (r.starts_at ? ` · ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '');
 
 /** Days before or after, as words. Null on an invite means "when the rhythm is saved". */
@@ -44,11 +45,11 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
     <section>
       <div className="sectionhead">
         <h2>Rhythms</h2>
-        <span className="note">{ctx.canLead && <button className="btn small" onClick={() => setModal({ kind: 'new' })}>New rhythm</button>}</span>
+        <span className="note">{ctx.canLead && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}</span>
       </div>
       <p className="lede small">A rhythm runs one system on a schedule for a team, chosen people or the whole org: who leads each ritual, and when the before and after rituals go out.</p>
       <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => { setOpenId(id); window.scrollTo(0, 0); }}
-        empty={`No rhythms yet.${ctx.canLead ? ' New rhythm sets one up from any system.' : ''}`} />
+        empty={`No rhythms yet.${ctx.canLead ? ' + Rhythm sets one up from any system.' : ''}`} />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
     </section>
   );
@@ -211,7 +212,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const dateFor = (part) => (part === 'after' ? lastDate ?? runDate : runDate);
   const [preview, setPreview] = useState(null);
   const [asyncOpen, setAsyncOpen] = useState(false);
-  // A link from an email ("Answer in the portal") opens that ritual's Practice It.
+  // A link from an email ("Answer in the portal") opens that ritual's Run It Here.
   useEffect(() => {
     if (!autoRun) return;
     const x = agenda.find((y) => y.ritual.id === autoRun.ritualId) ?? null;
@@ -285,8 +286,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {ctx.canLead && sys && (
             <span className="teamacts">
               <button className="btn small" onClick={goLive}>Start Live</button>
-              <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
-              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Start Async Run</button>
+              <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here{next ? ` for ${fmtDate(runDate)}` : ''}</button>
+              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Run Async</button>
             </span>
           )}
         </div>
@@ -311,7 +312,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                       <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                       {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
                       <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords((l ? l.delay_minutes : x.delay_minutes), part)}${next && dayOffset((l ? l.delay_minutes : x.delay_minutes), part) ? ` · ${fmtDate(addDays(next, dayOffset((l ? l.delay_minutes : x.delay_minutes), part)))}` : ''}`}</span>
-                      {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Practice It</button>}
+                      {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Run It Here</button>}
                       {part !== 'meeting' && canRun && (() => {
                         const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
                         return (
@@ -335,7 +336,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <div className="sectionhead rhsec"><h3>Items raised ({raised.filter(isOpen).length} open)</h3></div>
       <RaisedItems ctx={ctx} raised={raised} labels={labels} onOpen={setOpenItem} />
 
-      <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
+      <div className="sectionhead rhsec"><h3>Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
       {(pastShown.shown.length ? (
         <div className="rowlist">
           {pastShown.shown.map((it) => (
