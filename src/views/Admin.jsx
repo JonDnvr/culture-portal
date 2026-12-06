@@ -21,6 +21,7 @@ import { Crest, GoldStar } from '../components/badges.jsx';
 import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
 import { DEFAULT_LABELS } from '../components/items.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 const NEW_TEAM = '__new__';
 
@@ -222,7 +223,7 @@ export default function Admin({ ctx }) {
       <section>
         <div className="sectionhead">
           <h2>Values</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'value' })}>Add a value</button></span>
+          <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'value' })}>+ Value</button></span>
         </div>
         <div className="rowlist">
           {values.map((v) => {
@@ -353,7 +354,7 @@ export default function Admin({ ctx }) {
                 <div>
                   <div className="t">{r.name}</div>
                   <div className="s">
-                    {r.email} / asked {new Date(r.at).toLocaleDateString()}
+                    {r.email} / asked {fmtDay(r.at)}
                     {r.note ? ` / ${r.note}` : ''}
                   </div>
                 </div>
@@ -390,7 +391,7 @@ export default function Admin({ ctx }) {
         <div className="sectionhead">
           <h2>People</h2>
           <span className="note">
-            <button className="btn small" onClick={() => setModal({ kind: 'invite' })}>Add a person</button>
+            <button type="button" className="capadd" onClick={() => setModal({ kind: 'invite' })}>+ Person</button>
           </span>
         </div>
         <div className="rowlist">
@@ -1111,7 +1112,7 @@ function ReceivedList({ ctx, member, rows, onClose }) {
                       Value award from {g.granted_by_name}{g.team_id ? ` · to the ${g.recipient_name} team` : ''}
                     </small>
                   </span>
-                  <span className="w">{new Date(g.granted_at).toLocaleDateString()}</span>
+                  <span className="w">{fmtDay(g.granted_at)}</span>
                 </button>
               );
             }
@@ -1127,7 +1128,7 @@ function ReceivedList({ ctx, member, rows, onClose }) {
                     from {r.author_name}{b ? <> · <N n={b.number} /> {b.title}</> : ''}
                   </small>
                 </span>
-                <span className="w">{new Date(r.created_at).toLocaleDateString()}</span>
+                <span className="w">{fmtDay(r.created_at)}</span>
               </button>
             );
           })}

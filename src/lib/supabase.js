@@ -445,14 +445,16 @@ export async function listSessionPeople(iterationId) {
 /* ------------------------------------------------------------------ live mode */
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
-export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [] }) {
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null }) {
   const { data: { user } } = await supabase.auth.getUser();
   const now = new Date().toISOString();
   const { data, error } = await supabase.from('iterations').insert({
     org_id: orgId, system_category_id: systemId, ritual_id: ritualId, rhythm_id: rhythmId, scheduled_for: scheduledFor,
     team_id: teamId, held_at: now, started_at: now, block_started_at: now, status: 'live', is_draft: false,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
-    run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds
+    run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds,
+    // Run It Here: the same screen, seen only by whoever runs it and whoever they invite.
+    ...(here ? { live_here: true } : {}), ...(parentId ? { parent_id: parentId } : {})
   }).select().single();
   if (error) throw new Error(error.message);
   await joinLive(data.id, false);
@@ -814,7 +816,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 /* -------------------------------------------------------------- iterations */
 
 export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null, practiced = null }) {
-  if (!!ritualId === !!systemId) throw new Error('An iteration is a run of one ritual or one system.');
+  if (!!ritualId === !!systemId) throw new Error('A session runs one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
   const { data: { user } } = await supabase.auth.getUser();
   const { data: it, error } = await supabase.from('iterations').insert({
@@ -1640,7 +1642,7 @@ export async function removeMyAvatar(orgId) {
 
 export async function listTeams(orgId) {
   const { data, error } = await supabase
-    .from('teams').select('*').eq('org_id', orgId).eq('archived', false).order('name');
+    .from('teams').select('*').eq('org_id', orgId).order('name');
   if (error) throw error;
   return data;
 }
@@ -2020,6 +2022,13 @@ export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraf
     held_at: heldAt, notes, is_draft: draftField(isDraft), run_by: runBy, run_by_name: runByName,
     ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }, { addFiles, removeFileIds });
+
+/** Archive a story, recognition, Value award or session, or bring it back: off the lists until Archived is ticked. */
+export async function archiveRecord(kind, id, on) {
+  const { data, error } = await supabase.from(RECORDS[kind].table).update({ archived: !!on }).eq('id', id).select('id');
+  if (error) throw clean(error);
+  if (!data?.length) throw new Error(NOT_ALLOWED);
+}
 
 /** Archive a session, or bring it back: off Calendar and team pages until Archived is ticked. */
 export async function archiveIteration(id, on) {

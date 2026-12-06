@@ -6,6 +6,7 @@ import {
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
@@ -15,6 +16,7 @@ import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
 import { storyAbout, aboutWords } from '../lib/ties.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 const PREVIEW = 260;
 
@@ -62,10 +64,12 @@ function useFilter(ctx, rows) {
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
+  const [archived, setArchived] = useState(false);
   const byId = Object.fromEntries(ctx.behaviors.map((b) => [b.id, b]));
   const valueName = Object.fromEntries((ctx.values ?? []).map((v) => [v.id, v.name]));
 
   const filtered = rows.filter((r) => {
+    if (r.archived && !archived) return false;
     const b = byId[r.behavior_id];
     if (behavior !== ALL && r.behavior_id !== behavior) return false;
     if (category !== ALL && (!b || !inCategory(b, category))) return false;
@@ -74,7 +78,7 @@ function useFilter(ctx, rows) {
     return true;
   });
 
-  return { value, setValue, category, setCategory, behavior, setBehavior, filtered };
+  return { value, setValue, category, setCategory, behavior, setBehavior, archived, setArchived, filtered };
 }
 
 /* ----------------------------------------------------------------- stories */
@@ -90,7 +94,7 @@ export function Stories({ ctx }) {
   const tools = useListTools({
     ctx, rows: f.filtered,
     onTeam: (s, teamId) => wasOn(ctx, s.author_id, s.author_name, teamId, s.created_at),
-    text: (s) => searchable(ctx, [s.author_name, s.body, new Date(s.created_at).toLocaleDateString(),
+    text: (s) => searchable(ctx, [s.author_name, s.body, fmtDay(s.created_at),
       behaviorWords(ctx.behaviors.find((b) => b.id === s.behavior_id)), aboutWords(ctx, s)])
   });
 
@@ -99,11 +103,13 @@ export function Stories({ ctx }) {
       <div className="sectionhead">
         <h2>Stories</h2>
         <span className="note">
-          <button className="btn small" onClick={() => setModal({ kind: 'add' })}>Add a story</button>
+          <button type="button" className="capadd" onClick={() => setModal({ kind: 'add' })}>+ Story</button>
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
-      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.length} />
+      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => f.archived || !s.archived).length}
+        onClear={Object.assign(() => f.setArchived(false), { extra: f.archived })}
+        extra={<><span className="meta">Show</span><Check on={f.archived} set={f.setArchived}>Archived</Check></>} />
 
       <div className="feed">
         {tools.shown.map((s) => {
@@ -114,18 +120,18 @@ export function Stories({ ctx }) {
                 <Avatar person={findPerson(ctx.people, { id: s.author_id, name: s.author_name })} name={s.author_name} size={22} />
                 {s.author_name}
               </span>
-              <span className="when">{new Date(s.created_at).toLocaleDateString()}</span>
+              <span className="when">{fmtDay(s.created_at)}</span>
               {p.more ? <p>{p.text}</p> : <Rich text={s.body} />}
               <Attachments files={s.story_attachments ?? []} compact />
               <div className="tagrow">
                 <StoryTag ctx={ctx} story={s} />
                 {byIdExample(ctx, s.behavior_id) && <Tag type="warn">Example</Tag>}
+                {s.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Share by email</button>
-                <RecordActions ctx={ctx} kind="story" row={s} toast={toast} onEdit={(row) => setModal({ kind: 'edit', row })} />
               </div>
             </div>
           );
@@ -180,7 +186,7 @@ function Recognition({ ctx }) {
   // Value awards are recognition too, so they list here with their star. An
   // award has no behavior: a behavior filter leaves it out, and the value and
   // category filters read the Values it stands for.
-  const awards = (shows.award ? grants ?? [] : []).map((g) => awardItem(ctx, g)).filter((a) => {
+  const awards = (shows.award ? grants ?? [] : []).filter((g) => f.archived || !g.archived).map((g) => awardItem(ctx, g)).filter((a) => {
     if (f.behavior !== ALL) return false;
     if (f.value !== ALL && !a.valueNames.includes(f.value)) return false;
     if (f.category !== ALL && !a.valueCats.includes(f.category)) return false;
@@ -196,9 +202,9 @@ function Recognition({ ctx }) {
       : wasOn(ctx, x.r.author_id, x.r.author_name, teamId, x.r.created_at)
         || wasOn(ctx, x.r.recipient_user_id, x.r.recipient, teamId, x.r.created_at),
     text: (x) => x.kind === 'award'
-      ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, new Date(x.at).toLocaleDateString()])
+      ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, fmtDay(x.at)])
       : searchable(ctx, [x.r.author_name, x.r.recipient, x.r.title, x.r.body,
-        new Date(x.r.created_at).toLocaleDateString(), behaviorWords(ctx.behaviors.find((b) => b.id === x.r.behavior_id))])
+        fmtDay(x.r.created_at), behaviorWords(ctx.behaviors.find((b) => b.id === x.r.behavior_id))])
   });
 
   return (
@@ -206,17 +212,18 @@ function Recognition({ ctx }) {
       <div className="sectionhead">
         <h2>Recognition</h2>
         <span className="note">
-          <button className="btn small" onClick={() => setAdding(true)}>Recognize someone</button>
+          <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Recognition</button>
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
       <FilterBar ctx={ctx} {...f} tools={tools} noun={`recognition: a name, a title, a ${term.one}`}
-        total={activity.recognitions.length + (grants ?? []).length}
-        onClear={Object.assign(() => setShows({ recognition: true, award: true }), { extra: !shows.recognition || !shows.award })}
+        total={activity.recognitions.filter((r) => f.archived || !r.archived).length + (grants ?? []).filter((g) => f.archived || !g.archived).length}
+        onClear={Object.assign(() => { setShows({ recognition: true, award: true }); f.setArchived(false); }, { extra: !shows.recognition || !shows.award || f.archived })}
         extra={<>
           <span className="meta">Show</span>
           <Check on={shows.recognition} set={(v) => setShows({ ...shows, recognition: v })}>Recognition</Check>
           <Check on={shows.award} set={(v) => setShows({ ...shows, award: v })}>Value awards</Check>
+          <Check on={f.archived} set={f.setArchived}>Archived</Check>
         </>} />
 
       <div className="feed">
@@ -231,7 +238,7 @@ function Recognition({ ctx }) {
                   <Avatar person={findPerson(ctx.people, { id: x.toId, name: x.to })} name={x.to} size={22} />
                   {x.to}
                 </span>
-                <span className="when">{new Date(x.at).toLocaleDateString()}</span>
+                <span className="when">{fmtDay(x.at)}</span>
                 <p className="rectitle"><Crest height={18} pips={Math.max(1, x.valueNames.length)} /> {x.title}</p>
                 <p>{p.text}</p>
                 <Attachments files={x.row.attachments ?? []} compact />
@@ -239,13 +246,12 @@ function Recognition({ ctx }) {
                   <Tag type="value">Value award</Tag>
                   {x.valueNames.map((n) => <Tag key={n} type="value">{n}</Tag>)}
                   {x.row.is_example && <Tag type="warn">Example</Tag>}
+                  {x.row.archived && <Tag type="warn">Archived</Tag>}
                   {p.more && <Tag type="live">More to read</Tag>}
                 </div>
                 <div className="btnrow">
                   <button className="btn ghost small" onClick={() => setOpenAward(x)}>Open</button>
                   <button className="btn ghost small" onClick={() => setSharing(x)}>Share by email</button>
-                  <RecordActions ctx={ctx} kind="award" row={x.row} toast={toast}
-                    onEdit={(row) => setEditing({ kind: 'award', row })} />
                 </div>
               </div>
             );
@@ -260,7 +266,7 @@ function Recognition({ ctx }) {
                 <Avatar person={findPerson(ctx.people, { id: r.recipient_user_id, name: r.recipient })} name={r.recipient} size={22} />
                 {r.recipient}
               </span>
-              <span className="when">{new Date(r.created_at).toLocaleDateString()}</span>
+              <span className="when">{fmtDay(r.created_at)}</span>
               {r.title && (
                 <p className="rectitle">{r.recipient_user_id && <GoldStar size={16} />} {r.title}</p>
               )}
@@ -269,13 +275,12 @@ function Recognition({ ctx }) {
               <div className="tagrow">
                 <BehaviorTag behavior={r.behaviors} onClick={() => openBehavior(r.behaviors.id)} />
                 {byIdExample(ctx, r.behavior_id) && <Tag type="warn">Example</Tag>}
+                {r.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Share by email</button>
-                <RecordActions ctx={ctx} kind="recognition" row={r} toast={toast}
-                  onEdit={(row) => setEditing({ kind: 'recognition', row })} />
               </div>
             </div>
           );
@@ -302,7 +307,7 @@ function Recognition({ ctx }) {
       {sharing && sharing.kind !== 'award' && (
         <ShareDialog ctx={ctx} kind="recognition" record={sharing} onClose={() => setSharing(null)} toast={toast} />
       )}
-      {openAward && <AwardDetail award={openAward} onClose={() => setOpenAward(null)} />}
+      {openAward && <AwardDetail ctx={ctx} award={openAward} onEdit={(row) => { setOpenAward(null); setEditing({ kind: 'award', row }); }} onClose={() => setOpenAward(null)} />}
     </section>
   );
 }
@@ -405,14 +410,8 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
       {isRecognition && (
         <>
           <label className="fl">Who are you recognizing?</label>
-          <select className="field" value={f.recipientId} onChange={(e) => setF({ ...f, recipientId: e.target.value })}>
-            <option value="">{typedOnly ? `${initial.recipient} (as typed)` : 'Choose a person'}</option>
-            {candidates.map((p) => (
-              <option key={p.user_id} value={p.user_id}>
-                {p.display_name}{teamName(p.team_id) ? ` (${teamName(p.team_id)})` : ''}
-              </option>
-            ))}
-          </select>
+          <PersonPicker ctx={ctx} people={candidates} value={f.recipientId} onChange={(v) => setF({ ...f, recipientId: v })}
+            label="Who are you recognizing" placeholder={typedOnly ? `${initial.recipient} (as typed)` : 'Find a person…'} note={(p) => teamName(p.team_id)} />
           {f.recipientId && (
             <div className="who2 pickedwho">
               <Avatar person={candidates.find((p) => p.user_id === f.recipientId)} size={28} />
@@ -624,7 +623,7 @@ const KIND_LABEL = { recognition: 'Recognition', story: 'Story', award: 'Value a
  */
 function WhatsGood({ ctx }) {
   const { activity, grants, behaviors, values, teams, people, openRecord, openBehavior, term } = ctx;
-  const [shows, setShows] = useState({ recognition: true, story: true, award: true });
+  const [shows, setShows] = useState({ recognition: true, story: true, award: true, archived: false });
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
@@ -657,6 +656,7 @@ function WhatsGood({ ctx }) {
 
   const rows = all.filter((x) => {
     if (!shows[x.kind]) return false;
+    if (x.row?.archived && !shows.archived) return false;
     if (behavior !== ALL && x.behavior?.id !== behavior) return false;
     // A behavior's own category; an award has no behavior, so its Values' categories.
     if (category !== ALL && !(x.behavior ? inCategory(x.behavior, category) : (x.valueCats ?? []).includes(category))) return false;
@@ -672,7 +672,7 @@ function WhatsGood({ ctx }) {
     ctx, rows,
     onTeam: (x, teamId) => x.team === teamId || was(x.byId, x.by, teamId, x.at) || (!!x.to && was(x.toId, x.to, teamId, x.at)),
     text: (x) => searchable(ctx, [KIND_LABEL[x.kind], x.by, x.to, x.title, x.text, x.valueNames, x.about ? aboutWords(ctx, x.about) : '',
-      new Date(x.at).toLocaleDateString(), behaviorWords(x.behavior)])
+      fmtDay(x.at), behaviorWords(x.behavior)])
   });
 
   return (
@@ -682,11 +682,11 @@ function WhatsGood({ ctx }) {
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
       <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
-        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.length}
-        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true }), { extra: !Object.values(shows).every(Boolean) })}
+        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.filter((x) => shows.archived || !x.row?.archived).length}
+        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true, archived: false }), { extra: !shows.recognition || !shows.story || !shows.award || shows.archived })}
         extra={<>
           <span className="meta">Show</span>
-          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards']].map(([k, t]) => (
+          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards'], ['archived', 'Archived']].map(([k, t]) => (
             <Check key={k} on={shows[k]} set={(v) => setShows({ ...shows, [k]: v })}>{t}</Check>
           ))}
         </>} />
@@ -706,7 +706,7 @@ function WhatsGood({ ctx }) {
                 </div>
                 <div className="s who2">
                   <Avatar person={findPerson(people, { id: x.byId, name: x.by })} name={x.by} size={18} />
-                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {fmtDay(x.at)}
                 </div>
                 <div className="tagrow">
                   {x.behavior && <BehaviorTag behavior={x.behavior} onClick={() => openBehavior(x.behavior.id)} />}
@@ -720,7 +720,6 @@ function WhatsGood({ ctx }) {
               </div>
               <div className="rowactions">
                 <button className="btn ghost small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button>
-                <RecordActions ctx={ctx} kind={x.kind} row={x.row} toast={toast} onEdit={(row) => setEditing({ kind: x.kind, row })} />
               </div>
             </div>
           );
@@ -732,19 +731,23 @@ function WhatsGood({ ctx }) {
         <RecordEditor ctx={ctx} kind={editing.kind} row={editing.row} toast={toast}
           onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
       )}
-      {open && <AwardDetail award={open} onClose={() => setOpen(null)} />}
+      {open && <AwardDetail ctx={ctx} award={open} onEdit={(row) => { setOpen(null); setEditing({ kind: 'award', row }); }} onClose={() => setOpen(null)} />}
     </section>
   );
 }
 
 /** A Value award in full: its Values, who gave it to whom and when, the citation and files. */
-function AwardDetail({ award, onClose }) {
+function AwardDetail({ ctx, award, onEdit, onClose }) {
+  const toast = useToast();
   return (
     <Modal title={award.title ?? 'Value award'} onClose={onClose}
-      footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
+      footer={<>
+        <RecordActions ctx={ctx} kind="award" row={award.row} toast={toast} onEdit={onEdit} onChanged={onClose} onDeleted={onClose} />
+        <button className="btn ghost" onClick={onClose}>Close</button>
+      </>}>
       <p className="rectitle"><Crest height={20} pips={Math.max(1, (award.valueNames ?? []).length)} /> {award.title ?? 'Value award'}</p>
       <div className="tagrow">{(award.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}</div>
-      <p className="meta">Conferred on {award.to} by {award.by}, {new Date(award.at).toLocaleDateString()}</p>
+      <p className="meta">Conferred on {award.to} by {award.by}, {fmtDay(award.at)}</p>
       <p className="confirmbody" style={{ whiteSpace: 'pre-wrap' }}>{award.text}</p>
       {(award.row.attachments ?? []).length > 0 && <Attachments files={award.row.attachments} />}
     </Modal>

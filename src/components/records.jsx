@@ -3,8 +3,9 @@ import { confirmAction, Tag, celebrate } from './ui.jsx';
 import { plainText } from '../lib/format.js';
 import {
   deleteStory, deleteRecognition, deleteIteration, deleteAwardGrant,
-  updateStory, updateRecognition, updateIteration, updateAwardGrant
+  updateStory, updateRecognition, updateIteration, updateAwardGrant, archiveRecord
 } from '../lib/api.js';
+import { fmtDay } from '../lib/dates.js';
 
 /**
  * Edit, publish and delete for the four kinds of record people make: stories,
@@ -67,7 +68,20 @@ export async function publishRecord(ctx, kind, row, toast) {
   } catch (e) { toast(e.message); return false; }
 }
 
-/** Edit, Publish (drafts only) and Delete, for whoever is allowed. */
+/** Archive or restore: off the lists until Archived is ticked; it still counts where it did. */
+export async function archiveToggle(ctx, kind, row, toast) {
+  try {
+    await archiveRecord(kind, row.id, !row.archived);
+    toast(row.archived ? `${upper(NOUN[kind])} restored.` : `${upper(NOUN[kind])} archived. Tick Archived on its list to see it again.`);
+    await ctx.refreshActivity();
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+
+/**
+ * Edit, Publish (drafts only), Archive and Delete, for whoever is allowed.
+ * These sit on a record's own page (and in your drafts), not on the lists.
+ */
 export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDeleted }) {
   if (!canModify(ctx, kind, row)) return null;
   return (
@@ -77,6 +91,11 @@ export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDele
         <button className="btn small" onClick={async () => {
           if (await publishRecord(ctx, kind, row, toast)) onChanged?.();
         }}>Publish</button>
+      )}
+      {!row.is_draft && !['live', 'open'].includes(row.status) && (
+        <button className="btn ghost small" onClick={async () => {
+          if (await archiveToggle(ctx, kind, row, toast)) onChanged?.();
+        }}>{row.archived ? 'Restore' : 'Archive'}</button>
       )}
       <button className="btn ghost small danger" onClick={async () => {
         if (await removeRecord(ctx, kind, row, toast)) onDeleted?.();
@@ -155,4 +174,4 @@ export function draftSummary(ctx, kind, r) {
 }
 
 export const draftDate = (kind, r) =>
-  new Date(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at).toLocaleDateString();
+  fmtDay(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at);

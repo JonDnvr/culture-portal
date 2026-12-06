@@ -4,6 +4,7 @@ import { Tag, BNum } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
+import { ListBar } from '../components/listTools.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
@@ -47,7 +48,6 @@ export default function Clarity({ ctx }) {
     return true;
   });
 
-  const filtered = value !== ALL || system !== ALL || category !== ALL || !!q.trim();
   const clear = () => { setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
@@ -56,27 +56,14 @@ export default function Clarity({ ctx }) {
       <h1 className="pagetitle">Name</h1>
       <p className="lede">{term.Many} written as verbs, filed by value, system{ctx.showCats ? ' and category' : ''}, specific enough to observe.</p>
 
-      <FilterRow label="Value" value={value} onChange={setValue}
-        options={values.map((v) => ({ key: v.name, label: v.name, count: counts.value[v.name] }))} />
-
-      {ctx.showCats && (
-        <FilterRow label="Category" value={category} onChange={setCategory}
-          options={categories.map((c) => ({ key: c.name, label: c.name, count: counts.category[c.name] }))} />
-      )}
-
-      <div className="tablefilters" style={{ marginTop: 8 }}>
-        <input type="search" className="field inline" placeholder={`Search ${term.many}`} value={q}
-          onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
-          <option value={ALL}>System: all</option>
-          {systems.map((s) => (
-            <option key={s.id} value={s.name}>{s.name} ({counts.system[s.name]})</option>
-          ))}
-          <option value={UNAPPLIED}>In no system ({counts.unapplied})</option>
-        </select>
-        {filtered && <button className="xlink" onClick={clear}>Clear</button>}
-        <span className="meta" style={{ marginLeft: 'auto' }}>{list.length} of {behaviors.length}</span>
-      </div>
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${term.many}`} onClear={clear}
+        picks={[
+          { label: 'Value', value, set: setValue, options: values.map((v) => [v.name, `${v.name} (${counts.value[v.name]})`]) },
+          ...(ctx.showCats ? [{ label: 'Category', value: category, set: setCategory, options: categories.map((c) => [c.name, `${c.name} (${counts.category[c.name]})`]) }] : []),
+          { label: 'System', value: system, set: setSystem, always: true,
+            options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
+        ]}
+        shown={list.length} total={behaviors.length} />
 
       <section>
         {list.length ? (
@@ -141,16 +128,3 @@ export default function Clarity({ ctx }) {
   );
 }
 
-function FilterRow({ label, value, onChange, options }) {
-  return (
-    <div className="filterline">
-      <span className="fl2">{label}</span>
-      <button className="pill" aria-pressed={value === ALL} onClick={() => onChange(ALL)}>All</button>
-      {options.map((o) => (
-        <button key={o.key} className="pill" aria-pressed={value === o.key} onClick={() => onChange(o.key)}>
-          {o.label} ({o.count})
-        </button>
-      ))}
-    </div>
-  );
-}

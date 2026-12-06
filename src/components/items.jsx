@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmDelete, N } from './ui.jsx';
+import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { ListBar } from './listTools.jsx';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -15,7 +18,8 @@ const OUTCOME_TEXT = {
 };
 
 export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-export const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+// One day format everywhere (lib/dates.js); kept here for the screens that import it from items.
+export { fmtDay };
 export const quarterLabel = (d) => {
   if (!d) return '';
   const x = new Date(`${d}T12:00:00`);
@@ -30,14 +34,7 @@ export function ownerChoices(ctx) {
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
-  const people = ownerChoices(ctx);
-  const known = people.some((p) => p.user_id === value);
-  return (
-    <select id={id} className="field" value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
-      <option value="" disabled>Choose an owner…</option>
-      {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-    </select>
-  );
+  return <PersonPicker ctx={ctx} id={id} people={ownerChoices(ctx)} value={value} onChange={(v) => v && onChange(v)} placeholder="Choose an owner…" label="Owner" />;
 }
 
 export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);
@@ -187,7 +184,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <div className="createdline meta">
         {isNew
           ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
-          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {new Date(f.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+          : <>Created by {personName(ctx, f.created_by) || 'someone'} on {fmtDay(f.created_at)}
             {f.source === 'coach' ? ', with Miles' : ''}
             {sessionOf(ctx, f.source_iteration_id) ? <>, from {sessionOf(ctx, f.source_iteration_id)}</> : ''}.</>}
         {isNew && <MilesDraftButton ctx={ctx} kind={f.kind} form={f} />}
@@ -360,7 +357,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 export function HistoryLine({ ctx, e }) {
   const [open, setOpen] = useState(false);
   const who = personName(ctx, e.by) || 'The system';
-  const when = new Date(e.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = fmtDayTime(e.at);
   const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email' : '';
   const text = {
     created: 'created it',
@@ -383,7 +380,7 @@ export function sessionOf(ctx, iterationId) {
   const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
   if (!it) return 'a session';
   const name = it.ritual?.name ?? (ctx.rituals ?? []).find((r) => r.id === it.ritual_id)?.name ?? 'a session';
-  return `${name}, ${new Date(it.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  return `${name}, ${fmtDay(it.held_at)}`;
 }
 
 /** What an issue is tied to: a theme, an initiative, a rock or a measure. */
@@ -558,5 +555,53 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
       {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
         onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
     </div>
+  );
+}
+
+/**
+ * A list of items with the one filter bar: search, type and owner, newest
+ * first, by type or by due date, and closed and archived ones on request. A
+ * team's page and a rhythm's page use it.
+ */
+export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = 'Nothing here yet.' }) {
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState('all');
+  const [owner, setOwner] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [closed, setClosed] = useState(false);
+  const [archived, setArchived] = useState(false);
+  const live = items.filter((i) => archived || !i.archived);
+  const nOpen = live.filter(isOpen).length;
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  const owners = [...new Set(items.map((i) => i.owner_id).filter(Boolean))]
+    .map((id) => [id, personName(ctx, id) || 'Someone']).sort((a, b) => a[1].localeCompare(b[1]));
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = live
+    .filter((i) => closed || isOpen(i))
+    .filter((i) => kind === 'all' || i.kind === kind)
+    .filter((i) => owner === 'all' || i.owner_id === owner)
+    .filter((i) => !words.length || words.every((w) => [i.title, i.body, personName(ctx, i.owner_id), labels[i.kind]?.one].join(' ').toLowerCase().includes(w)))
+    .sort((a, b) => (sort === 'type' ? String(labels[a.kind]?.one ?? a.kind).localeCompare(String(labels[b.kind]?.one ?? b.kind))
+      : sort === 'due' ? String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9')) : 0)
+      || String(b.created_at).localeCompare(String(a.created_at)));
+  if (!items.length) return <p className="empty">{empty}</p>;
+  return (
+    <>
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`}
+        picks={[
+          { label: 'Type', value: kind, set: setKind, all: 'all', options: kinds.map((k) => [k, labels[k]?.many ?? k]) },
+          { label: 'Owner', value: owner, set: setOwner, all: 'all', options: owners },
+          { label: 'Order', value: sort, set: setSort, all: 'newest', noAll: true, always: true, aria: 'Order',
+            options: [['newest', 'Newest first'], ['type', 'By type'], ['due', 'By due date']] }
+        ]}
+        shows={[
+          { label: 'Closed', on: closed, set: setClosed },
+          { label: 'Archived', on: archived, set: setArchived, hidden: !items.some((i) => i.archived) }
+        ]}
+        shown={shown.length} total={closed ? live.length : nOpen} unit={closed ? '' : ' open'} />
+      {shown.length
+        ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
+        : <div className="empty">{!closed && nOpen === 0 ? `All ${live.length} are closed. Tick Closed to see them.` : 'No item matches.'}</div>}
+    </>
   );
 }

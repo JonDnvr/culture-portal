@@ -8,6 +8,7 @@ import {
   money, longDate, addDays, rateFor, TRIAL_DAYS, GRACE_DAYS
 } from '../lib/billing.js';
 import { Tag, confirmAction } from '../components/ui.jsx';
+import { fmtDay } from '../lib/dates.js';
 
 
 const EVENT_LABEL = {
@@ -270,7 +271,7 @@ function BillingHistory({ events }) {
           <div key={e.id} className="row">
             <div>
               <div className="t">{EVENT_LABEL[e.kind] ?? e.kind}</div>
-              <div className="s">{e.day ? longDate(e.day) : new Date(e.at).toLocaleDateString()}{describe(e) ? ` / ${describe(e)}` : ''}</div>
+              <div className="s">{e.day ? longDate(e.day) : fmtDay(e.at)}{describe(e) ? ` / ${describe(e)}` : ''}</div>
             </div>
           </div>
         ))}

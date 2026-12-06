@@ -5,6 +5,7 @@
  * the fiscal period it counts as.
  */
 import { describe, todayISO, weeksIn, weekEnding, closeValue } from './periods.js';
+import { fmtDay } from './dates.js';
 
 const ORDER = { closed: 0, current: 1, ahead: 2 };
 
@@ -21,7 +22,7 @@ export const currentOf = (data, scope, kind) => versionsOf(data, scope, kind).fi
 /** The fiscal period a version counts as. */
 export const fiscalOf = (v, org) => describe(v.kind, v.fiscal_start, org);
 
-const fmtClose = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: '2-digit' }) : '');
+const fmtClose = fmtDay;
 
 /**
  * Its name: the one given, or the fiscal label it started as. A closed

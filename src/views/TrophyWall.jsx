@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { grantAward, updateAwardGrant } from '../lib/api.js';
 import { Modal, N, Avatar, Who, findPerson, useToast } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import {
   GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge
 } from '../components/badges.jsx';
@@ -13,8 +14,9 @@ import { Attachments } from './Details.jsx';
 import {
   sessionRitualId, recentWeeks, botwStreak, cadenceOf, fullSet, cairnFor, gapClosed, weeklyEvents
 } from '../lib/gamify.js';
+import { fmtDay } from '../lib/dates.js';
 
-const fmt = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const fmt = (iso) => fmtDay(iso);
 /** A date as the YYYY-MM-DD a date picker uses, in the viewer's own time zone. */
 const dayOf = (d) => {
   const x = new Date(d);
@@ -39,7 +41,7 @@ export default function TrophyWall({ ctx }) {
       <div className="detailhead">
         <h1 className="pagetitle">Awards</h1>
         <div className="btnrow" style={{ marginTop: 0 }}>
-          <button className="btn small" onClick={() => setModal({ kind: 'recognize' })}>Recognize someone</button>
+          <button type="button" className="capadd" onClick={() => setModal({ kind: 'recognize' })}>+ Recognition</button>
           {canLead && (
             <button className="btn small" onClick={() => setModal({ kind: 'give' })}>Give a Value award</button>
           )}
@@ -538,10 +540,8 @@ export function GiveAward({ ctx, initial = null, onClose, onDone }) {
       {to === 'member' ? (
         <>
           <label className="fl">Who receives it</label>
-          <select className="field" value={f.recipientId} onChange={(e) => setF({ ...f, recipientId: e.target.value })}>
-            <option value="">Choose a person</option>
-            {members.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-          </select>
+          <PersonPicker ctx={ctx} people={members} value={f.recipientId} onChange={(v) => setF({ ...f, recipientId: v })}
+            label="Who receives it" placeholder="Find a person…" />
         </>
       ) : (
         <>

@@ -382,7 +382,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
           {threads.map((t) => (
             <button key={t.id} className="mi" aria-current={t.id === threadId ? 'true' : undefined} onClick={() => openThread(t.id)}>
               <span className="pt">{t.title || 'Conversation'}</span>
-              <span className="pd">{new Date(t.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              <span className="pd">{fmtDay(t.updated_at)}</span>
             </button>
           ))}
         </div>

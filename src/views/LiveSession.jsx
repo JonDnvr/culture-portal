@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
@@ -9,10 +10,11 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 const IN_ROOM = ['present', 'late', 'early'];
 const ROOM_WORDS = { present: 'Here', late: 'Arrived late', early: 'Left early', absent_notice: 'Absent, told us', absent: 'Absent' };
@@ -48,12 +50,12 @@ export function liveBlocksFor(ctx, { system = null, ritual = null }) {
  * Start a live session and open it: a system or one ritual, for a rhythm's
  * date, for a team, or on its own (then only whoever is invited sees it).
  */
-export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null }) {
-  const blocks = liveBlocksFor(ctx, { system, ritual });
+export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null }) {
+  const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => (min && ritual ? { ...b, min } : b));
   const row = await startLive(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
     scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-    blocks, behaviorIds: liveCredit(ctx, blocks)
+    blocks, behaviorIds: liveCredit(ctx, blocks), here, parentId
   });
   ctx.openLive(row.id);
   return row;
@@ -169,17 +171,27 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     asked.current = true;
     ctx.openMilesAsk?.(milesAsk(ctx, r, rhythm?.name ?? system?.name ?? solo?.name ?? 'this session'));
   }, [it?.id]);
-  const until = it?.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const until = it?.async_until ? fmtDayTime(it.async_until) : '';
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
   const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
-  const [inviting, setInviting] = useState(false);
   const invite = (uid) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), uid])]).catch((e) => toast(e.message));
   const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
   // The clocks tick on their own (LiveClock); the block's time is read when a block is left.
   const blockSecs = () => (it?.block_started_at ? (Date.now() - new Date(it.block_started_at).getTime()) / 1000 : 0);
   const plannedMin = blocks.filter((b) => !b.skipped).reduce((a, b) => a + (b.min ?? 0), 0);
   const ended = it?.status === 'closed';
+  // Session notes: whoever leads keeps them, as Run It Here's notes were; they go on the recap.
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notes, setNotes] = useState('');
+  const notesFor = useRef(null);
+  useEffect(() => { if (it && notesFor.current !== it.id) { notesFor.current = it.id; setNotes(it.notes ?? ''); } else if (it && !isLead) setNotes(it.notes ?? ''); }, [it?.id, it?.notes]);
+  const saveNotes = () => (it && notes !== (it.notes ?? '') ? updateIteration(it.id, { notes }).catch((e) => toast(e.message)) : Promise.resolve());
+  // Mark everyone it's for here, or nobody, in one go.
+  const markAll = async (status) => {
+    try { await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => setRoomStatus(it.id, u, status))); loadRoom(); }
+    catch (e) { toast(e.message); }
+  };
   const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
   const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
   // While it's live or open, what Miles adds belongs to it.
@@ -215,6 +227,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     if (!(await confirmAction({ title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
+      await saveNotes();
       await liveSet(it.id, current, done, true);
       if (ratings.length) await closeRating(it.id).catch(() => {});
       // A system session credits each block that ran, as a run of its ritual.
@@ -256,9 +269,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">
-        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">Live</span>}
+        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">{it.live_here ? 'Run here' : 'Live'}</span>}
         <b>{title}</b>
-        <span className="meta">{new Date(it.started_at ?? it.held_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}{system && rhythm ? ` · ${system.name}` : ''}</span>
+        <span className="meta">{fmtDay(it.started_at ?? it.held_at)}{system && rhythm ? ` · ${system.name}` : ''}</span>
         {!isAsync && (
           <LiveClock from={it.started_at} min={plannedMin} title="Session time" stopped={ended ? it.run_seconds : null} />
         )}
@@ -299,15 +312,16 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
-          {isLead && !ended && (inviting ? (
-            <select className="field inline" value="" aria-label="Invite someone to this session" onChange={(e) => { if (e.target.value) invite(e.target.value); setInviting(false); }}>
-              <option value="">Invite someone…</option>
-              {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !invited.includes(p.user_id))
-                .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
-                .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
-          ) : <button type="button" className="btn ghost small" onClick={() => setInviting(true)}>Invite someone</button>)}
+          {isLead && !ended && (
+            <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} placeholder="Invite someone…" label="Invite someone to this session" />
+          )}
           {isLead && !ended && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
+          {isLead && !ended && !isAsync && invited.length > 1 && (
+            <div className="btnrow" style={{ marginTop: 4 }}>
+              <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
+              <button type="button" className="btn ghost small" onClick={() => markAll('absent')}>None</button>
+            </div>
+          )}
           <ul className="liveroom">
             {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
               const st = room.find((p) => p.user_id === uid)?.status;
@@ -367,7 +381,16 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => {}} notesOpen={false} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} />
+              {!isAsync && (notesOpen || notes) && (
+                <div className="livenotes">
+                  <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>
+                  {isLead && !ended
+                    ? <textarea id="live-notes" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={saveNotes}
+                        placeholder="What was said and decided, for the recap." />
+                    : <Rich text={notes || 'No notes yet.'} />}
+                </div>
+              )}
               {isAsync && (
                 <div className="btnrow livectl">
                   <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
@@ -408,7 +431,7 @@ function LastSession({ ctx, it }) {
   const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice');
   return (
     <div className="lastsession">
-      <div className="partlabel" style={{ marginTop: 16 }}>Last session · {new Date(last.held_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div>
+      <div className="partlabel" style={{ marginTop: 16 }}>Last session · {fmtDay(last.held_at)}</div>
       {raised.length ? (
         <ul className="plainlist">
           {raised.map((i) => (
@@ -562,7 +585,7 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
         <button className="btn ghost" onClick={() => send(true)} disabled={busy}>Preview</button>
         <button className="btn" onClick={() => send(false)} disabled={busy}>{busy ? 'Working…' : 'Send'}</button>
       </>}>
-      <p className="meta">Open for answers until {it.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'its deadline'}.</p>
+      <p className="meta">Open for answers until {it.async_until ? fmtDayTime(it.async_until) : 'its deadline'}.</p>
       <Recipients ctx={ctx} id="asyncTo" value={to} onChange={setTo} exclude={ctx.userId}
         people={people?.map((m) => ({ ...m, off: !m.on }))}
         hint={<>{people === null ? 'Finding who it is for…' : 'Started with the people it is for, without you. Add or remove anyone in the organization.'}

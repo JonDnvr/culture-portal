@@ -162,7 +162,7 @@ function Awards({ ctx }) {
   return (
     <>
       <p className="meta">Name one person and the behavior you saw. Each award posts to Recognize as soon as it is added.</p>
-      <button className="btn small" onClick={() => setOpen(true)}>Give an award</button>
+      <button type="button" className="capadd" onClick={() => setOpen(true)}>+ Award</button>
       {recent.length > 0 && (
         <ul className="plainlist">
           {recent.slice(0, 8).map((r) => <li key={r.id}><b>{r.recipient}</b> <span className="meta">from {r.author_name}{r.title ? ` · ${r.title}` : ''}</span></li>)}

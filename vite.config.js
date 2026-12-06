@@ -39,9 +39,26 @@ export default defineConfig(({ command }) => {
     // the Supabase client.
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom'],
-          supabase: ['@supabase/supabase-js']
+        // Libraries apart, the portal's core (what every page needs) apart, the
+        // parts screens share apart, and each big screen in its own file: a
+        // change to one screen re-downloads only that file. Every module is
+        // named, so no screen's file pulls in another's code.
+        manualChunks(id) {
+          const p = id.split('\\').join('/');
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(p)) return 'react';
+          if (p.includes('node_modules/@supabase/')) return 'supabase';
+          if (p.includes('node_modules/')) return undefined;
+          if (/\/src\/lib\/(periods|versions|filters|agenda|ties|sessionScope)\.js$/.test(p)) return 'parts';
+          if (/\/src\/(main|App)\.jsx$/.test(p) || p.includes('/src/lib/') || p.includes('/supabase/functions/_shared/')) return 'core';
+          if (/\/src\/components\/(ui|badges|badgeDetails|MilesButton)\.jsx$/.test(p)) return 'core';
+          if (/\/src\/views\/(Home|HomeBadges|PulseCheck|Profile)\.jsx$/.test(p)) return 'core';
+          if (p.includes('/src/components/') && !/\/(Miles|FilterPeriod)\.jsx$/.test(p)) return 'parts';
+          const view = p.match(/\/src\/views\/(Cadence|RecordEditor|Connection|TrophyWall|LiveSession|Details|Behavior|Rhythms|TeamPage)\.jsx$/);
+          if (view) {
+            return { Cadence: 'practice', RecordEditor: 'practice', Connection: 'recognize', TrophyWall: 'recognize', LiveSession: 'live',
+              Details: 'details', Behavior: 'behavior', Rhythms: 'rhythms', TeamPage: 'rhythms' }[view[1]];
+          }
+          return undefined;
         },
         entryFileNames: 'assets/[name].[hash].js',
         chunkFileNames: 'assets/[name].[hash].js',

@@ -5,6 +5,7 @@ import {
 } from '../lib/api.js';
 import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
+import { fmtDay } from '../lib/dates.js';
 // The run window lives with Practice; it loads when a run is recorded from here.
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
@@ -29,7 +30,7 @@ export default function Conviction({ ctx }) {
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Pulse rounds</button>
-        <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Iterations</button>
+        <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
       </div>
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
@@ -44,7 +45,7 @@ export default function Conviction({ ctx }) {
 
 /* ------------------------------------------------------------- pulse rounds */
 
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const day = (iso) => (iso ? fmtDay(iso) : '');
 const roundLabel = (r) => (r.is_open ? `Round ${r.round}, open now` : `Round ${r.round}, closed ${day(r.closed_at)}`);
 
 /** Which round the scores below are for. */
@@ -300,7 +301,7 @@ function RhythmIterations({ ctx }) {
                       onClick={() => setRecording({ kind, item: ritual })}>{ritual.name}</button>
                   </td>
                   <td className="meta">{ritual.cadence}</td>
-                  <td>{last ? new Date(last.held_at).toLocaleDateString() : <span className="gap">never</span>}</td>
+                  <td>{last ? fmtDay(last.held_at) : <span className="gap">never</span>}</td>
                   <td>{recent || <span className="gap">0</span>}</td>
                   <td>{total}</td>
                 </tr>
@@ -311,7 +312,7 @@ function RhythmIterations({ ctx }) {
       </section>
 
       <section>
-        <div className="sectionhead"><h2>Every iteration</h2><span className="note">Recorded ({runs.length})</span></div>
+        <div className="sectionhead"><h2>Every session</h2><span className="note">Recorded ({runs.length})</span></div>
         <div className="rowlist">
           {runs.slice(0, 40).map((r) => (
             <div key={r.id} className="row">
@@ -322,7 +323,7 @@ function RhythmIterations({ ctx }) {
                 </div>
                 <div className="s who2">
                   <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                  {new Date(r.held_at).toLocaleDateString()} / {r.recorded_by_name}
+                  {fmtDay(r.held_at)} / {r.recorded_by_name}
                   {ctx.teams.find((t) => t.id === r.team_id) ? ` / ${ctx.teams.find((t) => t.id === r.team_id).name}` : ''}
                 </div>
                 {r.behaviors?.length > 0 && (
@@ -365,7 +366,7 @@ function Coverage({ ctx }) {
   const gaps = coverage.filter((c) => c.is_gap);
   const lastRunFor = (behaviorId, ritualId) => {
     const hit = runs.find((r) => r.ritual_id === ritualId && (r.behavior_ids ?? []).includes(behaviorId));
-    return hit ? new Date(hit.held_at).toLocaleDateString() : null;
+    return hit ? fmtDay(hit.held_at) : null;
   };
 
   return (

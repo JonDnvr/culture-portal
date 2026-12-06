@@ -133,14 +133,11 @@ export default function Execute({ ctx }) {
           ? mineOrAll.filter((i) => i.kind === 'issue' && (isOpen(i) || (showSolved && i.state === 'solved') || (showDropped && i.state === 'dropped')))
           : visible.filter((i) => i.kind === tab)).filter((i) => !f.themeId || i.theme_id === f.themeId);
         const toggles = tab === 'issue'
-          ? <span className="colshow"><span className="meta">Show</span>
-            <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
-            <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
-          </span>
-          : <label className="toggle small"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed</label>;
+          ? [{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]
+          : [{ label: 'Closed', on: showClosed, set: setShowClosed }];
         return <>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
-          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} extra={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink}
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink}
             onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />
         </>;
       })()}

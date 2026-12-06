@@ -1,19 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Avatar, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import { Modal, Avatar, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
 import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
-import { ItemRow, ItemDialog } from '../components/items.jsx';
+import { fmtDay } from '../lib/dates.js';
+import { ItemDialog, ItemList } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam
 } from '../lib/api.js';
 
-const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T12:00:00` : d)
-  .toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+const fmt = fmtDay;
 
 /**
  * Add people by picture and name: a search box over everyone in the org not
@@ -21,28 +22,11 @@ const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T12:00:00` : d)
  */
 export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people' }) {
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const words = q.trim().toLowerCase();
-  const choices = (ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !onTeam.has(p.user_id))
-    .filter((p) => !words || String(p.display_name).toLowerCase().includes(words))
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   if (!open) return <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>{label}</button>;
   return (
-    <div className="addpeople">
-      <div className="addpeoplehead">
-        <input type="search" className="field inline" placeholder="Find someone" value={q} autoFocus
-          onChange={(e) => setQ(e.target.value)} aria-label={`Find someone to add to ${team.name}`} />
-        <button type="button" className="btn ghost small" onClick={() => { setOpen(false); setQ(''); }}>Done</button>
-      </div>
-      <div className="whopick">
-        {choices.map((p) => (
-          <button key={p.user_id} type="button" className="whochip" disabled={busy} title={`Add ${p.display_name}`}
-            onClick={() => onAdd(p)}>
-            <Avatar person={p} name={p.display_name} size={22} />{p.display_name}
-          </button>
-        ))}
-        {!choices.length && <span className="meta">{words ? 'Nobody by that name who is not already on it.' : 'Everyone is on it.'}</span>}
-      </div>
+    <div className="addpeoplehead">
+      <PersonPicker ctx={ctx} exclude={onTeam} onPick={onAdd} disabled={busy} autoFocus placeholder="Find someone to add…" label={`Find someone to add to ${team.name}`} />
+      <button type="button" className="btn ghost small" onClick={() => setOpen(false)}>Done</button>
     </div>
   );
 }
@@ -54,7 +38,7 @@ export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people'
  */
 export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm, sessions = null }) {
   const toast = useToast();
-  const team = ctx.teams.find((t) => t.id === teamId);
+  const team = (ctx.allTeams ?? ctx.teams).find((t) => t.id === teamId);
   const [files, setFiles] = useState([]);
   const [reads, setReads] = useState([]);
   const [modal, setModal] = useState(null);
@@ -88,10 +72,10 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   }, [noticeIds, !!me, loads]);
 
   const items = useMemo(() => (ctx.items ?? [])
-    .filter((i) => i.team_id === teamId && i.kind !== 'notice' && !i.archived && isOpen(i))
+    .filter((i) => i.team_id === teamId && i.kind !== 'notice')
     .sort((a, b) => a.kind.localeCompare(b.kind) || String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9'))), [ctx.items, teamId]);
   // Only rhythms for this team: one for chosen people, the org or another team stays off, wherever it was made.
-  const rhythms = (ctx.rhythms ?? []).filter((r) => r.audience === 'team' && r.team_id === teamId && !r.archived);
+  const rhythms = (ctx.rhythms ?? []).filter((r) => r.audience === 'team' && r.team_id === teamId);
 
   if (!team) {
     return (
@@ -117,8 +101,11 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         Team · started {fmt(team.created_at)}{team.created_by ? ` by ${nameOf(team.created_by)}` : ''} · {team.private ? 'private' : 'open to join'}
       </div>
       <div className="detailhead">
-        <h2 className="teamtitle">{team.name}</h2>
+        <h2 className="teamtitle">{team.name}{team.archived && <> <Tag type="warn">Archived</Tag></>}</h2>
         <div className="btnrow" style={{ marginTop: 0 }}>
+          {team.archived && ctx.canEdit && (
+            <button className="btn ghost small" disabled={busy} onClick={() => run(() => updateTeam(team.id, { archived: false }), `${team.name} is restored.`)}>Restore</button>
+          )}
           {(canPost || ctx.canLead) && onStartNow && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
           {!ctx.isSuper && !me && !team.private && (
             <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
@@ -173,7 +160,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       })}
 
       <div className="sectionhead" style={{ marginTop: 18 }}>
-        <h3>Open items ({items.length})</h3>
+        <h3>Open items ({items.filter((i) => !i.archived && isOpen(i)).length})</h3>
         {exec && canPost && (
           <span className="note caprow">
             <span className="meta">Add to {team.name}:</span>
@@ -184,14 +171,14 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         )}
       </div>
       {items.length
-        ? <div className="rowlist">{items.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpenItem} />)}</div>
-        : <p className="meta">Nothing open is on this team. A team item is one whose "Who can see it" is this team.</p>}
+        ? <ItemList ctx={ctx} items={items} labels={labels} onOpen={setOpenItem} />
+        : <p className="meta">Nothing is on this team yet. A team item is one whose "Who can see it" is this team.</p>}
 
       {ctx.org.rhythms_enabled && (
         <>
           <div className="sectionhead" style={{ marginTop: 18 }}>
-            <h3>Rhythms ({rhythms.length})</h3>
-            <span className="note">{ctx.canLead && onNewRhythm && <button className="btn ghost small" onClick={() => onNewRhythm(team.id)}>New rhythm</button>}</span>
+            <h3>Rhythms ({rhythms.filter((r) => !r.archived).length})</h3>
+            <span className="note">{ctx.canLead && onNewRhythm && <button type="button" className="capadd" onClick={() => onNewRhythm(team.id)}>+ Rhythm</button>}</span>
           </div>
           <RhythmList ctx={ctx} rhythms={rhythms} teamId={team.id} onOpen={(id) => onOpenRhythm?.(id)}
             empty={`No rhythm for ${team.name} yet. A rhythm whose "Who it's for" is this team shows here and invites whoever is on it.`} />
