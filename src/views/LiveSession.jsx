@@ -5,11 +5,11 @@ import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
 import { saveItem } from '../lib/execute.js';
 import { labelsFor, isOpen, personName } from '../components/items.jsx';
-import { Rich } from '../components/RichText.jsx';
+import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 
@@ -77,12 +77,13 @@ export function liveCredit(ctx, blocks) {
  * and says they're done. It closes at its deadline, or when its facilitator
  * closes it.
  */
-export default function LiveSession({ ctx, iterationId, onClose }) {
+export default function LiveSession({ ctx, iterationId, onClose, startAt = null }) {
   const toast = useToast();
   const [it, setIt] = useState(null);
   const [room, setRoom] = useState([]);
   const [online, setOnline] = useState([]);
-  const [look, setLook] = useState(null);        // a block someone looks at ahead of the facilitator
+  // A block someone looks at ahead of the facilitator; async, the ritual an email link opened.
+  const [look, setLook] = useState(startAt?.ritualId ?? null);
   const [added, setAdded] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [mine, setMine] = useState({ rating: null, comment: '' });
@@ -140,6 +141,15 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
   const viewing = look ?? current;
   const block = blocks.find((b) => b.ritual_id === viewing) ?? blocks[0];
   const idx = blocks.findIndex((b) => b.ritual_id === current);
+  // An email's Update with Miles: open Miles with the question started, once the session has loaded.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!it || !startAt?.miles || asked.current) return;
+    const r = ritualOf(startAt.ritualId);
+    if (!r) return;
+    asked.current = true;
+    ctx.openMilesAsk?.(milesAsk(ctx, r, rhythm?.name ?? system?.name ?? solo?.name ?? 'this session'));
+  }, [it?.id]);
   const until = it?.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
@@ -348,7 +358,8 @@ export default function LiveSession({ ctx, iterationId, onClose }) {
                   <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
                   <button className="btn ghost" onClick={() => go(1)} disabled={idx >= blocks.length - 1}>Next</button>
                   {!iAmDone && <button className="btn" onClick={done}>I'm done</button>}
-                  {isLead && <button className="btn ghost danger" style={{ marginLeft: 'auto' }} onClick={closeNow}>Close it now</button>}
+                  {isLead && <button className="btn ghost" style={{ marginLeft: 'auto' }} onClick={() => offerAsyncShare(it)}>Email it</button>}
+                  {isLead && <button className="btn ghost danger" onClick={closeNow}>Close it now</button>}
                 </div>
               )}
               {isLead && !isAsync && (
@@ -417,8 +428,7 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
     return local(at && at > new Date(Date.now() + 3600000) ? at : Date.now() + 24 * 3600000);
   });
   const [note, setNote] = useState('');
-  const emailsOn = !!ctx.org.rhythm_emails_enabled;
-  const [email, setEmail] = useState(emailsOn);
+  const [share, setShare] = useState(true);
   const [busy, setBusy] = useState(false);
   const name = rhythm?.name ?? system?.name ?? ritual?.name ?? 'This session';
   // Started from Playbook, with no rhythm or team behind it: pick the team it's for.
@@ -433,12 +443,10 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
     setBusy(true);
     try {
       const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId: teamFor, until: new Date(until).toISOString(), note });
-      let sent = null;
-      if (email && emailsOn) {
-        sent = await sendRhythmEmail({ asyncId: row.id }).catch((e) => { toast(e.message); return null; });
-      }
-      toast(sent?.sent ? `Open, and emailed to ${sent.sent} ${sent.sent === 1 ? 'person' : 'people'}.` : 'Open. They see it at the top of the portal.');
+      toast('Open. They see it at the top of the portal.');
       onClose(); ctx.openLive(row.id);
+      // As a story does: once it's open, offer the email, to check who it goes to and add a note.
+      if (share) offerAsyncShare(row);
     } catch (e) { toast(e.message); setBusy(false); }
   };
   return (
@@ -458,9 +466,122 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
       <input id="as-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
       <label className="fl" htmlFor="as-note">A note at the top, optional</label>
       <textarea id="as-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short week, so we're doing this one on our own time. Please answer by Thursday noon." />
-      {emailsOn
-        ? <label className="checkrow"><input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /><span>Email it to them now, with the link</span></label>
-        : <p className="meta">Rhythm emails are off for {ctx.org.name}, so nobody is emailed; they see it at the top of the portal.</p>}
+      <label className="toggle" style={{ marginTop: 12 }}>
+        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+        <span>Email it to my team. After it is posted you can check who it goes to, add a note, and send it.</span>
+      </label>
+    </Modal>
+  );
+}
+
+/** Asks for the async email once a run is open, as a story asks for the team email. */
+export function offerAsyncShare(it) {
+  window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }));
+}
+
+/** What Miles is asked when an email's Update with Miles opens a ritual: the start of a question to finish. */
+export function milesAsk(ctx, ritual, name) {
+  const key = filterOf(ctx, ritual).key;
+  const lead = `I'm answering "${ritual.name}" in ${name} on my own time. `;
+  // The organization's own words for each kind, as the email uses.
+  const l = labelsFor(ctx.org);
+  const w = (k) => l[k]?.many?.toLowerCase() ?? `${k}s`;
+  return lead + ({
+    rocks: `Help me give each of my ${w('rock')} this week's code (G, Y, R or C), with a short note on any that aren't G. Here's where they stand: `,
+    commitments: `Help me update my open ${w('commitment')}: which are done, and new due dates for any that moved. Here's where they stand: `,
+    issues: `Help me update the ${w('issue')} I own, and raise any new ones. Here's what changed: `,
+    measures: "Help me enter this week's numbers for the measures I own: ",
+    status_request: `Help me update my ${w('rock')}, measures and ${w('commitment')} before it closes. Here's where things stand: `,
+    headlines: 'Help me add my headlines: '
+  }[key] ?? '');
+}
+
+/**
+ * Emails an async run, as a story is emailed: the addresses start as the
+ * people it's for (without you, and without anyone who turned these emails
+ * off); add a team or everyone, or type addresses. Each person's email is made
+ * for them: every ritual, with their own rocks, commitments, issues and
+ * measures, and links straight to each ritual and to Miles. Preview shows one.
+ */
+export function AsyncShareDialog({ ctx, it, onClose }) {
+  const toast = useToast();
+  const { org } = ctx;
+  const teams = (ctx.teams ?? []).filter((t) => !t.archived);
+  const [people, setPeople] = useState(null);
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
+  const name = rhythm?.name ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
+    ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'This session';
+  const audience = liveAudience(ctx, it);
+  const forThem = (list) => list.filter((m) => !audience || audience.has(m.userId));
+
+  useEffect(() => {
+    listAsyncEmails(org.id).then((list) => {
+      setPeople(list);
+      setTo(forThem(list).filter((m) => m.on && m.userId !== ctx.userId).map((m) => m.email).join(', '));
+    }).catch(() => setPeople([]));
+  }, [it.id]);
+
+  const addresses = () => to.split(/[,;\s]+/).filter(Boolean);
+  const add = (teamId) => {
+    const have = new Set(addresses().map((a) => a.toLowerCase()));
+    const more = (people ?? []).filter((m) => m.on && (teamId === 'all' || m.teamIds.includes(teamId)) && m.userId !== ctx.userId)
+      .map((m) => m.email).filter((e) => !have.has(e.toLowerCase()));
+    setTo([...addresses(), ...more].join(', '));
+  };
+  const off = forThem(people ?? []).filter((m) => !m.on);
+  const send = async (asPreview) => {
+    const list = addresses();
+    if (!list.length) return toast('Add at least one email address.');
+    setBusy(true);
+    try {
+      const res = await sendRhythmEmail({ asyncId: it.id, to: asPreview ? [list[0]] : list, note: note.trim() || null, preview: asPreview });
+      const extra = [
+        res.missing?.length ? `${res.missing.length} not in ${org.name} (${res.missing.join(', ')})` : '',
+        res.optedOut?.length ? `${res.optedOut.length} turned these emails off` : ''
+      ].filter(Boolean).join('; ');
+      if (asPreview) { setPreview(res.mails?.[0] ?? null); if (!res.mails?.length) toast(extra || 'Nobody to preview.'); }
+      else { toast(`Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}${extra ? `. Skipped ${extra}` : ''}.`); onClose(); }
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal title={`Email ${name}`} onClose={onClose} wide
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={() => send(true)} disabled={busy}>Preview</button>
+        <button className="btn" onClick={() => send(false)} disabled={busy}>{busy ? 'Working…' : 'Send'}</button>
+      </>}>
+      <p className="meta">Open for answers until {it.async_until ? new Date(it.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'its deadline'}.</p>
+      <label className="fl" htmlFor="asyncTo">Send to</label>
+      <textarea id="asyncTo" rows={3} placeholder="Email addresses, separated by commas" value={to} onChange={(e) => setTo(e.target.value)} />
+      <p className="meta" style={{ marginTop: 4 }}>
+        {people === null ? 'Finding who it is for…' : 'Started with the people it is for, without you. Add or remove anyone in the organization.'}
+        {off.length > 0 && ` ${off.map((m) => m.name ?? m.email).join(', ')} turned these emails off; they still see it at the top of the portal.`}
+      </p>
+      {(people ?? []).length > 0 && (
+        <div className="tagrow">
+          <span className="meta">Add:</span>
+          {teams.map((t) => <button key={t.id} type="button" className="btn ghost small" onClick={() => add(t.id)}>{t.name}</button>)}
+          <button type="button" className="btn ghost small" onClick={() => add('all')}>Everyone in {org.name}</button>
+        </div>
+      )}
+      <label className="fl" htmlFor="asyncNote">Add a note, optional</label>
+      <RichTextArea id="asyncNote" rows={3} value={note} onChange={setNote} />
+      <p className="meta" style={{ marginTop: 12 }}>
+        Each person gets their own email: every ritual in it, with their own rocks, commitments, issues and measures
+        where a ritual asks for them, and links that open the portal right at each ritual. Update with Miles opens Miles
+        there to make the updates. Preview shows the first person's.
+      </p>
+      {preview && (
+        <div className="mailpreview">
+          <div className="meta">To {preview.to} · {preview.subject}</div>
+          <iframe title="Email preview" srcDoc={preview.html} sandbox="" />
+        </div>
+      )}
     </Modal>
   );
 }

@@ -1220,6 +1220,31 @@ export async function setMeetingEmails(on) {
   if (error) throw error;
 }
 
+/** Emails asking for your answers to an async run, and its reminder: on unless turned off. */
+export async function getMyAsyncEmails() {
+  const { data } = await supabase.auth.getUser();
+  const { data: rows } = await supabase.from('memberships').select('async_emails')
+    .eq('user_id', data?.user?.id ?? '').limit(1);
+  return rows?.[0]?.async_emails !== false;
+}
+
+export async function setAsyncEmails(on) {
+  const { error } = await supabase.rpc('set_my_async_emails', { p_on: !!on });
+  if (error) throw error;
+}
+
+/** Everyone in the org with an address, their teams, and whether they take async emails. */
+export async function listAsyncEmails(orgId) {
+  const { data, error } = await supabase.from('memberships')
+    .select('user_id, email, display_name, async_emails, inactive').eq('org_id', orgId);
+  if (error) throw error;
+  const { data: tm } = await supabase.from('team_members').select('team_id, user_id').eq('org_id', orgId).is('left_on', null);
+  const teamsOf = {};
+  for (const r of tm ?? []) (teamsOf[r.user_id] ??= []).push(r.team_id);
+  return (data ?? []).filter((m) => m.email && !m.inactive)
+    .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, on: m.async_emails !== false, teamIds: teamsOf[m.user_id] ?? [] }));
+}
+
 /** Send a rhythm's Before or After ritual for a date now; a test goes only to you, a preview sends nothing. */
 export const sendRhythmEmail = (body) => invokeFunction('rhythm-emails', body);
 
