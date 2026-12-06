@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
@@ -584,7 +584,7 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
     .sort((a, b) => (sort === 'type' ? String(labels[a.kind]?.one ?? a.kind).localeCompare(String(labels[b.kind]?.one ?? b.kind))
       : sort === 'due' ? String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9')) : 0)
       || String(b.created_at).localeCompare(String(a.created_at)));
-  if (!items.length) return <p className="empty">{empty}</p>;
+  if (!items.length) return <Empty>{empty}</Empty>;
   return (
     <>
       <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`}
@@ -601,7 +601,8 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
         shown={shown.length} total={closed ? live.length : nOpen} unit={closed ? '' : ' open'} />
       {shown.length
         ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
-        : <div className="empty">{!closed && nOpen === 0 ? `All ${live.length} are closed. Tick Closed to see them.` : 'No item matches.'}</div>}
+        : !closed && nOpen === 0 ? <Empty>{`All ${live.length} are closed. Tick Closed to see them.`}</Empty>
+          : <Empty match onClear={() => { setQ(''); setKind('all'); setOwner('all'); setSort('newest'); setClosed(false); setArchived(false); }} />}
     </>
   );
 }

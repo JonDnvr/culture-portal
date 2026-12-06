@@ -457,8 +457,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 .orgcardsub,.orgcardplan{display:block;font-family:"Archivo";font-size:11.5px;color:var(--muted);margin-top:3px}
 
 /* --- switch --- */
-.switchrow{display:flex;gap:9px;align-items:center;margin-top:12px;font-family:"Archivo";font-size:13px}
-.switchrow input{width:16px;height:16px}
 
 /* --- the landing page fits a phone without scrolling sideways --- */
 html,body{overflow-x:clip;max-width:100%}
@@ -481,9 +479,6 @@ html,body{overflow-x:clip;max-width:100%}
 
 /* the foot switch sits below the last section, set apart by a rule */
 .tabs.foot{margin-top:34px;padding-top:18px;border-top:1px solid var(--line)}
-
-.checkrow{display:flex;gap:9px;align-items:center;margin-top:16px;font-family:"Archivo";font-size:13.5px;cursor:pointer}
-.checkrow input{width:17px;height:17px;accent-color:var(--accent)}
 .toast{max-width:min(560px,92vw);text-align:center;line-height:1.45}
 
 /* =================================================================== R1 */
@@ -1472,3 +1467,19 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 /* Session notes on the session screen, kept by whoever leads. */
 .livenotes{margin-top:12px}
 .livenotes textarea{width:100%}
+/* Settings: a switch on the right of a short title and one line of what it does. */
+.switchset{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.switchset:first-of-type{border-top:0}
+.switchset.off{opacity:.55;cursor:default}
+.switchtext{display:flex;flex-direction:column;gap:2px;font-family:"Archivo";font-size:13.5px}
+.switchtext b{font-weight:600;color:var(--ink)}
+.switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:36px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;margin-top:2px;transition:background .15s}
+.switch::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.switch:checked{background:var(--accent)}
+.switch:checked::before{left:18px}
+.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Form options: a plain checkbox and a sentence, applied when the form's button is pressed. */
+.checkoption{display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-family:"Archivo";font-size:13.5px;cursor:pointer}
+.checkoption input{width:16px;height:16px;margin-top:2px;flex:0 0 auto;accent-color:var(--accent)}
+/* The one empty state: what goes here, then the next step. */
+.emptyact{margin-top:10px}

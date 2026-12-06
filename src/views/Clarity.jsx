@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { systemsHolding } from '../lib/agenda.js';
-import { Tag, BNum } from '../components/ui.jsx';
+import { Tag, BNum, Empty } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
@@ -109,7 +109,7 @@ export default function Clarity({ ctx }) {
             })}
           </div>
         ) : (
-          <div className="empty">No {term.many} match that combination. That is usually the finding, not a dead end.</div>
+          <Empty match onClear={clear} />
         )}
       </section>
 

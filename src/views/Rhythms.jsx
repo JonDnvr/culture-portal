@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails } from '../lib/api.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
-import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import { Modal, Tag, useToast, confirmDelete, BackLink, Emailed, Empty } from '../components/ui.jsx';
+import Recipients, { splitAddresses } from '../components/Recipients.jsx';
+import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
@@ -88,7 +90,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
     const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r), r.facilitator_id && personName(ctx, r.facilitator_id)].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   }).sort((a, b) => a.name.localeCompare(b.name));
-  if (!rhythms.length) return <div className="empty">{empty}</div>;
+  if (!rhythms.length) return <Empty>{empty}</Empty>;
   return (
     <>
       <ListBar q={q} setQ={setQ} placeholder="Search rhythms"
@@ -103,7 +105,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
           { label: 'Archived', on: archived, set: setArchived, hidden: !rhythms.some((r) => r.archived) }
         ]}
         shown={shown.length} total={live.length} />
-      {!shown.length && <div className="empty">No rhythm matches.</div>}
+      {!shown.length && <Empty match onClear={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(true); setArchived(false); }} />}
       {shown.map((r) => {
         const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
         const held = heldStreak(r, ctx.activity?.iterations ?? []);
@@ -163,7 +165,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   useEffect(() => { loadSends(); }, [r.id]);
   const lastDate = sessions[0] ? sessionDay(sessions[0]) : null;
   const dateFor = (part) => (part === 'after' ? lastDate ?? runDate : runDate);
-  const [preview, setPreview] = useState(null);
+  const [mailing, setMailing] = useState(null);   // { x, onDate }: the Email it dialog for one Before or After ritual
   const [asyncOpen, setAsyncOpen] = useState(false);
   // A link from an email ("Answer in the portal") opens that ritual's Run It Here.
   useEffect(() => {
@@ -172,18 +174,6 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
     const ritual = x?.ritual ?? (ctx.allRituals ?? ctx.rituals).find((y) => y.id === autoRun.ritualId);
     if (ritual) { setAgendaOpen(true); setRun({ ritual, min: x?.min ?? null }); }
   }, []);
-  async function email(x, mode) {
-    const onDate = dateFor(x.part);
-    if (mode === 'send' && !(await confirmAction({ title: `Send ${x.ritual.name} now?`, body: `It goes by email to everyone ${r.name} invites for ${fmtDate(onDate)}, except anyone who has turned meeting emails off.`, action: 'Send', danger: false }))) return;
-    try {
-      const res = await sendRhythmEmail({ rhythmId: r.id, ritualId: x.ritual.id, part: x.part, onDate, test: mode === 'test', preview: mode === 'preview' });
-      if (mode === 'preview') return setPreview({ name: x.ritual.name, date: onDate, mails: res.preview ?? [], needsSession: res.needsSession });
-      toast(res.sent ? (mode === 'test' ? 'A test is in your inbox.' : `Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`)
-        : res.needsSession ? `Nothing to send yet: the ${fmtDate(onDate)} session hasn't been recorded.` : 'Nobody had anything to get from it.');
-      if (mode === 'send') loadSends();
-    } catch (e) { toast(e.message); }
-  }
-
   async function pause() {
     try {
       if (r.paused_at) await updateRhythm(r.id, { paused_at: null, pauses: [...(r.pauses ?? []), { from: r.paused_at, to: today }] });
@@ -198,7 +188,9 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
     } catch (e) { toast(e.message); }
   }
   async function remove() {
-    if (!(await confirmAction({ title: `Delete ${r.name}?`, body: 'The rhythm goes. Its sessions stay in the Calendar, without the rhythm. This cannot be undone.' }))) return;
+    const how = await confirmDelete({ name: r.name, canArchive: !r.archived, body: 'Its sessions stay in the Calendar, without the rhythm.' });
+    if (!how) return;
+    if (how === 'archive') { await archive(); return; }
     try { await deleteRhythm(r.id); toast('Rhythm deleted.'); ctx.reload(); onBack(); } catch (e) { toast(e.message); }
   }
   async function goLive() {
@@ -277,10 +269,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                         const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
                         return (
                           <span className="sendrow">
-                            {s && <span className="meta">Sent {fmtDate(String(s.sent_at).slice(0, 10))} to {s.recipients}</span>}
-                            {ctx.org.rhythm_emails_enabled && <button className="btn ghost small" onClick={() => email(x, 'send')}>{s ? 'Send again' : 'Send now'}</button>}
-                            {ctx.canEdit && <button className="linkbtn2" onClick={() => email(x, 'preview')}>Preview</button>}
-                            {ctx.canEdit && <button className="linkbtn2" onClick={() => email(x, 'test')}>Send me a test</button>}
+                            {s && <Emailed at={s.sent_at} n={s.recipients} />}
+                            <button className="btn ghost small" onClick={() => setMailing({ x, onDate: dateFor(part) })}>Email it</button>
                           </span>
                         );
                       })()}
@@ -319,23 +309,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.reload(); }} />
       )}
       {asyncOpen && <AsyncStart ctx={ctx} system={sys} rhythm={r} date={next ?? null} onClose={() => setAsyncOpen(false)} />}
-      {preview && (
-        <Modal title={`Preview: ${preview.name}, ${fmtDate(preview.date)}`} wide onClose={() => setPreview(null)}
-          footer={<button className="btn ghost" onClick={() => setPreview(null)}>Close</button>}>
-          {preview.mails.length ? (
-            <>
-              <p className="meta">{preview.mails.length} {preview.mails.length === 1 ? 'email' : 'emails'}, one to each person{ctx.org.rhythm_emails_enabled ? '' : '. Rhythm emails are off for this organization, so only Send me a test sends'}.</p>
-              {preview.mails.slice(0, 3).map((m, i) => (
-                <div key={i} className="mailpreview">
-                  <div className="meta">To {m.to} · <b>{m.subject}</b>{m.ics ? ' · invite.ics attached' : ''}</div>
-                  <iframe title={m.subject} sandbox="" srcDoc={m.html} />
-                </div>
-              ))}
-              {preview.mails.length > 3 && <p className="meta">And {preview.mails.length - 3} more like these.</p>}
-            </>
-          ) : <p className="meta">{preview.needsSession ? `Nothing yet: it sends once the ${fmtDate(preview.date)} session is recorded.` : 'Nobody would get one: no one invited has anything for it, or everyone has meeting emails off.'}</p>}
-        </Modal>
-      )}
+      {mailing && <RhythmEmail ctx={ctx} r={r} x={mailing.x} onDate={mailing.onDate} onClose={() => setMailing(null)} onSent={loadSends} />}
       {run?.ritual && (
         <RecordIteration ctx={ctx} ritual={run.ritual} suggested={run.min} rhythm={r} toast={toast}
           readFor={run.ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === run.ritual.id)).map((b) => b.id)}
@@ -662,3 +636,59 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
   );
 }
 
+/**
+ * Email it, for one of a rhythm's Before or After rituals on a date: the same
+ * pop-up as a story's. The addresses start as everyone the rhythm invites for
+ * that date who takes meeting emails; add or remove anyone, add a note,
+ * preview the first person's (admins), send yourself a test, or send. Each
+ * person's email is their own. It doesn't wait for the org's Rhythm emails
+ * switch: that only governs the emails that go on their own.
+ */
+function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
+  const toast = useToast();
+  const [people, setPeople] = useState(null);
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const base = { rhythmId: r.id, ritualId: x.ritual.id, part: x.part, onDate };
+  useEffect(() => {
+    Promise.all([listAsyncEmails(ctx.org.id), sendRhythmEmail({ ...base, recipients: true })]).then(([all, inv]) => {
+      setPeople(all.map((m) => ({ ...m, off: !m.meetingOn })));
+      setTo((inv.recipients ?? []).map((m) => m.email).join(', '));
+    }).catch((e) => { toast(e.message); setPeople([]); });
+  }, []);
+  const off = (people ?? []).filter((m) => m.off);
+  const go = async (mode) => {
+    const list = splitAddresses(to);
+    if (mode !== 'test' && !list.length) return toast('Add at least one email address.');
+    setBusy(true);
+    try {
+      const res = await sendRhythmEmail({ ...base, to: list, note: note.trim() || null, preview: mode === 'preview', test: mode === 'test' });
+      if (mode === 'preview') { setPreview(res.preview?.[0] ?? { none: true, needsSession: res.needsSession }); return; }
+      toast(res.sent ? (mode === 'test' ? 'A test is in your inbox.' : `Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`)
+        : res.needsSession ? `Nothing to send yet: the ${onDate} session hasn't been recorded.` : 'Nobody had anything to get from it.');
+      if (mode === 'send') { onSent?.(); onClose(); }
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Email ${x.ritual.name}`} onClose={onClose} wide
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        {ctx.canEdit && <button className="btn ghost" onClick={() => go('preview')} disabled={busy}>Preview</button>}
+        {ctx.canEdit && <button className="btn ghost" onClick={() => go('test')} disabled={busy}>Send me a test</button>}
+        <button className="btn" onClick={() => go('send')} disabled={busy}>{busy ? 'Working…' : 'Send'}</button>
+      </>}>
+      <p className="meta">{r.name} · {x.part === 'before' ? 'before' : 'after'} the {onDate} session.</p>
+      <Recipients ctx={ctx} people={people} value={to} onChange={setTo}
+        hint={<>{people === null ? 'Finding who it invites…' : 'Started with everyone the rhythm invites for that date. Add or remove anyone.'}
+          {off.length > 0 && ` ${off.length} in the organization turned meeting emails off and won't get it.`}</>} />
+      <label className="fl" htmlFor="rhNote">Add a note, optional</label>
+      <RichTextArea id="rhNote" rows={3} value={note} onChange={setNote} />
+      <p className="meta" style={{ marginTop: 12 }}>Each person gets their own: what this ritual asks of them, with their own items where it has them.</p>
+      {preview && (preview.none
+        ? <p className="meta">{preview.needsSession ? 'Nothing yet: it sends once that session is recorded.' : 'Nobody on the list has anything for it.'}</p>
+        : <div className="mailpreview"><div className="meta">To {preview.to} · {preview.subject}{preview.ics ? ' · invite.ics attached' : ''}</div><iframe title="Email preview" sandbox="" srcDoc={preview.html} /></div>)}
+    </Modal>
+  );
+}

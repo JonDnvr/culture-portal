@@ -3,6 +3,7 @@ import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
 import { ListBar, Check } from './listTools.jsx';
+import { Empty } from './ui.jsx';
 
 /**
  * A table you can sort by clicking a header, search, and filter by any
@@ -76,7 +77,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
         right={right ? right({ q, filters, sort, showCols }) : null}
         shown={shown.length} total={rows.length} />
       {!shown.length
-        ? <p className="empty">{rows.length ? 'Nothing matches those filters.' : (empty ?? `No ${noun} here yet.`)}</p>
+        ? (rows.length ? <Empty match onClear={() => { setQ(''); setFilters({}); }} /> : <Empty>{empty ?? `No ${noun} here yet.`}</Empty>)
         : (
           <div className="tablewrap">
             <table className={`mtable ptable ${tableClass}`}>

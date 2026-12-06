@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Avatar, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import { Modal, Avatar, Tag, useToast, confirmAction, BackLink, CheckOption } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
@@ -270,10 +270,7 @@ function NoticeForm({ ctx, team, notice, existing, toast, onClose, onDone }) {
       <RichTextArea value={body} onChange={setBody} rows={6} />
       <FileEditor id="nt-files" existing={existing} removeIds={removeIds} setRemoveIds={setRemoveIds} files={files} setFiles={setFiles}
         label="Files or pictures, optional" />
-      <label className="checkrow">
-        <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
-        <span>Pin it above the other {labels.notice.many.toLowerCase()}</span>
-      </label>
+      <CheckOption on={pinned} set={setPinned}>Pin it above the other {labels.notice.many.toLowerCase()}</CheckOption>
     </Modal>
   );
 }
@@ -292,10 +289,7 @@ export function TeamEdit({ team, toast, onClose, onDone }) {
       <input id="te-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <label className="fl" htmlFor="te-purpose">Why it exists, in a line</label>
       <input id="te-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
-      <label className="checkrow">
-        <input type="checkbox" checked={f.isPrivate} onChange={(e) => setF({ ...f, isPrivate: e.target.checked })} />
-        <span>Private: only its people see it</span>
-      </label>
+      <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
     </Modal>
   );
 }

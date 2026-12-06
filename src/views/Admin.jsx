@@ -16,7 +16,7 @@ import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
 import { Rotation } from './Cadence.jsx';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
-import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput } from '../components/ui.jsx';
+import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput, Switch, CheckOption } from '../components/ui.jsx';
 import { Crest, GoldStar } from '../components/badges.jsx';
 import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
@@ -307,19 +307,17 @@ export default function Admin({ ctx }) {
             <option value="">None selected</option>
             {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
           </select>
-          <label className="switchrow">
-            <input type="checkbox" checked={!!org.auto_advance}
-              onChange={async (e) => {
+          <Switch on={!!org.auto_advance} title="Advance automatically" set={async (v) => {
                 try {
-                  await setAutoAdvance(org.id, e.target.checked);
-                  toast(e.target.checked
+                  await setAutoAdvance(org.id, v);
+                  toast(v
                     ? 'It will now move on by itself each week.'
                     : 'Back to setting it by hand.');
                   await refreshOrgs(); reload();
                 } catch (err) { toast(err.message); }
-              }} />
-            <span>Advance automatically, in rotation order</span>
-          </label>
+              }}>
+            Moves to the next one in rotation order.
+          </Switch>
           <BotwCadence org={org} toast={toast} refreshOrgs={refreshOrgs} reload={reload} />
           <p className="meta" style={{ marginTop: 8 }}>
             {org.auto_advance
@@ -501,18 +499,16 @@ export default function Admin({ ctx }) {
 
           <div className="panel">
             <label className="fl">6C tags</label>
-            <label className="toggle">
-              <input type="checkbox" checked={org.show_categories !== false}
-                onChange={async (e) => {
-                  const on = e.target.checked;
+            <Switch on={org.show_categories !== false} title="Show 6C tags" set={async (v) => {
+                  const on = v;
                   try {
                     await updateOrganization(org.id, { show_categories: on });
                     toast(on ? 'Category tags are on.' : 'Category tags are off.');
                     await refreshOrgs();
                   } catch (err) { toast(err.message); }
-                }} />
-              <span>Show 6C tags: Character, Connection, Craft, Cause, Change and Cheer on {term.many}</span>
-            </label>
+                }}>
+              Character, Connection, Craft, Cause, Change and Cheer on {term.many}.
+            </Switch>
             <p className="meta">
               On, the home page explains the six categories and Survey adds coverage by category.
               Off, the tags and category filters are hidden. {term.Many} keep their categories either way.
@@ -1017,11 +1013,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
       <label className="fl">Starting password</label>
       <PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })}
         placeholder="At least eight characters" />
-      <label className="checkrow">
-        <input type="checkbox" checked={f.sendWelcome}
-          onChange={(e) => setF({ ...f, sendWelcome: e.target.checked })} />
-        <span>Send a welcome email when I save</span>
-      </label>
+      <CheckOption on={f.sendWelcome} set={(v) => setF({ ...f, sendWelcome: v })}>Send a welcome email when I save</CheckOption>
       <p className="meta" style={{ marginTop: 4 }}>
         {f.sendWelcome
           ? 'It includes their email, this starting password, a link to the portal, and a short tour of each section.'
@@ -1190,10 +1182,7 @@ function AwardTypeForm({ award, values, onSave, onClose, toast }) {
       </div>
       <label className="fl">Limit per leader</label>
       <div className="tworow">
-        <label className="checkrow">
-          <input type="checkbox" checked={f.limited} onChange={(e) => setF({ ...f, limited: e.target.checked })} />
-          <span>Limit how often each leader can give it</span>
-        </label>
+        <CheckOption on={f.limited} set={(v) => setF({ ...f, limited: v })}>Limit how often each leader can give it</CheckOption>
         {f.limited && (
           <span className="who2">
             <input type="number" min="1" style={{ width: 70 }} value={f.grant_cap}
@@ -1206,10 +1195,7 @@ function AwardTypeForm({ award, values, onSave, onClose, toast }) {
         )}
       </div>
       {award && (
-        <label className="checkrow">
-          <input type="checkbox" checked={!f.active} onChange={(e) => setF({ ...f, active: !e.target.checked })} />
-          <span>Archived: no longer given, but stays on every wall it is already on</span>
-        </label>
+        <CheckOption on={!f.active} set={(v) => setF({ ...f, active: !v })}>Archived: no longer given, but stays on every wall it is already on</CheckOption>
       )}
     </Modal>
   );

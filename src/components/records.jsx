@@ -1,5 +1,5 @@
 import React from 'react';
-import { confirmAction, Tag, celebrate } from './ui.jsx';
+import { confirmAction, confirmDelete, Tag, celebrate } from './ui.jsx';
 import { plainText } from '../lib/format.js';
 import {
   deleteStory, deleteRecognition, deleteIteration, deleteAwardGrant,
@@ -43,8 +43,14 @@ export async function removeRecord(ctx, kind, row, toast) {
   if (!row.is_draft && kind === 'award') {
     body = `It comes off ${row.recipient_name}'s wall${row.team_id ? ', and off every team member\'s' : ''}. This cannot be undone.`;
   }
-  const ok = await confirmAction({ title: row.is_draft ? `Delete this draft ${noun}?` : `Delete this ${noun}?`, body });
-  if (!ok) return false;
+  // A draft just goes; anything published offers Archive first, as every record does.
+  if (row.is_draft) {
+    if (!(await confirmAction({ title: `Delete this draft ${noun}?`, body }))) return false;
+  } else {
+    const how = await confirmDelete({ name: `this ${noun}`, canArchive: !row.archived, body: body.replace(' This cannot be undone.', '') });
+    if (!how) return false;
+    if (how === 'archive') { await archiveToggle(ctx, kind, row, toast); return false; }
+  }
   try {
     await DELETE[kind](row.id);
     toast(`${upper(noun)} deleted.`);

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Tag, useToast, confirmAction, Modal } from '../components/ui.jsx';
+import { Avatar, Tag, useToast, confirmAction, Modal, CheckOption, Emailed } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
@@ -396,7 +396,8 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
                   <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
                   <button className="btn ghost" onClick={() => go(1)} disabled={idx >= blocks.length - 1}>Next</button>
                   {!iAmDone && <button className="btn" onClick={done}>I'm done</button>}
-                  {isLead && <button className="btn ghost" style={{ marginLeft: 'auto' }} onClick={() => offerAsyncShare(it)}>Email it</button>}
+                  {isLead && <span style={{ marginLeft: 'auto' }}><Emailed at={it.async_emailed_at} n={it.async_emailed} /></span>}
+                  {isLead && <button className="btn ghost" onClick={() => offerAsyncShare(it)}>Email it</button>}
                   {isLead && <button className="btn ghost danger" onClick={closeNow}>Close it now</button>}
                 </div>
               )}
@@ -504,10 +505,7 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
       <input id="as-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
       <label className="fl" htmlFor="as-note">A note at the top, optional</label>
       <textarea id="as-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short week, so we're doing this one on our own time. Please answer by Thursday noon." />
-      <label className="toggle" style={{ marginTop: 12 }}>
-        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
-        <span>Email it to my team. After it is posted you can check who it goes to, add a note, and send it.</span>
-      </label>
+      <CheckOption on={share} set={setShare}>Email it to my team. After it is posted you can check who it goes to, add a note, and send it.</CheckOption>
     </Modal>
   );
 }
