@@ -19,7 +19,7 @@ export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, BackLink } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
@@ -222,8 +222,8 @@ function TeamsTab({ ctx, only, onShowAll }) {
             shows={[{ label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
             shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
-        {!all.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Use + Team to start one.' : ''}</div>}
-        {all.length > 0 && !teams.length && <div className="empty">No team matches.</div>}
+        {!all.length && <Empty action={!ctx.isSuper && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
+        {all.length > 0 && !teams.length && <Empty match onClear={() => { setTq(''); setShowArchived(false); }} />}
         <div className="teamgrid">
           {teams.map((t) => {
             const people = onIt(t);
@@ -499,7 +499,9 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                 </div>
               </div>
             ))}
-            {!tools.shown.length && <div className="row"><div className="s">{teamId && !mine.length ? 'No sessions credited to this team yet.' : 'Nothing matches.'}</div></div>}
+            {!tools.shown.length && (teamId && !mine.length
+              ? <Empty>No sessions credited to this team yet. Start a Session runs one.</Empty>
+              : <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setShows(START); tools.setQ(''); }} />)}
           </div>
           <MoreButton tools={tools} />
         </>
@@ -811,7 +813,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                   <option value={ALL}>System: all</option>
                   {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+                <Check on={showArchived} set={setShowArchived}>Archived</Check>
               </>
             } />
         </>
@@ -865,7 +867,9 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
           </div>
         );
       })}
-      {!list.length && <div className="empty">No rituals match that filter.</div>}
+      {!list.length && (rituals.length
+        ? <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setSystem(ALL); setQ(''); setShowArchived(false); }} />
+        : <Empty>No rituals yet. A ritual is a practice written once and run in any session.</Empty>)}
 
       {modal?.kind === 'new' && (
         <RitualForm title="New ritual" ctx={ctx} toast={toast} term={ctx.term} behaviors={behaviors} systems={ctx.systems} onClose={() => setModal(null)}
@@ -901,11 +905,14 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
  * because This Week depends on it.
  */
 export async function dropRitual(ctx, r, toast) {
-  const ok = await confirmAction({
-    title: `Delete the ritual "${r.name}"?`,
-    body: `It comes off every ${ctx.term.one} it is applied to. Sessions already recorded stay in the record. This cannot be undone.`
-  });
-  if (!ok) return false;
+  const how = await confirmDelete({ name: `the ritual "${r.name}"`, canArchive: !r.archived && !r.applies_to_all,
+    body: `It comes off every ${ctx.term.one} it is applied to. Sessions already recorded stay in the record.` });
+  if (!how) return false;
+  if (how === 'archive') {
+    try { await updateRitual(r.id, { archived: true }); toast("Ritual archived. Playbook's Archived box shows it again."); await ctx.reload(); }
+    catch (e) { toast(e.message); }
+    return false;
+  }
   try { await deleteRitual(r.id); toast('Ritual deleted.'); await ctx.reload(); return true; }
   catch (e) { toast(e.message); return false; }
 }
@@ -958,7 +965,9 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
     catch (e) { toast(e.message); }
   }
   async function deleteSys(s) {
-    if (!(await confirmAction({ title: `Delete ${s.name}?`, body: `It is deleted for ${org.name}, with any seeded rituals used nowhere else. A system that has been run can only be archived. This cannot be undone${s.seeded_from ? ', but Add from the library brings a seeded system back' : ''}.` }))) return;
+    const how = await confirmDelete({ name: s.name, canArchive: !s.archived, body: `It is deleted for ${org.name}, with any seeded rituals used nowhere else. A system that has been run can only be archived${s.seeded_from ? '; Add from the library brings a seeded system back' : ''}.` });
+    if (!how) return;
+    if (how === 'archive') { await archiveSys(s); return; }
     try { const n = await deleteSystem(s.id); toast(`${s.name} deleted${n ? `, with ${n} ${n === 1 ? 'ritual' : 'rituals'}` : ''}.`); reload(); }
     catch (e) { toast(e.message); }
   }
@@ -990,14 +999,15 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   <option value={ALL}>System: all</option>
                   {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
+                <Check on={showArchived} set={setShowArchived}>Archived</Check>
               </>
             } />
         </>
       )}
 
       {only?.ids && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
-      {!grouped.length && <div className="empty">{single ? 'That system is no longer here.' : 'No systems match.'}</div>}
+      {!grouped.length && (single ? <Empty>That system is no longer here.</Empty>
+        : <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setSystem(ALL); setQ(''); setShowArchived(false); }} />)}
 
       {grouped.map(({ system: s, items }) => {
         const slots = agendaOf(ctx, s.id);
@@ -1583,7 +1593,7 @@ function FilterSettings({ filter, st, setting, labels }) {
   if (['rocks', 'measures', 'commitments', 'status_request'].includes(filter)) {
     return (
       <div className="tagrow">{room}
-        {filter === 'rocks' && <label className="toggle small"><input type="checkbox" checked={st.open_only !== false} onChange={(e) => setting('open_only', e.target.checked)} /> Open rocks only</label>}
+        {filter === 'rocks' && <CheckOption on={st.open_only !== false} set={(v) => setting('open_only', v)}>Open rocks only</CheckOption>}
         {filter === 'commitments' && (
           <select className="field inline" value={st.due ?? 'since_last'} onChange={(e) => setting('due', e.target.value)} aria-label={`Which ${labels.commitment.many.toLowerCase()}`}>
             <option value="since_last">Due since the last session</option><option value="today">Due today or overdue</option><option value="open">Every open one</option>
@@ -1598,7 +1608,7 @@ function FilterSettings({ filter, st, setting, labels }) {
         <select className="field inline" value={st.type ?? ''} onChange={(e) => setting('type', e.target.value)} aria-label="Issue type">
           <option value="">Every type</option><option value="blocker">Blockers</option><option value="idea">Ideas</option><option value="insight">Insights</option>
         </select>
-        <label className="toggle small"><input type="checkbox" checked={st.high_first !== false} onChange={(e) => setting('high_first', e.target.checked)} /> High first</label>
+        <CheckOption on={st.high_first !== false} set={(v) => setting('high_first', v)}>High first</CheckOption>
       </div>
     );
   }

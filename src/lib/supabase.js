@@ -1176,11 +1176,6 @@ export async function clearExampleContent(orgId) {
   if (error) throw error;
 }
 
-export async function listOutbox() {
-  // Hosted mode sends real mail, so there is nothing to show here.
-  return [];
-}
-
 /**
  * Everyone in the organization who takes portal email, with their team, for
  * filling a share from a team (R7.2). People who opted out are left off.
@@ -1238,13 +1233,20 @@ export async function setAsyncEmails(on) {
 /** Everyone in the org with an address, their teams, and whether they take async emails. */
 export async function listAsyncEmails(orgId) {
   const { data, error } = await supabase.from('memberships')
-    .select('user_id, email, display_name, async_emails, inactive').eq('org_id', orgId);
+    .select('user_id, email, display_name, async_emails, meeting_emails, inactive').eq('org_id', orgId);
   if (error) throw error;
   const { data: tm } = await supabase.from('team_members').select('team_id, user_id').eq('org_id', orgId).is('left_on', null);
   const teamsOf = {};
   for (const r of tm ?? []) (teamsOf[r.user_id] ??= []).push(r.team_id);
   return (data ?? []).filter((m) => m.email && !m.inactive)
-    .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, on: m.async_emails !== false, teamIds: teamsOf[m.user_id] ?? [] }));
+    .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, on: m.async_emails !== false, meetingOn: m.meeting_emails !== false, teamIds: teamsOf[m.user_id] ?? [] }));
+}
+
+/** The last time a story, recognition or Value award was emailed by hand: { sent_at, recipients }, or null. */
+export async function lastEmailed(kind, id) {
+  const { data } = await supabase.from('record_emails').select('sent_at, recipients').eq('kind', kind).eq('record_id', id)
+    .order('sent_at', { ascending: false }).limit(1);
+  return data?.[0] ?? null;
 }
 
 /** Send a rhythm's Before or After ritual for a date now; a test goes only to you, a preview sends nothing. */

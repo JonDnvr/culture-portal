@@ -5,7 +5,7 @@ import {
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
-import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, Empty } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
@@ -131,12 +131,14 @@ export function Stories({ ctx }) {
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('story', s.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Share by email</button>
+                <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
               </div>
             </div>
           );
         })}
-        {!tools.shown.length && <div className="empty">No stories match.</div>}
+        {!tools.shown.length && (activity.stories.length
+          ? <Empty match onClear={() => { f.setValue(ALL); f.setCategory(ALL); f.setBehavior(ALL); f.setArchived(false); tools.setQ(''); }} />
+          : <Empty action={<button type="button" className="capadd" onClick={() => setModal({ kind: 'add' })}>+ Story</button>}>No stories yet. A story is what happened when someone lived a {term.one}, told so others can see it.</Empty>)}
       </div>
       <MoreButton tools={tools} />
 
@@ -251,7 +253,7 @@ function Recognition({ ctx }) {
                 </div>
                 <div className="btnrow">
                   <button className="btn ghost small" onClick={() => setOpenAward(x)}>Open</button>
-                  <button className="btn ghost small" onClick={() => setSharing(x)}>Share by email</button>
+                  <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
                 </div>
               </div>
             );
@@ -280,12 +282,14 @@ function Recognition({ ctx }) {
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('recognition', r.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setSharing(r)}>Share by email</button>
+                <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
               </div>
             </div>
           );
         })}
-        {!tools.shown.length && <div className="empty">No recognition matches.</div>}
+        {!tools.shown.length && (activity.recognitions.length || (grants ?? []).length
+          ? <Empty match onClear={() => { f.setValue(ALL); f.setCategory(ALL); f.setBehavior(ALL); f.setArchived(false); setShows({ recognition: true, award: true }); tools.setQ(''); }} />
+          : <Empty action={<button type="button" className="capadd" onClick={() => setAdding(true)}>+ Recognition</button>}>No recognition yet. Name someone who lived a {term.one}, and what it changed.</Empty>)}
       </div>
       <MoreButton tools={tools} />
 
@@ -478,13 +482,10 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
       <FileEditor id={isRecognition ? 'recFiles' : 'storyFiles'} existing={existing} removeIds={removeIds}
         setRemoveIds={setRemoveIds} files={f.files} setFiles={(files) => setF({ ...f, files })} />
       {mode !== 'published' && (
-        <label className="toggle" style={{ marginTop: 12 }}>
-          <input type="checkbox" checked={f.notify} onChange={(e) => setF({ ...f, notify: e.target.checked })} />
-          <span>
-            Email it to my team{mode === 'new' ? '' : ' when it is published'}. After it is posted you can
-            check who it goes to, add a note, and send it.
-          </span>
-        </label>
+        <CheckOption on={f.notify} set={(v) => setF({ ...f, notify: v })}>
+          Email it to my team{mode === 'new' ? '' : ' when it is published'}. After it is posted you can
+          check who it goes to, add a note, and send it.
+        </CheckOption>
       )}
       {mode === 'new' && <p className="meta" style={{ marginTop: 10 }}>Save as draft to finish it later. Only you see a draft.</p>}
     </Modal>
@@ -594,7 +595,7 @@ export function ShareRecord({ ctx, kind, id, summary, onClose, toast }) {
   }
 
   return (
-    <Modal title={`Share this ${noun}`} onClose={onClose}
+    <Modal title={`Email this ${noun}`} onClose={onClose}
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send ${noun}`}</button>
@@ -724,7 +725,9 @@ function WhatsGood({ ctx }) {
             </div>
           );
         })}
-        {!tools.shown.length && <div className="row"><div className="s">Nothing matches.</div></div>}
+        {!tools.shown.length && (all.length
+          ? <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setShows({ recognition: true, story: true, award: true, archived: false }); tools.setQ(''); }} />
+          : <Empty>Nothing recognized yet. Recognition, stories and Value awards all show here.</Empty>)}
       </div>
       <MoreButton tools={tools} />
       {editing && (

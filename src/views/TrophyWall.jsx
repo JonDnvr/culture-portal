@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { grantAward, updateAwardGrant } from '../lib/api.js';
-import { Modal, N, Avatar, Who, findPerson, useToast } from '../components/ui.jsx';
+import React, { useEffect, useMemo, useState } from 'react';
+import { grantAward, updateAwardGrant, lastEmailed } from '../lib/api.js';
+import { Modal, N, Avatar, Who, findPerson, useToast, Emailed } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import {
   GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge
@@ -340,6 +340,8 @@ function EventsChart({ events }) {
 
 function GrantDetail({ ctx, grant, onClose, onEdit }) {
   const [sharing, setSharing] = useState(false);
+  const [emailed, setEmailed] = useState(null);
+  useEffect(() => { lastEmailed('award', grant.id).then(setEmailed).catch(() => {}); }, [grant.id]);
   const toast = useToast();
   const names = valueNames(ctx, grant.award);
   if (sharing) {
@@ -359,7 +361,8 @@ function GrantDetail({ ctx, grant, onClose, onEdit }) {
       footer={<>
         <RecordActions ctx={ctx} kind="award" row={grant} toast={toast}
           onEdit={onEdit} onDeleted={onClose} onChanged={onClose} />
-        {!grant.is_draft && <button className="btn ghost" onClick={() => setSharing(true)}>Share by email</button>}
+        {emailed && <Emailed at={emailed.sent_at} n={emailed.recipients} />}
+        {!grant.is_draft && <button className="btn ghost" onClick={() => setSharing(true)}>Email it</button>}
         <button className="btn ghost" onClick={onClose}>Close</button>
       </>}>
       {grant.is_draft && <div className="tagrow"><DraftTag /></div>}

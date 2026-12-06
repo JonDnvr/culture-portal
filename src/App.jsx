@@ -18,7 +18,7 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch } from './components/ui.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
@@ -812,20 +812,17 @@ function EmailPrefs({ onClose }) {
   return (
     <Modal title="Email preferences" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null}>Save</button></>}>
-      <label className="toggle">
-        <input type="checkbox" checked={!!on} onChange={(e) => setOn(e.target.checked)} />
-        <span>Send me portal email: the weekly practice prompts, and stories, recognition and awards people share with me.</span>
-      </label>
-      <label className="toggle" style={{ marginTop: 10 }}>
-        <input type="checkbox" checked={!!meet} onChange={(e) => setMeet(e.target.checked)} />
-        <span>Send me meeting emails from the rhythms I'm in: invites, RSVPs, check-ins, status requests, what I own after a session, and recaps.</span>
-      </label>
-      <label className="toggle" style={{ marginTop: 10 }}>
-        <input type="checkbox" checked={!!own} onChange={(e) => setOwn(e.target.checked)} />
-        <span>Send me sessions to answer on my own time: the email asking for my answers, with my own rocks, commitments and issues in it, and a reminder before it closes.</span>
-      </label>
+      <Switch on={on} set={setOn} title="Things people share with me">
+        Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
+      </Switch>
+      <Switch on={meet} set={setMeet} title="Meetings I'm in">
+        From the rhythms you're in: invites, RSVPs, check-ins, status requests, what you own after a session, and recaps.
+      </Switch>
+      <Switch on={own} set={setOwn} title="Sessions to answer">
+        A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.
+      </Switch>
       <p className="meta">
-        Turning this off stops those. Emails about your account, such as a password reset, still
+        Off stops that group. Emails about your account, such as a password reset, still
         arrive, and so do plan and billing notices if you are the culture champion.
       </p>
     </Modal>

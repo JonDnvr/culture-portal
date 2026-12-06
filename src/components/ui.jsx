@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { inCategory } from '../lib/categories.js';
+import { fmtDay } from '../lib/dates.js';
 
 export const pad = (n) => String(n).padStart(2, '0');
 
@@ -314,9 +315,9 @@ export function confirmAction({ title, body = 'This cannot be undone.', action =
  *
  *   const how = await confirmDelete({ name: 'Q4 hiring', canArchive: true });
  */
-export function confirmDelete({ name, canArchive = true }) {
+export function confirmDelete({ name, canArchive = true, body = null }) {
   return new Promise((resolve) => {
-    if (showConfirm) showConfirm({ typed: true, name, canArchive, resolve });
+    if (showConfirm) showConfirm({ typed: true, name, canArchive, body, resolve });
     else resolve(window.prompt(`Type Delete to delete ${name} for good.`) === 'Delete' ? 'delete' : false);
   });
 }
@@ -337,7 +338,7 @@ export function ConfirmHost() {
           <button className="btn danger" disabled={word.trim() !== 'Delete'} onClick={() => done('delete')}>Delete for good</button>
         </>}>
         <p className="confirmbody">
-          Deleting removes it completely and can't be undone. Anything attached to it stays, but is no longer attached.
+          {c.body ? `${c.body} Deleting removes it completely and can't be undone.` : "Deleting removes it completely and can't be undone. Anything attached to it stays, but is no longer attached."}
           {c.canArchive ? ' Archiving keeps it and its history, out of view until you show archived.' : ''}
         </p>
         <label className="fl" htmlFor="del-word">Type Delete to confirm</label>
@@ -456,6 +457,52 @@ export function PasswordInput({ value, onChange, autoComplete = 'new-password', 
  * and lists. Picking a team remembers it for the other team views.
  */
 /** Back to the full list: plain, with an arrow, so it reads as the way out. */
+/**
+ * The three kinds of tick box, each with one job. Show boxes filter lists
+ * (Check, in listTools). A Switch is a setting that saves as it changes, or
+ * with its dialog's Save: a short title and one line of what it does. A
+ * CheckOption is an option in a form, applied when the form's button is
+ * pressed: a plain checkbox and a sentence.
+ */
+/** The last time something was emailed by hand, the same on every record: "Emailed to 5 · Sat, Dec 5". */
+export function Emailed({ at, n }) {
+  if (!at) return null;
+  return <span className="meta emailed">Emailed to {n ?? 0} {n === 1 ? 'person' : 'people'} · {fmtDay(at)}</span>;
+}
+
+/**
+ * The one empty state. Nothing yet: what goes here, and the next step as a
+ * button (`action`). Nothing matches (`match`): a way to clear the filters.
+ */
+export function Empty({ children, action = null, match = false, onClear = null }) {
+  return (
+    <div className="empty">
+      {match
+        ? <>Nothing matches.{onClear && <> <button type="button" className="xlink" onClick={onClear}>Clear filters</button></>}</>
+        : children}
+      {!match && action && <div className="emptyact">{action}</div>}
+    </div>
+  );
+}
+
+export function Switch({ on, set, title, children, disabled = false }) {
+  return (
+    <label className={`switchset${disabled ? ' off' : ''}`}>
+      <span className="switchtext"><b>{title}</b>{children && <span className="meta">{children}</span>}</span>
+      <input type="checkbox" role="switch" className="switch" checked={!!on} disabled={disabled} onChange={(e) => set(e.target.checked)} />
+    </label>
+  );
+}
+
+export function CheckOption({ on, set, children, disabled = false }) {
+  return (
+    <label className="checkoption">
+      <input type="checkbox" checked={!!on} disabled={disabled} onChange={(e) => set(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
 export function BackLink({ onClick, children }) {
   return <button type="button" className="backlink" onClick={onClick}><span aria-hidden="true">←</span> {children}</button>;
 }

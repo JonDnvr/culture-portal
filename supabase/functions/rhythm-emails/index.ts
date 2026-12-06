@@ -19,6 +19,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays } from '../_shared/rhythm.js';
 import { renderRich } from '../_shared/format.js';
+import { cardEmail } from '../_shared/card.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -83,6 +84,13 @@ async function invitees(r: Row, date: string, all = false) {
   const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive')
     .eq('org_id', r.org_id).in('user_id', [...new Set(ids)]);
   return (data ?? []).filter((m: Row) => all || (m.email && m.meeting_emails !== false && !m.inactive));
+}
+
+/** The people chosen in the Email it dialog: anyone in the org at those addresses, unless they turned meeting emails off. */
+async function chosen(r: Row, date: string, emails: string[]) {
+  const want = new Set(emails.map((e) => e.toLowerCase()));
+  const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive').eq('org_id', r.org_id);
+  return (data ?? []).filter((m: Row) => m.email && want.has(String(m.email).toLowerCase()) && m.meeting_emails !== false && !m.inactive);
 }
 
 /** The session run for a rhythm's date, if it has run. */
@@ -159,13 +167,18 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
 }
 
 /** One person's email for a rhythm: every section due for them, with one greeting and one footer. */
-function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, replyTo: string | null) {
+function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, replyTo: string | null, note: string | null = null) {
   const many = parts.length > 1;
   const subject = (test ? '[Test] ' : '') + (many ? `${r.name}: ${parts.map((x) => x.title).join(', ')}` : parts[0].subject);
   const hi = `<p>Hi ${esc(String(p.display_name ?? '').split(' ')[0] || 'there')},</p>`;
   const body = parts.map((x) => (many ? `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${esc(x.title)}</h3>` : '') + x.html).join('');
   const foot = `<p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67;margin-top:24px">You get this because ${esc(org.name)} invites you to ${esc(r.name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns meeting emails off.</p>`;
-  const html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#13262F;max-width:560px">${hi}${body}${foot}</div>`;
+  // The one email design (shared/card.ts), with the sender's note, if any, above everything.
+  const said = note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '';
+  const html = cardEmail({
+    accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].subject,
+    inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${hi}${body}</div>`, foot
+  });
   const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li>/g, '\n- ').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
   const ics = parts.find((x) => x.ics)?.ics;
@@ -384,7 +397,7 @@ async function asyncSweep(org: Row, preview: boolean) {
  * ritual due for them. Logs each ritual and date sent, unless a test or a
  * preview. Returns how many emails went, and each ritual's count.
  */
-async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; replyTo?: string | null; preview?: boolean; sentBy?: string | null } = {}) {
+async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?: string[] | null; note?: string | null; replyTo?: string | null; preview?: boolean; sentBy?: string | null } = {}) {
   const byPerson = new Map<string, { p: Row; parts: Section[] }>();
   const counts: { d: Due; n: number; waiting: boolean }[] = [];
   for (const d of due) {
@@ -395,7 +408,7 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; rep
     const session = d.slot.part === 'after' ? await sessionFor(r, d.date) : null;
     const ctx = { r, org, ritual: { ...ritual, custom }, key, date: d.date, part: d.slot.part, session, labels: org.item_labels ?? null };
     let n = 0;
-    for (const p of opts.onlyTo ? [opts.onlyTo] : await invitees(r, d.date)) {
+    for (const p of opts.onlyTo ? [opts.onlyTo] : opts.to ? await chosen(r, d.date, opts.to) : await invitees(r, d.date)) {
       const sec = await section(ctx, p);
       if (!sec) continue;
       const entry = byPerson.get(p.user_id) ?? { p, parts: [] };
@@ -403,7 +416,7 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; rep
     }
     counts.push({ d, n, waiting: d.slot.part === 'after' && !session && ['items_owned', 'wrap_up'].includes(key) });
   }
-  const mails = [...byPerson.values()].map(({ p, parts }) => mailFor(org, r, p, parts, !!opts.onlyTo, opts.replyTo ?? null));
+  const mails = [...byPerson.values()].map(({ p, parts }) => mailFor(org, r, p, parts, !!opts.onlyTo, opts.replyTo ?? null, opts.note ?? null));
   if (opts.preview) return { sent: 0, counts, preview: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
   await deliver(mails);
   if (!opts.onlyTo) {
@@ -505,7 +518,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients } = await req.json().catch(() => ({}));
   if (asyncId) {
     // Sent by hand, as a story is: to the addresses chosen, each email made for its person.
     const { data: may } = await asUser.rpc('can_lead_session', { p_iteration: asyncId });
@@ -529,13 +542,20 @@ Deno.serve(async (req) => {
   if (!may) return json({ error: 'Only whoever runs this rhythm can send it.' }, 403);
   const { data: r } = await admin.from('rhythms').select('*').eq('id', rhythmId).single();
   const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
-  if (!test && !preview && !org.rhythm_emails_enabled) return json({ error: `Rhythm emails are off for ${org.name}. Send me a test still works.` }, 400);
+  // Pressed by hand, as a story's email is: it doesn't wait for the org's Rhythm emails switch.
+  if (recipients) {
+    const { data: inv } = await admin.from('rhythms').select('*').eq('id', rhythmId).single();
+    const list = await invitees(inv, onDate);
+    return json({ recipients: list.map((m: Row) => ({ userId: m.user_id, email: m.email, name: m.display_name })) });
+  }
   const slot = (await slotsOf(r)).find((s: Row) => s.ritual_id === ritualId && s.part === part);
   if (!slot) return json({ error: "That ritual isn't in this rhythm's Before or After." }, 400);
   const { data: me } = await admin.from('memberships').select('user_id, display_name, email').eq('org_id', r.org_id).eq('user_id', user.id).maybeSingle();
   const to = test ? (me ?? { user_id: user.id, display_name: user.user_metadata?.display_name, email: user.email }) : undefined;
   try {
-    const res = await runRhythm(r, org, [{ slot, date: onDate }], { onlyTo: to, replyTo: me?.email ?? null, preview: !!preview, sentBy: user.id });
+    const pick = Array.isArray(sendTo) ? sendTo.map((e: unknown) => String(e).trim()).filter(Boolean).slice(0, 500) : null;
+    const said = typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null;
+    const res = await runRhythm(r, org, [{ slot, date: onDate }], { onlyTo: to, to: to ? null : pick, note: said, replyTo: me?.email ?? null, preview: !!preview, sentBy: user.id });
     return json({ ...res, test: !!test, needsSession: res.counts.some((c: Row) => c.waiting) });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);

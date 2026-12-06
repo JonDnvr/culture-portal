@@ -133,6 +133,7 @@ export const getMyMeetingEmails = (...a) => impl.getMyMeetingEmails(...a);
 export const setMeetingEmails = (...a) => impl.setMeetingEmails(...a);
 export const sendRhythmEmail = (...a) => impl.sendRhythmEmail(...a);
 export const archiveRecord = (...a) => impl.archiveRecord(...a);
+export const lastEmailed = (...a) => impl.lastEmailed(...a);
 export const getMyAsyncEmails = (...a) => impl.getMyAsyncEmails(...a);
 export const setAsyncEmails = (...a) => impl.setAsyncEmails(...a);
 export const listAsyncEmails = (...a) => impl.listAsyncEmails(...a);

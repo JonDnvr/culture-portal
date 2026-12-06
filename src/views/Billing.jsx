@@ -7,7 +7,7 @@ import {
   billingNotices, PLAN_INFO, STATUS_LABEL, STATUS_TONE, OVERRIDE_LABEL,
   money, longDate, addDays, rateFor, TRIAL_DAYS, GRACE_DAYS
 } from '../lib/billing.js';
-import { Tag, confirmAction } from '../components/ui.jsx';
+import { Tag, confirmAction, Switch } from '../components/ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 
 
@@ -318,18 +318,15 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
       <section>
         <div className="sectionhead"><h2>Arrangement</h2><span className="note">Features, and what overrides Stripe</span></div>
         <div className="panel">
-          <label className="toggle" style={{ marginBottom: 10 }}>
-            <input type="checkbox" checked={!!org.execute_enabled} onChange={(e) => toggle('execute_enabled', e.target.checked, 'Execute is')} />
-            <span><b>Execute is on for this organization.</b> Off, the organization keeps its measures and sees no themes, rocks or items. Miles is always on.</span>
-          </label>
-          <label className="toggle" style={{ marginBottom: 14 }}>
-            <input type="checkbox" checked={!!org.rhythms_enabled} onChange={(e) => toggle('rhythms_enabled', e.target.checked, 'Practice is')} />
-            <span><b>Practice is on for this organization.</b> On, Practice has Teams, Calendar and Playbook: team pages and notices, rhythms, sessions run live, and Start a Session. Off, Practice shows This Week alone.</span>
-          </label>
-          <label className="toggle" style={{ marginBottom: 14 }}>
-            <input type="checkbox" checked={!!org.rhythm_emails_enabled} disabled={!org.rhythms_enabled} onChange={(e) => toggle('rhythm_emails_enabled', e.target.checked, 'Rhythm emails are')} />
-            <span><b>Rhythm emails are on.</b> Each rhythm emails its Before and After rituals to the people it invites, at the days it sets: invites, RSVPs, check-ins, status requests, what people own and recaps. Off, only Send me a test sends. Needs Practice on.</span>
-          </label>
+          <Switch on={!!org.execute_enabled} set={(v) => toggle('execute_enabled', v, 'Execute is')} title="Execute">
+            Themes, rocks, issues, decisions and action items. Off, the organization keeps its measures and sees none of these. Miles is always on.
+          </Switch>
+          <Switch on={!!org.rhythms_enabled} set={(v) => toggle('rhythms_enabled', v, 'Practice is')} title="Practice">
+            Teams, Calendar and Playbook: team pages and notices, rhythms, and sessions run live, here or async. Off, Practice shows This Week alone.
+          </Switch>
+          <Switch on={!!org.rhythm_emails_enabled} disabled={!org.rhythms_enabled} set={(v) => toggle('rhythm_emails_enabled', v, 'Rhythm emails are')} title="Rhythm emails">
+            Each rhythm emails its Before and After rituals on the days it sets, and async runs get their reminder. Off, emails go only when someone presses Email it or Send me a test. Needs Practice on.
+          </Switch>
           <div className="overridegrid">
             <div>
               <label className="fl">Kind</label>
@@ -413,16 +410,14 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
               onChange={(e) => setField({ paid_through: e.target.value || null }, 'Paid-through date set.')} />
           </div>
           <div className="panel">
-            <label className="toggle">
-              <input type="checkbox" checked={!!o.cancel_at_period_end}
-                onChange={(e) => { const v = e.target.checked; setField({ cancel_at_period_end: v }, v ? 'Set to end at the paid-through date.' : 'Set to renew.'); }} />
-              <span>Ends at the paid-through date instead of renewing</span>
-            </label>
-            <label className="toggle">
-              <input type="checkbox" checked={!o.trial_used}
-                onChange={(e) => { const v = e.target.checked; setField({ trial_used: !v }, v ? 'They can start a fresh trial.' : 'Trial marked as used.'); }} />
-              <span>Allow a fresh {TRIAL_DAYS}-day trial</span>
-            </label>
+            <Switch on={!!o.cancel_at_period_end} title="Ends at the paid-through date"
+              set={(v) => setField({ cancel_at_period_end: v }, v ? 'Set to end at the paid-through date.' : 'Set to renew.')}>
+              Instead of renewing.
+            </Switch>
+            <Switch on={!o.trial_used} title={`Allow a fresh ${TRIAL_DAYS}-day trial`}
+              set={(v) => setField({ trial_used: !v }, v ? 'They can start a fresh trial.' : 'Trial marked as used.')}>
+              They can start the trial again.
+            </Switch>
             <p className="meta">Changing a date here does not change what Stripe charges. For that, use the Stripe dashboard, or an arrangement above.</p>
           </div>
         </div>

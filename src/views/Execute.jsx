@@ -13,6 +13,7 @@ import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/ve
 const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RitualForm })));
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
+import { Check } from '../components/listTools.jsx';
 
 const LIST_KINDS = ['issue', 'decision', 'commitment'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
@@ -111,7 +112,7 @@ export default function Execute({ ctx }) {
         {!['measures', 'rocks'].includes(tab) && (
           <>
             {whoseSelect}
-            {tab === 'themes' && <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>}
+            {tab === 'themes' && <><span className="meta">Show</span><Check on={showArchived} set={setShowArchived}>Archived</Check></>}
           </>
         )}
         {newButton()}

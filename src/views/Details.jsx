@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
@@ -110,9 +110,17 @@ function useRecord(loader, id) {
 function RecordTools({ ctx, kind, row, reload, extra }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
+  // Email it, the same on every record that can be emailed, with when it last went.
+  const mailable = ['story', 'recognition'].includes(kind) && !row.is_draft;
+  const [sharing, setSharing] = useState(false);
+  const [emailed, setEmailed] = useState(null);
+  const loadEmailed = () => { if (mailable) lastEmailed(kind, row.id).then(setEmailed).catch(() => {}); };
+  useEffect(loadEmailed, [row.id]);
   return (
     <>
       <div className="btnrow recordtools">
+        {emailed && <Emailed at={emailed.sent_at} n={emailed.recipients} />}
+        {mailable && <button className="btn ghost small" onClick={() => setSharing(true)}>Email it</button>}
         {extra}
         <RecordActions ctx={ctx} kind={kind} row={row} toast={toast}
           onEdit={() => setEditing(true)} onChanged={reload} onDeleted={ctx.back} />
@@ -121,6 +129,7 @@ function RecordTools({ ctx, kind, row, reload, extra }) {
         <RecordEditor ctx={ctx} kind={kind} row={row} toast={toast}
           onClose={() => setEditing(false)} onDone={() => { setEditing(false); reload(); }} />
       )}
+      {sharing && <ShareDialog ctx={ctx} kind={kind} record={row} toast={toast} onClose={() => { setSharing(false); setTimeout(loadEmailed, 1500); }} />}
     </>
   );
 }
@@ -155,8 +164,6 @@ export function StoryPage({ ctx, id }) {
 
 export function RecognitionPage({ ctx, id }) {
   const [rec, reload] = useRecord(getRecognition, id);
-  const [sharing, setSharing] = useState(false);
-  const toast = useToast();
   if (rec === undefined) return <div className="empty">Loading…</div>;
   if (!rec) return <div className="empty">That recognition is no longer here.</div>;
 
@@ -167,8 +174,7 @@ export function RecognitionPage({ ctx, id }) {
       </div>
       <div className="detailhead">
         <div className="kicker">Recognition {rec.is_draft && <DraftTag />}{rec.archived && <Tag type="warn">Archived</Tag>}</div>
-        <RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload}
-          extra={!rec.is_draft && <button className="btn ghost small" onClick={() => setSharing(true)}>Share by email</button>} />
+        <RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload} />
       </div>
       <BehaviorHeader behavior={rec.behavior} ctx={ctx} />
       <div className="recordwho who2">
@@ -184,9 +190,6 @@ export function RecognitionPage({ ctx, id }) {
       </p>
       <Rich className="recordbody" text={rec.body} />
       <Attachments files={rec.attachments ?? []} />
-      {sharing && (
-        <ShareDialog ctx={ctx} kind="recognition" record={rec} onClose={() => setSharing(false)} toast={toast} />
-      )}
     </article>
   );
 }

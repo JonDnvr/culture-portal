@@ -12,6 +12,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { renderRich } from '../_shared/format.js';
+import { cardEmail } from '../_shared/card.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'culture@example.com';
@@ -61,18 +62,10 @@ function layout(o: {
 }) {
   const pics = o.links.filter((l) => l.kind === 'image');
   const rest = o.links.filter((l) => l.kind !== 'image');
-  return `
-<div style="background:#EFF1EE;padding:24px 0">
-<div style="font-family:Georgia,serif;max-width:600px;margin:0 auto;background:#fff;color:#151A18;line-height:1.55;border-top:4px solid ${esc(o.accent)}">
-  <div style="padding:26px 30px 8px">
-    <p style="font-family:Arial,sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${esc(o.accent)};margin:0 0 8px;font-weight:bold">
-      ${esc(o.orgName)} &nbsp;/&nbsp; ${esc(o.kicker)}
-    </p>
-    <h1 style="font-size:25px;font-weight:normal;margin:0 0 4px">${esc(o.title)}</h1>
-    ${o.subtitle ? `<p style="font-size:16px;color:#3E4A46;margin:0 0 6px">${esc(o.subtitle)}</p>` : ''}
-    ${o.values?.length ? `<p style="font-family:Arial,sans-serif;font-size:12px;color:#B5541C;margin:6px 0 0">${o.values.map(esc).join(' &nbsp;·&nbsp; ')}</p>` : ''}
-  </div>
-  ${o.behavior ? `
+  return cardEmail({
+    accent: o.accent, orgName: o.orgName, kicker: o.kicker, title: o.title, subtitle: o.subtitle,
+    top: o.values?.length ? `<p style="font-family:Arial,sans-serif;font-size:12px;color:#B5541C;margin:6px 0 0">${o.values.map(esc).join(' &nbsp;·&nbsp; ')}</p>` : '',
+    inner: `  ${o.behavior ? `
   <div style="margin:14px 30px 0;padding:12px 16px;background:#F7F8F6;border-left:3px solid ${esc(o.accent)}">
     <p style="margin:0;font-size:16px"><b style="color:${esc(o.accent)}">${o.behavior.number != null ? `${pad(o.behavior.number)}.` : `${esc(o.behavior.label ?? '')}:`}</b> ${esc(o.behavior.title)}</p>
     ${o.behavior.description ? `<p style="margin:4px 0 0;font-size:14px;color:#3E4A46">${esc(o.behavior.description)}</p>` : ''}
@@ -97,8 +90,8 @@ function layout(o: {
   <div style="padding:22px 30px 26px">
     ${APP_URL ? `<a href="${APP_URL}${o.open ? `/?open=${encodeURIComponent(o.open)}` : ''}" style="font-family:Arial,sans-serif;font-size:13px;color:#fff;background:#3F5951;padding:9px 16px;border-radius:4px;text-decoration:none">${o.open ? 'Open it in the portal' : 'Open the culture portal'}</a>` : ''}
   </div>
-</div>
-</div>`;
+`
+  });
 }
 
 Deno.serve(async (req) => {
@@ -142,10 +135,11 @@ Deno.serve(async (req) => {
 
     let subject = '';
     let html = '';
+    let orgId: string | null = null;
 
     if (kind === 'story') {
       const { data: s, error } = await asUser.from('stories').select(`
-          id, body, author_name, created_at, tie,
+          id, org_id, body, author_name, created_at, tie,
           behaviors ( number, title, description ),
           values_ ( name, description ),
           themes ( title, description ),
@@ -153,6 +147,7 @@ Deno.serve(async (req) => {
           story_attachments ( file_name, storage_path, kind )`)
         .eq('id', id).single();
       if (error || !s) return json({ error: 'Story not found' }, 404);
+      orgId = s.org_id;
       const org = s.organizations as { name: string; accent: string; mission: string | null; vision: string | null };
       const v = s.values_ as { name: string; description: string | null } | null;
       const t = s.themes as { title: string; description: string | null } | null;
@@ -173,12 +168,13 @@ Deno.serve(async (req) => {
       await asUser.from('story_shares').insert({ story_id: id, sent_by: user.id, recipients: to, note });
     } else if (kind === 'recognition') {
       const { data: r, error } = await asUser.from('recognitions').select(`
-          id, body, title, recipient, author_name, created_at,
+          id, org_id, body, title, recipient, author_name, created_at,
           behaviors ( number, title, description ),
           organizations ( name, accent ),
           recognition_attachments ( file_name, storage_path, kind )`)
         .eq('id', id).single();
       if (error || !r) return json({ error: 'Recognition not found' }, 404);
+      orgId = r.org_id;
       const b = r.behaviors as { number: number; title: string; description: string };
       const org = r.organizations as { name: string; accent: string };
       subject = `${org.name}: ${r.author_name} recognized ${r.recipient}`;
@@ -190,12 +186,13 @@ Deno.serve(async (req) => {
       });
     } else if (kind === 'award') {
       const { data: g, error } = await asUser.from('award_grants').select(`
-          id, citation, recipient_name, granted_by_name, granted_at, team_id,
+          id, org_id, citation, recipient_name, granted_by_name, granted_at, team_id,
           award_types ( name, description, award_type_values ( values_ ( name ) ) ),
           organizations ( name, accent ),
           award_grant_attachments ( file_name, storage_path, kind )`)
         .eq('id', id).single();
       if (error || !g) return json({ error: 'Award not found' }, 404);
+      orgId = g.org_id;
       // deno-lint-ignore no-explicit-any
       const t = g.award_types as any;
       const org = g.organizations as { name: string; accent: string };
@@ -220,6 +217,8 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ from: FROM, to, subject, html })
     });
     if (!res.ok) return json({ error: 'Email provider rejected the send', detail: await res.text() }, 502);
+    // One log for every record emailed by hand, shown on its page as "Emailed to n".
+    if (orgId) await asUser.from('record_emails').insert({ org_id: orgId, kind, record_id: id, sent_by: user.id, recipients: to.length }).then(() => {}, () => {});
 
     return json({ sent: to.length });
   } catch (e) {

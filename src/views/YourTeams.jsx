@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, useToast, Tag } from '../components/ui.jsx';
+import { Modal, useToast, Tag, CheckOption } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
 import { AddPeople, TeamEdit } from './TeamPage.jsx';
@@ -168,10 +168,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
           <label className="fl" htmlFor="nt-purpose">Why it exists, in a line</label>
           <input id="nt-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })}
             placeholder="Raise $40,000 for the food bank by Christmas" />
-          <label className="checkrow">
-            <input type="checkbox" checked={f.isPrivate} onChange={(e) => setF({ ...f, isPrivate: e.target.checked })} />
-            <span>Private: only its people see it</span>
-          </label>
+          <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
           <div className="btnrow">
             <button className="btn small" disabled={busy || !f.name.trim()}
               onClick={() => run(async () => { await createTeam(org.id, f.name, { purpose: f.purpose, isPrivate: f.isPrivate }); setF({ name: '', purpose: '', isPrivate: false }); setShow(null); },
