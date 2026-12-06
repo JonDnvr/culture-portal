@@ -274,9 +274,9 @@ function StartNow({ ctx, teamId = null, onClose }) {
     <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn ghost" onClick={start} disabled={!pick}>Run it here</button>
-        <button className="btn ghost" disabled={!pick} onClick={() => { const [k, id] = pick.split(':'); setOwn(k === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) }); }}>On their own time</button>
+        <button className="btn ghost" disabled={!pick} onClick={() => { const [k, id] = pick.split(':'); setOwn(k === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) }); }}>Start Async Run</button>
         <button className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
-      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run it here records it on your screen, and you say who was there. On their own time opens it until a deadline for each person to answer.</p>
+      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run it here records it on your screen, and you say who was there. Start Async Run opens it until a deadline for each person to answer on their own time.</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
@@ -849,18 +849,19 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {new Date(last.held_at).toLocaleDateString()}</Tag>
                 : <Tag type="warn">Never recorded</Tag>}
             </div>
+            {/* As on a system's card: run it live, here, or async, and Open. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
-              <button className="btn small" onClick={() => setModal({
-                kind: 'run', ritual: r,
-                readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id)
-              })}>
-                Practice It
-              </button>
-              {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>On their own time</button>}
-              <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
-              {(canEdit || (ctx.canLead && r.created_by === ctx.userId)) && (
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'edit', ritual: r })}>Edit</button>
+              {!r.archived && ctx.canLead && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
+              {!r.archived && (
+                <button className={`btn ${ctx.canLead ? 'ghost ' : ''}small`} onClick={() => setModal({
+                  kind: 'run', ritual: r,
+                  readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id)
+                })}>
+                  Practice It
+                </button>
               )}
+              {!r.archived && ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Start Async Run</button>}
+              <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
             </div>
           </div>
         );
@@ -1038,9 +1039,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               <div className="btnrow">
                 {canRunIt && ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                 {canRunIt && <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>}
-                {canRunIt && ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>On their own time</button>}
+                {canRunIt && ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Start Async Run</button>}
                 <button className="btn ghost small" onClick={open}>Open</button>
-                {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
               </div>
             </div>
           );
@@ -1070,7 +1070,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                       <span className="teamacts">
                         {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                         <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run a Session</button>
-                        {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>On their own time</button>}
+                        {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Start Async Run</button>}
                       </span>
                     )}
                   </div>

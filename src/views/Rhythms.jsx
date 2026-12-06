@@ -286,7 +286,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             <span className="teamacts">
               <button className="btn small" onClick={goLive}>Start Live</button>
               <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run a Session{next ? ` for ${fmtDate(runDate)}` : ''}</button>
-              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>On their own time</button>
+              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Start Async Run</button>
             </span>
           )}
         </div>
