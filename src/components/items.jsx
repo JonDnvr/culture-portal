@@ -6,6 +6,7 @@ import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './Strategy
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { ListBar } from './listTools.jsx';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -560,5 +561,53 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
       {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
         onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
     </div>
+  );
+}
+
+/**
+ * A list of items with the one filter bar: search, type and owner, newest
+ * first, by type or by due date, and closed and archived ones on request. A
+ * team's page and a rhythm's page use it.
+ */
+export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = 'Nothing here yet.' }) {
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState('all');
+  const [owner, setOwner] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [closed, setClosed] = useState(false);
+  const [archived, setArchived] = useState(false);
+  const live = items.filter((i) => archived || !i.archived);
+  const nOpen = live.filter(isOpen).length;
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  const owners = [...new Set(items.map((i) => i.owner_id).filter(Boolean))]
+    .map((id) => [id, personName(ctx, id) || 'Someone']).sort((a, b) => a[1].localeCompare(b[1]));
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = live
+    .filter((i) => closed || isOpen(i))
+    .filter((i) => kind === 'all' || i.kind === kind)
+    .filter((i) => owner === 'all' || i.owner_id === owner)
+    .filter((i) => !words.length || words.every((w) => [i.title, i.body, personName(ctx, i.owner_id), labels[i.kind]?.one].join(' ').toLowerCase().includes(w)))
+    .sort((a, b) => (sort === 'type' ? String(labels[a.kind]?.one ?? a.kind).localeCompare(String(labels[b.kind]?.one ?? b.kind))
+      : sort === 'due' ? String(a.due_on ?? '9').localeCompare(String(b.due_on ?? '9')) : 0)
+      || String(b.created_at).localeCompare(String(a.created_at)));
+  if (!items.length) return <p className="empty">{empty}</p>;
+  return (
+    <>
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`}
+        picks={[
+          { label: 'Type', value: kind, set: setKind, all: 'all', options: kinds.map((k) => [k, labels[k]?.many ?? k]) },
+          { label: 'Owner', value: owner, set: setOwner, all: 'all', options: owners },
+          { label: 'Order', value: sort, set: setSort, all: 'newest', noAll: true, always: true, aria: 'Order',
+            options: [['newest', 'Newest first'], ['type', 'By type'], ['due', 'By due date']] }
+        ]}
+        shows={[
+          { label: 'Closed', on: closed, set: setClosed },
+          { label: 'Archived', on: archived, set: setArchived, hidden: !items.some((i) => i.archived) }
+        ]}
+        shown={shown.length} total={closed ? live.length : nOpen} unit={closed ? '' : ' open'} />
+      {shown.length
+        ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
+        : <div className="empty">{!closed && nOpen === 0 ? `All ${live.length} are closed. Tick Closed to see them.` : 'No item matches.'}</div>}
+    </>
   );
 }

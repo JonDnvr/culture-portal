@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
+import { ListBar, Check } from './listTools.jsx';
 
 /**
  * A table you can sort by clicking a header, search, and filter by any
@@ -9,7 +10,7 @@ import { saveItem } from '../lib/api.js';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), empty, tableClass = '', extra = null, initialQ = '', right = null }) {
+  rowProps = () => ({}), empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -54,33 +55,26 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
       {c.below}
     </th>
   );
-  const active = q || Object.values(filters).some(Boolean);
 
   return (
     <div>
-      <div className="tablefilters">
-        <input type="search" className="field inline" placeholder={`Search ${noun}`} value={q}
-          onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        {allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter)).map((c) => (
-          <select key={c.key} className="field inline" aria-label={`Filter by ${c.label}`} value={filters[c.key] ?? ''}
-            onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })}>
-            <option value="">{c.label}: all</option>
-            {[...new Set([...(choices[c.key] ?? []), ...(filters[c.key] ? [filters[c.key]] : [])])].map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-        ))}
-        {active && <button className="xlink" onClick={() => { setQ(''); setFilters({}); }}>Clear</button>}
-        {optional.length > 0 && (
-          <span className="colshow"><span className="meta">Show</span>
-            {optional.map((c) => (
-              <label key={c.key} className="toggle small"><input type="checkbox" checked={showCols.includes(c.key)} onChange={() => toggleCol(c.key)} /> {c.label}</label>
-            ))}
-          </span>
-        )}
-        {extra}
-        {/* Just before the count: "+ Create ritual" in Execute, from the view as it is set now. */}
-        {right && <span style={{ marginLeft: 'auto' }}>{right({ q, filters, sort, showCols })}</span>}
-        <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown.length} of {rows.length}</span>
-      </div>
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})}
+        picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter)).map((c) => ({
+          label: c.label, value: filters[c.key] ?? '', all: '', always: true,
+          set: (v) => setFilters((f) => ({ ...f, [c.key]: v })),
+          options: [...new Set([...(choices[c.key] ?? []), ...(filters[c.key] ? [filters[c.key]] : [])])].map((v) => [v, v])
+        }))}
+        extra={<>
+          {extra}
+          {optional.length > 0 && (
+            <span className="colshow"><span className="meta">Columns</span>
+              {optional.map((c) => <Check key={c.key} on={showCols.includes(c.key)} set={() => toggleCol(c.key)}>{c.label}</Check>)}
+            </span>
+          )}
+        </>}
+        shows={shows}
+        right={right ? right({ q, filters, sort, showCols }) : null}
+        shown={shown.length} total={rows.length} />
       {!shown.length
         ? <p className="empty">{rows.length ? 'Nothing matches those filters.' : (empty ?? `No ${noun} here yet.`)}</p>
         : (
@@ -227,10 +221,10 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, filters, view, right, onTied }) {
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied }) {
   const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied), [kind, ctx, labels]);
   return (
-    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} tableClass="itemtable"
+    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass="itemtable"
       filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right}
       search={(r) => [r.title, r.body].join(' ')}
       initialSort={view?.sort ?? { key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />

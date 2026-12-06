@@ -72,6 +72,38 @@ export const Check = ({ on, set, children }) => (
 );
 
 /**
+ * The one filter bar layout every list uses: search first, then each choice
+ * as a dropdown ("Team: all"), then the Show boxes, Clear, and "n of m" on the
+ * right. `picks` are { label, value, set, options: [[value, text]], all, aria };
+ * a pick with fewer than two options stays hidden unless it is set. `shows`
+ * are { label, on, set, def } (def: on or off after Clear). `extra` sits
+ * before Clear, `right` just before the count.
+ */
+export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '' }) {
+  const allOf = (p) => p.all ?? ALL;
+  const changed = !!q || picks.some((p) => p.value !== allOf(p)) || shows.some((s) => !!s.on !== !!s.def) || !!onClear?.extra;
+  const clear = () => { setQ?.(''); picks.forEach((p) => p.set(allOf(p))); shows.forEach((s) => s.set(!!s.def)); onClear?.(); };
+  const visible = shows.filter((s) => !s.hidden);
+  return (
+    <div className="tablefilters">
+      {setQ && <input type="search" className="field inline" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />}
+      {picks.filter((p) => p.options.length > 1 || p.value !== allOf(p) || p.always).map((p) => (
+        <select key={p.label} className="field inline" value={p.value} onChange={(e) => p.set(e.target.value)} aria-label={p.aria ?? `Filter by ${p.label}`}>
+          {!p.noAll && <option value={allOf(p)}>{p.label}: all</option>}
+          {p.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        </select>
+      ))}
+      {visible.length > 0 && <span className="meta">Show</span>}
+      {visible.map((s) => <Check key={s.label} on={!!s.on} set={s.set}>{s.label}</Check>)}
+      {extra}
+      {changed && <button className="xlink" onClick={clear}>Clear</button>}
+      {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
+      {total !== undefined && <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
+    </div>
+  );
+}
+
+/**
  * The filter bar Practice and Recognize share: search first, then each choice
  * as a dropdown ("Value: all"), then the Show boxes, Clear, and the count on
  * the right. With list tools it searches and scopes them (team as a dropdown).

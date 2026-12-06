@@ -277,7 +277,9 @@ function App() {
         soft(listMyNoticeReads(), [])
       ]);
       setData({
-        values, behaviors, categories, people, teams, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        values, behaviors, categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
+        teams: teams.filter((t) => !t.archived), allTeams: teams,
         // Archived systems and rituals stay in the record; pickers and lists use the active ones.
         allSystems: systems, systems: systems.filter((x) => !x.archived),
         allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
@@ -459,7 +461,7 @@ function App() {
     // Teams, who's on them, and everyone's teams, after a join, leave or add.
     refreshTeams: async () => {
       const [teams, teamMembers, people] = await Promise.all([listTeams(org.id), listTeamMembers(org.id), listPeople(org.id)]);
-      setData((d) => ({ ...d, teams, teamMembers, people }));
+      setData((d) => ({ ...d, teams: teams.filter((t) => !t.archived), allTeams: teams, teamMembers, people }));
     },
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),

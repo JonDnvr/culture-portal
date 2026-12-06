@@ -134,10 +134,7 @@ export default function MyCommitments({ ctx }) {
       {tab === 'issues' && (
         <ItemTable ctx={ctx} kind="issue" labels={labels} onOpen={setOpen}
           rows={mine.issues.filter((i) => isOpen(i) || (showSolved && i.state === 'solved') || (showDropped && i.state === 'dropped'))}
-          extra={<span className="colshow"><span className="meta">Show</span>
-            <label className="toggle small"><input type="checkbox" checked={showSolved} onChange={(e) => setShowSolved(e.target.checked)} /> Solved</label>
-            <label className="toggle small"><input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> Dropped</label>
-          </span>}
+          shows={[{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]}
           onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />
       )}
       {measureEdit && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measureEdit} canEdit={ctx.canEdit}

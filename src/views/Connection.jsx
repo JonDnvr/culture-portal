@@ -63,10 +63,12 @@ function useFilter(ctx, rows) {
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
+  const [archived, setArchived] = useState(false);
   const byId = Object.fromEntries(ctx.behaviors.map((b) => [b.id, b]));
   const valueName = Object.fromEntries((ctx.values ?? []).map((v) => [v.id, v.name]));
 
   const filtered = rows.filter((r) => {
+    if (r.archived && !archived) return false;
     const b = byId[r.behavior_id];
     if (behavior !== ALL && r.behavior_id !== behavior) return false;
     if (category !== ALL && (!b || !inCategory(b, category))) return false;
@@ -75,7 +77,7 @@ function useFilter(ctx, rows) {
     return true;
   });
 
-  return { value, setValue, category, setCategory, behavior, setBehavior, filtered };
+  return { value, setValue, category, setCategory, behavior, setBehavior, archived, setArchived, filtered };
 }
 
 /* ----------------------------------------------------------------- stories */
@@ -104,7 +106,9 @@ export function Stories({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
-      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.length} />
+      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => !s.archived).length}
+        onClear={Object.assign(() => f.setArchived(false), { extra: f.archived })}
+        extra={<><span className="meta">Show</span><Check on={f.archived} set={f.setArchived}>Archived</Check></>} />
 
       <div className="feed">
         {tools.shown.map((s) => {
@@ -121,12 +125,12 @@ export function Stories({ ctx }) {
               <div className="tagrow">
                 <StoryTag ctx={ctx} story={s} />
                 {byIdExample(ctx, s.behavior_id) && <Tag type="warn">Example</Tag>}
+                {s.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Share by email</button>
-                <RecordActions ctx={ctx} kind="story" row={s} toast={toast} onEdit={(row) => setModal({ kind: 'edit', row })} />
               </div>
             </div>
           );
@@ -181,7 +185,7 @@ function Recognition({ ctx }) {
   // Value awards are recognition too, so they list here with their star. An
   // award has no behavior: a behavior filter leaves it out, and the value and
   // category filters read the Values it stands for.
-  const awards = (shows.award ? grants ?? [] : []).map((g) => awardItem(ctx, g)).filter((a) => {
+  const awards = (shows.award ? grants ?? [] : []).filter((g) => f.archived || !g.archived).map((g) => awardItem(ctx, g)).filter((a) => {
     if (f.behavior !== ALL) return false;
     if (f.value !== ALL && !a.valueNames.includes(f.value)) return false;
     if (f.category !== ALL && !a.valueCats.includes(f.category)) return false;
@@ -212,12 +216,13 @@ function Recognition({ ctx }) {
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
       <FilterBar ctx={ctx} {...f} tools={tools} noun={`recognition: a name, a title, a ${term.one}`}
-        total={activity.recognitions.length + (grants ?? []).length}
-        onClear={Object.assign(() => setShows({ recognition: true, award: true }), { extra: !shows.recognition || !shows.award })}
+        total={activity.recognitions.filter((r) => !r.archived).length + (grants ?? []).filter((g) => !g.archived).length}
+        onClear={Object.assign(() => { setShows({ recognition: true, award: true }); f.setArchived(false); }, { extra: !shows.recognition || !shows.award || f.archived })}
         extra={<>
           <span className="meta">Show</span>
           <Check on={shows.recognition} set={(v) => setShows({ ...shows, recognition: v })}>Recognition</Check>
           <Check on={shows.award} set={(v) => setShows({ ...shows, award: v })}>Value awards</Check>
+          <Check on={f.archived} set={f.setArchived}>Archived</Check>
         </>} />
 
       <div className="feed">
@@ -240,13 +245,12 @@ function Recognition({ ctx }) {
                   <Tag type="value">Value award</Tag>
                   {x.valueNames.map((n) => <Tag key={n} type="value">{n}</Tag>)}
                   {x.row.is_example && <Tag type="warn">Example</Tag>}
+                  {x.row.archived && <Tag type="warn">Archived</Tag>}
                   {p.more && <Tag type="live">More to read</Tag>}
                 </div>
                 <div className="btnrow">
                   <button className="btn ghost small" onClick={() => setOpenAward(x)}>Open</button>
                   <button className="btn ghost small" onClick={() => setSharing(x)}>Share by email</button>
-                  <RecordActions ctx={ctx} kind="award" row={x.row} toast={toast}
-                    onEdit={(row) => setEditing({ kind: 'award', row })} />
                 </div>
               </div>
             );
@@ -270,13 +274,12 @@ function Recognition({ ctx }) {
               <div className="tagrow">
                 <BehaviorTag behavior={r.behaviors} onClick={() => openBehavior(r.behaviors.id)} />
                 {byIdExample(ctx, r.behavior_id) && <Tag type="warn">Example</Tag>}
+                {r.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Share by email</button>
-                <RecordActions ctx={ctx} kind="recognition" row={r} toast={toast}
-                  onEdit={(row) => setEditing({ kind: 'recognition', row })} />
               </div>
             </div>
           );
@@ -303,7 +306,7 @@ function Recognition({ ctx }) {
       {sharing && sharing.kind !== 'award' && (
         <ShareDialog ctx={ctx} kind="recognition" record={sharing} onClose={() => setSharing(null)} toast={toast} />
       )}
-      {openAward && <AwardDetail award={openAward} onClose={() => setOpenAward(null)} />}
+      {openAward && <AwardDetail ctx={ctx} award={openAward} onEdit={(row) => { setOpenAward(null); setEditing({ kind: 'award', row }); }} onClose={() => setOpenAward(null)} />}
     </section>
   );
 }
@@ -625,7 +628,7 @@ const KIND_LABEL = { recognition: 'Recognition', story: 'Story', award: 'Value a
  */
 function WhatsGood({ ctx }) {
   const { activity, grants, behaviors, values, teams, people, openRecord, openBehavior, term } = ctx;
-  const [shows, setShows] = useState({ recognition: true, story: true, award: true });
+  const [shows, setShows] = useState({ recognition: true, story: true, award: true, archived: false });
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
@@ -658,6 +661,7 @@ function WhatsGood({ ctx }) {
 
   const rows = all.filter((x) => {
     if (!shows[x.kind]) return false;
+    if (x.row?.archived && !shows.archived) return false;
     if (behavior !== ALL && x.behavior?.id !== behavior) return false;
     // A behavior's own category; an award has no behavior, so its Values' categories.
     if (category !== ALL && !(x.behavior ? inCategory(x.behavior, category) : (x.valueCats ?? []).includes(category))) return false;
@@ -683,11 +687,11 @@ function WhatsGood({ ctx }) {
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
       <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
-        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.length}
-        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true }), { extra: !Object.values(shows).every(Boolean) })}
+        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.filter((x) => !x.row?.archived).length}
+        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true, archived: false }), { extra: !shows.recognition || !shows.story || !shows.award || shows.archived })}
         extra={<>
           <span className="meta">Show</span>
-          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards']].map(([k, t]) => (
+          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards'], ['archived', 'Archived']].map(([k, t]) => (
             <Check key={k} on={shows[k]} set={(v) => setShows({ ...shows, [k]: v })}>{t}</Check>
           ))}
         </>} />
@@ -721,7 +725,6 @@ function WhatsGood({ ctx }) {
               </div>
               <div className="rowactions">
                 <button className="btn ghost small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button>
-                <RecordActions ctx={ctx} kind={x.kind} row={x.row} toast={toast} onEdit={(row) => setEditing({ kind: x.kind, row })} />
               </div>
             </div>
           );
@@ -733,16 +736,20 @@ function WhatsGood({ ctx }) {
         <RecordEditor ctx={ctx} kind={editing.kind} row={editing.row} toast={toast}
           onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
       )}
-      {open && <AwardDetail award={open} onClose={() => setOpen(null)} />}
+      {open && <AwardDetail ctx={ctx} award={open} onEdit={(row) => { setOpen(null); setEditing({ kind: 'award', row }); }} onClose={() => setOpen(null)} />}
     </section>
   );
 }
 
 /** A Value award in full: its Values, who gave it to whom and when, the citation and files. */
-function AwardDetail({ award, onClose }) {
+function AwardDetail({ ctx, award, onEdit, onClose }) {
+  const toast = useToast();
   return (
     <Modal title={award.title ?? 'Value award'} onClose={onClose}
-      footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
+      footer={<>
+        <RecordActions ctx={ctx} kind="award" row={award.row} toast={toast} onEdit={onEdit} onChanged={onClose} onDeleted={onClose} />
+        <button className="btn ghost" onClick={onClose}>Close</button>
+      </>}>
       <p className="rectitle"><Crest height={20} pips={Math.max(1, (award.valueNames ?? []).length)} /> {award.title ?? 'Value award'}</p>
       <div className="tagrow">{(award.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}</div>
       <p className="meta">Conferred on {award.to} by {award.by}, {fmtDay(award.at)}</p>

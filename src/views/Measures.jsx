@@ -229,9 +229,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
           initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
           rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
-          extra={<>
-            <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
-          </>} />
+          shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
       {openItem && (

@@ -1640,7 +1640,7 @@ export async function removeMyAvatar(orgId) {
 
 export async function listTeams(orgId) {
   const { data, error } = await supabase
-    .from('teams').select('*').eq('org_id', orgId).eq('archived', false).order('name');
+    .from('teams').select('*').eq('org_id', orgId).order('name');
   if (error) throw error;
   return data;
 }
@@ -2020,6 +2020,13 @@ export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraf
     held_at: heldAt, notes, is_draft: draftField(isDraft), run_by: runBy, run_by_name: runByName,
     ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }, { addFiles, removeFileIds });
+
+/** Archive a story, recognition, Value award or session, or bring it back: off the lists until Archived is ticked. */
+export async function archiveRecord(kind, id, on) {
+  const { data, error } = await supabase.from(RECORDS[kind].table).update({ archived: !!on }).eq('id', id).select('id');
+  if (error) throw clean(error);
+  if (!data?.length) throw new Error(NOT_ALLOWED);
+}
 
 /** Archive a session, or bring it back: off Calendar and team pages until Archived is ticked. */
 export async function archiveIteration(id, on) {

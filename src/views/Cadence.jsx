@@ -4,7 +4,7 @@ import {
   recordIteration, updateIteration,
   reorderBehaviors, createBehavior, markFluency,
   updatePlacement, removePlacement, saveSystem, setSystemAgenda,
-  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession, archiveIteration
+  seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
@@ -20,11 +20,11 @@ import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, BackLink } from '../components/ui.jsx';
-import { RecordActions, FormButtons, FileEditor, formMode, canModify } from '../components/records.jsx';
-import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
+import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
+import { DraftsPanel } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
 import { Attachments, RitualPage } from './Details.jsx';
-import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL, useRecent } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, ListBar, Check, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
@@ -157,6 +157,8 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
 function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [tq, setTq] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const rows = ctx.teamMembers ?? [];
   const [teamId, setTeamId] = useState(only?.teamId ?? null);
   const [rhythmId, setRhythmId] = useState(null);
@@ -188,7 +190,10 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const mine = (t) => rows.find((m) => m.team_id === t.id && m.user_id === ctx.userId && !m.left_on);
   const onIt = (t) => rows.filter((m) => m.team_id === t.id && !m.left_on)
     .map((m) => ctx.people.find((p) => p.user_id === m.user_id)).filter(Boolean);
-  const teams = [...ctx.teams].sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
+  const all = ctx.allTeams ?? ctx.teams;
+  const words = tq.trim().toLowerCase();
+  const teams = all.filter((t) => (showArchived || !t.archived) && (!words || `${t.name} ${t.purpose ?? ''} ${onIt(t).map((p) => p.display_name).join(' ')}`.toLowerCase().includes(words)))
+    .sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
   const unreadList = unreadNotices(ctx);
   const unread = (t) => unreadList.filter((n) => n.team_id === t.id).length;
   const run = async (fn, msg) => {
@@ -211,7 +216,13 @@ function TeamsTab({ ctx, only, onShowAll }) {
             )}
           </span>
         </div>
-        {!teams.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Use + Team to start one.' : ''}</div>}
+        {all.length > 0 && (
+          <ListBar q={tq} setQ={setTq} placeholder="Search teams: a name, a person"
+            shows={[{ label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
+            shown={teams.length} total={all.filter((t) => !t.archived).length} />
+        )}
+        {!all.length && <div className="empty">No teams yet.{!ctx.isSuper ? ' Use + Team to start one.' : ''}</div>}
+        {all.length > 0 && !teams.length && <div className="empty">No team matches.</div>}
         <div className="teamgrid">
           {teams.map((t) => {
             const people = onIt(t);
@@ -220,6 +231,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
               <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'}>
                 <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
                 {t.private && <Tag>Private</Tag>}
+                {t.archived && <Tag type="warn">Archived</Tag>}
                 {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
                 {t.purpose && <p className="meta">{t.purpose}</p>}
                 <div className="people">
@@ -332,7 +344,6 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
   const START = { coming: true, past: true, systems: true, rituals: true, archived: false, older: false };
   const [shows, setShows] = useState(START);
   const show = (k) => (v) => setShows((s) => ({ ...s, [k]: v }));
-  const [editing, setEditing] = useState(null);
   const toast = useToast();
   const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
   const teamName = (id) => teams.find((t) => t.id === id)?.name;
@@ -391,13 +402,6 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
       (it.behavior_ids ?? []).map((id) => behaviorWords(byId[id]))
     ])
   });
-  const archive = async (it) => {
-    try {
-      await archiveIteration(it.id, !it.archived);
-      toast(it.archived ? 'Session restored.' : 'Session archived. Tick Archived to see it again.');
-      await ctx.refreshActivity();
-    } catch (e) { toast(e.message); }
-  };
   const changedShows = Object.keys(START).some((k) => shows[k] !== START[k]);
 
   return (
@@ -490,10 +494,6 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   {it.status === 'open'
                     ? <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
                     : <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>}
-                  {canModify(ctx, 'iteration', it) && !['live', 'open'].includes(it.status) && (
-                    <button className="btn ghost small" onClick={() => archive(it)}>{it.archived ? 'Restore' : 'Archive'}</button>
-                  )}
-                  <RecordActions ctx={ctx} kind="iteration" row={it} toast={toast} onEdit={setEditing} />
                 </div>
               </div>
             ))}
@@ -501,10 +501,6 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           </div>
           <MoreButton tools={tools} />
         </>
-      )}
-      {editing && (
-        <RecordEditor ctx={ctx} kind="iteration" row={editing} toast={toast}
-          onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
       )}
     </section>
   );

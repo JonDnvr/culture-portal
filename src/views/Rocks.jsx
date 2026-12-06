@@ -171,9 +171,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
         initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
         rowProps={(r) => ({ id: `rock-${r.id}`, className: `${(CLOSED.has(r.state) && r.state !== 'done') || r.archived ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
         empty={`No ${labels.rock.many.toLowerCase()} in ${versionName(v, ctx.org)} yet.`}
-        extra={<>
-          <label className="toggle small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived</label>
-        </>} />
+        shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />
     </>
   );
 }

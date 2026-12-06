@@ -138,7 +138,7 @@ export function StoryPage({ ctx, id }) {
         <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
       </div>
       <div className="detailhead">
-        <div className="kicker">Story {story.is_draft && <DraftTag />}</div>
+        <div className="kicker">Story {story.is_draft && <DraftTag />}{story.archived && <Tag type="warn">Archived</Tag>}</div>
         <RecordTools ctx={ctx} kind="story" row={story} reload={reload} />
       </div>
       <BehaviorHeader behavior={story.behavior} ctx={ctx} />
@@ -166,7 +166,7 @@ export function RecognitionPage({ ctx, id }) {
         <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
       </div>
       <div className="detailhead">
-        <div className="kicker">Recognition {rec.is_draft && <DraftTag />}</div>
+        <div className="kicker">Recognition {rec.is_draft && <DraftTag />}{rec.archived && <Tag type="warn">Archived</Tag>}</div>
         <RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload}
           extra={!rec.is_draft && <button className="btn ghost small" onClick={() => setSharing(true)}>Share by email</button>} />
       </div>

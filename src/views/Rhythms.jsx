@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
-import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
-import { useRecent } from '../components/listTools.jsx';
+import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 import { fmtDay } from '../lib/dates.js';
@@ -35,7 +35,7 @@ const sessionsOf = (ctx, r) => (ctx.activity?.iterations ?? []).filter((it) => i
 
 /** The Rhythms tab: every rhythm you can see, with search and filters, and one opened as its own page. */
 export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all rhythms' }) {
-  const rhythms = (ctx.rhythms ?? []).filter((r) => !r.archived);
+  const rhythms = ctx.rhythms ?? [];
   const [openId, setOpenId] = useState(only?.rhythmId ?? null);
   const [modal, setModal] = useState(null);
   const toast = useToast();
@@ -70,12 +70,14 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
   const [sysId, setSysId] = useState(ANY);
   const [mine, setMine] = useState(false);
   const [paused, setPaused] = useState(true);
+  const [archived, setArchived] = useState(false);
   const systems = ctx.allSystems ?? ctx.systems;
   const sysOf = (r) => systems.find((s) => s.id === r.system_category_id);
   const usedSystems = systems.filter((s) => rhythms.some((r) => r.system_category_id === s.id));
   const usedTeams = ctx.teams.filter((t) => rhythms.some((r) => r.audience === 'team' && r.team_id === t.id));
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = rhythms.filter((r) => {
+  const live = rhythms.filter((r) => archived || !r.archived);
+  const shown = live.filter((r) => {
     if (aud !== ANY && r.audience !== aud) return false;
     if (team !== ANY && !(r.audience === 'team' && r.team_id === team)) return false;
     if (sysId !== ANY && r.system_category_id !== sysId) return false;
@@ -85,35 +87,21 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
     const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r), r.facilitator_id && personName(ctx, r.facilitator_id)].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   }).sort((a, b) => a.name.localeCompare(b.name));
-  const active = q || aud !== ANY || team !== ANY || sysId !== ANY || mine || !paused;
   if (!rhythms.length) return <div className="empty">{empty}</div>;
   return (
     <>
-      <div className="tablefilters">
-        <input type="search" className="field inline" placeholder="Search rhythms" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search rhythms" />
-        {!teamId && (
-          <select className="field inline" value={aud} onChange={(e) => setAud(e.target.value)} aria-label="Who it's for">
-            <option value={ANY}>For: anyone</option>
-            {FOR.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-          </select>
-        )}
-        {!teamId && usedTeams.length > 0 && (
-          <select className="field inline" value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Team">
-            <option value={ANY}>Team: all</option>
-            {usedTeams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        )}
-        {usedSystems.length > 1 && (
-          <select className="field inline" value={sysId} onChange={(e) => setSysId(e.target.value)} aria-label="System">
-            <option value={ANY}>System: all</option>
-            {usedSystems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        )}
-        <label className="toggle small"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Ones I'm in</label>
-        <label className="toggle small"><input type="checkbox" checked={paused} onChange={(e) => setPaused(e.target.checked)} /> Paused</label>
-        {active && <button className="xlink" onClick={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(true); }}>Clear</button>}
-        <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {rhythms.length}</span>
-      </div>
+      <ListBar q={q} setQ={setQ} placeholder="Search rhythms"
+        picks={[
+          ...(teamId ? [] : [{ label: 'For', value: aud, set: setAud, all: ANY, options: FOR }]),
+          ...(teamId ? [] : [{ label: 'Team', value: team, set: setTeam, all: ANY, options: usedTeams.map((t) => [t.id, t.name]) }]),
+          { label: 'System', value: sysId, set: setSysId, all: ANY, options: usedSystems.map((s) => [s.id, s.name]) }
+        ]}
+        shows={[
+          { label: "Ones I'm in", on: mine, set: setMine },
+          { label: 'Paused', on: paused, set: setPaused, def: true },
+          { label: 'Archived', on: archived, set: setArchived, hidden: !rhythms.some((r) => r.archived) }
+        ]}
+        shown={shown.length} total={live.length} />
       {!shown.length && <div className="empty">No rhythm matches.</div>}
       {shown.map((r) => {
         const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
@@ -123,6 +111,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
             <div className="ph">
               <button type="button" className="psys linkbtn" onClick={() => onOpen(r.id)}>{r.name}</button>
               {r.paused_at && <Tag type="warn">Paused</Tag>}
+              {r.archived && <Tag type="warn">Archived</Tag>}
             </div>
             <div className="tagrow">
               <Tag type="system">{sysOf(r)?.name ?? 'A system'}</Tag>
@@ -143,43 +132,6 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
   );
 }
 
-/** Items a rhythm's sessions raised: search, a type, newest first or by type, and closed ones on request. */
-function RaisedItems({ ctx, raised, labels, onOpen }) {
-  const [q, setQ] = useState('');
-  const [kind, setKind] = useState(ANY);
-  const [sort, setSort] = useState('newest');
-  const [closed, setClosed] = useState(false);
-  const kinds = [...new Set(raised.map((i) => i.kind))];
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const nOpen = raised.filter(isOpen).length;
-  const shown = raised
-    .filter((i) => closed || isOpen(i))
-    .filter((i) => kind === ANY || i.kind === kind)
-    .filter((i) => !words.length || words.every((w) => [i.title, i.body, personName(ctx, i.owner_id)].join(' ').toLowerCase().includes(w)))
-    .sort((a, b) => (sort === 'type' ? String(labels[a.kind]?.one ?? a.kind).localeCompare(String(labels[b.kind]?.one ?? b.kind)) : 0)
-      || String(b.created_at).localeCompare(String(a.created_at)));
-  if (!raised.length) return <div className="empty">Nothing raised in its sessions yet.</div>;
-  return (
-    <>
-      <div className="tablefilters">
-        <input type="search" className="field inline" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items raised" />
-        <select className="field inline" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
-          <option value={ANY}>Type: all</option>
-          {kinds.map((k) => <option key={k} value={k}>{labels[k]?.many ?? k}</option>)}
-        </select>
-        <select className="field inline" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-          <option value="newest">Newest first</option>
-          <option value="type">By type</option>
-        </select>
-        <label className="toggle small"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Show closed</label>
-        <span className="meta" style={{ marginLeft: 'auto' }}>{shown.length} of {closed ? raised.length : nOpen}{closed ? '' : ' open'}</span>
-      </div>
-      {shown.length
-        ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
-        : <div className="empty">{!closed && nOpen === 0 ? `All ${raised.length} are closed. Tick Show closed to see them.` : 'No item matches.'}</div>}
-    </>
-  );
-}
 
 /** One rhythm: its schedule and people, the next session, what its sessions raised, past sessions and attendance. */
 function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
@@ -238,6 +190,12 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       toast(r.paused_at ? 'Resumed.' : 'Paused. Its Held streak waits until you resume.'); ctx.reload();
     } catch (e) { toast(e.message); }
   }
+  async function archive() {
+    try {
+      await updateRhythm(r.id, { archived: !r.archived });
+      toast(r.archived ? 'Rhythm restored.' : 'Rhythm archived: off Calendar and the lists until Archived is ticked.'); ctx.reload();
+    } catch (e) { toast(e.message); }
+  }
   async function remove() {
     if (!(await confirmAction({ title: `Delete ${r.name}?`, body: 'The rhythm goes. Its sessions stay in the Calendar, without the rhythm. This cannot be undone.' }))) return;
     try { await deleteRhythm(r.id); toast('Rhythm deleted.'); ctx.reload(); onBack(); } catch (e) { toast(e.message); }
@@ -271,6 +229,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         <div className="btnrow">
           <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
           <button className="btn ghost small" onClick={pause}>{r.paused_at ? 'Resume' : 'Pause'}</button>
+          <button className="btn ghost small" onClick={archive}>{r.archived ? 'Restore' : 'Archive'}</button>
           <button className="btn ghost small danger" onClick={remove}>Delete</button>
         </div>
       )}
@@ -334,7 +293,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       </div>
 
       <div className="sectionhead rhsec"><h3>Items raised ({raised.filter(isOpen).length} open)</h3></div>
-      <RaisedItems ctx={ctx} raised={raised} labels={labels} onOpen={setOpenItem} />
+      <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} empty="Nothing raised in its sessions yet." />
 
       <div className="sectionhead rhsec"><h3>Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
       {(pastShown.shown.length ? (
