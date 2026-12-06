@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmDelete, N } from './ui.jsx';
+import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
@@ -33,14 +34,7 @@ export function ownerChoices(ctx) {
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
-  const people = ownerChoices(ctx);
-  const known = people.some((p) => p.user_id === value);
-  return (
-    <select id={id} className="field" value={known ? value : ''} onChange={(e) => onChange(e.target.value)}>
-      <option value="" disabled>Choose an owner…</option>
-      {people.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-    </select>
-  );
+  return <PersonPicker ctx={ctx} id={id} people={ownerChoices(ctx)} value={value} onChange={(v) => v && onChange(v)} placeholder="Choose an owner…" label="Owner" />;
 }
 
 export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);

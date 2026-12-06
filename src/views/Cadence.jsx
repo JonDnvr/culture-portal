@@ -20,6 +20,7 @@ import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, celebrate, BackLink } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
@@ -2141,12 +2142,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
         </div>
         <div>
           <label className="fl" htmlFor="run-by">Run by</label>
-          <select id="run-by" className="field" value={runBy} onChange={(e) => setRunBy(e.target.value)}>
-            <option value="">Not said</option>
-            {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false).sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
-              .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            {runBy && !(ctx.people ?? []).some((p) => p.user_id === runBy && p.in_org !== false) && <option value={runBy}>{runBy === ctx.userId ? `${org.displayName ?? 'You'} (you)` : (ctx.people ?? []).find((p) => p.user_id === runBy)?.display_name ?? 'Someone'}</option>}
-          </select>
+          <PersonPicker ctx={ctx} id="run-by" value={runBy} onChange={setRunBy} noneLabel="Not said" placeholder="Not said" label="Run by" />
         </div>
       </div>
       {askWho && (
@@ -2187,12 +2183,7 @@ export function RecordIteration({ ctx, ritual, system, placement, readFor = [], 
                 </button>
               );
             })}
-            <select className="field inline" value="" aria-label="Add a person who practiced" onChange={(e) => e.target.value && flipWho('people', e.target.value)}>
-              <option value="">+ Person</option>
-              {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !practiced.people.includes(p.user_id))
-                .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
-                .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
+            <PersonPicker ctx={ctx} exclude={practiced.people} onPick={(p) => flipWho('people', p.user_id)} placeholder="+ Person: find someone…" label="Add a person who practiced" />
           </div>
           <p className="meta">Pick the teams, then the people on them who were there, or add anyone else. A team picked here gets the credit on its badges; the whole org counts for every team.</p>
         </>

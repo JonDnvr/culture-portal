@@ -1457,3 +1457,14 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 /* Who an email goes to: one pop-up shape for stories, recognition, awards and async runs. */
 .recipadd{margin-top:8px;align-items:center}
 .recipadd .picker{flex:1 1 240px}
+/* The one person picker: a search with pictures; closed, it reads as the chosen person. */
+.personpicker{min-width:220px}
+.personpicker .pickface{position:absolute;left:8px;top:50%;transform:translateY(-50%);display:flex;pointer-events:none}
+.personpicker input.haschosen{padding-left:34px}
+.personpicker input.haschosen::placeholder{color:var(--ink);opacity:1}
+.personpicker.compact{min-width:0;width:140px}
+.personpicker.compact input{font-size:12px;padding:2px 6px}
+.personpicker.compact .pickface{left:5px}
+.personpicker.compact input.haschosen{padding-left:25px}
+.personpicker .pickerlist{min-width:220px}
+.pickeropt:disabled{opacity:.55;cursor:default}

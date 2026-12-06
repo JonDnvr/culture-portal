@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends } from '../lib/api.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
@@ -614,9 +615,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
       <div className="tworow">
         <div>
           <label className="fl" htmlFor="rh-fac">Facilitator</label>
-          <select id="rh-fac" className="field" value={f.facilitator_id} onChange={(e) => set('facilitator_id', e.target.value)}>
-            <option value="">Not set</option>{attendees.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-          </select>
+          <PersonPicker ctx={ctx} id="rh-fac" people={attendees} value={f.facilitator_id} onChange={(v) => set('facilitator_id', v)} noneLabel="Not set" placeholder="Not set" label="Facilitator" />
         </div>
         <div>
           <label className="fl" htmlFor="rh-scribe">Scribe</label>
@@ -624,9 +623,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
             <option value="facilitator">Same as the facilitator</option><option value="rotate">Rotates through its people</option><option value="fixed">One person</option>
           </select>
           {f.scribe === 'fixed' && (
-            <select className="field" style={{ marginTop: 6 }} value={f.scribe_id} onChange={(e) => set('scribe_id', e.target.value)} aria-label="Scribe">
-              <option value="">Pick the scribe</option>{attendees.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
+            <div style={{ marginTop: 6 }}><PersonPicker ctx={ctx} people={attendees} value={f.scribe_id} onChange={(v) => set('scribe_id', v)} placeholder="Pick the scribe" label="Scribe" /></div>
           )}
         </div>
       </div>
@@ -652,10 +649,8 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
                       {' '}days {x.part === 'before' ? 'before' : 'after'}
                     </label>
                   )}
-                  <select className="field inline" value={l.lead_user_id ?? ''} onChange={(e) => setLead(x, 'lead_user_id', e.target.value || null)} aria-label={`Who leads ${x.ritual.name}`}>
-                    <option value="">{x.part === 'meeting' ? 'Led by the facilitator' : 'Sent to everyone'}</option>
-                    {attendees.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-                  </select>
+                  <PersonPicker ctx={ctx} compact people={attendees} value={l.lead_user_id ?? ''} onChange={(v) => setLead(x, 'lead_user_id', v || null)}
+                    noneLabel={x.part === 'meeting' ? 'Led by the facilitator' : 'Sent to everyone'} placeholder={x.part === 'meeting' ? 'Led by the facilitator' : 'Sent to everyone'} label={`Who leads ${x.ritual.name}`} />
                 </div>
               );
             })}

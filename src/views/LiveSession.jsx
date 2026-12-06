@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
@@ -174,7 +175,6 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
   const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
-  const [inviting, setInviting] = useState(false);
   const invite = (uid) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), uid])]).catch((e) => toast(e.message));
   const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
   // The clocks tick on their own (LiveClock); the block's time is read when a block is left.
@@ -300,14 +300,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
-          {isLead && !ended && (inviting ? (
-            <select className="field inline" value="" aria-label="Invite someone to this session" onChange={(e) => { if (e.target.value) invite(e.target.value); setInviting(false); }}>
-              <option value="">Invite someone…</option>
-              {(ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !invited.includes(p.user_id))
-                .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)))
-                .map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-            </select>
-          ) : <button type="button" className="btn ghost small" onClick={() => setInviting(true)}>Invite someone</button>)}
+          {isLead && !ended && (
+            <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} placeholder="Invite someone…" label="Invite someone to this session" />
+          )}
           {isLead && !ended && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
           <ul className="liveroom">
             {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {

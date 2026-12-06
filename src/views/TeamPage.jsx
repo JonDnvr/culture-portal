@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Avatar, Tag, useToast, confirmAction, BackLink } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
 import { Attachments } from './Details.jsx';
@@ -21,28 +22,11 @@ const fmt = fmtDay;
  */
 export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people' }) {
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const words = q.trim().toLowerCase();
-  const choices = (ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false && !onTeam.has(p.user_id))
-    .filter((p) => !words || String(p.display_name).toLowerCase().includes(words))
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   if (!open) return <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>{label}</button>;
   return (
-    <div className="addpeople">
-      <div className="addpeoplehead">
-        <input type="search" className="field inline" placeholder="Find someone" value={q} autoFocus
-          onChange={(e) => setQ(e.target.value)} aria-label={`Find someone to add to ${team.name}`} />
-        <button type="button" className="btn ghost small" onClick={() => { setOpen(false); setQ(''); }}>Done</button>
-      </div>
-      <div className="whopick">
-        {choices.map((p) => (
-          <button key={p.user_id} type="button" className="whochip" disabled={busy} title={`Add ${p.display_name}`}
-            onClick={() => onAdd(p)}>
-            <Avatar person={p} name={p.display_name} size={22} />{p.display_name}
-          </button>
-        ))}
-        {!choices.length && <span className="meta">{words ? 'Nobody by that name who is not already on it.' : 'Everyone is on it.'}</span>}
-      </div>
+    <div className="addpeoplehead">
+      <PersonPicker ctx={ctx} exclude={onTeam} onPick={onAdd} disabled={busy} autoFocus placeholder="Find someone to add…" label={`Find someone to add to ${team.name}`} />
+      <button type="button" className="btn ghost small" onClick={() => setOpen(false)}>Done</button>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
@@ -409,14 +410,8 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
       {isRecognition && (
         <>
           <label className="fl">Who are you recognizing?</label>
-          <select className="field" value={f.recipientId} onChange={(e) => setF({ ...f, recipientId: e.target.value })}>
-            <option value="">{typedOnly ? `${initial.recipient} (as typed)` : 'Choose a person'}</option>
-            {candidates.map((p) => (
-              <option key={p.user_id} value={p.user_id}>
-                {p.display_name}{teamName(p.team_id) ? ` (${teamName(p.team_id)})` : ''}
-              </option>
-            ))}
-          </select>
+          <PersonPicker ctx={ctx} people={candidates} value={f.recipientId} onChange={(v) => setF({ ...f, recipientId: v })}
+            label="Who are you recognizing" placeholder={typedOnly ? `${initial.recipient} (as typed)` : 'Find a person…'} note={(p) => teamName(p.team_id)} />
           {f.recipientId && (
             <div className="who2 pickedwho">
               <Avatar person={candidates.find((p) => p.user_id === f.recipientId)} size={28} />

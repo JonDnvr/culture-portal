@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { grantAward, updateAwardGrant } from '../lib/api.js';
 import { Modal, N, Avatar, Who, findPerson, useToast } from '../components/ui.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import {
   GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge
 } from '../components/badges.jsx';
@@ -539,10 +540,8 @@ export function GiveAward({ ctx, initial = null, onClose, onDone }) {
       {to === 'member' ? (
         <>
           <label className="fl">Who receives it</label>
-          <select className="field" value={f.recipientId} onChange={(e) => setF({ ...f, recipientId: e.target.value })}>
-            <option value="">Choose a person</option>
-            {members.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-          </select>
+          <PersonPicker ctx={ctx} people={members} value={f.recipientId} onChange={(v) => setF({ ...f, recipientId: v })}
+            label="Who receives it" placeholder="Find a person…" />
         </>
       ) : (
         <>

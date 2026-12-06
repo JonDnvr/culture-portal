@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, useToast } from './ui.jsx';
+import PersonPicker from './PersonPicker.jsx';
 import { closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
   KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus, allComplete
@@ -64,15 +65,7 @@ export function PickBox({ value, options, onChange, label, cls = '', plain = fal
  */
 export function OwnerPick({ ctx, id, canSet, onChange, label = 'Owner' }) {
   if (!canSet) return <Owner8 ctx={ctx} id={id} />;
-  const people = [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
-  const short = (n) => (n.length > 8 ? n.slice(0, 8) : n);
-  const opts = [
-    ...(people.some((p) => p.user_id === id) ? [] : [['', id ? short(personName(ctx, id)) : '·', 'Choose an owner…']]),
-    ...people.map((p) => [p.user_id, short(p.display_name), p.display_name])
-  ];
-  return <PickBox value={people.some((p) => p.user_id === id) ? id : ''} options={opts} plain cls="ownerbox" label={label}
-    onChange={(v) => { if (v && v !== id) onChange(v); }} />;
+  return <PersonPicker ctx={ctx} compact value={id} onChange={(v) => { if (v && v !== id) onChange(v); }} placeholder="Owner…" label={label} />;
 }
 
 /** A due date, changed right in the list. Moving it is how a commitment is moved. */
