@@ -421,13 +421,18 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
   const [email, setEmail] = useState(emailsOn);
   const [busy, setBusy] = useState(false);
   const name = rhythm?.name ?? system?.name ?? ritual?.name ?? 'This session';
-  const team = (ctx.teams ?? []).find((t) => t.id === (teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null)));
+  // Started from Playbook, with no rhythm or team behind it: pick the team it's for.
+  const pickTeam = !rhythm && !teamId;
+  const teams = (ctx.teams ?? []).filter((t) => !t.archived);
+  const [forTeam, setForTeam] = useState(() => (pickTeam ? (ctx.myTeamId ?? '') : ''));
+  const teamFor = pickTeam ? (forTeam || null) : teamId;
+  const team = (ctx.teams ?? []).find((t) => t.id === (teamFor ?? (rhythm?.audience === 'team' ? rhythm.team_id : null)));
   const forWords = rhythm ? `${rhythm.name}'s people` : team ? `everyone on ${team.name}` : 'whoever you invite once it opens';
   const go = async () => {
     if (new Date(until) <= new Date()) return toast('Pick a time to close it that is still to come.');
     setBusy(true);
     try {
-      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId, until: new Date(until).toISOString(), note });
+      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId: teamFor, until: new Date(until).toISOString(), note });
       let sent = null;
       if (email && emailsOn) {
         sent = await sendRhythmEmail({ asyncId: row.id }).catch((e) => { toast(e.message); return null; });
@@ -440,6 +445,15 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
     <Modal title={`Run ${name} on everyone's own time`} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open it'}</button></>}>
       <p className="meta">It opens now for {forWords}. Each person answers its rituals, adds items and rates it in the portal, then says they're done. It closes at the time below, or when you close it, and counts as held if at least half respond.</p>
+      {pickTeam && (
+        <>
+          <label className="fl" htmlFor="as-team">Who is it for?</label>
+          <select id="as-team" className="field" value={forTeam} onChange={(e) => setForTeam(e.target.value)}>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="">Only people I invite once it opens</option>
+          </select>
+        </>
+      )}
       <label className="fl" htmlFor="as-until">It closes</label>
       <input id="as-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
       <label className="fl" htmlFor="as-note">A note at the top, optional</label>
