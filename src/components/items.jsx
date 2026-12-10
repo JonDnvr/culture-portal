@@ -106,6 +106,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const L = labels[f.kind];
 
   useEffect(() => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); }, []);
+  const [histOpen, setHistOpen] = useState(false);
 
   const themes = (strategy?.themes ?? []).filter((t) => t.active);
   const initiatives = (strategy?.initiatives ?? []).filter((i) => i.active);
@@ -346,12 +347,21 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
-      {!isNew && events && (
-        <div className="history">
-          <div className="fl">History</div>
-          {events.map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}
-        </div>
-      )}
+      {!isNew && events?.length > 0 && (() => {
+        // The latest change shows; the rest open on request.
+        const newest = [...events].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        return (
+          <div className="history">
+            <div className="fl">History</div>
+            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}
+            {newest.length > 1 && (
+              <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
+                {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </Modal>
   );
 }

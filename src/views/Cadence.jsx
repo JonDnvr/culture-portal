@@ -82,7 +82,7 @@ export default function Cadence({ ctx }) {
           : `Week of ${new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`}
       </div>
       <h1 className="pagetitle">Practice</h1>
-      <p className="lede">One {term.one} at a time, with practices to build stronger culture.</p>
+      <p className="lede">Practices to build strong culture and significance.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         {on && (
@@ -240,7 +240,9 @@ function TeamsTab({ ctx, only, onShowAll }) {
                     ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(t.id),
                         (how) => (how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}.`))}>Leave</button>
                     : !t.private && !t.closed && !t.archived && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
-                  <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
+                </div>
+                <div className="btnrow">
+                  <button className="btn small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
                 </div>
               </div>
             );
