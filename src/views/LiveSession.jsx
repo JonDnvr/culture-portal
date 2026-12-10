@@ -299,6 +299,8 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try {
       const id = isHere ? await ensureRow() : it.id;
       await saveNotes();
+      // Everyone it was for who never came in is marked Absent, so the rhythm's attendance shows them.
+      if (!isAsync) await Promise.all(invited.filter((u) => !room.some((p) => p.user_id === u)).map((u) => setRoomStatus(id, u, 'absent').catch(() => {})));
       await liveSet(id, current, done, true);
       if (ratings.length) await closeRating(id).catch(() => {});
       // A system session credits each block that ran, as a run of its ritual.
