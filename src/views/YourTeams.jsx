@@ -186,7 +186,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
         </div>
       )}
       </div>
-      {editing && <TeamEdit team={editing} toast={toast} onClose={() => setEditing(null)}
+      {editing && <TeamEdit ctx={ctx} team={editing} toast={toast} onClose={() => setEditing(null)}
         onDone={async () => { setEditing(null); await ctx.refreshTeams(); }} />}
     </Modal>
   );

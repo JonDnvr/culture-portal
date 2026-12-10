@@ -11,7 +11,7 @@ import { ItemDialog, ItemList } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
-  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam
+  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest
 } from '../lib/api.js';
 
 const fmt = fmtDay;
@@ -57,6 +57,11 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const canAdd = !!team && (ctx.canLead || team.created_by === ctx.userId);
   const canPost = !!me || ctx.canEdit;
   const [adding, setAdding] = useState(false);
+  // Asking to join a closed team.
+  const [requests, setRequests] = useState([]);
+  const loadRequests = () => listJoinRequests(ctx.org.id).then((r) => setRequests(r.filter((x) => x.team_id === teamId))).catch(() => setRequests([]));
+  useEffect(() => { loadRequests(); }, [teamId]);
+  const asked = requests.some((x) => x.user_id === ctx.userId);
   // Delete for good, only once archived, for admins and up.
   const removeTeam = async () => {
     const how = await confirmDelete({ name: team.name, canArchive: false, body: 'Its notices and items stay with the organization; Value awards given to the team come off its wall.' });
@@ -106,14 +111,17 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <ItemHead back={onBack} backLabel="Back to all teams" marker="Teams · Team"
         title={<>{team.name}{canManage && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label="Edit the team's name and description" onClick={() => setModal({ kind: 'edit' })}><Pencil /></button>}</>}
         pills={<>
-          <Tag type="plain">{team.private ? 'Private' : 'Open to join'}</Tag>
+          {team.private && <Tag type="plain">Private</Tag>}
+          {team.closed && <Tag type="plain">Ask to join</Tag>}
           {team.archived && <Tag type="warn">Archived</Tag>}
         </>}
         actions={<>
           {(canPost || ctx.canLead) && onStartNow && !team.archived && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
-          {!ctx.isSuper && !me && !team.private && !team.archived && (
-            <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
-          )}
+          {!ctx.isSuper && !me && !team.private && !team.archived && (team.closed
+            ? (asked
+              ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => dropJoinRequest(team.id, ctx.userId).then(loadRequests), 'Your request is withdrawn.')}>Asked · withdraw</button>
+              : <button className="btn small" disabled={busy} onClick={() => run(() => askToJoin(ctx.org.id, team.id).then(loadRequests), `You asked to join ${team.name}.`)}>Ask to join</button>)
+            : <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>)}
           {canManage && !team.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'archive' })}>Archive</button>}
           {team.archived && ctx.canEdit && (
             <button className="btn ghost small" disabled={busy} onClick={() => run(() => updateTeam(team.id, { archived: false }), `${team.name} is restored.`)}>Restore</button>
@@ -201,6 +209,19 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
             <h3>People ({current.length})</h3>
             {canAdd && <span className="note"><button type="button" className="capadd" aria-pressed={adding} onClick={() => setAdding(!adding)}>+ People</button></span>}
           </div>
+          {canAdd && requests.length > 0 && (
+            <div className="rowlist" style={{ marginBottom: 8 }}>
+              {requests.map((x) => (
+                <div key={x.id} className="row">
+                  <div className="who2"><Avatar person={ctx.people.find((p) => p.user_id === x.user_id)} name={nameOf(x.user_id)} size={22} /><span><b>{nameOf(x.user_id)}</b> <span className="meta">asked to join · {fmt(x.asked_at)}</span></span></div>
+                  <span className="btnrow" style={{ margin: 0 }}>
+                    <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, x.user_id).then(() => dropJoinRequest(team.id, x.user_id)).then(loadRequests), `${nameOf(x.user_id)} is on ${team.name} now.`)}>Add</button>
+                    <button className="btn ghost small" disabled={busy} onClick={() => run(() => dropJoinRequest(team.id, x.user_id).then(loadRequests), 'Declined.')}>Decline</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           {canAdd && adding && (
             <div className="addpeoplehead" style={{ marginBottom: 8 }}>
               <PersonPicker ctx={ctx} exclude={new Set(current.map((m) => m.user_id))} onPick={(p) => run(() => addToTeam(ctx.org.id, team.id, p.user_id), `${p.display_name} is on ${team.name} now. They'll see it on their name badge.`)}
@@ -244,7 +265,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         <NoticeForm ctx={ctx} team={team} notice={modal.notice} existing={modal.files ?? []} toast={toast}
           onClose={() => setModal(null)} onDone={async () => { setModal(null); await refreshNotices(); }} />
       )}
-      {modal?.kind === 'edit' && <TeamEdit team={team} toast={toast} onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); }} />}
+      {modal?.kind === 'edit' && <TeamEdit ctx={ctx} team={team} toast={toast} onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); }} />}
       {modal?.kind === 'archive' && <TeamArchive ctx={ctx} team={team} openCount={items.length} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); await ctx.refreshItems(); onBack(); }} />}
       {openItem && (
@@ -288,8 +309,8 @@ function NoticeForm({ ctx, team, notice, existing, toast, onClose, onDone }) {
   );
 }
 
-export function TeamEdit({ team, toast, onClose, onDone }) {
-  const [f, setF] = useState({ name: team.name, purpose: team.purpose ?? '', isPrivate: !!team.private });
+export function TeamEdit({ ctx = null, team, toast, onClose, onDone }) {
+  const [f, setF] = useState({ name: team.name, purpose: team.purpose ?? '', isPrivate: !!team.private, closed: !!team.closed });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -303,6 +324,7 @@ export function TeamEdit({ team, toast, onClose, onDone }) {
       <label className="fl" htmlFor="te-purpose">A brief description: why it exists</label>
       <input id="te-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
       <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
+      {ctx?.canLead && <CheckOption on={f.closed} set={(v) => setF({ ...f, closed: v })}>Closed to joining: people ask, and whoever adds people says yes</CheckOption>}
     </Modal>
   );
 }
