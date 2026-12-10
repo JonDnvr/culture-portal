@@ -110,7 +110,6 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       )}
       <label className="fl" htmlFor="st-desc">{table === 'themes' ? 'What it covers' : 'Description'}, optional</label>
       <textarea id="st-desc" className="field" rows={3} value={f.description ?? ''} onChange={set('description')} />
-      {!isNew && table === 'themes' && <LinkedItems ctx={ctx} to={{ theme: f.id }} show={['issue']} />}
       {!isNew && table === 'initiatives' && <LinkedItems ctx={ctx} to={{ initiative: f.id }} show={['issue']} />}
     </Modal>
   );

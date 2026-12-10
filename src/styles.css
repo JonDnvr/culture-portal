@@ -1513,3 +1513,5 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
   .tablefilters input[type=search].field.inline{width:100%;flex:1 1 100%}
   .tablefilters select.field.inline{width:auto;flex:1 1 calc(50% - 6px);max-width:calc(50% - 3px);min-width:0}
 }
+/* Execute's tabs wrap onto more lines on a phone instead of scrolling sideways. */
+@media (max-width:860px){.tabs.wrap{flex-wrap:wrap;overflow-x:visible}}

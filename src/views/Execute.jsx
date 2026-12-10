@@ -13,7 +13,7 @@ import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/ve
 const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RitualForm })));
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
-import { Check } from '../components/listTools.jsx';
+import { ListBar } from '../components/listTools.jsx';
 
 const LIST_KINDS = ['issue', 'decision', 'commitment'];
 const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
@@ -69,12 +69,11 @@ export default function Execute({ ctx }) {
     .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
   const visible = useMemo(() => mineOrAll.filter((i) => showClosed || isOpen(i)), [mineOrAll, showClosed]);
 
-  const whoseSelect = (usedOwners.size > 1 || scope !== 'all') && (
-    <select className="field inline" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Whose">
-      <option value="all">All</option><option value="mine">Mine</option>
-      {owners.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
-    </select>
-  );
+  // Themes: search by title, description, outcome or owner.
+  const [themeQ, setThemeQ] = useState('');
+  // The Owner choice belongs to Themes; other tabs use their own Owner dropdown.
+  useEffect(() => { if (tab !== 'themes') setScope('all'); }, [tab]);
+  const themeMatch = (t) => { const w = themeQ.trim().toLowerCase(); return !w || [t.title, t.description, t.success_outcome, personName(ctx, t.owner_id)].join(' ').toLowerCase().includes(w); };
   const newItem = (seed) => setOpen({ seed });
   const newButton = () => {
     const kind = { themes: 'theme', measures: 'measure', rocks: 'rock' }[tab] ?? tab;
@@ -97,7 +96,7 @@ export default function Execute({ ctx }) {
       <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
       <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
 
-      {r8 && <div className="tabs">
+      {r8 && <div className="tabs wrap">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
@@ -107,19 +106,19 @@ export default function Execute({ ctx }) {
           </button>
         ))}
       </div>}
-      {['measures', 'rocks'].includes(tab) && whoseSelect && <div className="execfilter">{whoseSelect}</div>}
-      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">
-        {!['measures', 'rocks'].includes(tab) && (
-          <>
-            {whoseSelect}
-            {tab === 'themes' && <><span className="meta">Show</span><Check on={showArchived} set={setShowArchived}>Archived</Check></>}
-          </>
-        )}
-        {newButton()}
-      </div>}
+      {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
+      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}</div>}
+      {tab === 'themes' && (
+        <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`}
+          picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
+            options: [['mine', 'Mine'], ...owners.map((p) => [p.user_id, p.display_name])] }]}
+          shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]}
+          shown={strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by) && themeMatch(t)).length}
+          total={strategy.themes.filter((t) => t.active || showArchived).length} />
+      )}
 
       {tab === 'themes' && (
-        <Themes ctx={ctx} whose={whose} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
+        <Themes ctx={ctx} whose={whose} match={themeMatch} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
           onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
@@ -170,8 +169,8 @@ export default function Execute({ ctx }) {
 
 // One card per theme: its owner and 3-year outcome, a rollup of this quarter,
 // its measures now, and this year's initiatives with this quarter's rocks.
-function Themes({ ctx, whose, showArchived, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
-  const themes = strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by));
+function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy, items, canStrategy, data, quarter, onMeasure, onOpen, onNew, onEdit, onShowMeasure, onShowRock, onList }) {
+  const themes = strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by) && match(t));
   const qv = currentOf(data, 'rocks', 'quarter');
   const yv = currentOf(data, 'rocks', 'year');
   const year = yv ? Number(yv.fiscal_start.slice(0, 4)) : new Date().getFullYear();

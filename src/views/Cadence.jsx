@@ -205,9 +205,9 @@ function TeamsTab({ ctx, only, onShowAll }) {
       <section>
         {!ctx.isSuper && (
           <div className="tabactions">
-            <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
             <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
             <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
+            <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
           </div>
         )}
         {all.length > 0 && (
