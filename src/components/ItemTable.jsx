@@ -37,7 +37,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
     const needle = q.trim().toLowerCase();
     return rows
       .filter((r) => !needle || String(search(r)).toLowerCase().includes(needle))
-      .filter((r) => Object.entries(filters).every(([k, v]) => !v || String(allCols.find((c) => c.key === k)?.value(r) ?? '') === v))
+      .filter((r) => Object.entries(filters).every(([k, v]) => { const c = allCols.find((x) => x.key === k); return !v || (v === '__me' ? !!c?.mine?.(r) : String(c?.value(r) ?? '') === v); }))
       .sort((a, b) => {
         const key = col.sort ?? col.value;
         const x = key(a), y = key(b);
@@ -60,10 +60,11 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
   return (
     <div>
       <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})}
-        picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter)).map((c) => ({
+        picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter || (c.mine && rows.length))).map((c) => ({
           label: c.label, value: filters[c.key] ?? '', all: '', always: true,
           set: (v) => setFilters((f) => ({ ...f, [c.key]: v })),
-          options: [...new Set([...(choices[c.key] ?? []), ...(filters[c.key] ? [filters[c.key]] : [])])].map((v) => [v, v])
+          // An owner filter starts with Mine.
+          options: [...(c.mine ? [['__me', 'Mine']] : []), ...[...new Set([...(choices[c.key] ?? []), ...(filters[c.key] && filters[c.key] !== '__me' ? [filters[c.key]] : [])])].map((v) => [v, v])]
         }))}
         extra={<>
           {extra}
@@ -167,6 +168,12 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     catch (e) { window.alert(e.message); }
   };
   const status = { key: 'status', label: 'Status', value: statusText, show: statePick, filter: true };
+  // Priority, set in the list; issues and action items both carry it.
+  const priorityCol = { key: 'priority', label: 'Priority', value: (i) => (i.priority ? PRIORITY[i.priority] : ''), sort: (i) => i.priority ?? '', filter: true,
+    show: (i) => (canSet(i) && !i.archived
+      ? <PickBox value={i.priority ?? ''} cls={`p-${PRIORITY[i.priority] ?? 'none'}`} label={`Priority of ${i.title}`} onChange={(v) => setPriority(i, v)}
+        options={[['', '·', 'Not set'], ['1', 'H', 'High'], ['2', 'M', 'Medium'], ['3', 'L', 'Low']]} />
+      : i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) };
   const saveField = async (i, fields) => {
     try { await saveItem(ctx.org.id, { id: i.id, ...fields }); await ctx.refreshItems?.(); }
     catch (e) { window.alert(e.message); }
@@ -176,7 +183,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
       return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } };
   const openDays = { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true };
-  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true,
+  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true, mine: (i) => i.owner_id === ctx.userId,
     show: (i) => <OwnerPick ctx={ctx} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
   if (kind === 'issue') {
     const decisionFor = (i) => items.find((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);
@@ -190,13 +197,9 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     return [
       issueTitle,
       owner('Owner'),
-      { key: 'issue_type', label: 'Type', value: (i) => ISSUE_TYPE[i.issue_type] ?? 'Blocker', filter: true },
-      { key: 'priority', label: 'Priority', value: (i) => (i.priority ? PRIORITY[i.priority] : ''), sort: (i) => i.priority ?? '', filter: true,
-        show: (i) => (canSet(i) && !i.archived
-          ? <PickBox value={i.priority ?? ''} cls={`p-${PRIORITY[i.priority] ?? 'none'}`} label={`Priority of ${i.title}`} onChange={(v) => setPriority(i, v)}
-            options={[['', '·', 'Not set'], ['1', 'H', 'High'], ['2', 'M', 'Medium'], ['3', 'L', 'Low']]} />
-          : i.priority ? <span className={`prio p-${PRIORITY[i.priority]}`}>{PRIORITY[i.priority]}</span> : <span className="gap">&mdash;</span>) },
+      priorityCol,
       status,
+      { key: 'issue_type', label: 'Type', value: (i) => ISSUE_TYPE[i.issue_type] ?? 'Blocker', filter: true },
       tied,
       openDays,
       ...created
@@ -207,6 +210,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
       title, owner('Owner'),
       { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '',
         show: (i) => <DueCell value={i.due_on} canSet={canSet(i) && !i.archived && !CLOSED_STATES.has(i.state)} label={`Due date of ${i.title}`} onChange={(v) => saveField(i, { due_on: v })} /> },
+      priorityCol,
       status,
       { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
       tied,

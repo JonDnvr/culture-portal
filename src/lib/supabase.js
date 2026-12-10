@@ -1678,11 +1678,28 @@ export async function createTeam(orgId, name, { purpose = null, isPrivate = fals
   return data;
 }
 
+/** Asking to join a closed team, and answering. */
+export async function listJoinRequests(orgId) {
+  const { data, error } = await supabase.from('team_join_requests').select('*').eq('org_id', orgId);
+  if (error) throw error;
+  return data ?? [];
+}
+export async function askToJoin(orgId, teamId) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { error } = await supabase.from('team_join_requests').upsert({ org_id: orgId, team_id: teamId, user_id: user.id }, { onConflict: 'team_id,user_id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+export async function dropJoinRequest(teamId, userId) {
+  const { error } = await supabase.from('team_join_requests').delete().eq('team_id', teamId).eq('user_id', userId);
+  if (error) throw error;
+}
+
 export async function updateTeam(teamId, fields) {
   const row = {};
   if (fields.name !== undefined) row.name = String(fields.name).trim();
   if (fields.purpose !== undefined) row.purpose = fields.purpose?.trim() || null;
   if (fields.isPrivate !== undefined) row.private = !!fields.isPrivate;
+  if (fields.closed !== undefined) row.closed = !!fields.closed;
   if (fields.archived !== undefined) { row.archived = !!fields.archived; row.archived_at = fields.archived ? new Date().toISOString() : null; }
   if (row.name !== undefined) row.is_example = false;
   const { data, error } = await supabase.from('teams').update(row).eq('id', teamId).select().single();

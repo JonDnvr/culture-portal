@@ -155,6 +155,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [tq, setTq] = useState('');
+  const [mineOnly, setMineOnly] = useState(false);
   const [editTeam, setEditTeam] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const rows = ctx.teamMembers ?? [];
@@ -191,7 +192,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
     .map((m) => ctx.people.find((p) => p.user_id === m.user_id)).filter(Boolean);
   const all = ctx.allTeams ?? ctx.teams;
   const words = tq.trim().toLowerCase();
-  const teams = all.filter((t) => (showArchived || !t.archived) && (!words || `${t.name} ${t.purpose ?? ''} ${onIt(t).map((p) => p.display_name).join(' ')}`.toLowerCase().includes(words)))
+  const teams = all.filter((t) => (showArchived || !t.archived) && (!mineOnly || !!mine(t)) && (!words || `${t.name} ${t.purpose ?? ''} ${onIt(t).map((p) => p.display_name).join(' ')}`.toLowerCase().includes(words)))
     .sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
   const unreadList = unreadNotices(ctx);
   const unread = (t) => unreadList.filter((n) => n.team_id === t.id).length;
@@ -205,14 +206,12 @@ function TeamsTab({ ctx, only, onShowAll }) {
       <section>
         {!ctx.isSuper && (
           <div className="tabactions">
-            <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
-            <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
             <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
           </div>
         )}
         {all.length > 0 && (
           <ListBar q={tq} setQ={setTq} placeholder="Search teams: a name, a person"
-            shows={[{ label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
+            shows={[{ label: 'Mine', on: mineOnly, set: setMineOnly, hidden: ctx.isSuper }, { label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
             shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
         {!all.length && <Empty action={!ctx.isSuper && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
@@ -227,7 +226,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
                   <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
                   {(ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
                 </span>
-                {t.private && <Tag>Private</Tag>}
+                {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}
                 {t.archived && <Tag type="warn">Archived</Tag>}
                 {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
                 {t.purpose && <p className="meta">{t.purpose}</p>}
@@ -240,14 +239,15 @@ function TeamsTab({ ctx, only, onShowAll }) {
                   {!ctx.isSuper && (me
                     ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(t.id),
                         (how) => (how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}.`))}>Leave</button>
-                    : !t.private && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
+                    : !t.private && !t.closed && !t.archived && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
+                  <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
                 </div>
               </div>
             );
           })}
         </div>
       </section>
-      {editTeam && <TeamEdit team={editTeam} toast={toast} onClose={() => setEditTeam(null)} onDone={async () => { setEditTeam(null); await ctx.refreshTeams(); }} />}
+      {editTeam && <TeamEdit ctx={ctx} team={editTeam} toast={toast} onClose={() => setEditTeam(null)} onDone={async () => { setEditTeam(null); await ctx.refreshTeams(); }} />}
       {modals}
     </>
   );

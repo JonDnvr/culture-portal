@@ -1338,7 +1338,7 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .teamchip button:hover{color:var(--flag)}
 .bweekpick{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 /* Practice, Teams: one card per team */
-.teamgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px;margin-top:12px}
+.teamgrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
 .teamcard{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .teamcard.mine{border-color:var(--accent)}
 .teamcard .tn{font-size:18px;line-height:1.25}
