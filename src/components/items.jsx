@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N, Empty } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, CheckOption } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount } from '../lib/itemCore.js';
+import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -132,6 +132,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     try {
       const row = { ...f, team_id: f.level === 'team' ? (f.team_id || ctx.myTeamId) : f.team_id };
       if (f.level === 'team' && !row.team_id) throw new Error("You're not on a team yet, so this can't be a team item.");
+      // An issue closing with nothing on it asks first.
+      if (item && !(await askIssueClose(ctx, item, f.state))) { setBusy(false); return; }
       const saved = await saveItem(ctx.org.id, row);
       onSaved?.(saved);
       onClose();
@@ -604,5 +606,64 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
         : !closed && nOpen === 0 ? <Empty>{`All ${live.length} are closed. Tick Closed to see them.`}</Empty>
           : <Empty match onClear={() => { setQ(''); setKind('all'); setOwner('all'); setSort('newest'); setClosed(false); setArchived(false); }} />}
     </>
+  );
+}
+
+/* ------------------------------------------------- closing an issue */
+
+const CLOSING = ['solved', 'dropped'];
+/** An issue about to close with no decision or action item on it. */
+export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && CLOSING.includes(state) && !CLOSING.includes(item.state)
+  && !(ctx.items ?? []).some((x) => x.parent_id === item.id && ['decision', 'commitment'].includes(x.kind));
+
+/**
+ * Before an issue closes from anywhere: if nothing hangs off it, ask, with a
+ * chance to add a decision, an action item, or both, tied to it. Resolves
+ * true to go ahead and close it, false to leave it open.
+ */
+export function askIssueClose(ctx, item, state) {
+  if (!needsCloseCheck(ctx, item, state)) return Promise.resolve(true);
+  return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-issue-close', { detail: { item, state, resolve } })));
+}
+
+export function IssueCloseDialog({ ctx, item, state, onDone }) {
+  const labels = labelsFor(ctx.org);
+  const [d, setD] = useState({ on: false, title: '' });
+  const [a, setA] = useState({ on: false, title: '', owner: item.owner_id ?? ctx.userId, due: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: [] };
+  const go = async () => {
+    setErr('');
+    if (d.on && !d.title.trim()) return setErr(`Say what the ${labels.decision.one.toLowerCase()} is.`);
+    if (a.on && (!a.title.trim() || !a.due)) return setErr(`Give the ${labels.commitment.one.toLowerCase()} a title and a date.`);
+    setBusy(true);
+    try {
+      if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId });
+      if (a.on) await saveItem(ctx.org.id, { ...base, kind: 'commitment', title: a.title.trim(), owner_id: a.owner, due_on: a.due });
+      await ctx.refreshItems?.();
+      onDone(true);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  const verb = state === 'dropped' ? 'Drop' : 'Close';
+  return (
+    <Modal title={`${verb} "${item.title}"?`} onClose={() => onDone(false)}
+      footer={<>
+        {err && <span className="err">{err}</span>}
+        <button className="btn ghost" onClick={() => onDone(false)}>Keep it open</button>
+        <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
+      </>}>
+      <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>
+      <CheckOption on={d.on} set={(v) => setD({ ...d, on: v })}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>
+      {d.on && <input type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus />}
+      <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
+      {a.on && (
+        <div className="tworow" style={{ marginTop: 6 }}>
+          <input type="text" className="field" placeholder="Who does what" value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
+          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={a.owner} onChange={(v) => v && setA({ ...a, owner: v })} placeholder="Owner…" label="Owner" />
+          <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
+        </div>
+      )}
+    </Modal>
   );
 }

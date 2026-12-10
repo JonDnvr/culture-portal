@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails } from '../lib/api.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
-import { Modal, Tag, useToast, confirmDelete, BackLink, Emailed, Empty } from '../components/ui.jsx';
+import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead } from '../components/ui.jsx';
+import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
@@ -10,7 +11,7 @@ import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
-import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldStreak, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
+import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldOf, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 import { fmtDay } from '../lib/dates.js';
 
@@ -50,7 +51,6 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
         <h2>Rhythms</h2>
         <span className="note">{ctx.canLead && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}</span>
       </div>
-      <p className="lede small">A rhythm runs one system on a schedule for a team, chosen people or the whole org: who leads each ritual, and when the before and after rituals go out.</p>
       <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => { setOpenId(id); window.scrollTo(0, 0); }}
         empty={`No rhythms yet.${ctx.canLead ? ' + Rhythm sets one up from any system.' : ''}`} />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
@@ -72,7 +72,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
   const [team, setTeam] = useState(ANY);
   const [sysId, setSysId] = useState(ANY);
   const [mine, setMine] = useState(false);
-  const [paused, setPaused] = useState(true);
+  const [paused, setPaused] = useState(false);
   const [archived, setArchived] = useState(false);
   const systems = ctx.allSystems ?? ctx.systems;
   const sysOf = (r) => systems.find((s) => s.id === r.system_category_id);
@@ -101,14 +101,14 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
         ]}
         shows={[
           { label: "Ones I'm in", on: mine, set: setMine },
-          { label: 'Paused', on: paused, set: setPaused, def: true },
-          { label: 'Archived', on: archived, set: setArchived, hidden: !rhythms.some((r) => r.archived) }
+          { label: 'Paused', on: paused, set: setPaused },
+          { label: 'Archived', on: archived, set: setArchived }
         ]}
         shown={shown.length} total={live.length} />
-      {!shown.length && <Empty match onClear={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(true); setArchived(false); }} />}
+      {!shown.length && <Empty match onClear={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(false); setArchived(false); }} />}
       {shown.map((r) => {
         const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
-        const held = heldStreak(r, ctx.activity?.iterations ?? []);
+        const held = heldOf(r, ctx.activity?.iterations ?? []);
         return (
           <div key={r.id} className="placement sys">
             <div className="ph">
@@ -123,8 +123,8 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
               {r.facilitator_id && <Tag type="plain">Facilitator {personName(ctx, r.facilitator_id)}</Tag>}
               <Tag type="plain">{r.people.length} {r.people.length === 1 ? 'attendee' : 'attendees'}</Tag>
               {next && !r.paused_at && <Tag type="ritual">Next {fmtDate(next)}{time(r)}</Tag>}
-              <Tag type={held ? 'ritual' : 'plain'}>Held {held}</Tag>
             </div>
+            <div className="tagrow"><HeldBadge held={held} /></div>
             <div className="btnrow">
               <button className="btn small" onClick={() => onOpen(r.id)}>Open</button>
             </div>
@@ -152,7 +152,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const ids = new Set(sessions.map((s) => s.id));
   const raised = (ctx.items ?? []).filter((i) => ids.has(i.source_iteration_id));
   const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
-  const held = heldStreak(r, ctx.activity?.iterations ?? []);
+  const held = heldOf(r, ctx.activity?.iterations ?? []);
   const scribe = nextScribe(r, ctx.activity?.iterations ?? []);
   const canRun = canRunRhythm(ctx, r);
   const today = todayISO();
@@ -181,6 +181,22 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       toast(r.paused_at ? 'Resumed.' : 'Paused. Its Held streak waits until you resume.'); ctx.reload();
     } catch (e) { toast(e.message); }
   }
+  // RSVP in the portal, into the same table the attendance grid reads (and the RSVP email's buttons write).
+  const invitedHere = r.audience === 'org' || (r.people ?? []).some((p) => p.user_id === ctx.userId)
+    || (r.audience === 'team' && (ctx.teamMembers ?? []).some((m) => m.team_id === r.team_id && m.user_id === ctx.userId && !m.left_on));
+  const [myRsvp, setMyRsvp] = useState(null);
+  const [gridKey, setGridKey] = useState(0);
+  useEffect(() => {
+    if (!next) return;
+    listRhythmAttendance(r.id, []).then((d) => setMyRsvp(d.rsvps.find((x) => x.on_date === next && x.user_id === ctx.userId)?.response ?? null)).catch(() => {});
+  }, [r.id, next]);
+  async function rsvp(response) {
+    try {
+      const v = myRsvp === response ? null : response;
+      await setRsvp(r.id, next, ctx.userId, v); setMyRsvp(v); setGridKey((k) => k + 1);
+      toast(v === 'accepted' ? "You're coming. Thanks for saying." : v === 'declined' ? "Thanks for saying. You're marked as absent, told us." : 'Your RSVP is cleared.');
+    } catch (e) { toast(e.message); }
+  }
   async function archive() {
     try {
       await updateRhythm(r.id, { archived: !r.archived });
@@ -204,28 +220,33 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
 
   return (
     <section>
-      <BackLink onClick={onBack}>{backLabel}</BackLink>
-      <div className="sectionhead" style={{ marginTop: 10 }}>
-        <h2>{r.name}{r.paused_at && <> <Tag type="warn">Paused</Tag></>}</h2>
-        <span className="note"><Tag type="system">{sys?.name ?? 'A system'}</Tag></span>
-      </div>
+      <ItemHead back={onBack} backLabel={backLabel} marker="Rhythms · Rhythm" title={r.name}
+        pills={<>
+          <Tag type="system">{sys?.name ?? 'A system'}</Tag>
+          {r.paused_at && <Tag type="warn">Paused</Tag>}
+          {r.archived && <Tag type="warn">Archived</Tag>}
+        </>}
+        actions={<>
+          {ctx.canLead && sys && !r.archived && <>
+            <button className="btn small" onClick={goLive}>Start Live</button>
+            <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here</button>
+            <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Run Async</button>
+          </>}
+          {canRun && <>
+            <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
+            <button className="btn ghost small" onClick={pause}>{r.paused_at ? 'Resume' : 'Pause'}</button>
+            <button className="btn ghost small" onClick={archive}>{r.archived ? 'Restore' : 'Archive'}</button>
+            <button className="btn ghost small danger" onClick={remove}>Delete</button>
+          </>}
+        </>} />
       <div className="kvrow">
         <span><b>{scheduleWords(r)}</b></span>
         <span>For <b>{forWords(ctx, r)}</b></span>
         {r.facilitator_id && <span>Facilitator <b>{personName(ctx, r.facilitator_id)}</b></span>}
         {scribe && <span>Scribe {r.scribe === 'rotate' ? 'rotates · next ' : ''}<b>{personName(ctx, scribe)}</b></span>}
         <span>{VIS.find(([v]) => v === r.visibility)?.[1]}</span>
-        <span>Held <b>{held}</b> in a row</span>
       </div>
-      <div className="tagrow">{r.people.map((p) => <Tag key={p.user_id} type="plain">{personName(ctx, p.user_id)}</Tag>)}</div>
-      {canRun && (
-        <div className="btnrow">
-          <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
-          <button className="btn ghost small" onClick={pause}>{r.paused_at ? 'Resume' : 'Pause'}</button>
-          <button className="btn ghost small" onClick={archive}>{r.archived ? 'Restore' : 'Archive'}</button>
-          <button className="btn ghost small danger" onClick={remove}>Delete</button>
-        </div>
-      )}
+      <div className="tagrow"><HeldBadge held={held} />{r.people.map((p) => <Tag key={p.user_id} type="plain">{personName(ctx, p.user_id)}</Tag>)}</div>
 
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
       <div className="sectionhead rhsec"><h3>Next session</h3></div>
@@ -235,11 +256,11 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             <div className="nextwhen">{r.paused_at ? `Paused since ${fmtDate(r.paused_at)}` : whenLine}</div>
             {r.paused_at && next && <div className="meta">On its schedule it would be {fmtDate(next)}{time(r)}. Resume to hold it.</div>}
           </div>
-          {ctx.canLead && sys && (
-            <span className="teamacts">
-              <button className="btn small" onClick={goLive}>Start Live</button>
-              <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here{next ? ` for ${fmtDate(runDate)}` : ''}</button>
-              <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Run Async</button>
+          {next && !r.paused_at && invitedHere && (
+            <span className="teamacts rsvpbox">
+              <span className="meta">{myRsvp ? (myRsvp === 'accepted' ? "You're coming." : "You can't make it.") : 'Are you coming?'}</span>
+              <button className={`btn small${myRsvp === 'accepted' ? '' : ' ghost'}`} onClick={() => rsvp('accepted')}>I'm coming</button>
+              <button className={`btn small${myRsvp === 'declined' ? '' : ' ghost'}`} onClick={() => rsvp('declined')}>Can't make it</button>
             </span>
           )}
         </div>
@@ -302,7 +323,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet.'}</div>)}
 
       <div className="sectionhead rhsec"><h3>Attendance</h3></div>
-      <AttendanceGrid ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
+      <AttendanceGrid key={gridKey} ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
 
       {run?.system && (
         <RecordIteration ctx={ctx} system={run.system} rhythm={r} scheduledFor={next ?? null} toast={toast}
@@ -644,7 +665,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
  * person's email is their own. It doesn't wait for the org's Rhythm emails
  * switch: that only governs the emails that go on their own.
  */
-function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
+export function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
   const toast = useToast();
   const [people, setPeople] = useState(null);
   const [to, setTo] = useState('');
@@ -691,4 +712,11 @@ function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
         : <div className="mailpreview"><div className="meta">To {preview.to} · {preview.subject}{preview.ics ? ' · invite.ics attached' : ''}</div><iframe title="Email preview" sandbox="" srcDoc={preview.html} /></div>)}
     </Modal>
   );
+}
+
+/** How often a rhythm was held lately, as the Name page shows practice: Held 6 of 8 weeks, a dot for each. */
+export function HeldBadge({ held }) {
+  if (!held?.of) return null;
+  const u = held.unit === 'day' ? 'days' : `${held.unit}s`;
+  return <span className="chip gold"><Metronome size={13} /> Held {held.count} of {held.of} {held.of === 1 ? held.unit : u} <WeekMarks marks={held.marks} /></span>;
 }

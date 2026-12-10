@@ -3,7 +3,7 @@ import {
   getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed, ItemHead } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog } from './Connection.jsx';
@@ -17,6 +17,7 @@ import { RecordEditor } from './RecordEditor.jsx';
 import { dropRitual, RitualForm, RecordIteration, PlacementForm, dropPlacement, agendaOf, fmtClock } from './Cadence.jsx';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent } from '../components/listTools.jsx';
+import { RhythmEmail } from './Rhythms.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
@@ -199,8 +200,6 @@ export function IterationPage({ ctx, id }) {
   if (it === undefined) return <div className="empty">Loading…</div>;
   if (!it) return <div className="empty">That session is no longer here.</div>;
 
-  const behavior = it.behaviors?.[0] ?? null;
-
   // Who practiced a ritual run: the org, teams and people it names.
   const practicedBy = [
     it.practiced_org ? ctx.org.name : null,
@@ -208,25 +207,26 @@ export function IterationPage({ ctx, id }) {
     ...(it.practiced_user_ids ?? []).map((u) => personName(ctx, u))
   ].filter(Boolean).join(', ');
   return (
-    <article className="record">
-      <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
-      <div className="detailhead" style={{ marginTop: 10 }}>
-        <div className="kicker">Recap · {it.system ? 'system session' : it.parent_id ? 'ritual in a session' : 'ritual run'} {it.is_draft && <DraftTag />}</div>
-        <RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />
-      </div>
-      <BehaviorHeader behavior={behavior} ctx={ctx} />
+    <article className="record recap">
+      <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
+        title={it.system?.name ?? it.ritual?.name ?? 'Session'}
+        pills={<>
+          <Tag type="plain">{fmtDay(it.held_at)}</Tag>
+          {it.is_draft && <DraftTag />}
+          {it.archived && <Tag type="warn">Archived</Tag>}
+        </>}
+        actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />} />
 
       <div className="recordpanel">
         {it.system ? (
           <>
-            <h3 className="recordwho">{it.system.name}</h3>
             {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.owner} / {it.system.cadence}</p>}
             {it.system.template && <Rich text={it.system.template} />}
             <SessionRun ctx={ctx} it={it} reload={reload} />
+            <Practiced ctx={ctx} it={it} />
           </>
         ) : (
           <>
-            <h3 className="recordwho">{it.ritual?.name ?? 'Ritual'}</h3>
             {it.run_seconds != null && <p className="meta">Ran {fmtClock(it.run_seconds)}{it.ritual?.minutes ? ` of a suggested ${it.ritual.minutes} min` : ''}.</p>}
             {it.parent_id && (
               <p className="meta">
@@ -241,6 +241,7 @@ export function IterationPage({ ctx, id }) {
                 Open the ritual
               </button>
             )}
+            <Practiced ctx={ctx} it={it} />
           </>
         )}
       </div>
@@ -252,13 +253,6 @@ export function IterationPage({ ctx, id }) {
         &nbsp;/&nbsp; run {when(it.held_at)}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}
       </p>
       {practicedBy && <p className="meta">Who was there: {practicedBy}.</p>}
-      {it.behaviors?.length > 1 && (
-        <div className="tagrow">
-          {it.behaviors.map((b) => (
-            <BehaviorTag key={b.id} behavior={b} onClick={() => ctx.openBehavior(b.id)} />
-          ))}
-        </div>
-      )}
       <SessionItems ctx={ctx} iteration={it} />
       {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
       <h4 className="recaphead">Notes</h4>
@@ -330,8 +324,29 @@ function SessionRatings({ ctx, it }) {
  * What a system session ran, in agenda order, with each ritual's time; and
  * its After rituals, each done or still open, with Run It Here to do it now.
  */
+/**
+ * After the agenda: the fundamentals the session practiced, as pills; and the
+ * fundamental of the week in full, only when its practice ran in this session.
+ */
+function Practiced({ ctx, it }) {
+  const rit = (id) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === id);
+  const weekRan = !!(it.ritual?.applies_to_all || (it.included ?? []).some((k) => rit(k.ritualId)?.applies_to_all));
+  const week = weekRan ? (it.behaviors ?? []).find((b) => b.id === ctx.org.weekly_behavior_id) ?? null : null;
+  if (!it.behaviors?.length) return null;
+  return (
+    <div className="recapsec">
+      {week && <><div className="partlabel">{ctx.term.One} of the week, practiced</div><BehaviorHeader behavior={week} ctx={ctx} /></>}
+      <div className="partlabel">{ctx.term.Many} practiced</div>
+      <div className="tagrow">
+        {it.behaviors.map((b) => <BehaviorTag key={b.id} behavior={b} onClick={() => ctx.openBehavior(b.id)} />)}
+      </div>
+    </div>
+  );
+}
+
 function SessionRun({ ctx, it, reload }) {
   const [run, setRun] = useState(null);
+  const [mailing, setMailing] = useState(null);
   // From a rhythm: who was invited and who was in the room.
   const [room, setRoom] = useState([]);
   useEffect(() => { if (it.rhythm_id) listSessionPeople(it.id).then(setRoom).catch(() => setRoom([])); }, [it.id]);
@@ -343,6 +358,13 @@ function SessionRun({ ctx, it, reload }) {
   const kidFor = (rid) => kids.find((k) => k.ritualId === rid);
   const inMeeting = agenda.filter((x) => x.part === 'meeting');
   const after = agenda.filter((x) => x.part === 'after');
+  const before = agenda.filter((x) => x.part === 'before');
+  // What ran before this session: each Before ritual's latest run for this rhythm in the weeks leading up to it.
+  const ranBefore = (rid) => (ctx.activity?.iterations ?? [])
+    .filter((k) => k.ritual_id === rid && !k.parent_id && (it.rhythm_id ? k.rhythm_id === it.rhythm_id : true)
+      && String(k.held_at) <= String(it.held_at) && new Date(it.held_at) - new Date(k.held_at) < 45 * 86400000)
+    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)))[0];
+  const onDate = it.scheduled_for ?? String(it.held_at).slice(0, 10);
   const meetingIds = new Set(inMeeting.map((x) => x.ritual.id));
   const afterIds = new Set(after.map((x) => x.ritual.id));
   // Runs that aren't on the agenda now (the weekly practice, or a ritual since moved).
@@ -373,6 +395,23 @@ function SessionRun({ ctx, it, reload }) {
           })}
           <p className="meta">{room.filter((x) => ['present', 'late', 'early'].includes(x.status)).length} of {room.length} invited were in the room.</p>
         </div>
+      )}
+      {before.length > 0 && (
+        <>
+          <div className="partlabel">Before the session</div>
+          <ul className="agendalist">
+            {before.map((x) => {
+              const k = ranBefore(x.ritual.id);
+              return (
+                <li key={x.id}>
+                  {k ? <button className="xlink strong" onClick={() => ctx.openRecord('iteration', k.id)}>{x.ritual.name}</button> : <span>{x.ritual.name}</span>}
+                  <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
+                  {k ? <span className="statechip st-good">Ran {fmtDay(k.held_at)}</span> : <span className="meta">not run</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
       {inMeeting.length > 0 && (
         <>
@@ -405,12 +444,14 @@ function SessionRun({ ctx, it, reload }) {
                   <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                   {k ? <span className="statechip st-good">Done</span> : <span className="statechip st-open">Open</span>}
                   {!k && ctx.canLead && !it.is_draft && <button className="btn small" onClick={() => setRun(x.ritual)}>Run It Here</button>}
+                  {rhythm && ctx.canLead && !it.is_draft && <button className="btn ghost small" onClick={() => setMailing(x)}>Email it</button>}
                 </li>
               );
             })}
           </ul>
         </>
       )}
+      {mailing && rhythm && <RhythmEmail ctx={ctx} r={rhythm} x={mailing} onDate={onDate} onClose={() => setMailing(null)} />}
       {run && (
         <RecordIteration ctx={ctx} ritual={run} parentSession={it} suggested={after.find((x) => x.ritual.id === run.id)?.min}
           readFor={run.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : ctx.behaviors.filter((b) => (b.rituals ?? []).some((r) => r.id === run.id)).map((b) => b.id)}
@@ -533,11 +574,20 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
 
   return (
     <article className="record">
-      <BackLink onClick={onBack ?? ctx.back}>{onBack ? backLabel : ctx.backLabel}</BackLink>
-      <div className="detailhead" style={{ marginTop: 10 }}>
-        <div className="kicker">Ritual</div>
-        {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && (
-          <div className="btnrow recordtools">
+      <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook · Ritual"
+        title={ritual.name}
+        pills={<>
+          <Tag type="system">{filterOf(ctx, ritual).name}</Tag>
+          {ritual.minutes ? <Tag type="plain">{ritual.minutes} min</Tag> : null}
+          {ritual.archived && <Tag type="warn">Archived</Tag>}
+        </>}
+        actions={<>
+          {ctx.canLead && !ritual.archived && <>
+            <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
+            <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
+            <button className="btn ghost small" onClick={() => setAsyncing(true)}>Run Async</button>
+          </>}
+          {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && <>
             <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
             {!ritual.applies_to_all && (
               <button className="btn ghost small" onClick={async () => {
@@ -550,18 +600,8 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
                 if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)();
               }}>Delete</button>
             )}
-          </div>
-        )}
-      </div>
-      <h2 className="recordbehavior">{ritual.name}</h2>
-      <p className="byline">{filterOf(ctx, ritual).name}{ritual.minutes ? ` · ${ritual.minutes} min suggested` : ''}</p>
-      {ctx.canLead && !ritual.archived && (
-        <div className="btnrow">
-          <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
-          <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
-          <button className="btn ghost small" onClick={() => setAsyncing(true)}>Run Async</button>
-        </div>
-      )}
+          </>}
+        </>} />
       {asyncing && <AsyncStart ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual} onClose={() => setAsyncing(false)} />}
 
       {ritual.applies_to_all

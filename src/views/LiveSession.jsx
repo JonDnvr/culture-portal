@@ -10,7 +10,7 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -52,6 +52,18 @@ export function liveBlocksFor(ctx, { system = null, ritual = null }) {
  */
 export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null }) {
   const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => (min && ritual ? { ...b, min } : b));
+  if (here) {
+    // Run It Here: the same screen, run in this browser; saved at the first change.
+    const now = new Date().toISOString();
+    ctx.openLive(null, { draft: {
+      org_id: ctx.org.id, system_category_id: system?.id ?? null, ritual_id: ritual?.id ?? null, rhythm_id: rhythm?.id ?? null,
+      scheduled_for: rhythm ? date : null, team_id: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
+      parent_id: parentId, live_here: true, status: 'live', is_draft: false, held_at: now, started_at: now, block_started_at: now,
+      recorded_by: ctx.userId, run_by: ctx.userId, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null,
+      behavior_ids: liveCredit(ctx, blocks), notes: ''
+    } });
+    return null;
+  }
   const row = await startLive(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
     scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
@@ -100,9 +112,27 @@ export function liveCredit(ctx, blocks) {
  * and says they're done. It closes at its deadline, or when its facilitator
  * closes it.
  */
-export default function LiveSession({ ctx, iterationId, onClose, startAt = null }) {
+export default function LiveSession({ ctx, iterationId, onClose, startAt = null, draftRun = null }) {
   const toast = useToast();
-  const [it, setIt] = useState(null);
+  // Run It Here starts as a draft in this browser: nothing is saved until the
+  // first change (a block move, a note, someone marked, an item, a rating).
+  const [it, setIt] = useState(() => (draftRun ? { ...draftRun, id: null } : null));
+  const idRef = useRef(iterationId ?? null);
+  const creating = useRef(null);
+  const [leaving, setLeaving] = useState(false);
+  // Phone layout: the block's share of the screen, set by dragging its top bar.
+  const bodyRef = useRef(null);
+  const [mainH, setMainH] = useState(null);
+  const startDrag = (e) => {
+    const body = bodyRef.current;
+    if (!body) return;
+    e.preventDefault();
+    const box = body.getBoundingClientRect();
+    const move = (ev) => setMainH(Math.round(Math.min(box.height * 0.85, Math.max(box.height * 0.2, box.bottom - ev.clientY))));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const [room, setRoom] = useState([]);
   const [online, setOnline] = useState([]);
   // A block someone looks at ahead of the facilitator; async, the ritual an email link opened.
@@ -115,39 +145,60 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const [rateErr, setRateErr] = useState(null);   // stays beside the button until the next try
   const [answers, setAnswers] = useState([]);     // async: everyone's answers, by ritual
   const [draft, setDraft] = useState({});         // async: yours, by ritual, until saved
-  const loadAnswers = () => listAnswers(iterationId).then(setAnswers).catch(() => {});
+  const loadAnswers = () => (idRef.current ? listAnswers(idRef.current).then(setAnswers).catch(() => {}) : null);
   const itemsTimer = useRef(null);
 
   const loadRoom = async () => {
-    const [p, r, s] = await Promise.all([listSessionPeople(iterationId), listRatings(iterationId), listRatingsShown(iterationId)]);
+    const id = idRef.current;
+    if (!id) return;
+    const [p, r, s] = await Promise.all([listSessionPeople(id), listRatings(id), listRatingsShown(id)]);
     setRoom(p ?? []); setRatings(r); setShown(s);
     const me = r.find((x) => x.user_id === ctx.userId);
     if (me) setMine((m) => (m.rating == null ? { rating: me.rating, comment: me.comment ?? '' } : m));
   };
 
   useEffect(() => {
+    if (!iterationId) return undefined;   // a Run It Here draft: nothing to load or watch
     let live = true;
+    let stop = () => {};
     (async () => {
       const row = await getLiveSession(iterationId);
       if (!live) return;
       setIt(row);
-      if (row?.status === 'live' && !ctx.isSuper) {
+      if (row?.status === 'live' && !ctx.isSuper && !row.live_here) {
         const late = Date.now() - new Date(row.started_at).getTime() > 5 * 60000;
         await joinLive(iterationId, late).catch(() => {});
       }
       await loadRoom();
       if (row?.status === 'open' || row?.async_until) loadAnswers();
+      // Run It Here runs in this browser alone: no live connection.
+      if (row?.live_here || !live) return;
+      stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
+        onSession: (r) => { if (r?.id) setIt(r); },
+        onRoom: () => { loadRoom(); },
+        // Items change often in a session; one refetch after a quiet moment.
+        onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
+        onPresence: (ids) => setOnline(ids),
+        onAnswers: () => loadAnswers()
+      });
     })();
-    const stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
-      onSession: (row) => { if (row?.id) setIt(row); },
-      onRoom: () => { loadRoom(); },
-      // Items change often in a session; one refetch after a quiet moment.
-      onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
-      onPresence: (ids) => setOnline(ids),
-      onAnswers: () => loadAnswers()
-    });
     return () => { live = false; stop(); clearTimeout(itemsTimer.current); };
   }, [iterationId]);
+
+  const isHere = !!it?.live_here;
+  // A Run It Here draft becomes a saved session at its first change; later changes reuse it.
+  const ensureRow = async () => {
+    if (idRef.current) return idRef.current;
+    if (!creating.current) {
+      creating.current = startLive(ctx.org.id, {
+        systemId: it.system_category_id ?? null, ritualId: it.ritual_id ?? null, rhythmId: it.rhythm_id ?? null,
+        scheduledFor: it.scheduled_for ?? null, teamId: it.team_id ?? null, blocks: it.live_blocks, behaviorIds: it.behavior_ids ?? [],
+        here: true, parentId: it.parent_id ?? null, startedAt: it.started_at
+      }).then((row) => { idRef.current = row.id; setIt((cur) => ({ ...cur, id: row.id })); loadRoom(); ctx.refreshActivity?.(); return row.id; })
+        .catch((e) => { creating.current = null; throw e; });
+    }
+    return creating.current;
+  };
 
   const rhythm = it?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
   const system = it?.system_category_id ? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id) : null;
@@ -186,16 +237,26 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   const [notes, setNotes] = useState('');
   const notesFor = useRef(null);
   useEffect(() => { if (it && notesFor.current !== it.id) { notesFor.current = it.id; setNotes(it.notes ?? ''); } else if (it && !isLead) setNotes(it.notes ?? ''); }, [it?.id, it?.notes]);
-  const saveNotes = () => (it && notes !== (it.notes ?? '') ? updateIteration(it.id, { notes }).catch((e) => toast(e.message)) : Promise.resolve());
+  const saveNotes = async () => {
+    if (!it || notes === (it.notes ?? '')) return;
+    try { const id = await ensureRow(); await updateIteration(id, { notes }); setIt((cur) => ({ ...cur, notes })); } catch (e) { toast(e.message); }
+  };
+  // Marking someone in the room: a Run It Here draft is saved first.
+  const markRoom = async (uid, status) => { const id = await ensureRow(); await setRoomStatus(id, uid, status); };
   // Mark everyone it's for here, or nobody, in one go.
   const markAll = async (status) => {
-    try { await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => setRoomStatus(it.id, u, status))); loadRoom(); }
+    try { await ensureRow(); await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => markRoom(u, status))); loadRoom(); }
     catch (e) { toast(e.message); }
   };
   const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
   const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
   // While it's live or open, what Miles adds belongs to it.
-  useEffect(() => (it?.id && ['live', 'open'].includes(it.status) ? setActiveSession({ id: it.id }) : undefined), [it?.id, it?.status]);
+  useEffect(() => {
+    if (it?.id && ['live', 'open'].includes(it.status)) return setActiveSession({ id: it.id });
+    // A draft: whatever Miles adds saves the run first, then ties to it.
+    if (it && !it.id) return setActiveSession({ onItem: async (x) => { try { const id = await ensureRow(); await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays */ } } });
+    return undefined;
+  }, [it?.id, it?.status]);
   // Once it ends, everyone lands on the recap.
   useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
 
@@ -203,6 +264,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     // The block being left keeps the time it ran.
     const kept = (nextBlocks ?? it.live_blocks).map((b) => (b.ritual_id === current
       ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
+    if (isHere) {
+      // This browser keeps the run; every block move saves it.
+      setIt((cur) => ({ ...cur, current_block: ritualId, live_blocks: kept, block_started_at: new Date().toISOString() }));
+      setLook(null);
+      try { const id = await ensureRow(); await liveSet(id, ritualId, kept); } catch (e) { toast(e.message); }
+      return;
+    }
     try { await liveSet(it.id, ritualId, kept); setLook(null); } catch (e) { toast(e.message); }
   };
   const step = (d) => {
@@ -224,19 +292,30 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
     move(current, next); setAdding(false);
   };
   const end = async () => {
-    if (!(await confirmAction({ title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
+    if (!(await confirmAction(isHere
+      ? { title: 'End the session?', body: 'It saves anything not yet saved, then the recap opens.', action: 'End session', danger: false }
+      : { title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
+      const id = isHere ? await ensureRow() : it.id;
       await saveNotes();
-      await liveSet(it.id, current, done, true);
-      if (ratings.length) await closeRating(it.id).catch(() => {});
+      await liveSet(id, current, done, true);
+      if (ratings.length) await closeRating(id).catch(() => {});
       // A system session credits each block that ran, as a run of its ritual.
       if (it.system_category_id) {
         const ran = done.filter((b) => !b.skipped && (b.seconds || b.ritual_id === current));
-        await setSessionRituals(ctx.org.id, it.id, ran.map((b) => ({ ritualId: b.ritual_id, behaviorIds: liveCredit(ctx, [b]), runSeconds: b.seconds ?? null })))
+        await setSessionRituals(ctx.org.id, id, ran.map((b) => ({ ritualId: b.ritual_id, behaviorIds: liveCredit(ctx, [b]), runSeconds: b.seconds ?? null })))
           .catch(() => {});
       }
+      // No live connection to say it ended: this screen moves to the recap itself.
+      if (isHere) setIt((cur) => ({ ...cur, id, status: 'closed' }));
     } catch (e) { toast(e.message); }
+  };
+  // Leaving Run It Here partway: keep it to finish later, or discard it; nothing is left half-done unknowingly.
+  const leave = () => { if (isHere && !ended) setLeaving(true); else onClose(); };
+  const discard = async () => {
+    try { if (idRef.current) await deleteIteration(idRef.current); toast('Discarded.'); ctx.refreshActivity?.(); } catch (e) { toast(e.message); }
+    setLeaving(false); onClose();
   };
   const closeNow = async () => {
     if (!(await confirmAction({ title: 'Close it now?', body: `It closes for everyone and the recap is made from the answers so far: ${answered.size} of ${invited.length || answered.size} responded.`, action: 'Close it', danger: false }))) return;
@@ -255,12 +334,12 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
   // Anything added here points back to the session.
   const onAdded = async (x) => {
     setAdded((a) => [...a, x]);
-    if (x.kind !== 'award') { try { await saveItem(ctx.org.id, { id: x.id, source_iteration_id: it.id }); } catch { /* the item stays; only the link is missing */ } }
+    if (x.kind !== 'award') { try { const id = isHere ? await ensureRow() : it.id; await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays; only the link is missing */ } }
   };
   const rate = async () => {
     setRateErr(null);
     if (!mine.rating) return setRateErr('Pick a number from 1 to 10.');
-    try { await rateSession(it.id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { setRateErr(e.message); }
+    try { const id = isHere ? await ensureRow() : it.id; await rateSession(id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { setRateErr(e.message); }
   };
 
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
@@ -283,10 +362,22 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
           ))}
           <span className="meta">{isAsync ? `${answered.size} of ${invited.length || answered.size} responded` : `${inRoom.length} here`}</span>
         </span>
-        <button className="btn ghost small" onClick={onClose}>{ended ? 'Close' : 'Leave'}</button>
+        <button className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
       </div>
 
-      <div className="livebody">
+      {leaving && (
+        <Modal title="Leave this run?" onClose={() => setLeaving(false)}
+          footer={<>
+            <button className="btn ghost" onClick={() => setLeaving(false)}>Keep running</button>
+            <button className="btn ghost danger" onClick={discard}>Discard it</button>
+            {idRef.current && <button className="btn" onClick={() => { setLeaving(false); onClose(); }}>Finish it later</button>}
+          </>}>
+          <p className="confirmbody">{idRef.current
+            ? 'It is saved up to the last block you moved to. Finish it later from the Unfinished run note at the top of the portal, or discard it.'
+            : 'Nothing has been saved yet. Discard it, or keep running.'}</p>
+        </Modal>
+      )}
+      <div className="livebody" ref={bodyRef} style={mainH ? { '--mainh': `${mainH}px` } : undefined}>
         <aside className="liveagenda">
           <div className="partlabel">In the session</div>
           <ol>
@@ -312,10 +403,11 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
-          {isLead && !ended && (
+          {isLead && !ended && !isHere && (
             <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} placeholder="Invite someone…" label="Invite someone to this session" />
           )}
-          {isLead && !ended && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
+          {isLead && !ended && !isHere && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
+          {isHere && !ended && <p className="meta">Run here: just you, on this screen. Start Live is for a session others join.</p>}
           {isLead && !ended && !isAsync && invited.length > 1 && (
             <div className="btnrow" style={{ marginTop: 4 }}>
               <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
@@ -331,7 +423,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
                   {nameOf(uid)}
                   {isAsync ? <span className="meta"> · {inRoom.some((p) => p.user_id === uid) ? 'Done' : answered.has(uid) ? 'Answering' : 'Not yet'}</span> : isLead ? (
                     <select className="field inline mini" value={st ?? ''} aria-label={`${nameOf(uid)}: attendance`}
-                      onChange={(e) => setRoomStatus(it.id, uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
+                      onChange={(e) => markRoom(uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
                       <option value="" disabled>Not here</option>
                       {Object.entries(ROOM_WORDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                     </select>
@@ -344,6 +436,8 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null 
         </aside>
 
         <main className="livemain">
+          {/* On a phone the block sits in the bottom half; drag this bar to give it more or less room. */}
+          <div className="mainhandle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the block" onPointerDown={startDrag} />
           {ended ? <p className="meta">The session has ended. Opening the recap…</p> : block ? (
             <>
               <div className="liveblockhead">

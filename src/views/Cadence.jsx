@@ -9,7 +9,7 @@ import {
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
-import TeamPage from './TeamPage.jsx';
+import TeamPage, { TeamEdit } from './TeamPage.jsx';
 import { unreadNotices } from '../lib/teams.js';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
@@ -19,7 +19,7 @@ export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
@@ -87,8 +87,8 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         {on && (
           <>
-            <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
             <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
+            <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
             <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
             <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
           </>
@@ -122,13 +122,12 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
     const back = () => { setPage(null); window.scrollTo(0, 0); };
     return page.kind === 'ritual'
       ? <RitualPage key={page.id} ctx={ctx} id={page.id} onBack={back} backLabel="Back to Playbook" />
-      : <section><BackLink onClick={back}>Back to Playbook</BackLink><Systems ctx={ctx} single={page.id} onOpen={open} /></section>;
+      : <section><Systems ctx={ctx} single={page.id} onOpen={open} onBack={back} /></section>;
   }
   return (
     <section>
       <div className="sectionhead">
         <h2>Playbook</h2>
-        <span className="note">Rituals, and the systems that put them in order</span>
       </div>
       <FilterBar term={ctx.term} values={ctx.values} behaviors={ctx.behaviors}
         value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
@@ -159,6 +158,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [tq, setTq] = useState('');
+  const [editTeam, setEditTeam] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const rows = ctx.teamMembers ?? [];
   const [teamId, setTeamId] = useState(only?.teamId ?? null);
@@ -183,7 +183,8 @@ function TeamsTab({ ctx, only, onShowAll }) {
           onOpenRhythm={(id) => { setRhythmId(id); window.scrollTo(0, 0); }}
           onStartNow={(id) => setModal({ kind: 'start', teamId: id })}
           onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })}
-          sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="sectionhead" style={{ marginTop: 18 }}><h3>Sessions</h3></div>} />} />
+          sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="sectionhead" style={{ marginTop: 18 }}><h3>Sessions</h3>
+            {(ctx.canLead || (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === ctx.userId && !m.left_on)) && <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'start', teamId })}>+ Session</button></span>}</div>} />} />
         {modals}
       </>
     );
@@ -230,7 +231,10 @@ function TeamsTab({ ctx, only, onShowAll }) {
             const me = mine(t);
             return (
               <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'}>
-                <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
+                <span className="tnrow">
+                  <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
+                  {(ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
+                </span>
                 {t.private && <Tag>Private</Tag>}
                 {t.archived && <Tag type="warn">Archived</Tag>}
                 {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
@@ -251,6 +255,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
           })}
         </div>
       </section>
+      {editTeam && <TeamEdit team={editTeam} toast={toast} onClose={() => setEditTeam(null)} onDone={async () => { setEditTeam(null); await ctx.refreshTeams(); }} />}
       {modals}
     </>
   );
@@ -599,6 +604,9 @@ function ThisWeek({ ctx }) {
                   <button className="btn" onClick={() => setModal({ kind: 'run', ritual: session, readFor: [week.id], preselect: [week.id] })}>
                     Practice It
                   </button>
+                  {ctx.canLead && <button className="btn ghost" onClick={() => goLive(ctx, { ritual: session }).catch((e) => toast(e.message))}>Start Live</button>}
+                  {ctx.canLead && <button className="btn ghost" onClick={() => setModal({ kind: 'async', ritual: session })}>Run Async</button>}
+                  <button className="btn ghost" onClick={() => ctx.openRecord('ritual', session.id)}>Open</button>
                 </div>
               </>
             ) : <div className="empty">No practice session ritual defined yet.</div>}
@@ -639,6 +647,7 @@ function ThisWeek({ ctx }) {
           onClose={() => setModal(null)}
           onSave={async (fields) => { await updateRitual(session.id, fields); toast('Practice updated.'); setModal(null); reload(); }} />
       )}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} ritual={modal.ritual} onClose={() => setModal(null)} />}
       {modal?.kind === 'run' && (
         <RecordIteration ctx={ctx} ritual={modal.ritual} readFor={modal.readFor ?? []} preselect={modal.preselect ?? []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
@@ -797,10 +806,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
       </div>
       {!embedded && (
         <>
-          <p className="lede small">
-            Practices written once and applied to any {ctx.term.one} they reinforce. Recording a session
-            is what feeds recency and count on Track.
-          </p>
 
           <FilterBar term={ctx.term} values={values} behaviors={behaviors}
             value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
@@ -919,7 +924,7 @@ export async function dropRitual(ctx, r, toast) {
 
 /* ------------------------------------------------------------------ systems */
 
-function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen = null, single = null, filters = null, embedded = false }) {
+function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen = null, single = null, filters = null, embedded = false, onBack = null }) {
   const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
   const own = usePlaybookFilters(initialBehavior);
   const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
@@ -984,9 +989,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
       )}
       {!embedded && !single && (
         <>
-          <p className="lede small">
-            Each system is its rituals in order: before the session, in it, and after it.
-          </p>
 
           <FilterBar term={ctx.term} values={values} behaviors={behaviors}
             value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
@@ -1056,15 +1058,35 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         }
         return (
           <div key={s.id} className="sysgroup">
-            <div className="sectionhead">
-              <h2 className={single ? '' : 'small'}>
-                {s.name}
-                {s.archived && <> <Tag type="warn">Archived</Tag></>}
-              </h2>
-              <span className="note">
-                {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
-              </span>
-            </div>
+            {single ? (
+              <ItemHead back={onBack ?? ctx.back} backLabel="Back to Playbook" marker="Playbook · System" title={s.name}
+                pills={<>
+                  <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
+                  {s.archived && <Tag type="warn">Archived</Tag>}
+                </>}
+                actions={<>
+                  {!s.archived && slots.some((x) => x.part === 'meeting') && <>
+                    {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
+                    <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
+                    {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+                  </>}
+                  {canEditSys(s) && <>
+                    {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
+                    <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
+                    <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
+                  </>}
+                </>} />
+            ) : (
+              <div className="sectionhead">
+                <h2 className="small">
+                  {s.name}
+                  {s.archived && <> <Tag type="warn">Archived</Tag></>}
+                </h2>
+                <span className="note">
+                  {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
+                </span>
+              </div>
+            )}
             {(
               <>
             {s.description && <p className="meta">{s.description}</p>}
@@ -1075,7 +1097,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 <div key={part} className={`agendapart part-${part}`}>
                   <div className="partlabel partrow">
                     <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
-                    {part === 'meeting' && !s.archived && list.length > 0 && (
+                    {part === 'meeting' && !s.archived && list.length > 0 && !single && (
                       <span className="teamacts">
                         {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                         <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
@@ -1124,7 +1146,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 ))}
               </div>
             )}
-            {canEditSys(s) && (
+            {canEditSys(s) && !single && (
               <div className="btnrow">
                 {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
                 <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>

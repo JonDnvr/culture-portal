@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StateChip, personName, fmtDay, today, STATES, PRIORITY } from './items.jsx';
+import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
 import { ListBar, Check } from './listTools.jsx';
@@ -154,7 +154,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
   const linkedCount = (i) => items.filter((x) => x.parent_id === i.id && ['decision', 'commitment'].includes(x.kind)).length;
   // Status is set right in the list, the way a rock's weekly code is.
   const setState = async (i, state) => {
-    try { await saveItem(ctx.org.id, { id: i.id, state }); await ctx.refreshItems?.(); }
+    try { if (!(await askIssueClose(ctx, i, state))) return; await saveItem(ctx.org.id, { id: i.id, state }); await ctx.refreshItems?.(); }
     catch (e) { window.alert(e.message); }
   };
   const canSet = (i) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId;

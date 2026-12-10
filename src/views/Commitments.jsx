@@ -103,7 +103,7 @@ export default function MyCommitments({ ctx }) {
         <button className="tab" aria-pressed={tab === 'waiting'} onClick={() => setTab('waiting')}>Waiting on ({mine.waiting.length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => setTab('rocks')}>My {labels.rock.many.toLowerCase()} ({mine.rocks.filter(isOpen).length})</button>
         <button className="tab" aria-pressed={tab === 'issues'} onClick={() => setTab('issues')}>{labels.issue.many} I own ({openIssues})</button>
-        <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ seed: { kind: 'commitment' } })}>New {C.one.toLowerCase()}</button>
+        <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ seed: { kind: 'commitment' } })}>+ {C.one}</button>
       </div>
 
       {tab === 'owe' && record && <RecordBadges record={record} labels={labels} open={showHonored} onHonored={() => setShowHonored((v) => !v)} />}

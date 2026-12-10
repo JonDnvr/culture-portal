@@ -1394,7 +1394,16 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .rate10{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .livenow{margin:0 0 14px}
 .livenowrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--flag);border-radius:6px;padding:8px 12px;margin-bottom:6px}
-@media (max-width:760px){.livebody{grid-template-columns:1fr}.liveagenda{border-right:0;border-bottom:1px solid var(--line);max-height:38vh}}
+.mainhandle{display:none}
+@media (max-width:760px){
+  /* Phone: the agenda on top, the block in the bottom half (drag its bar to resize), its title and clock kept in view. */
+  .livebody{display:flex;flex-direction:column}
+  .liveagenda{flex:1 1 auto;min-height:0;border-right:0;border-bottom:1px solid var(--line);max-height:none}
+  .livemain{flex:0 0 var(--mainh,50%);height:var(--mainh,50%);min-height:0;padding-top:0;position:relative}
+  .mainhandle{display:block;position:sticky;top:0;z-index:3;height:14px;margin:0 -22px;background:var(--paper);cursor:ns-resize;touch-action:none}
+  .mainhandle::after{content:"";display:block;width:44px;height:4px;border-radius:2px;background:var(--line);margin:5px auto 0}
+  .liveblockhead{position:sticky;top:14px;z-index:2;background:var(--paper);padding:6px 0;border-bottom:1px solid var(--line)}
+}
 .modalnote{display:flex;align-items:flex-start;gap:8px;margin-right:auto;flex:1 1 260px;font-family:"Archivo";font-size:13px;color:var(--flag);border:1px solid var(--flag);border-radius:4px;padding:6px 10px}
 .modalnote span{flex:1}
 .bfull{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
@@ -1475,3 +1484,20 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .checkoption input{width:16px;height:16px;margin-top:2px;flex:0 0 auto;accent-color:var(--accent)}
 /* The one empty state: what goes here, then the next step. */
 .emptyact{margin-top:10px}
+/* The head of an opened item: blank row, back + where you are + buttons, then the title underlined. */
+.itemhead{margin-top:22px}
+.itemnav{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.itemnavl{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.itemmarker{font-family:"Archivo";font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.itemacts{margin:0}
+.itemtitle{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:26px;font-weight:500;margin:14px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.itemtitle .itempills{font-size:12px}
+.tnrow{display:inline-flex;align-items:center;gap:6px}
+.itemtitle .pencil{margin-left:-4px}
+.rsvpbox{align-items:center}
+/* The recap reads smaller: each section a step down. */
+.recap .recordwho{font-size:19px}
+.recap .recordbehavior{font-size:19px}
+.recap .recorddesc,.recap .sessionrun,.recap .recordpanel{font-size:14px}
+.recap h3{font-size:17px}
+.recapsec{margin-top:14px}

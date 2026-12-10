@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Avatar, Tag, useToast, confirmAction, BackLink, CheckOption } from '../components/ui.jsx';
+import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { FileEditor } from '../components/records.jsx';
@@ -11,7 +11,7 @@ import { ItemDialog, ItemList } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
-  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam
+  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam
 } from '../lib/api.js';
 
 const fmt = fmtDay;
@@ -56,6 +56,13 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const canManage = !!team && (ctx.canEdit || team.created_by === ctx.userId);
   const canAdd = !!team && (ctx.canLead || team.created_by === ctx.userId);
   const canPost = !!me || ctx.canEdit;
+  const [adding, setAdding] = useState(false);
+  // Delete for good, only once archived, for admins and up.
+  const removeTeam = async () => {
+    const how = await confirmDelete({ name: team.name, canArchive: false, body: 'Its notices and items stay with the organization; Value awards given to the team come off its wall.' });
+    if (how !== 'delete') return;
+    try { await deleteTeam(team.id); toast(`${team.name} is deleted.`); await ctx.refreshTeams(); onBack(); } catch (e) { toast(e.message); }
+  };
   const exec = !!ctx.org.execute_enabled;
 
   // Files and who has read each notice; opening the page marks yours read.
@@ -96,23 +103,24 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
 
   return (
     <section className="teampage">
-      <BackLink onClick={onBack}>Back to all teams</BackLink>
-      <div className="dateline" style={{ marginTop: 10 }}>
-        Team · started {fmt(team.created_at)}{team.created_by ? ` by ${nameOf(team.created_by)}` : ''} · {team.private ? 'private' : 'open to join'}
-      </div>
-      <div className="detailhead">
-        <h2 className="teamtitle">{team.name}{team.archived && <> <Tag type="warn">Archived</Tag></>}</h2>
-        <div className="btnrow" style={{ marginTop: 0 }}>
+      <ItemHead back={onBack} backLabel="Back to all teams" marker="Teams · Team"
+        title={<>{team.name}{canManage && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label="Edit the team's name and description" onClick={() => setModal({ kind: 'edit' })}><Pencil /></button>}</>}
+        pills={<>
+          <Tag type="plain">{team.private ? 'Private' : 'Open to join'}</Tag>
+          {team.archived && <Tag type="warn">Archived</Tag>}
+        </>}
+        actions={<>
+          {(canPost || ctx.canLead) && onStartNow && !team.archived && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
+          {!ctx.isSuper && !me && !team.private && !team.archived && (
+            <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
+          )}
+          {canManage && !team.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'archive' })}>Archive</button>}
           {team.archived && ctx.canEdit && (
             <button className="btn ghost small" disabled={busy} onClick={() => run(() => updateTeam(team.id, { archived: false }), `${team.name} is restored.`)}>Restore</button>
           )}
-          {(canPost || ctx.canLead) && onStartNow && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
-          {!ctx.isSuper && !me && !team.private && (
-            <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, team.id, ctx.userId), `You joined ${team.name}.`)}>Join</button>
-          )}
-          {canManage && <button className="btn ghost small" onClick={() => setModal({ kind: 'archive' })}>Archive</button>}
-        </div>
-      </div>
+          {team.archived && ctx.canEdit && <button className="btn ghost small danger" disabled={busy} onClick={removeTeam}>Delete</button>}
+        </>} />
+      <p className="meta">Started {fmt(team.created_at)}{team.created_by ? ` by ${nameOf(team.created_by)}` : ''}</p>
       {team.purpose && <p className="lede">{team.purpose}</p>}
       <div className="people teamfaces" aria-label={`On ${team.name}`}>
         {current.map((m) => {
@@ -189,7 +197,17 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
 
       <div className="two teamcols">
         <div>
-          <div className="sectionhead" style={{ marginTop: 18 }}><h3>People ({current.length})</h3></div>
+          <div className="sectionhead" style={{ marginTop: 18 }}>
+            <h3>People ({current.length})</h3>
+            {canAdd && <span className="note"><button type="button" className="capadd" aria-pressed={adding} onClick={() => setAdding(!adding)}>+ People</button></span>}
+          </div>
+          {canAdd && adding && (
+            <div className="addpeoplehead" style={{ marginBottom: 8 }}>
+              <PersonPicker ctx={ctx} exclude={new Set(current.map((m) => m.user_id))} onPick={(p) => run(() => addToTeam(ctx.org.id, team.id, p.user_id), `${p.display_name} is on ${team.name} now. They'll see it on their name badge.`)}
+                disabled={busy} autoFocus placeholder="Find someone to add…" label={`Find someone to add to ${team.name}`} />
+              <button type="button" className="btn ghost small" onClick={() => setAdding(false)}>Done</button>
+            </div>
+          )}
           <div className="rowlist">
             {current.map((m) => {
               const p = ctx.people.find((x) => x.user_id === m.user_id);
@@ -210,12 +228,6 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
               );
             })}
           </div>
-          {canAdd && (
-            <div style={{ marginTop: 8 }}>
-              <AddPeople ctx={ctx} team={team} onTeam={new Set(current.map((m) => m.user_id))} busy={busy}
-                onAdd={(p) => run(() => addToTeam(ctx.org.id, team.id, p.user_id), `${p.display_name} is on ${team.name} now. They'll see it on their name badge.`)} />
-            </div>
-          )}
           {past.length > 0 && <p className="meta" style={{ marginTop: 8 }}>Before: {past.map((m) => `${nameOf(m.user_id)} (${fmt(m.joined_on)} to ${fmt(m.left_on)})`).join(', ')}</p>}
         </div>
         <div>
@@ -232,6 +244,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         <NoticeForm ctx={ctx} team={team} notice={modal.notice} existing={modal.files ?? []} toast={toast}
           onClose={() => setModal(null)} onDone={async () => { setModal(null); await refreshNotices(); }} />
       )}
+      {modal?.kind === 'edit' && <TeamEdit team={team} toast={toast} onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); }} />}
       {modal?.kind === 'archive' && <TeamArchive ctx={ctx} team={team} openCount={items.length} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); await ctx.refreshItems(); onBack(); }} />}
       {openItem && (
@@ -287,7 +300,7 @@ export function TeamEdit({ team, toast, onClose, onDone }) {
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy || !f.name.trim()}>Save</button></>}>
       <label className="fl" htmlFor="te-name">Name</label>
       <input id="te-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <label className="fl" htmlFor="te-purpose">Why it exists, in a line</label>
+      <label className="fl" htmlFor="te-purpose">A brief description: why it exists</label>
       <input id="te-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
       <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
     </Modal>

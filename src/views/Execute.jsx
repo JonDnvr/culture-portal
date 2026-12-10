@@ -80,7 +80,7 @@ export default function Execute({ ctx }) {
     const kind = { themes: 'theme', measures: 'measure', rocks: 'rock' }[tab] ?? tab;
     if (['theme', 'measure'].includes(kind) && !canStrategy) return null;
     const seed = kind === 'rock' ? { kind, level: 'org', version_id: qv?.id, due_on: quarter.end } : { kind, level: 'org' };
-    return <button className="btn small" style={{ marginLeft: 'auto' }} onClick={() => newItem(seed)}>New {labels[kind].one.toLowerCase()}</button>;
+    return <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => newItem(seed)}>+ {labels[kind].one}</button>;
   };
 
   // "+ Create ritual": a new ritual whose filter is this list, as it is set now.
