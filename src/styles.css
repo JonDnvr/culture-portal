@@ -1501,3 +1501,15 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .recap .recorddesc,.recap .sessionrun,.recap .recordpanel{font-size:14px}
 .recap h3{font-size:17px}
 .recapsec{margin-top:14px}
+/* A tab's own buttons: on the line under the tabs, at the far right, no title or rule (as Execute's tabs). */
+.tabactions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+@media (max-width:540px){
+  /* Section and block titles stay on the left with their buttons and notes on the right, on one line. */
+  .sectionhead{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+  .sectionhead h2,.sectionhead h3{text-align:left;min-width:0}
+  .sectionhead .note{text-align:right;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* Filters: search on its own line, then two dropdowns to a row, never one under another. */
+  .tablefilters{flex-wrap:wrap}
+  .tablefilters input[type=search].field.inline{width:100%;flex:1 1 100%}
+  .tablefilters select.field.inline{width:auto;flex:1 1 calc(50% - 6px);max-width:calc(50% - 3px);min-width:0}
+}

@@ -47,10 +47,7 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
   if (opened) return <RhythmPage ctx={ctx} r={opened} backLabel={backLabel} autoRun={only?.run ?? null} onBack={() => { setOpenId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
   return (
     <section>
-      <div className="sectionhead">
-        <h2>Rhythms</h2>
-        <span className="note">{ctx.canLead && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}</span>
-      </div>
+      {ctx.canLead && <div className="tabactions"><button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button></div>}
       <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => { setOpenId(id); window.scrollTo(0, 0); }}
         empty={`No rhythms yet.${ctx.canLead ? ' + Rhythm sets one up from any system.' : ''}`} />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}

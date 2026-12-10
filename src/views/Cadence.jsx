@@ -126,9 +126,6 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
   }
   return (
     <section>
-      <div className="sectionhead">
-        <h2>Playbook</h2>
-      </div>
       <FilterBar term={ctx.term} values={ctx.values} behaviors={ctx.behaviors}
         value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
         categories={ctx.showCats ? ctx.categories : null} category={fl.category} setCategory={fl.setCategory}
@@ -206,18 +203,13 @@ function TeamsTab({ ctx, only, onShowAll }) {
   return (
     <>
       <section>
-        <div className="sectionhead">
-          <h2>Teams</h2>
-          <span className="note">
-            {!ctx.isSuper && (
-              <span className="teamacts">
-                <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
-                <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
-                <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
-              </span>
-            )}
-          </span>
-        </div>
+        {!ctx.isSuper && (
+          <div className="tabactions">
+            <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
+            <button className="btn ghost small" onClick={() => ctx.openTeams('join')}>Join a team</button>
+            <button className="btn ghost small" onClick={() => ctx.openTeams()}>Your teams</button>
+          </div>
+        )}
         {all.length > 0 && (
           <ListBar q={tq} setQ={setTq} placeholder="Search teams: a name, a person"
             shows={[{ label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
@@ -462,7 +454,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           {!teamId && (
             <div className="sectionhead" style={{ marginTop: coming.length ? 22 : 0 }}>
               <h2>{allComing.length ? 'Past' : 'Sessions'}</h2>
-              <span className="note">Every ritual and system run. Open one for its recap.</span>
+              <span className="note">Every ritual and system run.</span>
             </div>
           )}
           <div className="rowlist">
