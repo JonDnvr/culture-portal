@@ -127,6 +127,23 @@ export function heldStreak(r, sessions) {
   return n;
 }
 
+/**
+ * How often a rhythm was held lately: of its last `n` dates up to today (today
+ * only once held), how many were held, with a mark per date, oldest first,
+ * and the unit its schedule counts in (week, month, quarter, day).
+ */
+export function heldOf(r, sessions, n = 8) {
+  const unit = { daily: 'day', weekdays: 'day', weekly: 'week', biweekly: 'week', monthly: 'month', quarterly: 'quarter' }[r?.repeats] ?? 'week';
+  if (!r || r.repeats === 'none') return { count: 0, of: 0, marks: [], unit };
+  const today = todayISO();
+  const held = new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id && s.status !== 'open'
+    && !(s.async_invited && (s.async_responded ?? 0) * 2 < s.async_invited)).map(sessionDay));
+  const from = r.starts_on ?? addDays(today, -400);
+  const dates = occurrences(r, from, today).filter((d) => d < today || held.has(d)).slice(-n);
+  const marks = dates.map((d) => held.has(d));
+  return { count: marks.filter(Boolean).length, of: marks.length, marks, unit };
+}
+
 /** Who scribes next: a fixed person, the facilitator, or the next attendee in turn. */
 export function nextScribe(r, sessions) {
   if (r.scribe === 'fixed') return r.scribe_id ?? null;

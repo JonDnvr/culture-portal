@@ -4,7 +4,8 @@ import {
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
 } from '../lib/api.js';
-import { pad, NumList, Tag, BNum, Modal, Avatar, findPerson, useToast, confirmAction } from '../components/ui.jsx';
+import { pad, NumList, Tag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead } from '../components/ui.jsx';
+import { goLive, AsyncStart } from './LiveSession.jsx';
 import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
@@ -71,27 +72,21 @@ export default function Behavior({ ctx, id }) {
 
   return (
     <>
-      <div className="dateline">
-        <button className="btn ghost small" onClick={() => goto('clarity')}>Back to Name</button>
-      </div>
-      <div className="detailhead">
-        <div><h1 className="pagetitle"><BNum n={b.number} /> {b.title}</h1></div>
-        {canEdit && (
-          <div className="btnrow" style={{ marginTop: 0 }}>
-            <button className="btn small" onClick={() => setModal({ kind: 'editBehavior' })}>Edit {term.one}</button>
-            <button className="btn ghost small" onClick={drop}>Delete</button>
-          </div>
-        )}
-      </div>
-      <div className="tagrow">
-        {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
-        {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-        {held.length
-          ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
-          : <Tag type="warn">No system</Tag>}
-        {held.length === 1 && <Tag type="warn">Thin support</Tag>}
-        {b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
-      </div>
+      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}`}
+        title={<><BNum n={b.number} /> {b.title}</>}
+        pills={<>
+          {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+          {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
+          {held.length
+            ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
+            : <Tag type="warn">No system</Tag>}
+          {held.length === 1 && <Tag type="warn">Thin support</Tag>}
+          {b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
+        </>}
+        actions={canEdit && <>
+          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}>Edit</button>
+          <button className="btn ghost small danger" onClick={drop}>Delete</button>
+        </>} />
       <p className="lede">{b.description}</p>
 
       <div className="badgerow">
@@ -152,19 +147,10 @@ export default function Behavior({ ctx, id }) {
                     : <Tag type="ritual">Used here only</Tag>}
               </div>
               <div className="btnrow">
-                {r.practice
-                  ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', r })}>Run It Here</button>
-                  : canEdit
-                    ? <button className="btn ghost small" onClick={() => setModal({ kind: 'writePractice', r })}>Write the practice</button>
-                    : <button className="btn ghost small" disabled>No practice written</button>}
-                {canEdit && (
-                  <>
-                    <button className="btn ghost small" onClick={() => setModal({ kind: 'editRitual', r })}>Edit</button>
-                    {!r.applies_to_all && (
-                      <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>
-                    )}
-                  </>
-                )}
+                {ctx.canLead && !r.archived && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
+                {ctx.canLead && !r.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
+                <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
+                {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
                 <p className="meta" style={{ marginTop: 8 }}>
@@ -194,7 +180,9 @@ export default function Behavior({ ctx, id }) {
               ))}
             </p>
             <div className="btnrow">
-              <button className="btn ghost small" onClick={() => setModal({ kind: 'runHeld', s })}>Run It Here</button>
+              {ctx.canLead && !s.archived && <button className="btn small" onClick={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))}>Start Live</button>}
+              {ctx.canLead && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+              <button className="btn ghost small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Systems, Edit agenda puts a ritual on a system.</div>}
@@ -266,6 +254,7 @@ export default function Behavior({ ctx, id }) {
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
       </section>
 
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (
         <BehaviorForm behavior={b} values={values} categories={categories} toast={toast} wide term={term}
           title={`Edit ${term.one}`}

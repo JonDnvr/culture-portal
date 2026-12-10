@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, useToast } from './ui.jsx';
+import { Modal, useToast, Pencil } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
@@ -488,11 +488,3 @@ export function Owner8({ ctx, id }) {
   return <span className="owner8" title={n}>{n.length > 8 ? n.slice(0, 8) : n}</span>;
 }
 
-/** A small pencil, for renaming. */
-function Pencil() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
-    </svg>
-  );
-}

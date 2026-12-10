@@ -62,6 +62,7 @@ const IterationPage = detailPage('IterationPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
@@ -77,10 +78,13 @@ function ShareHost({ ctx }) {
   const toast = useToast();
   useEffect(() => {
     const on = (e) => setOpen(e.detail);
+    const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
     window.addEventListener('cp-share', on);
-    return () => window.removeEventListener('cp-share', on);
+    window.addEventListener('cp-issue-close', close);
+    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); };
   }, []);
   if (!open) return null;
+  if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
@@ -91,7 +95,7 @@ const EDITORS = ['admin', 'champion', 'owner'];
 // The working sections: the rail on a wide screen, a bar along the bottom
 // on a phone. `short` is the phone label.
 const NAV = [
-  { id: 'home', label: 'Home', short: 'Home', sub: 'This week', roles: ALL_ROLES },
+  { id: 'home', label: 'Home', short: 'Home', sub: 'About us', roles: ALL_ROLES },
   { id: 'clarity', label: 'Name', short: 'Name', sub: (t) => `The ${t.many}`, roles: ALL_ROLES },
   { id: 'cadence', label: 'Practice', short: 'Practice', sub: 'Creating rhythm', roles: ALL_ROLES },
   { id: 'execute', label: 'Execute', short: 'Execute', sub: 'Work, results', roles: ALL_ROLES },
@@ -568,7 +572,7 @@ function App() {
       {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
       <Suspense fallback={null}>
         {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
-        {liveId && <LiveSession key={liveId} ctx={ctx} iterationId={liveId} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
+        {(liveId || liveAt?.draft) && <LiveSession key={liveId ?? liveAt.draft.started_at} ctx={ctx} iterationId={liveId} draftRun={liveId ? null : liveAt?.draft} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
       </Suspense>
       {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
@@ -592,8 +596,9 @@ function LiveNow({ ctx, onJoin }) {
     Promise.all(overdue.split(',').map((id) => closeAsync(id).catch(() => {}))).then(() => ctx.refreshActivity?.());
   }, [overdue]);
   // Live for 12 hours at most; an async run while it's open.
+  // An unfinished Run It Here stays until it's finished or discarded.
   const live = (ctx.activity?.iterations ?? []).filter((it) => (it.status === 'live'
-    && Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000) || (it.status === 'open' && new Date(it.async_until) > new Date()));
+    && (it.live_here || Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000)) || (it.status === 'open' && new Date(it.async_until) > new Date()));
   // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
   const mine = live.filter((it) => liveForMe(ctx, it));
   if (!mine.length) return null;
@@ -604,12 +609,12 @@ function LiveNow({ ctx, onJoin }) {
     <div className="livenow">
       {mine.map((it) => (
         <div key={it.id} className="livenowrow">
-          <span className="livedot">{it.status === 'open' ? 'Open now' : 'Live now'}</span>
+          <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
           <b>{nameOf(it)}</b>
           <span className="meta">{it.status === 'open'
             ? `answer by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
-          <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : 'Join'}</button>
+          <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>
         </div>
       ))}
     </div>
@@ -707,12 +712,15 @@ function useBackGuard(active, navRef) {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         return;
       }
+      // A page's own "← Back to …" link is where Back goes.
+      const link = document.querySelector('.backlink');
+      if (link) { link.click(); return; }
       const nav = navRef.current;
       if (nav && (nav.depth > 0 || nav.view !== 'home')) { nav.back(); return; }
       const ok = await confirmAction({
         title: 'Leave the culture portal?',
-        body: 'Going back from here leaves the portal. You stay signed in.',
-        action: 'Leave', danger: false
+        body: "The browser's Back button would take you out of the portal from here. To move around inside it, use the menu, or the ← Back to … link at the top of a page. You stay signed in either way.",
+        action: 'Leave the portal', danger: false
       });
       if (!ok) return;
       leaving = true;

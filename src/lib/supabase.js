@@ -445,12 +445,13 @@ export async function listSessionPeople(iterationId) {
 /* ------------------------------------------------------------------ live mode */
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
-export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null }) {
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null }) {
   const { data: { user } } = await supabase.auth.getUser();
   const now = new Date().toISOString();
+  const began = startedAt ?? now;
   const { data, error } = await supabase.from('iterations').insert({
     org_id: orgId, system_category_id: systemId, ritual_id: ritualId, rhythm_id: rhythmId, scheduled_for: scheduledFor,
-    team_id: teamId, held_at: now, started_at: now, block_started_at: now, status: 'live', is_draft: false,
+    team_id: teamId, held_at: began, started_at: began, block_started_at: now, status: 'live', is_draft: false,
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds,
     // Run It Here: the same screen, seen only by whoever runs it and whoever they invite.
@@ -1801,6 +1802,13 @@ export async function markNoticesRead(itemIds) {
 }
 
 /** Archive a team; its open items go to the org ('org'), another team ('team'), or stay ('keep'). */
+/** Delete an archived team for good (admins and up). Its notices and items stay with the org; team awards go with it. */
+export async function deleteTeam(teamId) {
+  const { data, error } = await supabase.from('teams').delete().eq('id', teamId).eq('archived', true).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Only an archived team can be deleted, by an admin.');
+}
+
 export async function archiveTeam(teamId, move = 'keep', toTeamId = null) {
   const { data, error } = await supabase.rpc('archive_team', { p_team: teamId, p_move: move, p_to: toTeamId });
   if (error) throw new Error(error.message);

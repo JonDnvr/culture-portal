@@ -503,6 +503,36 @@ export function CheckOption({ on, set, children, disabled = false }) {
   );
 }
 
+/**
+ * The head of every opened item (a ritual, system, rhythm, team, session or
+ * fundamental): a blank row under the tabs, then the way back and where you
+ * are ("Playbook · Ritual") with the item's buttons on the right, then its
+ * title with its pills, lightly underlined. Content starts below.
+ */
+/** A small pencil, for renaming and editing in place. */
+export function Pencil() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
+    </svg>
+  );
+}
+
+export function ItemHead({ back, backLabel, marker, actions = null, title, pills = null }) {
+  return (
+    <div className="itemhead">
+      <div className="itemnav">
+        <span className="itemnavl">
+          <BackLink onClick={back}>{backLabel}</BackLink>
+          {marker && <span className="itemmarker">{marker}</span>}
+        </span>
+        {actions && <span className="btnrow itemacts">{actions}</span>}
+      </div>
+      <h2 className="itemtitle">{title}{pills && <span className="tagrow itempills">{pills}</span>}</h2>
+    </div>
+  );
+}
+
 export function BackLink({ onClick, children }) {
   return <button type="button" className="backlink" onClick={onClick}><span aria-hidden="true">←</span> {children}</button>;
 }
