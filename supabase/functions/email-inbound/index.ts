@@ -234,7 +234,7 @@ async function milesRead(text: string, rituals: Row[], items: Row[], org: Row, t
   const m = await modelFor(admin, 'reply');
   const t = today();
   const kinds = ['commitment', 'issue', 'rock'].map((k) => `${k} (called "${labelOf(org, k)}" / "${labelOf(org, k, true)}" here); states: ${Object.keys(STATES[k]).join(', ')}`).join('\n');
-  const list = rituals.map((r) => `${r.n}. ${r.name} [${r.key === 'check_in' ? `check-in; fields: ${r.prompts.join(' | ')}` : r.key === 'wrap_up' ? 'rating 1 to 10 and what would make it better' : r.items ? 'about their own items: changes only' : 'answer in their words'}]`).join('\n');
+  const list = rituals.map((r) => `${r.n}. ${r.name} [${r.key === 'check_in' ? `check-in; fields: ${r.prompts.join(' | ')}` : r.key === 'wrap_up' ? 'rating 1 to 10 and what would make it better' : r.items ? 'about their own items: changes, plus any leftover comment' : 'answer in their words'}]`).join('\n');
   const mine = items.length
     ? items.map((i) => `${i.ref}: ${i.kind} "${i.title}", state ${i.state}${i.due_on ? `, due ${i.due_on}` : ''}${i.priority ? `, priority ${({ 1: 'H', 2: 'M', 3: 'L' } as Row)[i.priority]}` : ''}`).join('\n')
     : '(none open)';
@@ -244,7 +244,7 @@ async function milesRead(text: string, rituals: Row[], items: Row[], org: Row, t
     'Section numbers are optional: decide which ritual each part belongs to by what it says, and give that ritual\'s number as "n".',
     'Check-in rituals: split their words across the listed fields, in their own words; if it does not divide, put all of it under the first field.',
     'Rituals marked "answer in their words": put their words in "text", trimmed of greetings and sign-offs. Never invent or summarize.',
-    'Rituals about their own items: turn what they ask into "updates" and "new_items" only; do not repeat the request as text.',
+    'Rituals about their own items: turn what they ask into "updates" and "new_items". "text" for these is only for words that are not a change you made: context, a comment, or a request you could not turn into a change. Never repeat a request you turned into a change; most often there is no text.',
     'Updates: use a ref from MY ITEMS. "All my open issues" (or similar) means one update for every matching item. When they mean one item but more than one could match and they did not say which, change none of them and add a not_done entry asking which, naming the candidates. If only one item of that kind is open, it is that one.',
     'States must be one of the listed states for that kind: closing or resolving an issue is "solved"; finishing an action item is "done"; "working on it" is "working".',
     `New items: the title is their own words with only the request removed: "add one that says this was added by email" gives "This was added by email"; "add an issue that I need to have X" gives "I need to have X". Keep their wording otherwise; never shorten or rephrase it. If no date is given, due_on is one week from today (${plusDays(t, 7)}). priority H, M or L only if they said; issues default to M.`,
@@ -303,7 +303,7 @@ async function applyReply(inbound: Row, tok: Row, it: Row, org: Row, rituals: Ro
   // Words: a check-in's fields, or an answer; none for rituals about items.
   for (const a of read.answers) {
     const r = rituals.find((x) => x.n === a.n);
-    if (!r || r.key === 'wrap_up' || (r.items && read.how === 'miles')) continue;
+    if (!r || r.key === 'wrap_up') continue;
     const text = r.key === 'check_in' && a.fields && Object.keys(a.fields).length
       ? r.prompts.filter((p: string) => a.fields![p]).map((p: string) => `${p}: ${a.fields![p]}`).concat(Object.keys(a.fields).filter((k) => !r.prompts.includes(k)).map((k) => `${k}: ${a.fields![k]}`)).join('\n')
       : a.text;
@@ -315,7 +315,7 @@ async function applyReply(inbound: Row, tok: Row, it: Row, org: Row, rituals: Ro
     const said = r.key === 'check_in' && a.fields && Object.keys(a.fields).length
       ? Object.entries(a.fields).map(([k, v]) => `${k}: “${short(v, 70)}”`).join(' · ')
       : `“${short(text.replace(/\n/g, ' · '))}”`;
-    await keep({ kind: 'answer', ritual: r, label: `${had ? 'Replaced your' : 'Saved your'} ${r.key === 'check_in' ? 'check-in' : 'answer'}: ${said}`, before: had ?? null, after: { answer: text } });
+    await keep({ kind: 'answer', ritual: r, label: `${had ? 'Replaced your' : 'Saved your'} ${r.key === 'check_in' ? 'check-in' : 'comments'}: ${said}`, before: had ?? null, after: { answer: text } });
   }
 
   // Changes to their own items.

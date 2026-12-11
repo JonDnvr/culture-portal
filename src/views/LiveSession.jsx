@@ -146,6 +146,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const [answers, setAnswers] = useState([]);     // async: everyone's answers, by ritual
   const [draft, setDraft] = useState({});         // async: yours, by ritual, until saved
   const [emailLog, setEmailLog] = useState({ changes: [], mails: [] }); // async: what your emailed replies changed
+  const [gone, setGone] = useState(false);       // the link's session was deleted
+  // While a session is open, Miles's panel sits beside it rather than under it.
+  useEffect(() => { document.body.classList.add('in-session'); return () => document.body.classList.remove('in-session'); }, []);
   const loadAnswers = () => (idRef.current ? Promise.all([
     listAnswers(idRef.current).then(setAnswers).catch(() => {}),
     listMyEmailChanges(idRef.current).then(setEmailLog).catch(() => {})
@@ -166,8 +169,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     let live = true;
     let stop = () => {};
     (async () => {
-      const row = await getLiveSession(iterationId);
+      const row = await getLiveSession(iterationId).catch(() => null);
       if (!live) return;
+      if (!row) { setGone(true); return; }
       setIt(row);
       if (row?.status === 'live' && !ctx.isSuper && !row.live_here) {
         const late = Date.now() - new Date(row.started_at).getTime() > 5 * 60000;
@@ -348,6 +352,14 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try { const id = isHere ? await ensureRow() : it.id; await rateSession(id, mine.rating, mine.comment); toast('Thanks. Your rating is in.'); await loadRoom(); } catch (e) { setRateErr(e.message); }
   };
 
+  if (!it && gone) {
+    return (
+      <div className="liveoverlay"><div className="livewrap">
+        <p>That session isn't there any more. It may have been deleted.</p>
+        <button className="btn" onClick={onClose}>Back to the portal</button>
+      </div></div>
+    );
+  }
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
 
   const title = rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
@@ -368,6 +380,11 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           ))}
           <span className="meta">{isAsync ? `${answered.size} of ${invited.length || answered.size} responded` : `${inRoom.length} here`}</span>
         </span>
+        {ctx.openMiles && (
+          <button type="button" className="btn ghost small livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session">
+            <img className="milesmark" src="/miles.webp" alt="" /> Miles
+          </button>
+        )}
         <button className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
       </div>
 
@@ -461,25 +478,28 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 initial={isAsync ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
-              {isAsync && (
-                <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
-                  onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
-              )}
               {isAsync && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;
+                const checkIn = filterOf(ctx, block.ritual).key === 'check_in';
                 return (
                   <div className="asyncanswer">
-                    <label className="fl" htmlFor="as-answer">Your answer</label>
-                    <textarea id="as-answer" rows={4} value={val} onChange={(e) => setDraft((d) => ({ ...d, [block.ritual_id]: e.target.value }))}
-                      placeholder="What you'd say if you were in the room" />
+                    {!checkIn && (
+                      <>
+                        <label className="fl" htmlFor="as-answer">Comments</label>
+                        <textarea id="as-answer" rows={4} value={val} onChange={(e) => setDraft((d) => ({ ...d, [block.ritual_id]: e.target.value }))}
+                          placeholder="Anything you'd say about this if you were in the room" />
+                      </>
+                    )}
                     <div className="btnrow">
-                      <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : 'Save my answer'}</button>
+                      <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : checkIn ? 'Save my check-in' : 'Save my comments'}</button>
                     </div>
+                    <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
+                      onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
                     {all.length > 0 && (
                       <>
-                        <div className="partlabel" style={{ marginTop: 12 }}>Answers so far ({all.length})</div>
+                        <div className="partlabel" style={{ marginTop: 12 }}>{checkIn ? 'Check-ins' : 'Comments'} so far ({all.length})</div>
                         <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>{a.via === 'email' && <span className="meta"> · by email</span>}: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
                       </>
                     )}
@@ -731,21 +751,19 @@ function EmailLog({ log, ritualId, first, toast, onUndone }) {
     <div className="emaillog">
       {byMail.map(({ mail, changes }) => (
         <div key={mail?.id ?? changes[0].inbound_id} className="emaillogentry">
-          <div className="partlabel">By email{mail ? ` · ${fmtDayTime(mail.received_at)}` : ''} · Miles</div>
-          <ul className="plainlist">
-            {changes.map((c) => (
-              <li key={c.id} className={c.undone_at ? 'undone' : ''}>
-                {c.label}
-                {c.undone_at ? <span className="meta"> · undone</span> : <> · <button type="button" className="xlink" onClick={() => undo(c)}>Undo</button></>}
-              </li>
-            ))}
-          </ul>
+          <div className="fl">By email{mail ? ` · ${fmtDayTime(mail.received_at)}` : ''} · Miles</div>
+          {changes.map((c) => (
+            <div key={c.id} className={`meta histline${c.undone_at ? ' undone' : ''}`}>
+              {c.label}
+              {c.undone_at ? ' · undone' : <> · <button type="button" className="xlink" onClick={() => undo(c)}>Undo</button></>}
+            </div>
+          ))}
           {mail?.body && (
             <>
               <button type="button" className="xlink" aria-expanded={seen === mail.id} onClick={() => setSeen(seen === mail.id ? null : mail.id)}>
                 {seen === mail.id ? 'Hide what you wrote ▴' : 'See what you wrote ▾'}
               </button>
-              {seen === mail.id && <div className="emailbody">{mail.body}</div>}
+              {seen === mail.id && <div className="meta emailbody">{mail.body}</div>}
             </>
           )}
         </div>
