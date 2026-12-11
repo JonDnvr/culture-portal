@@ -46,6 +46,8 @@ create table if not exists inbound_emails (
   reason      text,
   received_at timestamptz not null default now()
 );
+-- The receiving server's sender checks, as it reported them.
+alter table inbound_emails add column if not exists checks text;
 create index if not exists inbound_emails_org on inbound_emails (org_id, received_at desc);
 alter table inbound_emails enable row level security;
 

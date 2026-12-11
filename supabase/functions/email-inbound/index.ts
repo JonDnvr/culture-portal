@@ -103,7 +103,14 @@ function written(mail: Row) {
 /** Drops a closing like "Thanks," or the person's own name from the end. */
 function unsigned(t: string, name: string | null) {
   const names = String(name ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-  const lines = t.split('\n');
+  let lines = t.split('\n');
+  // A closing ("Thanks," "Best,") on its own line near the end, or a signature starting with their full name: cut there.
+  const full = names.join(' ');
+  const cut = lines.findIndex((l, i) => {
+    const x = l.trim().toLowerCase();
+    return lines.length - i <= 25 && (/^(thanks|thank you|thx|best|cheers|regards|best regards|kind regards|warmly|sincerely)[,.!]?$/.test(x) || (full.length > 3 && x.startsWith(full) && x.length > full.length + 2));
+  });
+  if (cut > 0) lines = lines.slice(0, cut);
   while (lines.length) {
     const l = lines[lines.length - 1].trim().replace(/[,.!]+$/, '').replace(/^[-–—~]+\s*/, '').toLowerCase();
     const short = l.split(/\s+/).length <= 3;
@@ -156,10 +163,17 @@ function plainRead(text: string, rituals: Row[]): Read | null {
     for (const m of rest.matchAll(re)) marks.push({ at: m.index! + m[1].length, len: m[0].length - m[1].length, n: r.n });
   }
   marks.sort((a, b) => a.at - b.at);
+  // A mail client's own numbered list often reads "1." on every item as text: take them in order.
+  const nums = marks.map((m) => m.n);
+  if (nums.length > 1 && nums.some((n, i) => i && n <= nums[i - 1])) {
+    const first = Math.min(...nums);
+    marks.forEach((m, i) => { m.n = first + i; });
+    if (marks.some((m) => !rituals.some((r) => r.n === m.n))) return null;
+  }
   if (marks.length) {
     if (rest.slice(0, marks[0].at).trim()) return null; // words before the first number: leave it to Miles
     marks.forEach((m, i) => {
-      const body = rest.slice(m.at + m.len, i + 1 < marks.length ? marks[i + 1].at : undefined).trim();
+      const body = rest.slice(m.at + m.len, i + 1 < marks.length ? marks[i + 1].at : undefined).trim().replace(/^[\s.,;:\-–]+/, '').trim();
       if (!body) return;
       if (rateable && m.n === rateable.n) {
         const k = body.match(/^(10|[1-9])\b(?:\s*(?:\/|out of)\s*10)?[\s.,:;\-]*/);
@@ -322,7 +336,8 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const fromAddr = String(mail.from?.address ?? '').toLowerCase();
   const to = (envTo || (mail.to ?? []).map((t: Row) => t.address).find((a: string) => a?.includes('+')) || '').toLowerCase();
   const token = to.match(/^[^+@]+\+([a-z2-9]{16})@/)?.[1] ?? null;
-  const base = { from_addr: fromAddr, to_addr: to, subject: String(mail.subject ?? '').slice(0, 500), message_id: mail.messageId ?? null, token };
+  const checks = (header(mail, 'arc-authentication-results')[0] ?? header(mail, 'authentication-results')[0] ?? '').slice(0, 1000) || null;
+  const base = { from_addr: fromAddr, to_addr: to, subject: String(mail.subject ?? '').slice(0, 500), message_id: mail.messageId ?? null, token, checks };
 
   if (base.message_id) {
     const { data: seen } = await admin.from('inbound_emails').select('id').eq('message_id', base.message_id).maybeSingle();
