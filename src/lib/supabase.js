@@ -488,7 +488,7 @@ export async function startAsync(orgId, { systemId = null, ritualId = null, rhyt
 
 /** Every answer in a session, and yours to save while it's open. */
 export async function listAnswers(iterationId) {
-  const { data, error } = await supabase.from('session_answers').select('ritual_id, user_id, answer, answered_at').eq('iteration_id', iterationId).order('answered_at');
+  const { data, error } = await supabase.from('session_answers').select('ritual_id, user_id, answer, answered_at, via').eq('iteration_id', iterationId).order('answered_at');
   if (error) throw error;
   return data;
 }
@@ -496,7 +496,7 @@ export async function listAnswers(iterationId) {
 export async function saveAnswer(iterationId, ritualId, answer) {
   const { data: { user } } = await supabase.auth.getUser();
   const q = answer.trim()
-    ? supabase.from('session_answers').upsert({ iteration_id: iterationId, ritual_id: ritualId, user_id: user.id, answer: answer.trim(), answered_at: new Date().toISOString() }, { onConflict: 'iteration_id,ritual_id,user_id' })
+    ? supabase.from('session_answers').upsert({ iteration_id: iterationId, ritual_id: ritualId, user_id: user.id, answer: answer.trim(), answered_at: new Date().toISOString(), via: null }, { onConflict: 'iteration_id,ritual_id,user_id' })
     : supabase.from('session_answers').delete().eq('iteration_id', iterationId).eq('ritual_id', ritualId).eq('user_id', user.id);
   const { error } = await q;
   if (error) throw error;
@@ -1229,6 +1229,24 @@ export async function getMyAsyncEmails() {
 export async function setAsyncEmails(on) {
   const { error } = await supabase.rpc('set_my_async_emails', { p_on: !!on });
   if (error) throw error;
+}
+
+/** Replying to an email to answer: on unless turned off. */
+export async function getMyEmailReplies() {
+  const { data } = await supabase.auth.getUser();
+  const { data: rows } = await supabase.from('memberships').select('email_replies')
+    .eq('user_id', data?.user?.id ?? '').limit(1);
+  return rows?.[0]?.email_replies !== false;
+}
+
+export async function setEmailReplies(on) {
+  const { error } = await supabase.rpc('set_my_email_replies', { p_on: !!on });
+  if (error) throw error;
+}
+
+/** An Undo link from a reply's email: needs no sign-in, the link is the key. */
+export async function undoEmailChange(id) {
+  return invokeFunction('email-inbound', { undo: id });
 }
 
 /** Everyone in the org with an address, their teams, and whether they take async emails. */

@@ -471,7 +471,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                     {all.length > 0 && (
                       <>
                         <div className="partlabel" style={{ marginTop: 12 }}>Answers so far ({all.length})</div>
-                        <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
+                        <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>{a.via === 'email' && <span className="meta"> · by email</span>}: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
                       </>
                     )}
                   </div>

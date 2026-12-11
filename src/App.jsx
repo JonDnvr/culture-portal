@@ -25,7 +25,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -155,6 +155,35 @@ const PENDING_OPEN = (() => {
   try { return new URLSearchParams(window.location.search).get('open'); } catch { return null; }
 })();
 let openHandled = false;
+
+// An Undo link from the email Miles sends after reading a reply: ?undo=<id>.
+const UNDO_ID = (() => {
+  try { return new URLSearchParams(window.location.search).get('undo'); } catch { return null; }
+})();
+
+/** Undoes one change a reply made, signed in or not, and says what happened. */
+function UndoPage({ id }) {
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    undoEmailChange(id).then(setRes).catch((e) => setRes({ ok: false, message: e.message }));
+  }, [id]);
+  const home = () => { window.location.href = res?.open || window.location.pathname; };
+  return (
+    <div className="undopage">
+      <div className="undocard">
+        <p className="sublabel">Culture Portal · Undo</p>
+        {!res ? <h2>Undoing…</h2> : (
+          <>
+            <h2>{res.ok ? res.message : 'Not undone'}</h2>
+            {res.label && <p className="meta">{res.ok ? 'You undid: ' : 'The change: '}{res.label}</p>}
+            {!res.ok && <p>{res.message}</p>}
+            <div className="btnrow"><button className="btn" onClick={home}>Open it in the portal</button></div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function OpenLink({ ctx }) {
   useEffect(() => {
@@ -359,6 +388,7 @@ function App() {
     }));
   }, [org]);
 
+  if (UNDO_ID) return <UndoPage id={UNDO_ID} />;
   if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
     <Suspense fallback={null}><SetNewPassword onDone={() => {
@@ -807,19 +837,21 @@ function EmailPrefs({ onClose }) {
   const [on, setOn] = useState(null);
   const [meet, setMeet] = useState(null);
   const [own, setOwn] = useState(null);
+  const [reply, setReply] = useState(null);
   const toast = useToast();
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
     getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
     getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
+    getMyEmailReplies().then(setReply).catch(() => setReply(true));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
       </Switch>
@@ -828,6 +860,9 @@ function EmailPrefs({ onClose }) {
       </Switch>
       <Switch on={own} set={setOwn} title="Sessions to answer">
         A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.
+      </Switch>
+      <Switch on={reply} set={setReply} title="Answer by replying">
+        Reply to a session's email and Miles saves your answers, then emails you what it saved, each with an Undo link.
       </Switch>
       <p className="meta">
         Off stops that group. Emails about your account, such as a password reset, still

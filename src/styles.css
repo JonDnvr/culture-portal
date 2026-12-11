@@ -1448,6 +1448,9 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .sendrow{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:6px}
 .mailpreview{margin:10px 0}
 .mailpreview iframe{width:100%;height:340px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:4px}
+.undopage{min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px;background:var(--paper)}
+.undocard{max-width:520px;width:100%;background:var(--card);border-top:4px solid var(--brass,#9C7A3C);padding:26px 30px}
+.undocard h2{margin:6px 0 10px}
 .asyncanswer{margin:14px 0 6px}
 .asyncanswer textarea{width:100%}
 /* Who an email goes to: one pop-up shape for stories, recognition, awards and async runs. */
