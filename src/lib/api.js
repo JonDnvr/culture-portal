@@ -142,6 +142,7 @@ export const getMyAsyncEmails = (...a) => impl.getMyAsyncEmails(...a);
 export const getMyEmailReplies = (...a) => impl.getMyEmailReplies(...a);
 export const setEmailReplies = (...a) => impl.setEmailReplies(...a);
 export const undoEmailChange = (...a) => impl.undoEmailChange(...a);
+export const listMyEmailChanges = (...a) => impl.listMyEmailChanges(...a);
 export const setAsyncEmails = (...a) => impl.setAsyncEmails(...a);
 export const listAsyncEmails = (...a) => impl.listAsyncEmails(...a);
 export const listRhythmSends = (...a) => impl.listRhythmSends(...a);

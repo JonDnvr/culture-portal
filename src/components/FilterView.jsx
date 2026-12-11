@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { plainText } from '../lib/format.js';
 import { BNum, useToast } from './ui.jsx';
@@ -57,7 +57,7 @@ export function PracticeStrip({ ritual, whole = false }) {
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
  * a rating) goes to onNotes as text, so it is saved with the run.
  */
-export default function RitualScreen({ ctx, ritual, onNotes, people = null, behaviorId = null, onBehavior = null, live = null, added = [], onRate = null }) {
+export default function RitualScreen({ ctx, ritual, onNotes, initial = null, people = null, behaviorId = null, onBehavior = null, live = null, added = [], onRate = null }) {
   const f = filterOf(ctx, ritual);
   return (
     <div className="ritualscreen">
@@ -65,21 +65,21 @@ export default function RitualScreen({ ctx, ritual, onNotes, people = null, beha
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
-          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} people={people} behaviorId={behaviorId} onBehavior={onBehavior} live={live} added={added} onRate={onRate} />
+          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} initial={initial} people={people} behaviorId={behaviorId} onBehavior={onBehavior} live={live} added={added} onRate={onRate} />
         </div>
       )}
     </div>
   );
 }
 
-function FilterBody({ ctx, f, ritual, onNotes, people, behaviorId, onBehavior, live, added, onRate }) {
+function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBehavior, live, added, onRate }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
   }
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
-  if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} />;
+  if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <ItemList ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
   if (key === 'wrap_up') return <RateRecap ctx={ctx} st={st} onNotes={onNotes} live={live} added={added} onRate={onRate} />;
@@ -174,9 +174,24 @@ function Awards({ ctx }) {
   );
 }
 
-function CheckIn({ prompts, onNotes }) {
-  const [a, setA] = useState({});
+/** "Yesterday: …\nToday: …" back into each prompt's box; words under no prompt go in the first. */
+function splitCheckIn(text, prompts) {
+  const out = {};
+  let at = prompts[0];
+  for (const line of String(text ?? '').split('\n')) {
+    const p = prompts.find((x) => line.toLowerCase().startsWith(`${x.toLowerCase()}:`));
+    if (p) { at = p; out[p] = line.slice(p.length + 1).trim(); } else if (line.trim()) out[at] = out[at] ? `${out[at]}\n${line}` : line;
+  }
+  return out;
+}
+
+function CheckIn({ prompts, onNotes, initial = null }) {
+  const [a, setA] = useState(() => splitCheckIn(initial, prompts));
+  const touched = useRef(false);
+  // A saved answer (typed here or sent by email) fills the boxes, until you start typing.
+  useEffect(() => { if (!touched.current && initial != null) setA(splitCheckIn(initial, prompts)); }, [initial]);
   const set = (p, v) => {
+    touched.current = true;
     const next = { ...a, [p]: v };
     setA(next);
     onNotes?.(prompts.filter((x) => (next[x] ?? '').trim()).map((x) => `${x}: ${next[x].trim()}`).join('\n'));
@@ -188,7 +203,7 @@ function CheckIn({ prompts, onNotes }) {
           <textarea rows={2} value={a[p] ?? ''} onChange={(e) => set(p, e.target.value)} />
         </label>
       ))}
-      <p className="meta">Answers are saved with this run. By email, each person will answer their own once rhythms are on.</p>
+      <p className="meta">Answers are saved with this run.</p>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N, Empty, CheckOption } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, listItemEvents } from '../lib/api.js';
+import { saveItem, deleteItem, listItemEvents, undoEmailChange } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -105,7 +105,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   const L = labels[f.kind];
 
-  useEffect(() => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); }, []);
+  const loadEvents = () => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); };
+  useEffect(loadEvents, []);
   const [histOpen, setHistOpen] = useState(false);
 
   const themes = (strategy?.themes ?? []).filter((t) => t.active);
@@ -353,7 +354,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         return (
           <div className="history">
             <div className="fl">History</div>
-            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}
+            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} />)}
             {newest.length > 1 && (
               <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
                 {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
@@ -366,11 +367,19 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   );
 }
 
-export function HistoryLine({ ctx, e }) {
+export function HistoryLine({ ctx, e, onUndone = null }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // A change Miles made from someone's emailed reply can be undone right here.
+  async function undo() {
+    setBusy(true);
+    try { const r = await undoEmailChange(e.change_id); showToast(r.ok ? 'Undone.' : r.message); onUndone?.(); }
+    catch (err) { showToast(err.message); }
+    setBusy(false);
+  }
   const who = personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
-  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email' : '';
+  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : '';
   const text = {
     created: 'created it',
     state: `changed it from ${e.from_val} to ${e.to_val}`,
@@ -383,7 +392,7 @@ export function HistoryLine({ ctx, e }) {
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
-  return <div className="meta histline">{when} · {who} {text}{via}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
+  return <div className="meta histline">{when} · {who} {text}{via}{e.via === 'email' && e.change_id && e.kind !== 'created' && <> · <button type="button" className="xlink" disabled={busy} onClick={undo}>Undo</button></>}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */

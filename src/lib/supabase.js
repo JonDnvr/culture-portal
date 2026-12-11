@@ -1244,6 +1244,16 @@ export async function setEmailReplies(on) {
   if (error) throw error;
 }
 
+/** What your emailed replies to a session changed, oldest first, with what each email said. */
+export async function listMyEmailChanges(iterationId) {
+  const { data, error } = await supabase.from('email_changes').select('id, inbound_id, kind, label, ritual_id, item_id, created_at, undone_at')
+    .eq('iteration_id', iterationId).order('created_at');
+  if (error) throw error;
+  const ids = [...new Set((data ?? []).map((c) => c.inbound_id))];
+  const { data: mails } = ids.length ? await supabase.from('inbound_emails').select('id, body, subject, received_at').in('id', ids) : { data: [] };
+  return { changes: data ?? [], mails: mails ?? [] };
+}
+
 /** An Undo link from a reply's email: needs no sign-in, the link is the key. */
 export async function undoEmailChange(id) {
   return invokeFunction('email-inbound', { undo: id });

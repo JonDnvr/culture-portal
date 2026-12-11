@@ -378,7 +378,7 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
   const mails = await Promise.all(people.map(async (p) => {
     const replyTo = await replyAddress(it, org, p);
     const byReply = replyTo
-      ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email.</b> ${answerable > 1 ? `Start each answer with its number (1, 2, …) and Miles saves each one as yours` : 'Miles saves what you write as your answer'}${rateable ? ', add “Rating: 8” to rate it,' : ''} and write “done” when you've finished. You get an email back listing what was saved, with an Undo link for each.</p>`
+      ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words; numbers are optional. Miles saves your answers${rateable ? ' and rating' : ''} and updates your own items as you ask: mark one working or done, close them, add a new one. Write “done” when you've finished. You get an email back listing every change, each with Undo and Edit.</p>`
       : '';
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
