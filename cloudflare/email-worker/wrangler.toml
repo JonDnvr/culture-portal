@@ -1,0 +1,8 @@
+name = "culture-portal-email"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+PROD_URL = "https://scypggscxntpaakdjelr.supabase.co/functions/v1/email-inbound"
+STAGING_URL = "https://yajykcudrtjanrinkwws.supabase.co/functions/v1/email-inbound"

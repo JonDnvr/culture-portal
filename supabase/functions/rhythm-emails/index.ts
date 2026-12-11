@@ -27,6 +27,9 @@ const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'Culture Portal <culture@example.com>';
 const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? '').replace(/\/+$/, '');
 const TZ = 'America/Denver';
+// Replies by email (R9.5): reply+<token>@dudleywinston.com; staging uses its own prefix.
+const REPLY_DOMAIN = Deno.env.get('REPLY_DOMAIN') ?? '';
+const REPLY_PREFIX = Deno.env.get('REPLY_PREFIX') ?? 'reply';
 const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 
 const cors = {
@@ -241,7 +244,7 @@ async function asyncIds(it: Row) {
 
 /** Members who get async emails: an address, active, and async emails left on. */
 async function asyncMembers(orgId: string, ids: string[] | null, emails: string[] | null = null) {
-  let q = admin.from('memberships').select('user_id, display_name, email, async_emails, inactive').eq('org_id', orgId);
+  let q = admin.from('memberships').select('user_id, display_name, email, async_emails, email_replies, inactive').eq('org_id', orgId);
   if (ids) q = q.in('user_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
   const { data } = await q;
   const want = emails ? new Set(emails.map((e) => e.toLowerCase())) : null;
@@ -294,7 +297,7 @@ const firstPara = (s: string | null) => {
 };
 
 /** One ritual's part of one person's async email: what it asks of them, with their own items, and links straight to it. */
-function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row) {
+function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row, n = 0) {
   const one = (k: string) => org.item_labels?.[k]?.[0] || ({ rock: 'Rock', issue: 'Issue', commitment: 'Commitment' } as Row)[k] || k;
   const many = (k: string) => org.item_labels?.[k]?.[1] || `${one(k)}s`;
   const go = link(`async:${it.id}:${ritual.id}`);
@@ -327,7 +330,23 @@ function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row) {
   const buttons = MILES_KINDS.has(key)
     ? `${button('Update with Miles', miles)}${button('Open it', go, true)}`
     : button(key === 'wrap_up' ? 'Rate it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
-  return `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${esc(ritual.name)}</h3>${body}<p>${buttons}</p>`;
+  return `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${n ? `${n}. ` : ''}${esc(ritual.name)}</h3>${body}<p>${buttons}</p>`;
+}
+
+const B32 = 'abcdefghijkmnpqrstuvwxyz23456789';
+/** A person's own reply address for an async run, or null when replies by email are off for them. */
+async function replyAddress(it: Row, org: Row, p: Row) {
+  if (!REPLY_DOMAIN || org.email_replies_enabled === false || p.email_replies === false) return null;
+  const until = new Date(new Date(it.async_until ?? Date.now()).getTime() + 3 * 86400000).toISOString();
+  const { data: had } = await admin.from('reply_tokens').select('id').eq('kind', 'async').eq('iteration_id', it.id).eq('user_id', p.user_id).maybeSingle();
+  let id = had?.id;
+  if (id) await admin.from('reply_tokens').update({ expires_at: until }).eq('id', id);
+  else {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => B32[b % 32]).join('');
+    const { error } = await admin.from('reply_tokens').insert({ id, org_id: org.id, user_id: p.user_id, kind: 'async', iteration_id: it.id, expires_at: until });
+    if (error) { console.error(error); return null; }
+  }
+  return `${REPLY_PREFIX}+${id}@${REPLY_DOMAIN}`;
 }
 
 /**
@@ -354,21 +373,28 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
   const owned = await ownedBy(org.id, people.map((p) => p.user_id));
   const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
   const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
-  const mails = people.map((p) => {
+  const answerable = rituals.filter((r) => r.key !== 'wrap_up').length;
+  const rateable = rituals.some((r) => r.key === 'wrap_up');
+  const mails = await Promise.all(people.map(async (p) => {
+    const replyTo = await replyAddress(it, org, p);
+    const byReply = replyTo
+      ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email.</b> ${answerable > 1 ? `Start each answer with its number (1, 2, …) and Miles saves each one as yours` : 'Miles saves what you write as your answer'}${rateable ? ', add “Rating: 8” to rate it,' : ''} and write “done” when you've finished. You get an email back listing what was saved, with an Undo link for each.</p>`
+      : '';
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${reminder ? `<b>${esc(name)}</b> is still open for you` : `${esc(by)} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
       `<p>${button(reminder ? 'Answer now' : 'Start answering', link(`async:${it.id}`))}</p>` +
-      rituals.map((r) => asyncBlock(it, org, r, owned[p.user_id])).join('') +
+      byReply +
+      rituals.map((r, i) => asyncBlock(it, org, r, owned[p.user_id], replyTo ? i + 1 : 0)).join('') +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46;margin-top:18px">Each link opens the portal right at that ritual. Update with Miles opens Miles there too: tell it what changed, and it proposes the updates for you to save. When you've answered, press I'm done.</p>`;
     const subject = reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`;
-    const m = mailFor(org, { name }, p, [{ subject, title: name ?? 'Session', html }], false, sender?.email ?? null);
+    const m = mailFor(org, { name }, p, [{ subject, title: name ?? 'Session', html }], false, replyTo ?? sender?.email ?? null);
     // Its own opt-out, not meeting emails.
     m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
       `You get this because ${esc(org.name)} asked for your answers to ${esc(name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
     m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${org.name} asked for your answers to ${name}. Email preferences turns these emails off: ${link('emailprefs')}`);
     return m;
-  });
+  }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
   return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
 }
