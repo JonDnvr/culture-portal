@@ -10,7 +10,7 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -145,7 +145,11 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const [rateErr, setRateErr] = useState(null);   // stays beside the button until the next try
   const [answers, setAnswers] = useState([]);     // async: everyone's answers, by ritual
   const [draft, setDraft] = useState({});         // async: yours, by ritual, until saved
-  const loadAnswers = () => (idRef.current ? listAnswers(idRef.current).then(setAnswers).catch(() => {}) : null);
+  const [emailLog, setEmailLog] = useState({ changes: [], mails: [] }); // async: what your emailed replies changed
+  const loadAnswers = () => (idRef.current ? Promise.all([
+    listAnswers(idRef.current).then(setAnswers).catch(() => {}),
+    listMyEmailChanges(idRef.current).then(setEmailLog).catch(() => {})
+  ]) : null);
   const itemsTimer = useRef(null);
 
   const loadRoom = async () => {
@@ -389,7 +393,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   onClick={() => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id))}>
                   <span className="n">{i + 1}</span>
                   <span className="nm">{b.ritual.name}{b.added && <span className="meta"> · added</span>}</span>
-                  <span className="mins">{isAsync ? (answers.some((a) => a.ritual_id === b.ritual_id && a.user_id === ctx.userId) ? '✓' : '') : b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
+                  <span className="mins">{isAsync ? (answers.some((a) => a.ritual_id === b.ritual_id && a.user_id === ctx.userId) || emailLog.changes.some((c) => c.ritual_id === b.ritual_id && !c.undone_at) ? '✓' : '') : b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
                 </button>
                 {isLead && !ended && !isAsync && <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button>}
               </li>
@@ -454,8 +458,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               </div>
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={isAsync ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
+                initial={isAsync ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
+              {isAsync && (
+                <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
+                  onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
+              )}
               {isAsync && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
@@ -698,5 +707,49 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * What your emailed replies did to this ritual, as a log rather than an
+ * answer box: when each email came, every change it made with Undo, and what
+ * you wrote. Changes tied to no ritual (marked done, items) show under the first.
+ */
+function EmailLog({ log, ritualId, first, toast, onUndone }) {
+  const [seen, setSeen] = useState(null);
+  const mine = log.changes.filter((c) => c.ritual_id === ritualId || (first && !c.ritual_id));
+  if (!mine.length) return null;
+  const byMail = [...new Set(mine.map((c) => c.inbound_id))].map((id) => ({ mail: log.mails.find((m) => m.id === id), changes: mine.filter((c) => c.inbound_id === id) }));
+  const undo = async (c) => {
+    try {
+      const r = await undoEmailChange(c.id);
+      toast(r.ok ? 'Undone.' : r.message);
+      onUndone();
+    } catch (e) { toast(e.message); }
+  };
+  return (
+    <div className="emaillog">
+      {byMail.map(({ mail, changes }) => (
+        <div key={mail?.id ?? changes[0].inbound_id} className="emaillogentry">
+          <div className="partlabel">By email{mail ? ` · ${fmtDayTime(mail.received_at)}` : ''} · Miles</div>
+          <ul className="plainlist">
+            {changes.map((c) => (
+              <li key={c.id} className={c.undone_at ? 'undone' : ''}>
+                {c.label}
+                {c.undone_at ? <span className="meta"> · undone</span> : <> · <button type="button" className="xlink" onClick={() => undo(c)}>Undo</button></>}
+              </li>
+            ))}
+          </ul>
+          {mail?.body && (
+            <>
+              <button type="button" className="xlink" aria-expanded={seen === mail.id} onClick={() => setSeen(seen === mail.id ? null : mail.id)}>
+                {seen === mail.id ? 'Hide what you wrote ▴' : 'See what you wrote ▾'}
+              </button>
+              {seen === mail.id && <div className="emailbody">{mail.body}</div>}
+            </>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }

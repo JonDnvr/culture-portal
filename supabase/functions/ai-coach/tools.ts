@@ -143,7 +143,7 @@ export const TOOLS = [
       type: 'object', additionalProperties: false,
       properties: {
         item_ref: { type: 'string', description: 'The REF in [[i:REF]].' },
-        state: { type: 'string', enum: ['open', 'done', 'cancelled', 'dropped', 'solved'] },
+        state: { type: 'string', enum: ['open', 'working', 'done', 'cancelled', 'dropped', 'solved'], description: 'working: action items and issues being worked on.' },
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
         owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },

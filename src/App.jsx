@@ -63,6 +63,7 @@ const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
+const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
@@ -79,11 +80,19 @@ function ShareHost({ ctx }) {
   useEffect(() => {
     const on = (e) => setOpen(e.detail);
     const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
+    const item = (e) => setOpen({ kind: 'item', ...e.detail });
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
-    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); };
+    window.addEventListener('cp-item', item);
+    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); };
   }, []);
   if (!open) return null;
+  if (open.kind === 'item') {
+    const it = (ctx.items ?? []).find((x) => x.id === open.id);
+    if (!it) { setTimeout(() => { setOpen(null); toast("That item isn't there any more, or isn't one you can see."); }, 0); return null; }
+    return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
+      onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
+  }
   if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
@@ -200,6 +209,7 @@ function OpenLink({ ctx }) {
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
+    else if (kind === 'item' && id) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
     else if (kind === 'async' && id) ctx.openLive(id, a ? { ritualId: a, miles: b === 'miles' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
