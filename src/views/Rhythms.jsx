@@ -301,10 +301,23 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         })}
       </div>
 
-      <div className="sectionhead rhsec"><h3>Items raised ({raised.filter(isOpen).length} open)</h3></div>
+      <div className="sectionhead rhsec">
+        <h3>Items raised ({raised.filter(isOpen).length} open)</h3>
+        {/* New items tie to the last session, so they come up at the next one. */}
+        {ctx.canLead || r.people.some((p) => p.user_id === ctx.userId) ? (
+          <span className="note caprow">
+            {['issue', 'decision', 'commitment'].map((k) => (
+              <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: {
+                kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
+                level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null
+              } })}>+ {labels[k].one}</button>
+            ))}
+          </span>
+        ) : null}
+      </div>
       <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} empty="Nothing raised in its sessions yet." />
 
-      <div className="sectionhead rhsec"><h3>Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
+      <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
       {(pastShown.shown.length ? (
         <div className="rowlist">
           {pastShown.shown.map((it) => (
