@@ -1,0 +1,194 @@
+import React, { useEffect, useState } from 'react';
+import { Modal, useToast, Avatar } from './ui.jsx';
+import PersonPicker, { pickablePeople } from './PersonPicker.jsx';
+import { RichTextArea } from './RichText.jsx';
+import { IssueCloseDialog, labelsFor, personName } from './items.jsx';
+import { saveItem } from '../lib/execute.js';
+import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDecide, sendRhythmEmail, closeAsync } from '../lib/api.js';
+
+/**
+ * Decide Async (R10.2). Anyone can ask for written input on any item: the
+ * people asked comment by replying to the email or on the site. For an issue
+ * its owner decides, with the close prompts an issue already has, once the
+ * input is in; the issue then closes and everyone asked hears the decision.
+ */
+export const decideWord = (item) => (item?.kind === 'issue' ? 'Decide Async' : 'Ask for input');
+
+const atFive = (days) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(17, 0, 0, 0); return d; };
+const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const endOf = (date) => new Date(`${date}T17:00:00`).toISOString();
+
+/** Miles's prompts as lines to fill in: "Outcome wanted: what does good look like?" */
+const promptHtml = (prompts) => prompts.map((p) => {
+  const i = p.indexOf(':');
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return i > 0 && i < 40 ? `<p><b>${esc(p.slice(0, i))}:</b> <i>${esc(p.slice(i + 1).trim())}</i></p>` : `<p><i>${esc(p)}</i></p>`;
+}).join('');
+
+/** Emails it to the people asked and the owner. */
+async function emailIt(ctx, it, item, ids) {
+  const to = [...new Set([...ids, item.owner_id])].map((u) => (ctx.people ?? []).find((p) => p.user_id === u)?.email).filter(Boolean);
+  if (!to.length) return 0;
+  const r = await sendRhythmEmail({ asyncId: it.id, to });
+  return r?.sent ?? 0;
+}
+
+export function StartDecideAsync({ ctx, item, onClose }) {
+  const toast = useToast();
+  const labels = labelsFor(ctx.org);
+  const issue = item.kind === 'issue';
+  const [ids, setIds] = useState([]);
+  const [date, setDate] = useState(isoDate(atFive(3)));
+  const [body, setBody] = useState(item.body ?? '');
+  const [note, setNote] = useState('');
+  const [miles, setMiles] = useState(null);     // { busy } | { why } | { off }
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const owner = personName(ctx, item.owner_id) || 'its owner';
+  const add = (u) => setIds((xs) => (xs.includes(u) ? xs : [...xs, u]));
+
+  async function askMiles() {
+    setMiles({ busy: true });
+    try {
+      const r = await decidePrompts(item.id);
+      if (r.off) { setMiles({ off: true }); return; }
+      if (r.prompts?.length) setBody((b) => `${b ?? ''}${promptHtml(r.prompts)}`);
+      (r.people ?? []).forEach(add);
+      setMiles({ why: r.why, n: r.prompts?.length ?? 0 });
+    } catch (e) { setMiles(null); setErr(e.message); }
+  }
+
+  async function start() {
+    setErr('');
+    const asked = ids.filter((u) => u !== item.owner_id);
+    if (!asked.length) return setErr('Ask at least one person for their input.');
+    if (endOf(date) <= new Date().toISOString()) return setErr('Pick a date still to come.');
+    setBusy(true);
+    try {
+      let fallback = null;
+      if ((body ?? '') !== (item.body ?? '')) {
+        try { await saveItem(ctx.org.id, { id: item.id, body }); }
+        catch { fallback = body.replace(/<\/p>|<br>/g, '\n').replace(/<[^>]+>/g, '').trim(); }
+      }
+      const run = await startDecideAsync(ctx.org.id, { item: { ...item, body }, invited: asked, until: endOf(date), note: [note.trim(), fallback].filter(Boolean).join('\n\n') || null });
+      if (!(ctx.allRituals ?? ctx.rituals).some((r) => r.id === run.ritual_id)) await ctx.reload?.();
+      await ctx.refreshItems?.();
+      const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
+      toast(sent ? `Sent to ${sent}. ${issue ? `${owner} hears when all the input is in.` : ''}` : 'Started. Nobody could be emailed; share the link.');
+      onClose();
+      ctx.openLive?.(run.id);
+    } catch (e) { setErr(e.message); setBusy(false); }
+  }
+
+  const exclude = new Set([item.owner_id, ...ids]);
+  return (
+    <Modal title={`${decideWord(item)}: ${item.title}`} onClose={onClose} wide
+      footer={<>
+        {err && <span className="err">{err}</span>}
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={start} disabled={busy}>{busy ? 'Starting…' : `Ask ${ids.length || ''} for input`.replace('  ', ' ')}</button>
+      </>}>
+      <p className="meta">
+        {issue
+          ? <>The people you ask comment in writing, by replying to the email or here. When all the input is in, <b>{owner}</b>, who owns this {labels.issue.one.toLowerCase()}, gets an email to decide: the decision and action items, and it closes.</>
+          : <>The people you ask comment in writing, by replying to the email or here. <b>{owner}</b>, who owns it, gets an email when all the input is in.</>}
+      </p>
+
+      <div className="sectionhead" style={{ marginTop: 10 }}>
+        <label className="fl" style={{ margin: 0 }}>Write it up</label>
+        <span className="note"><button type="button" className="capadd" disabled={miles?.busy} onClick={askMiles}>
+          <img className="milesmini" src="/miles.webp" alt="" /> {miles?.busy ? 'Miles is reading…' : 'Prompts from Miles'}
+        </button></span>
+      </div>
+      <RichTextArea value={body} onChange={setBody} rows={6}
+        placeholder={issue ? 'The issue, the outcome wanted, the options and the one you prefer, and who or what it touches.' : 'What you want input on, and what has been tried or decided so far.'} />
+      {miles?.n > 0 && <p className="meta">Miles added {miles.n} prompt{miles.n === 1 ? '' : 's'} to fill in. Write over each in your own words.</p>}
+      {miles?.off && <p className="meta">Miles isn't available just now. Write it up in your own words.</p>}
+
+      <label className="fl">Who gives input</label>
+      {ids.length > 0 && (
+        <div className="pchips">
+          {ids.map((u) => (
+            <span key={u} className="pchip">
+              <Avatar person={(ctx.people ?? []).find((p) => p.user_id === u)} size={18} /> {personName(ctx, u)}
+              <button type="button" className="x" aria-label={`Remove ${personName(ctx, u)}`} onClick={() => setIds((xs) => xs.filter((x) => x !== u))}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      <PersonPicker ctx={ctx} people={pickablePeople(ctx)} exclude={exclude} onPick={(p) => add(p.user_id)} placeholder="Add someone…" label="Who gives input" />
+      {miles?.why && <p className="meta">Miles: {miles.why}</p>}
+
+      <div className="tworow" style={{ marginTop: 10 }}>
+        <div>
+          <label className="fl" htmlFor="da-date">Comments by</label>
+          <input id="da-date" type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <div>
+          <label className="fl" htmlFor="da-note">A note with the email, optional</label>
+          <input id="da-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why you're asking them" />
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * Decide: Miles's summary of the comments, then the issue's close prompts.
+ * Closing the issue closes the run and tells everyone asked.
+ */
+export function DecideDialog({ ctx, it, item, onDone }) {
+  const toast = useToast();
+  const [summary, setSummary] = useState(it.ai_summary ?? null);
+  const [loading, setLoading] = useState(!it.ai_summary);
+  useEffect(() => {
+    decideSummary(it.id).then((r) => setSummary(r.summary ?? null)).catch(() => {}).finally(() => setLoading(false));
+  }, [it.id]);
+  const intro = (
+    <>
+      <div className="decidesum">
+        <img className="milesmark" src="/miles.webp" alt="" />
+        <span>{summary ?? (loading ? 'Miles is reading the comments…' : 'No summary: Miles has nothing to read yet, or is not available.')}</span>
+      </div>
+      <p className="confirmbody">Say what was decided and add the action item that follows. The {labelsFor(ctx.org).issue.one.toLowerCase()} closes, and everyone asked gets the decision by email.</p>
+    </>
+  );
+  return (
+    <IssueCloseDialog ctx={ctx} item={item} state="solved" title={`Decide "${item.title}"`} intro={intro} cancel="Not yet"
+      onDone={async (ok) => {
+        if (!ok) return onDone(false);
+        try {
+          await saveItem(ctx.org.id, { id: item.id, state: 'solved' });
+          await closeAsync(it.id).catch(() => {});
+          const r = await sendDecided(it.id).catch(() => null);
+          await ctx.refreshItems?.();
+          toast(r?.sent ? `Decided. ${r.sent} ${r.sent === 1 ? 'person gets' : 'people get'} the decision by email.` : 'Decided.');
+          onDone(true);
+        } catch (e) { toast(e.message); onDone(false); }
+      }} />
+  );
+}
+
+/** Keep it open: ask the same people again, by a new date. */
+export function KeepOpenDialog({ ctx, it, item, onDone }) {
+  const toast = useToast();
+  const [date, setDate] = useState(isoDate(atFive(3)));
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await reopenDecide(it.id, endOf(date));
+      const sent = await emailIt(ctx, it, item, it.live_invites ?? []).catch(() => 0);
+      toast(`Open until ${date}.${sent ? ` Asked ${sent} again.` : ''}`);
+      onDone(true);
+    } catch (e) { toast(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title="Keep it open" onClose={() => onDone(false)}
+      footer={<><button className="btn ghost" onClick={() => onDone(false)}>Cancel</button><button className="btn" onClick={go} disabled={busy}>Ask again</button></>}>
+      <p className="confirmbody">Ask the same people again, with the comments so far kept. Add what's still open to the description first if it helps.</p>
+      <label className="fl" htmlFor="ko-date">Comments by</label>
+      <input id="ko-date" type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
+    </Modal>
+  );
+}

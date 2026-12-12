@@ -62,6 +62,7 @@ const IterationPage = detailPage('IterationPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
@@ -81,10 +82,12 @@ function ShareHost({ ctx }) {
     const on = (e) => setOpen(e.detail);
     const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
     const item = (e) => setOpen({ kind: 'item', ...e.detail });
+    const decide = (e) => setOpen({ kind: 'decide-async', ...e.detail });
+    window.addEventListener('cp-decide-async', decide);
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
-    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); };
+    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -93,6 +96,7 @@ function ShareHost({ ctx }) {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
   }
+  if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
@@ -211,7 +215,7 @@ function OpenLink({ ctx }) {
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     else if (kind === 'item' && id) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
-    else if (kind === 'async' && id) ctx.openLive(id, a ? { ritualId: a, miles: b === 'miles' } : null);
+    else if (kind === 'async' && id) ctx.openLive(id, a || b ? { ritualId: a || null, miles: b === 'miles', decide: b === 'decide' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
     else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {
       setRsvp(id, a, ctx.userId, b)

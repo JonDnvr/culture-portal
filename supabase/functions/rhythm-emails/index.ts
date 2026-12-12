@@ -235,6 +235,11 @@ const deadline = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: 
 
 /** Everyone an async run is for: its rhythm's or team's people, the invited, and whoever opened it. */
 async function asyncIds(it: Row) {
+  // A run about one item: the people asked, and its owner, who decides.
+  if (it.about_item_id) {
+    const { data: item } = await admin.from('items').select('owner_id').eq('id', it.about_item_id).maybeSingle();
+    return [...new Set([...(it.live_invites ?? []), item?.owner_id].filter(Boolean))] as string[];
+  }
   const date = it.scheduled_for ?? nowMountain().slice(0, 10);
   let ids: string[] = [];
   if (it.rhythm_id) {
@@ -361,6 +366,8 @@ async function replyAddress(it: Row, org: Row, p: Row) {
  */
 async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null } = {}) {
   const { reminder = false, to = null, note = null } = opts;
+  const about = await aboutOf(it);
+  if (about) return aboutMails(it, org, about, opts);
   const name = it.rhythm_id ? (await admin.from('rhythms').select('name').eq('id', it.rhythm_id).maybeSingle()).data?.name
     : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
       : (await admin.from('rituals').select('name').eq('id', it.ritual_id).maybeSingle()).data?.name;
@@ -410,6 +417,26 @@ async function asyncSweep(org: Row, preview: boolean) {
   for (const it of open ?? []) {
     if (!it.async_until) continue;
     const left = new Date(it.async_until).getTime() - Date.now();
+    if (it.about_item_id) {
+      // About one item: an issue waits for its owner to decide; anything else closes at the deadline.
+      const item = await aboutOf(it);
+      const shut = !item || ['done', 'cancelled', 'dropped', 'solved', 'carried'].includes(item.state);
+      if (shut || (left <= 0 && item?.kind !== 'issue')) {
+        if (left <= 0 && item && !it.async_all_in_at && !preview) { const r = await aboutReady(it.id, 'deadline').catch((e) => `${org.name}: ${e}`); if (r) out.push(r); }
+        if (!preview) { const { error } = await admin.rpc('close_async', { p_iteration: it.id }); if (error) console.error(error); }
+        out.push(`${org.name}: closed input on ${item?.title ?? 'an item'}`);
+      } else if (left <= 0) {
+        if (!it.async_all_in_at) {
+          if (preview) out.push(`${org.name}: would tell the owner of ${item!.title} to decide`);
+          else { const r = await aboutReady(it.id, 'deadline').catch((e) => `${org.name}: ${e}`); if (r) out.push(r); }
+        }
+      } else if (left < 30 * 3600000 && !it.async_reminded_at && !it.async_all_in_at && org.rhythm_emails_enabled) {
+        const { mails } = await asyncMails(it, org, { reminder: true });
+        if (!preview) { await deliver(mails); await admin.from('iterations').update({ async_reminded_at: new Date().toISOString() }).eq('id', it.id); }
+        out.push(`${org.name}: reminded ${mails.length} about input on ${item!.title}`);
+      }
+      continue;
+    }
     if (left <= 0) {
       if (!preview) { const { error } = await admin.rpc('close_async', { p_iteration: it.id }); if (error) console.error(error); }
       out.push(`${org.name}: closed an async run past its deadline`);
@@ -809,6 +836,169 @@ async function teamCards(org: Row, now: string, preview: boolean) {
   return out;
 }
 
+/* ------------------------------------------------------------ R10.2: Decide Async */
+
+const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal' };
+const kindWord = (org: Row, k: string) => org.item_labels?.[k]?.[0] || KIND_ONE[k] || 'Item';
+const plain = (h: string | null) => String(h ?? '').replace(/<(br|\/p|\/li|\/div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+
+/** The item an async run is about. */
+async function aboutOf(it: Row) {
+  if (!it?.about_item_id) return null;
+  const { data } = await admin.from('items').select('id, org_id, kind, title, body, state, owner_id, due_on, team_id').eq('id', it.about_item_id).maybeSingle();
+  return data;
+}
+const aboutName = (org: Row, item: Row) => (item.kind === 'issue' ? `Decide Async: ${item.title}` : `Input on ${kindWord(org, item.kind).toLowerCase()}: ${item.title}`);
+
+/** One email about an item, with its own reason at the foot. */
+function itemMail(org: Row, p: Row, name: string, subject: string, html: string, replyTo: string | null, why: string) {
+  const m = mailFor(org, { name }, p, [{ subject, title: name, html }], false, replyTo);
+  m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+    `You get this because ${esc(why)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
+  m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
+  return m;
+}
+
+const names = async (orgId: string, ids: string[]) => {
+  const { data } = ids.length ? await admin.from('memberships').select('user_id, display_name, email').eq('org_id', orgId).in('user_id', ids) : { data: [] };
+  return Object.fromEntries((data ?? []).map((m: Row) => [m.user_id, m.display_name || m.email || 'Someone'])) as Record<string, string>;
+};
+
+/** The ask: to everyone whose input is wanted, and a note to the owner. */
+async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null }) {
+  const { reminder = false, to = null, note = null } = opts;
+  let people = to ? await asyncMembers(org.id, null, to) : await asyncMembers(org.id, await asyncIds(it));
+  const optedOut = people.filter((p) => p.async_emails === false);
+  people = people.filter((p) => p.async_emails !== false);
+  if (reminder) {
+    const { data: a } = await admin.from('session_answers').select('user_id').eq('iteration_id', it.id);
+    const done = new Set((a ?? []).map((x: Row) => x.user_id));
+    people = people.filter((x) => !done.has(x.user_id) && x.user_id !== item.owner_id);
+  }
+  const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
+  const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
+  const decider = (await names(org.id, [item.owner_id].filter(Boolean)))[item.owner_id] ?? 'its owner';
+  const issue = item.kind === 'issue';
+  const kind = kindWord(org, item.kind).toLowerCase();
+  const name = aboutName(org, item);
+  const when = deadline(it.async_until);
+  const rid = (it.live_blocks ?? [])[0]?.ritual_id;
+  const open = link(`async:${it.id}${rid ? `:${rid}` : ''}`);
+  const mails = await Promise.all(people.map(async (p) => {
+    const mine = p.user_id === item.owner_id;
+    const replyTo = mine ? null : await replyAddress(it, org, p);
+    const intro = mine && !reminder
+      ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : 'You see everyone’s comments as they come in'}: you’ll get an email when it’s all in, or at the deadline, ${esc(when)}.`
+      : reminder ? `Your comments on <b>${esc(item.title)}</b> are still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
+        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Comments by ${esc(when)}.`;
+    const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
+      (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
+      `<p>${intro}</p>` +
+      `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : '<p><i>No description yet.</i></p>'}</div>` +
+      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words. Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
+      `<p>${button(mine && !reminder ? 'Open it' : 'Add my comments', open)}</p>`;
+    const subject = mine && !reminder ? name : reminder ? `Still wanted: your comments on ${item.title}` : `Your comments by ${when}: ${item.title}`;
+    return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
+  }));
+  const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
+  return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
+}
+
+/** Miles's summary of the comments, for the owner. */
+async function commentSummary(org: Row, item: Row, answers: Row[], who: Record<string, string>) {
+  if (!answers.length) return null;
+  return milesWrites(org.id, 'decide',
+    `You are Miles, helping the owner of a ${kindWord(org, item.kind).toLowerCase()} ${item.kind === 'issue' ? 'decide it' : 'take in what people said'}. Summarize everyone's comments in two to four short sentences: where people agree, each concern, and any open question. Name a person only where it helps the owner answer their concern. Don't recommend a decision. ${WRITE_RULES}`,
+    `${kindWord(org, item.kind).toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 4000) || '(none)'}\nCOMMENTS:\n${answers.map((a) => `- ${who[a.user_id] ?? 'Someone'}: ${String(a.answer).slice(0, 2000)}`).join('\n')}`, 400);
+}
+
+/**
+ * The owner's email when every comment asked for is in, or the deadline has
+ * passed: the comments, Miles's summary, and for an issue a Decide button.
+ * Sent once; Keep it open clears the mark for the next round.
+ */
+async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false) {
+  const { data: it } = await admin.from('iterations').select('*').eq('id', itId).maybeSingle();
+  if (!it || it.status !== 'open' || (it.async_all_in_at && !preview) || !it.about_item_id) return null;
+  const item = await aboutOf(it);
+  if (!item?.owner_id) return null;
+  const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
+  const asked = [...new Set((it.live_invites ?? []).filter((u: string) => u && u !== item.owner_id))] as string[];
+  const { data: answers } = await admin.from('session_answers').select('user_id, answer, via, answered_at').eq('iteration_id', it.id).order('answered_at');
+  const from = new Set((answers ?? []).map((a: Row) => a.user_id));
+  const allIn = asked.length > 0 && asked.every((u) => from.has(u));
+  if (why === 'all' && !allIn) return null;
+  if (!preview) {
+    const { data: claimed } = await admin.from('iterations').update({ async_all_in_at: new Date().toISOString() }).eq('id', it.id).is('async_all_in_at', null).select('id');
+    if (!claimed?.length) return null;
+  }
+  const [owner] = await asyncMembers(org.id, [item.owner_id]);
+  if (!owner?.email) return null;
+  const who = await names(org.id, [...from] as string[]);
+  const summary = (preview && it.ai_summary) || await commentSummary(org, item, answers ?? [], who).catch(() => null);
+  if (summary && !preview) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
+  const issue = item.kind === 'issue';
+  const rid = (it.live_blocks ?? [])[0]?.ritual_id;
+  const n = asked.filter((u) => from.has(u)).length;
+  const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
+    (summary ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Miles:</b> ${esc(summary)}</p>` : '') +
+    ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : '<p>No comments came in.</p>') +
+    (issue
+      ? `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
+      : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
+  const name = aboutName(org, item);
+  const mail = itemMail(org, owner, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, `you own ${item.title}`);
+  if (preview) return `${mail.subject}\n${mail.text}`;
+  // Not sent: unmark it, so the next morning's run tries again.
+  try { await deliver([mail]); } catch (e) { await admin.from('iterations').update({ async_all_in_at: null }).eq('id', it.id); throw e; }
+  return `${org.name}: told ${owner.display_name ?? 'the owner'} ${allIn ? 'all input is in' : 'the deadline passed'} on ${item.title}`;
+}
+
+/** After Decide: everyone asked, and whoever started it, gets the decision and its action items. */
+async function decidedMails(it: Row, item: Row, org: Row, by: string) {
+  const { data: kids } = await admin.from('items').select('kind, title, owner_id, due_on').eq('parent_id', item.id).in('kind', ['decision', 'commitment'])
+    .gte('created_at', it.started_at ?? it.held_at).order('created_at');
+  const ids = [...new Set([...(it.live_invites ?? []), it.recorded_by].filter((u: string) => u && u !== by))] as string[];
+  const people = await asyncMembers(org.id, ids);
+  const who = await names(org.id, [by, ...(kids ?? []).map((k: Row) => k.owner_id)].filter(Boolean));
+  const list = (kids ?? []).length
+    ? `<ul>${(kids ?? []).map((k: Row) => `<li><b>${esc(kindWord(org, k.kind))}</b> ${esc(k.title)}${k.kind === 'commitment' ? ` · ${esc(who[k.owner_id] ?? 'Someone')}${k.due_on ? ` · ${esc(k.due_on)}` : ''}` : ''}</li>`).join('')}</ul>`
+    : '<p>It closed without a written decision.</p>';
+  const name = aboutName(org, item);
+  return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
+    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
+    null, `you were asked for your input on ${item.title}`));
+}
+
+/** Miles's prompts for what a write-up is missing, and who to ask. */
+async function decidePromptsFor(org: Row, item: Row, me: string) {
+  const { data: ms } = await admin.from('memberships').select('user_id, display_name, role').eq('org_id', org.id).eq('inactive', false);
+  const { data: tm } = await admin.from('team_members').select('user_id, team_id, left_on').is('left_on', null);
+  const { data: teams } = await admin.from('teams').select('id, name').eq('org_id', org.id).eq('archived', false);
+  const { data: rocks } = await admin.from('items').select('owner_id, title').eq('org_id', org.id).eq('kind', 'rock').not('state', 'in', '(done,cancelled,dropped,solved,carried)').eq('archived', false).limit(200);
+  const tName = Object.fromEntries((teams ?? []).map((t: Row) => [t.id, t.name]));
+  const people = (ms ?? []).filter((m: Row) => m.user_id && m.user_id !== item.owner_id && m.user_id !== me).slice(0, 80).map((m: Row) => {
+    const ts = (tm ?? []).filter((x: Row) => x.user_id === m.user_id && tName[x.team_id]).map((x: Row) => tName[x.team_id]);
+    const rs = (rocks ?? []).filter((r: Row) => r.owner_id === m.user_id).slice(0, 3).map((r: Row) => r.title);
+    return `${m.user_id} | ${m.display_name ?? 'Someone'} | ${m.role ?? 'member'}${ts.length ? ` | teams: ${ts.join(', ')}` : ''}${rs.length ? ` | owns: ${rs.join('; ')}` : ''}`;
+  });
+  const kind = kindWord(org, item.kind).toLowerCase();
+  const text = await milesWrites(org.id, 'decide',
+    `You are Miles. Someone is asking for written input on a ${kind}${item.kind === 'issue' ? ' so its owner can decide it' : ''}. 1) Write up to four short prompts for what its description is missing, so the people asked can give useful input${item.kind === 'issue' ? ': the issue in a few sentences, the outcome wanted, the options with the preferred one marked, who or what it touches, and what it costs' : ': what input is wanted, and what has been tried or decided so far'}. Skip anything the description already covers. Each prompt is a short label and a question, like "Outcome wanted: what does good look like, and by when?". 2) From PEOPLE, pick up to six whose input is needed: those whose teams or work it touches. Use only ids from the list. ${WRITE_RULES} Reply with JSON only: {"prompts":["..."],"people":["id"],"why":"one sentence on who you picked"}`,
+    `${kind.toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 4000) || '(none)'}\nPEOPLE (id | name | role | teams | owns):\n${people.join('\n')}`, 600);
+  if (!text) return { prompts: [], people: [], why: null, off: true };
+  try {
+    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+    const ok = new Set((ms ?? []).map((m: Row) => m.user_id));
+    return {
+      prompts: (Array.isArray(j.prompts) ? j.prompts : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 4).map((x: string) => x.trim().slice(0, 240)),
+      people: (Array.isArray(j.people) ? j.people : []).filter((x: unknown) => typeof x === 'string' && ok.has(x)).slice(0, 6),
+      why: typeof j.why === 'string' ? j.why.slice(0, 300) : null
+    };
+  } catch { return { prompts: [], people: [], why: null, off: true }; }
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -848,6 +1038,26 @@ Deno.serve(async (req) => {
     const secret = Deno.env.get('RHYTHM_CRON_SECRET');
     if (!secret || cron !== secret) return new Response('Forbidden', { status: 403 });
     const body = await req.json().catch(() => ({}));
+    // Checks from the database only: Miles's prompts for an item, and the ask email for a run, made and not sent.
+    if (body.checkPrompts) {
+      const { data: item } = await admin.from('items').select('id, org_id, kind, title, body, owner_id').eq('id', body.checkPrompts).single();
+      const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
+      return json(await decidePromptsFor(org, item, ''));
+    }
+    if (body.checkDecided) {
+      const { data: it } = await admin.from('iterations').select('*').eq('id', body.checkDecided).single();
+      const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
+      const mails = await decidedMails(it, (await aboutOf(it))!, org, String(body.by));
+      return json({ mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) });
+    }
+    if (body.checkAsk) {
+      const { data: it } = await admin.from('iterations').select('*').eq('id', body.checkAsk).single();
+      const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
+      const { mails } = await asyncMails(it, org, { reminder: !!body.reminder });
+      return json({ mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, reply_to: m.reply_to ?? null, text: m.text })) });
+    }
+    // The last comment asked for just came in (a trigger on session_answers): tell the owner.
+    if (body.allIn) { try { return json({ sent: await aboutReady(String(body.allIn), 'all', !!body.preview) }); } catch (e) { console.error('allIn', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.
     if (body.teamCards && body.orgId) {
       const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
@@ -864,7 +1074,34 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideSummary, decided } = await req.json().catch(() => ({}));
+  if (decidePrompts) {
+    // Decide Async: Miles's prompts for the write-up, and who to ask. Only for an item the caller can see.
+    const { data: item } = await asUser.from('items').select('id, org_id, kind, title, body, owner_id').eq('id', decidePrompts).maybeSingle();
+    if (!item) return json({ error: "That item isn't one you can see." }, 404);
+    const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
+    return json(await decidePromptsFor(org, item, user.id));
+  }
+  if (decideSummary || decided) {
+    const id = String(decideSummary ?? decided);
+    const { data: seen } = await asUser.from('iterations').select('id').eq('id', id).maybeSingle();
+    if (!seen) return json({ error: "That isn't one you can see." }, 404);
+    const { data: it } = await admin.from('iterations').select('*').eq('id', id).single();
+    const item = await aboutOf(it);
+    if (!item) return json({ error: 'It is not about an item.' }, 400);
+    const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
+    if (decideSummary) {
+      const { data: answers } = await admin.from('session_answers').select('user_id, answer').eq('iteration_id', it.id).order('answered_at');
+      const summary = await commentSummary(org, item, answers ?? [], await names(org.id, (answers ?? []).map((a: Row) => a.user_id)));
+      if (summary) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
+      return json({ summary });
+    }
+    const { data: may } = await asUser.rpc('can_lead_session', { p_iteration: id });
+    if (!may && item.owner_id !== user.id) return json({ error: 'Only its owner sends the decision.' }, 403);
+    const mails = await decidedMails(it, item, org, user.id);
+    await deliver(mails);
+    return json({ sent: mails.length });
+  }
   if (cardFor) {
     // What the record says, on a team's page: last month's card, made now if it hasn't been.
     const { data: may } = await asUser.rpc('can_see_team', { p_team: cardFor });

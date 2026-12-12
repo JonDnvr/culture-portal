@@ -72,11 +72,29 @@ export default function RitualScreen({ ctx, ritual, onNotes, initial = null, peo
   );
 }
 
+/** Decide Async: the one item a run is about, with its write-up. */
+function AboutItem({ ctx, id }) {
+  const labels = labelsFor(ctx.org);
+  const item = id ? (ctx.items ?? []).find((x) => x.id === id) : null;
+  if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Run from an item: Decide Async on an issue, or Ask for input on anything else."}</p>;
+  return (
+    <div className="aboutitem">
+      <div className="meta">{labels[item.kind]?.one ?? 'Item'} · {personName(ctx, item.owner_id) || 'No owner'}{item.kind === 'issue' ? ' decides' : ' owns it'}{isOpen(item) ? '' : ' · closed'}</div>
+      <h3>{item.title}</h3>
+      {item.body ? <Rich text={item.body} /> : <p className="quiet">No description yet.</p>}
+      <div className="btnrow" style={{ marginTop: 8 }}>
+        <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } }))}>Open it</button>
+      </div>
+    </div>
+  );
+}
+
 function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBehavior, live, added, onRate }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
   }
+  if (key === 'decide_async') return <AboutItem ctx={ctx} id={live?.it?.about_item_id} />;
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;

@@ -3,7 +3,7 @@ import { grantAward, updateAwardGrant, lastEmailed } from '../lib/api.js';
 import { Modal, N, Avatar, Who, findPerson, useToast, Emailed } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import {
-  GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge
+  GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge, Lens
 } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail } from '../components/badgeDetails.jsx';
 import { PostForm, ShareRecord } from './Connection.jsx';
@@ -12,8 +12,10 @@ import { DraftsPanel } from './RecordEditor.jsx';
 import HomeBadges from './HomeBadges.jsx';
 import { Attachments } from './Details.jsx';
 import {
-  sessionRitualId, recentWeeks, botwStreak, cadenceOf, fullSet, cairnFor, gapClosed, weeklyEvents
+  sessionRitualId, recentWeeks, botwStreak, cadenceOf, fullSet, cairnFor, gapClosed, weeklyEvents,
+  executeAwards, PROMISE_MIN, PROMISE_PCT, ISSUES_MIN
 } from '../lib/gamify.js';
+import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 
 const fmt = (iso) => fmtDay(iso);
@@ -149,7 +151,9 @@ function MyWall({ ctx, setModal }) {
   const stars = activity.recognitions.filter((r) => r.recipient_user_id && r.recipient_user_id === userId);
   const given = activity.recognitions.filter((r) => r.author_id === userId);
   const full = behaviors.filter((b) => badges.fluency[b.id]?.full);
-  const nothing = !myGrants.length && !stars.length && !given.length && !full.length;
+  const ex = useMemo(() => executeAwards(ctx.items, { userId }), [ctx.items, userId]);
+  const nothing = !myGrants.length && !stars.length && !given.length && !full.length
+    && !ex.promise.earned && !ex.rocks.length && !ex.spoke.length;
 
   return (
     <>
@@ -162,7 +166,21 @@ function MyWall({ ctx, setModal }) {
         {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
       </Section>
 
-      <Section title="Gold stars">
+      <Section title="Name">
+        {full.map((b) => {
+          const f = badges.fluency[b.id];
+          return (
+            <Trophy key={b.id} art={<FluencyBadge f={f} size={44} />}
+              kicker={<><N n={b.number} /> {b.title}</>} title="Fully Fluent"
+              meta={f.fullBy === 'star' ? 'Earned by a gold star' : 'Earned by a shared story'}
+              onClick={() => setModal({ kind: 'fluency', b, f })} />
+          );
+        })}
+      </Section>
+
+      <ExecuteShelf ctx={ctx} ex={ex} whose="me" setModal={setModal} />
+
+      <Section title="Recognize">
         {stars.map((r) => {
           const b = byId[r.behavior_id];
           return (
@@ -176,27 +194,12 @@ function MyWall({ ctx, setModal }) {
               onClick={() => openRecord('recognition', r.id)} />
           );
         })}
-      </Section>
-
-      <Section title="Recognizer">
         {given.length > 0 && (
-          <Trophy art={<Medal size={44}><Nodes size={22} /></Medal>} kicker="Connection"
+          <Trophy art={<Medal size={44}><Nodes size={22} /></Medal>} kicker="Recognizer"
             title={`${given.length} recognition${given.length === 1 ? '' : 's'} given`}
             meta="Recognition you gave to other people · View the list"
             onClick={() => setModal({ kind: 'given' })} />
         )}
-      </Section>
-
-      <Section title="Fully Fluent">
-        {full.map((b) => {
-          const f = badges.fluency[b.id];
-          return (
-            <Trophy key={b.id} art={<FluencyBadge f={f} size={44} />}
-              kicker={<><N n={b.number} /> {b.title}</>} title="Fully Fluent"
-              meta={f.fullBy === 'star' ? 'Earned by a gold star' : 'Earned by a shared story'}
-              onClick={() => setModal({ kind: 'fluency', b, f })} />
-          );
-        })}
       </Section>
     </>
   );
@@ -224,6 +227,7 @@ function GroupWall({ ctx, team, setModal }) {
   }, [org, rituals, activity, behaviors, people, scope.kind, scope.teamId]);
 
   const myGrants = team ? grants.filter((g) => g.team_id === team.id) : grants;
+  const ex = useMemo(() => executeAwards(ctx.items, team ? { teamId: team.id } : {}), [ctx.items, team?.id]);
   const total = d.events.cadence.reduce((a, b) => a + b, 0) + d.events.connection.reduce((a, b) => a + b, 0);
 
   return (
@@ -256,7 +260,9 @@ function GroupWall({ ctx, team, setModal }) {
         )}
       </Section>
 
-      <Section title="Track">
+      <ExecuteShelf ctx={ctx} ex={ex} whose={name} setModal={setModal} />
+
+      <Section title="Survey">
         {d.cairn?.completed > 0 && (
           <Trophy art={<CairnDone size={44} rounds={d.cairn.completed} />} kicker="Survey progress"
             title={d.cairn.completed === 1 ? 'First pulse round complete' : `${d.cairn.completed} pulse rounds complete`}
@@ -276,7 +282,8 @@ function GroupWall({ ctx, team, setModal }) {
         )}
       </Section>
 
-      {!d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length && (
+      {!d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length
+        && !ex.promise.earned && !ex.rocks.length && !ex.issues.earned && (
         <div className="empty" style={{ marginTop: 20 }}>No trophies for {name} yet. The first seal comes after a month of unbroken practice.</div>
       )}
 
@@ -295,6 +302,46 @@ function GroupWall({ ctx, team, setModal }) {
     </>
   );
 }
+
+/* ------------------------------------------------------------- execute */
+
+/** Execute awards for you, a team or the org, over the last quarter. */
+function ExecuteShelf({ ctx, ex, whose, setModal }) {
+  const L = labelsFor(ctx.org);
+  const me = whose === 'me';
+  const pct = Math.round(ex.promise.rate * 100);
+  const art = (size, solid = true) => <Medal size={size} solid={solid}><Lens size={size / 2} /></Medal>;
+  const info = (title, status, how) => setModal({ kind: 'info', title, kicker: 'Execute', art: art(56), status, how });
+  return (
+    <Section title="Execute">
+      {ex.promise.earned && (
+        <Trophy art={art(44)} kicker={L.commitment.many} title="Promise Kept"
+          meta={`${ex.promise.kept} of ${ex.promise.total} kept on time (${pct}%) · last ${ex.days} days`}
+          onClick={() => info('Promise Kept', `${me ? 'You' : whose} · ${ex.promise.kept} of ${ex.promise.total} kept, ${pct}%`,
+            `At least ${PROMISE_MIN} ${L.commitment.many.toLowerCase()} closed in the last ${ex.days} days, and ${Math.round(PROMISE_PCT * 100)}% of them done by their due date. A due date moved before it passed still counts as kept; done late, or moved after it passed, does not.`)} />
+      )}
+      {ex.rocks.map((r) => (
+        <Trophy key={r.id} art={art(44)} kicker={`${L.rock.one} delivered`} title={r.title}
+          meta={`Done ${fmt(r.closed_at)} · View detail`}
+          onClick={() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: r.id } }))} />
+      ))}
+      {ex.issues.earned && (
+        <Trophy art={art(44)} kicker={L.issue.many} title={`${ex.issues.count} ${L.issue.many.toLowerCase()} solved`}
+          meta={`Last ${ex.days} days`}
+          onClick={() => info(`${L.issue.many} Solved`, `${whose} · ${ex.issues.count} solved`,
+            `At least ${ISSUES_MIN} ${L.issue.many.toLowerCase()} solved in the last ${ex.days} days. Solving them, not just discussing them, is how the work keeps moving.`)} />
+      )}
+      {me && ex.spoke.length > 0 && (
+        <Trophy art={art(44, false)} kicker={`${L.issue.many} you raised`} title="Spoke Up"
+          meta={`${ex.spoke.length} you raised ${ex.spoke.length === 1 ? 'was' : 'were'} solved · last ${ex.days} days`}
+          onClick={() => info('Spoke Up', `${ex.spoke.length} solved: ${ex.spoke.map((i) => i.title).join('; ')}`,
+            `You raised ${aOrSome(ex.spoke.length, L.issue.one.toLowerCase())} that was later solved, whoever solved it. Naming a problem early is what lets a team fix it.`)} />
+      )}
+    </Section>
+  );
+}
+
+const aOrSome = (n, word) => (n === 1 ? `an ${word}`.replace(/^an ([^aeiou])/i, 'a $1') : `${n} ${word}s`);
 
 /** Grouped bars, one pair per week, drawn to one scale with labelled gridlines. */
 function EventsChart({ events }) {

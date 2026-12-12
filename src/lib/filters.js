@@ -18,11 +18,12 @@ export const FILTERS = [
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
   { key: 'status_request', name: 'Status request', group: 'Execute', about: 'Each owner updates their rocks, measures and commitments.' },
+  { key: 'decide_async', name: 'Decide Async', group: 'Execute', about: "One item, its write-up and everyone's comments. For an issue, its owner decides." },
   { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.' }
 ];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
-export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review']);
+export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'decide_async']);
 import { relabel } from './itemCore.js';
 /** A filter's name and description, in the org's own words for each kind. */
 export const filterName = (key, labels) => relabel(FILTER[key]?.name ?? 'Discussion guide', labels);

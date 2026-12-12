@@ -176,6 +176,12 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
       footer={<>
         {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        {!isNew && !item.archived && isOpen(item) && item.kind !== 'measure' && (
+          <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+            {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
+          </button>
+        )}
         {!isNew && (item.archived
           ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
           : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
@@ -645,7 +651,7 @@ export function askIssueClose(ctx, item, state) {
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-issue-close', { detail: { item, state, resolve } })));
 }
 
-export function IssueCloseDialog({ ctx, item, state, onDone }) {
+export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title = null, cancel = 'Keep it open' }) {
   const labels = labelsFor(ctx.org);
   const [d, setD] = useState({ on: false, title: '' });
   const [a, setA] = useState({ on: false, title: '', owner: item.owner_id ?? ctx.userId, due: '' });
@@ -666,13 +672,13 @@ export function IssueCloseDialog({ ctx, item, state, onDone }) {
   };
   const verb = state === 'dropped' ? 'Drop' : 'Close';
   return (
-    <Modal title={`${verb} "${item.title}"?`} onClose={() => onDone(false)}
+    <Modal title={title ?? `${verb} "${item.title}"?`} onClose={() => onDone(false)}
       footer={<>
         {err && <span className="err">{err}</span>}
-        <button className="btn ghost" onClick={() => onDone(false)}>Keep it open</button>
+        <button className="btn ghost" onClick={() => onDone(false)}>{cancel}</button>
         <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
       </>}>
-      <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>
+      {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
       <CheckOption on={d.on} set={(v) => setD({ ...d, on: v })}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>
       {d.on && <input type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus />}
       <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>

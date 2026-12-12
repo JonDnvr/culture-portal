@@ -86,7 +86,7 @@ export function FluencyDetail({ ctx, behavior, f, onClose }) {
               </button></>
             )}
           </span>
-          <span className="st">Connection</span>
+          <span className="st">Recognize</span>
         </div>
       </div>
     </Shell>
@@ -133,7 +133,7 @@ export function ConnectionDetail({ ctx, behavior, scopeName, recentDays, onClose
   const stories = ctx.activity.stories.filter((s) => s.behavior_id === behavior.id && new Date(s.created_at).getTime() >= since);
   const open = (kind, id) => { onClose(); ctx.openRecord(kind, id); };
   return (
-    <Shell onClose={onClose} term={ctx.term} art={<Medal size={52}><Nodes size={26} /></Medal>} kicker="Connection"
+    <Shell onClose={onClose} term={ctx.term} art={<Medal size={52}><Nodes size={26} /></Medal>} kicker="Recognize"
       title="Connection Trophy"
       status={<><N n={behavior.number} /> {behavior.title} · {scopeName}</>}
       how={<>Someone was recognized, or a story was shared, against this {ctx.term.one} in the last
