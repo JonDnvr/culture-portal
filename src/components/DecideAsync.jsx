@@ -4,7 +4,7 @@ import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx'
 import { RichTextArea } from './RichText.jsx';
 import { IssueCloseDialog, labelsFor, personName } from './items.jsx';
 import { saveItem } from '../lib/execute.js';
-import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDecide, sendRhythmEmail, closeAsync } from '../lib/api.js';
+import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDecide, sendRhythmEmail, closeAsync, updateMeasure, saveStrategy } from '../lib/api.js';
 
 /**
  * Decide Async (R10.2). Anyone can ask for written input on any item: the
@@ -13,6 +13,31 @@ import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDeci
  * input is in; the issue then closes and everyone asked hears the decision.
  */
 export const decideWord = (item) => (item?.kind === 'issue' ? 'Decide Async' : 'Ask for input');
+
+/** A measure or theme in an item's shape, for Ask for input. */
+export const measureAsItem = (m) => ({ id: m.id, kind: 'measure', title: m.name, body: m.note ?? '', owner_id: m.owner_id ?? null, state: m.active === false ? 'done' : 'open' });
+export const themeAsItem = (t) => ({ id: t.id, kind: 'theme', title: t.title, body: t.description ?? '', owner_id: t.owner_id ?? null, state: t.active === false ? 'done' : 'open' });
+const ABOUT_COL = { measure: 'about_measure_id', theme: 'about_theme_id' };
+const aboutCol = (kind) => ABOUT_COL[kind] ?? 'about_item_id';
+
+/** What a run is about (an item, a measure or a theme), in an item's shape; null when it isn't about one. */
+export function aboutOfRun(ctx, it) {
+  if (it?.about_item_id) return (ctx.items ?? []).find((x) => x.id === it.about_item_id) ?? null;
+  if (it?.about_measure_id) { const m = (ctx.measures ?? []).find((x) => x.id === it.about_measure_id); return m ? measureAsItem(m) : null; }
+  if (it?.about_theme_id) { const t = (ctx.strategy?.themes ?? []).find((x) => x.id === it.about_theme_id); return t ? themeAsItem(t) : null; }
+  return null;
+}
+
+/** The Ask for input button for a measure or theme dialog, as items have it. */
+export function AskForInputButton({ item, onClose }) {
+  if (!item?.id || item.state === 'done') return null;
+  return (
+    <button className="btn ghost" title="Ask people for written input"
+      onClick={() => { onClose?.(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+      Ask for input
+    </button>
+  );
+}
 
 const atFive = (days) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(17, 0, 0, 0); return d; };
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -37,11 +62,11 @@ async function emailIt(ctx, it, item, ids) {
 }
 
 /** The Decide Async already open on an item, if any: one at a time. */
-export const openDecideOn = (ctx, itemId) => (ctx.activity?.iterations ?? [])
-  .find((it) => it.about_item_id === itemId && it.status === 'open' && (!it.async_until || new Date(it.async_until) > new Date()));
+export const openDecideOn = (ctx, item) => (ctx.activity?.iterations ?? [])
+  .find((it) => it[aboutCol(item.kind)] === item.id && it.status === 'open' && (!it.async_until || new Date(it.async_until) > new Date()));
 
 export function StartDecideAsync({ ctx, item, onClose }) {
-  const running = openDecideOn(ctx, item.id);
+  const running = openDecideOn(ctx, item);
   if (running) {
     return (
       <Modal title={`${decideWord(item)}: ${item.title}`} onClose={onClose}
@@ -73,12 +98,12 @@ function StartForm({ ctx, item, onClose }) {
   // The prompts and who to ask come back separately, so each shows as soon as it's ready.
   async function askMiles() {
     setMiles({ busy: true });
-    const people = decidePrompts(item.id, 'people').then((r) => {
+    const people = decidePrompts(item.id, 'people', item.kind).then((r) => {
       (r.people ?? []).forEach(add);
       if (r.why) setMiles((m) => ({ ...m, why: r.why }));
     }).catch(() => {});
     try {
-      const r = await decidePrompts(item.id, 'prompts');
+      const r = await decidePrompts(item.id, 'prompts', item.kind);
       if (r.off) { setMiles({ off: true }); return; }
       if (r.prompts?.length) setBody((b) => [String(b ?? '').trim(), promptMarks(r.prompts)].filter(Boolean).join('\n\n'));
       setMiles((m) => ({ ...m, busy: false, n: r.prompts?.length ?? 0 }));
@@ -95,12 +120,17 @@ function StartForm({ ctx, item, onClose }) {
     try {
       let fallback = null;
       if ((body ?? '') !== (item.body ?? '')) {
-        try { await saveItem(ctx.org.id, { id: item.id, body }); }
+        try {
+          if (item.kind === 'measure') await updateMeasure(item.id, { note: body });
+          else if (item.kind === 'theme') await saveStrategy('themes', { id: item.id, description: body });
+          else await saveItem(ctx.org.id, { id: item.id, body });
+        }
         catch { fallback = body.replace(/<\/p>|<br>/g, '\n').replace(/<[^>]+>/g, '').trim(); }
       }
       const run = await startDecideAsync(ctx.org.id, { item: { ...item, body }, invited: asked, until: endOf(date), note: [note.trim(), fallback].filter(Boolean).join('\n\n') || null });
       if (!(ctx.allRituals ?? ctx.rituals).some((r) => r.id === run.ritual_id)) await ctx.reload?.();
-      await ctx.refreshItems?.();
+      if (item.kind === 'measure' || item.kind === 'theme') { if ((body ?? '') !== (item.body ?? '')) await ctx.reload?.(); }
+      else await ctx.refreshItems?.();
       const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
       toast(sent ? `Sent to ${sent}. ${issue ? `${owner} hears when all the input is in.` : ''}` : 'Started. Nobody could be emailed; share the link.');
       onClose();

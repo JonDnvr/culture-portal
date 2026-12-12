@@ -522,10 +522,10 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
   const name = user.user_metadata?.display_name ?? user.email;
   const asked = [...new Set(invited.filter((u) => u && u !== item.owner_id))];
   const { data, error } = await supabase.from('iterations').insert({
-    org_id: orgId, ritual_id: rid, about_item_id: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
+    org_id: orgId, ritual_id: rid, [{ measure: 'about_measure_id', theme: 'about_theme_id' }[item.kind] ?? 'about_item_id']: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
     async_until: until, async_note: note || null, async_invited: asked.length, live_invites: asked,
     recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
-    live_blocks: [{ ritual_id: rid, min: null, item_id: item.id }], current_block: null, behavior_ids: []
+    live_blocks: [{ ritual_id: rid, min: null, ...(item.kind === 'measure' || item.kind === 'theme' ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: []
   }).select().single();
   if (error?.code === '23505') throw new Error('One is already open on this. Only one runs at a time: open it from the notice at the top.');
   if (error) throw new Error(error.message);
@@ -533,7 +533,7 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
 }
 
 /** Miles's prompts for what an item's write-up is missing, and who to ask. */
-export const decidePrompts = (itemId, part = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}) });
+export const decidePrompts = (itemId, part = null, kind = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}), ...(kind === 'measure' || kind === 'theme' ? { decideKind: kind } : {}) });
 /** Miles's summary of the comments on a Decide Async run. */
 export const decideSummary = (iterationId) => invokeFunction('rhythm-emails', { decideSummary: iterationId });
 /** After Decide: the decision and its action items, to everyone asked. */

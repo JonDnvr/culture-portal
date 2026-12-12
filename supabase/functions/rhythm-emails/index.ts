@@ -236,8 +236,8 @@ const deadline = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: 
 /** Everyone an async run is for: its rhythm's or team's people, the invited, and whoever opened it. */
 async function asyncIds(it: Row) {
   // A run about one item: the people asked, and its owner, who decides.
-  if (it.about_item_id) {
-    const { data: item } = await admin.from('items').select('owner_id').eq('id', it.about_item_id).maybeSingle();
+  if (aboutId(it)) {
+    const item = await aboutOf(it);
     return [...new Set([...(it.live_invites ?? []), item?.owner_id].filter(Boolean))] as string[];
   }
   const date = it.scheduled_for ?? nowMountain().slice(0, 10);
@@ -417,7 +417,7 @@ async function asyncSweep(org: Row, preview: boolean) {
   for (const it of open ?? []) {
     if (!it.async_until) continue;
     const left = new Date(it.async_until).getTime() - Date.now();
-    if (it.about_item_id) {
+    if (aboutId(it)) {
       // About one item: an issue waits for its owner to decide; anything else closes at the deadline.
       const item = await aboutOf(it);
       const shut = !item || ['done', 'cancelled', 'dropped', 'solved', 'carried'].includes(item.state);
@@ -838,16 +838,34 @@ async function teamCards(org: Row, now: string, preview: boolean) {
 
 /* ------------------------------------------------------------ R10.2: Decide Async */
 
-const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal' };
+const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal', measure: 'Measure', theme: 'Theme' };
 const kindWord = (org: Row, k: string) => org.item_labels?.[k]?.[0] || KIND_ONE[k] || 'Item';
 const plain = (h: string | null) => String(h ?? '').replace(/<(br|\/p|\/li|\/div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-/** The item an async run is about. */
-async function aboutOf(it: Row) {
-  if (!it?.about_item_id) return null;
-  const { data } = await admin.from('items').select('id, org_id, kind, title, body, state, owner_id, due_on, team_id').eq('id', it.about_item_id).maybeSingle();
+/** Whether an async run is about one thing: an item, a measure or a theme. */
+const aboutId = (it: Row) => it?.about_item_id ?? it?.about_measure_id ?? it?.about_theme_id ?? null;
+
+/** A measure or theme in an item's shape, so asking for input treats them alike. */
+async function aboutRow(kind: string, id: string, db: Row = admin) {
+  if (kind === 'measure') {
+    const { data: m } = await db.from('measures').select('id, org_id, name, note, owner_id, active').eq('id', id).maybeSingle();
+    return m ? { id: m.id, org_id: m.org_id, kind: 'measure', title: m.name, body: m.note, owner_id: m.owner_id, state: m.active === false ? 'done' : 'open' } : null;
+  }
+  if (kind === 'theme') {
+    const { data: t } = await db.from('themes').select('id, org_id, title, description, success_outcome, owner_id, active').eq('id', id).maybeSingle();
+    return t ? { id: t.id, org_id: t.org_id, kind: 'theme', title: t.title, body: [t.description, t.success_outcome ? `**Success looks like:** ${t.success_outcome}` : null].filter(Boolean).join('\n\n'), owner_id: t.owner_id, state: t.active === false ? 'done' : 'open' } : null;
+  }
+  const { data } = await db.from('items').select('id, org_id, kind, title, body, state, owner_id, due_on, team_id').eq('id', id).maybeSingle();
   return data;
+}
+
+/** The item (or measure, or theme) an async run is about. */
+async function aboutOf(it: Row) {
+  if (it?.about_item_id) return aboutRow('item', it.about_item_id);
+  if (it?.about_measure_id) return aboutRow('measure', it.about_measure_id);
+  if (it?.about_theme_id) return aboutRow('theme', it.about_theme_id);
+  return null;
 }
 const aboutName = (org: Row, item: Row) => (item.kind === 'issue' ? `Decide Async: ${item.title}` : `Input on ${kindWord(org, item.kind).toLowerCase()}: ${item.title}`);
 
@@ -889,7 +907,7 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
     const mine = p.user_id === item.owner_id;
     const replyTo = mine ? null : await replyAddress(it, org, p);
     const intro = mine && !reminder
-      ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : 'You see everyone’s comments as they come in'}: you’ll get an email when it’s all in, or at the deadline, ${esc(when)}.`
+      ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : "You see everyone's comments as they come in"}: you'll get an email when it's all in, or at the deadline, ${esc(when)}.`
       : reminder ? `Your comments on <b>${esc(item.title)}</b> are still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
         : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Comments by ${esc(when)}.`;
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
@@ -920,7 +938,7 @@ async function commentSummary(org: Row, item: Row, answers: Row[], who: Record<s
  */
 async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false) {
   const { data: it } = await admin.from('iterations').select('*').eq('id', itId).maybeSingle();
-  if (!it || it.status !== 'open' || (it.async_all_in_at && !preview) || !it.about_item_id) return null;
+  if (!it || it.status !== 'open' || (it.async_all_in_at && !preview) || !aboutId(it)) return null;
   const item = await aboutOf(it);
   if (!item?.owner_id) return null;
   const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
@@ -1098,10 +1116,10 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideSummary, decided } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided } = await req.json().catch(() => ({}));
   if (decidePrompts) {
     // Decide Async: Miles's prompts for the write-up, and who to ask. Only for an item the caller can see.
-    const { data: item } = await asUser.from('items').select('id, org_id, kind, title, body, owner_id').eq('id', decidePrompts).maybeSingle();
+    const item = await aboutRow(decideKind === 'measure' || decideKind === 'theme' ? decideKind : 'item', String(decidePrompts), asUser);
     if (!item) return json({ error: "That item isn't one you can see." }, 404);
     const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
     return json(await decidePromptsFor(org, item, user.id, part === 'prompts' || part === 'people' ? part : null));

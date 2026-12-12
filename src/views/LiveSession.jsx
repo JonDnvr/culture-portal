@@ -14,7 +14,7 @@ import {
   listRhythmAnswers
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
-import { DecideDialog, KeepOpenDialog } from '../components/DecideAsync.jsx';
+import { DecideDialog, KeepOpenDialog, aboutOfRun } from '../components/DecideAsync.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
@@ -233,7 +233,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     ctx.openMilesAsk?.(milesAsk(ctx, r, rhythm?.name ?? system?.name ?? solo?.name ?? 'this session'));
   }, [it?.id]);
   // Decide Async: a run about one item. Its owner decides (an issue) or reads (anything else).
-  const about = it?.about_item_id ? (ctx.items ?? []).find((x) => x.id === it.about_item_id) ?? null : null;
+  const about = aboutOfRun(ctx, it);
   const decider = !!about && about.owner_id === ctx.userId;
   const [deciding, setDeciding] = useState(null);   // 'decide' | 'keep'
   const opened = useRef(false);

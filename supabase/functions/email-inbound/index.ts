@@ -273,7 +273,9 @@ async function whereOf(tok: Row): Promise<Where | null> {
   if (tok.kind === 'async') {
     const { data: it } = await admin.from('iterations').select('*').eq('id', tok.iteration_id).maybeSingle();
     if (!it) return null;
-    const about = it.about_item_id ? (await admin.from('items').select('kind, title').eq('id', it.about_item_id).maybeSingle()).data : null;
+    const about = it.about_item_id ? (await admin.from('items').select('kind, title').eq('id', it.about_item_id).maybeSingle()).data
+      : it.about_measure_id ? { kind: 'measure', title: (await admin.from('measures').select('name').eq('id', it.about_measure_id).maybeSingle()).data?.name ?? 'a measure' }
+        : it.about_theme_id ? { kind: 'theme', title: (await admin.from('themes').select('title').eq('id', it.about_theme_id).maybeSingle()).data?.title ?? 'a theme' } : null;
     const name = about ? (about.kind === 'issue' ? `Decide Async: ${about.title}` : `Input on ${about.title}`)
       : it.rhythm_id ? (await admin.from('rhythms').select('name').eq('id', it.rhythm_id).maybeSingle()).data?.name
       : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
@@ -758,7 +760,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const measures = await myMeasures(tok.org_id, tok.user_id);
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.
   // Input on one item (Decide Async): the whole reply is the person's comment, word for word.
-  const one = w.kind === 'async' && w.it?.about_item_id && w.rituals.length === 1;
+  const one = w.kind === 'async' && (w.it?.about_item_id || w.it?.about_measure_id || w.it?.about_theme_id) && w.rituals.length === 1;
   const read = one ? { answers: [{ n: w.rituals[0].n, text: body }], rating: null, comment: null, done: false, how: 'plain' } as Read
     : await milesRead(body, w, items, measures, org, tok) ?? (w.kind === 'async' ? plainRead(body, w.rituals) : null);
   const nothing = !read || (!read.answers.length && !(read.updates ?? []).length && !(read.new_items ?? []).length && !(read.measures ?? []).length && !read.rsvp && read.rating == null && !read.comment && !read.done);
