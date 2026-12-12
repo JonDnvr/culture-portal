@@ -660,7 +660,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
   // The session the notes are about: the latest held on or before the email's date.
   const day = today();
   const { data: its } = await admin.from('iterations').select('id, held_at, scheduled_for').eq('rhythm_id', r.id).is('parent_id', null).eq('is_draft', false)
-    .neq('status', 'live').lte('held_at', new Date().toISOString()).order('held_at', { ascending: false }).limit(1);
+    .or('status.is.null,status.neq.live').lte('held_at', new Date().toISOString()).order('held_at', { ascending: false }).limit(1);
   const it = its?.[0] ?? null;
   const names = (members ?? []).filter((m: Row) => !m.inactive).map((m: Row) => m.display_name).filter(Boolean);
   let summary: string | null = null;

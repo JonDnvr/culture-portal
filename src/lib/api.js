@@ -148,6 +148,8 @@ export const setAsyncEmails = (...a) => impl.setAsyncEmails(...a);
 export const listAsyncEmails = (...a) => impl.listAsyncEmails(...a);
 export const listRhythmSends = (...a) => impl.listRhythmSends(...a);
 export const getMyReminders = (...a) => impl.getMyReminders(...a);
+export const listTeamCards = (...a) => impl.listTeamCards(...a);
+export const makeTeamCard = (...a) => impl.makeTeamCard(...a);
 export const setReminders = (...a) => impl.setReminders(...a);
 export const getNotesAddress = (...a) => impl.getNotesAddress(...a);
 export const listScribeImports = (...a) => impl.listScribeImports(...a);

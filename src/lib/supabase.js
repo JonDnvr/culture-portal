@@ -1252,6 +1252,17 @@ export async function setEmailReplies(on) {
   if (error) throw error;
 }
 
+/** What the record says: a team's monthly cards, newest first. */
+export async function listTeamCards(teamId) {
+  const { data, error } = await supabase.from('team_cards').select('id, month, patterns, suggestion, made_at')
+    .eq('team_id', teamId).order('month', { ascending: false }).limit(12);
+  if (error) throw error;
+  return data;
+}
+
+/** Last month's card for a team, made by Miles now if it hasn't been. */
+export const makeTeamCard = (teamId) => invokeFunction('rhythm-emails', { teamCard: teamId });
+
 /** Personal reminders by email (due tomorrow, overdue, Friday codes and numbers): off unless turned on. */
 export async function getMyReminders() {
   const { data } = await supabase.auth.getUser();

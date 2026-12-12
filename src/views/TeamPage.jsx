@@ -12,10 +12,60 @@ import { ItemDialog, ItemList } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
-  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest
+  listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest,
+  listTeamCards, makeTeamCard
 } from '../lib/api.js';
 
 const fmt = fmtDay;
+
+const monthWord = (m) => new Date(`${m}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+
+/**
+ * What the record says: once a month, three patterns and one suggestion from
+ * the team's own record, written by Miles. Earlier months on request.
+ */
+function RecordCard({ ctx, team, canAsk, toast }) {
+  const [cards, setCards] = useState(null);
+  const [at, setAt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const load = () => listTeamCards(team.id).then(setCards).catch(() => setCards([]));
+  useEffect(() => { load(); setAt(0); }, [team.id]);
+  if (cards === null) return null;
+  const c = cards[at];
+  const missing = !cards.some((x) => x.month === lastMonth());
+  async function ask() {
+    setBusy(true);
+    try {
+      const r = await makeTeamCard(team.id);
+      if (!r.card) toast(r.reason ?? 'No card for last month.');
+      await load(); setAt(0);
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+  if (!c && !(canAsk && missing)) return null;
+  return (
+    <>
+      <div className="sectionhead" style={{ marginTop: 18 }}>
+        <h3>What the record says{c ? ` · ${monthWord(c.month)}` : ''}</h3>
+        <span className="note">
+          {cards.length > 1 && (
+            <select className="field inline mini" aria-label="Month" value={at} onChange={(e) => setAt(Number(e.target.value))}>
+              {cards.map((x, i) => <option key={x.id} value={i}>{monthWord(x.month)}</option>)}
+            </select>
+          )}
+          {canAsk && missing && <button type="button" className="capadd" disabled={busy} onClick={ask}>{busy ? 'Miles is reading…' : `Write ${monthWord(lastMonth())}`}</button>}
+        </span>
+      </div>
+      {c ? (
+        <div className="recordcard">
+          <ol>{(c.patterns ?? []).map((p, i) => <li key={i}>{p}</li>)}</ol>
+          {c.suggestion && <p className="recordtry"><b>Try this</b> {c.suggestion}</p>}
+          <div className="meta"><img className="milesmark" src="/miles.webp" alt="" /> Written by Miles from {team.name}'s sessions, items and follow-through. About the team, never one person.</div>
+        </div>
+      ) : <p className="meta">Once a month Miles reads {team.name}'s record (sessions, items raised, follow-through) and writes three patterns and one suggestion.</p>}
+    </>
+  );
+}
 
 /**
  * Add people by picture and name: a search box over everyone in the org not
@@ -177,6 +227,8 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
           </article>
         );
       })}
+
+      <RecordCard ctx={ctx} team={team} canAsk={ctx.canLead || current.some((m) => m.user_id === ctx.userId)} toast={toast} />
 
       <div className="sectionhead" style={{ marginTop: 18 }}>
         <h3>Open items ({items.filter((i) => !i.archived && isOpen(i)).length})</h3>

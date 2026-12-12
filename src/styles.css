@@ -1533,3 +1533,17 @@ body.in-session .milespanel{top:0;z-index:53}
 .scribedraft .milessum{border-left:3px solid #9C7A3C;padding-left:10px;margin:8px 0}
 .scribedraft input.inline{min-width:220px;width:auto;display:inline-block}
 .scribedraft .mchanges li{margin:4px 0}
+.qrhead{margin-bottom:10px}
+.qrstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.qrstats>div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:grid;gap:2px}
+.qrstats b{font-family:var(--serif);font-size:24px;font-weight:500}
+.qrtable{width:100%;border-collapse:collapse}
+.qrtable td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.qrtable td.num{text-align:right;white-space:nowrap}
+.qrmiles{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+.qrmiles .milesmark{width:32px;height:32px;border-radius:50%}
+@media (max-width:540px){.qrstats{grid-template-columns:1fr}}
+.recordcard{border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:6px;padding:10px 14px;background:var(--paper)}
+.recordcard ol{margin:0 0 8px;padding-left:20px;display:grid;gap:6px}
+.recordtry{margin:0 0 6px}
+.recordcard .milesmark{width:16px;height:16px;border-radius:50%;vertical-align:-3px}
