@@ -360,7 +360,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         return (
           <div className="history">
             <div className="fl">History</div>
-            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} />)}
+            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} onGone={() => { onSaved?.(null); onClose(); }} />)}
             {newest.length > 1 && (
               <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
                 {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
@@ -373,14 +373,28 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   );
 }
 
-export function HistoryLine({ ctx, e, onUndone = null }) {
+export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   // A change Miles made from someone's emailed reply can be undone right here.
+  // Undoing one it created deletes it, so that asks first, like Delete does.
   async function undo() {
+    const made = e.kind === 'created';
+    if (made) {
+      const how = await confirmDelete({ name: 'this item', canArchive: true });
+      if (how === 'archive') {
+        try { await saveItem(ctx.org.id, { id: e.item_id, archived: true }); showToast('Archived.'); onGone?.(); await ctx.refreshItems?.(); }
+        catch (err) { showToast(err.message); }
+        return;
+      }
+      if (how !== 'delete') return;
+    }
     setBusy(true);
-    try { const r = await undoEmailChange(e.change_id); showToast(r.ok ? 'Undone.' : r.message); onUndone?.(); }
-    catch (err) { showToast(err.message); }
+    try {
+      const r = await undoEmailChange(e.change_id);
+      showToast(r.ok ? (made ? 'Deleted.' : 'Undone.') : r.message);
+      if (r.ok && made) { onGone?.(); await ctx.refreshItems?.(); } else onUndone?.();
+    } catch (err) { showToast(err.message); }
     setBusy(false);
   }
   const who = personName(ctx, e.by) || 'The system';
@@ -398,7 +412,7 @@ export function HistoryLine({ ctx, e, onUndone = null }) {
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
-  return <div className="meta histline">{when} · {who} {text}{via}{e.via === 'email' && e.change_id && e.kind !== 'created' && <> · <button type="button" className="xlink" disabled={busy} onClick={undo}>Undo</button></>}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
+  return <div className="meta histline">{when} · {who} {text}{via}{e.via === 'email' && e.change_id && <> · <button type="button" className="xlink" disabled={busy} onClick={undo}>Undo</button></>}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */

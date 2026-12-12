@@ -527,12 +527,13 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
     recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
     live_blocks: [{ ritual_id: rid, min: null, item_id: item.id }], current_block: null, behavior_ids: []
   }).select().single();
+  if (error?.code === '23505') throw new Error('One is already open on this. Only one runs at a time: open it from the notice at the top.');
   if (error) throw new Error(error.message);
   return data;
 }
 
 /** Miles's prompts for what an item's write-up is missing, and who to ask. */
-export const decidePrompts = (itemId) => invokeFunction('rhythm-emails', { decidePrompts: itemId });
+export const decidePrompts = (itemId, part = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}) });
 /** Miles's summary of the comments on a Decide Async run. */
 export const decideSummary = (iterationId) => invokeFunction('rhythm-emails', { decideSummary: iterationId });
 /** After Decide: the decision and its action items, to everyone asked. */
