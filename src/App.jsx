@@ -648,7 +648,9 @@ function LiveNow({ ctx, onJoin }) {
   if (!mine.length) return null;
   // A Decide Async names its item: "Decide Async: Portal colors for the…"
   const aboutOf = (it) => {
-    const t = it.about_item_id && (ctx.items ?? []).find((x) => x.id === it.about_item_id)?.title;
+    const t = it.about_item_id ? (ctx.items ?? []).find((x) => x.id === it.about_item_id)?.title
+      : it.about_measure_id ? (ctx.measures ?? []).find((x) => x.id === it.about_measure_id)?.name
+        : it.about_theme_id ? (ctx.strategy?.themes ?? []).find((x) => x.id === it.about_theme_id)?.title : null;
     return t ? (t.length > 30 ? `${t.slice(0, 30).trimEnd()}…` : t) : null;
   };
   const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name

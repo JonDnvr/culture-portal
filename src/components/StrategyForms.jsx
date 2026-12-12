@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
 import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
+import { AskForInputButton, measureAsItem, themeAsItem } from './DecideAsync.jsx';
 
 /**
  * Add or edit a theme, initiative or outcome; and define a measure. Leaders,
@@ -68,6 +69,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide={!!head}
       footer={<>
         {!isNew && table !== 'outcomes' && ctx.canEdit && <button className="btn ghost danger" onClick={destroy}>Delete</button>}
+        {!isNew && table === 'themes' && ctx.org?.execute_enabled && <AskForInputButton item={themeAsItem(row)} onClose={onClose} />}
         {!isNew && <button className={table === 'outcomes' ? 'btn ghost danger' : 'btn ghost'} onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -145,7 +147,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
 
   if (!canEdit) {
     return (
-      <Modal title={f.name} onClose={onClose} footer={<button className="btn" onClick={onClose}>Close</button>}>
+      <Modal title={f.name} onClose={onClose} footer={<>{ctx.org?.execute_enabled && <AskForInputButton item={measureAsItem(measure)} onClose={onClose} />}<button className="btn" onClick={onClose}>Close</button></>}>
         <p className="meta">Owner: {personName(ctx, f.owner_id) || 'none yet'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
         {f.note && <p>{f.note}</p>}
         <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />
@@ -167,6 +169,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
             if (await confirmAction({ title: `Archive ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Show archived brings it back into view.', action: 'Archive' })) save({ active: false });
           }}>Archive</button>
           : <button className="btn ghost" onClick={() => save({ active: true })}>Bring it back</button>)}
+        {!isNew && ctx.org?.execute_enabled && <AskForInputButton item={measureAsItem(measure)} onClose={onClose} />}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={() => save()}>Save</button>

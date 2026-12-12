@@ -504,23 +504,26 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
     }
   };
   if (page?.session) {
-    const { data: it } = await db.from('iterations').select('id, rhythm_id, system_category_id, team_id, status, live_blocks, notes, scheduled_for, held_at, current_block, async_until, about_item_id, recorded_by').eq('id', page.session).maybeSingle();
+    const { data: it } = await db.from('iterations').select('id, rhythm_id, system_category_id, team_id, status, live_blocks, notes, scheduled_for, held_at, current_block, async_until, about_item_id, about_measure_id, about_theme_id, recorded_by').eq('id', page.session).maybeSingle();
     if (it) {
       const on = page.ritual ?? it.current_block ?? (it.status === 'open' ? (it.live_blocks ?? [])[0]?.ritual_id : null);
       // An async run: what you've written so far, so a comment card can add to it.
       const { data: mineRows } = it.status === 'open' ? await db.from('session_answers').select('ritual_id, answer').eq('iteration_id', it.id).eq('user_id', userId) : { data: [] };
       const mine = Object.fromEntries((mineRows ?? []).map((a: any) => [a.ritual_id, a.answer]));
       ctx.session = { id: it.id, status: it.status, on, blocks: (it.live_blocks ?? []).filter((b: any) => !b.skipped).map((b: any) => b.ritual_id), mine, about: null };
-      if (it.about_item_id) {
-        const { data: about } = await db.from('items').select('id, kind, title, body, owner_id, state').eq('id', it.about_item_id).maybeSingle();
+      if (it.about_item_id || it.about_measure_id || it.about_theme_id) {
+        // A measure or theme in an item's shape.
+        const about: any = it.about_item_id ? (await db.from('items').select('id, kind, title, body, owner_id, state').eq('id', it.about_item_id).maybeSingle()).data
+          : it.about_measure_id ? await db.from('measures').select('id, name, note, owner_id').eq('id', it.about_measure_id).maybeSingle().then(({ data: m }: any) => m && { id: m.id, kind: 'measure', title: m.name, body: m.note, owner_id: m.owner_id })
+            : await db.from('themes').select('id, title, description, success_outcome, owner_id').eq('id', it.about_theme_id).maybeSingle().then(({ data: t }: any) => t && { id: t.id, kind: 'theme', title: t.title, body: [t.description, t.success_outcome].filter(Boolean).join(' Success looks like: '), owner_id: t.owner_id });
         if (about) {
           ctx.session.about = { id: about.id, title: about.title, kind: about.kind };
           const { count } = await db.from('session_answers').select('user_id', { count: 'exact', head: true }).eq('iteration_id', it.id).neq('user_id', userId);
-          L.push('', `THIS SESSION IS ${about.kind === 'issue' ? 'DECIDE ASYNC' : 'A REQUEST FOR INPUT'} on ${about.kind} [[i:${rRef(about.id)}]] "${about.title}". ${about.owner_id === userId ? 'YOU own it' : `${nameOf(about.owner_id)} owns it`}${about.kind === 'issue' ? ' and decides once the comments are in' : ''}. ${it.recorded_by === userId ? 'You started it.' : `${nameOf(it.recorded_by)} started it.`} Comments ${it.status === 'open' ? `are open until ${mt(it.async_until)}` : 'are closed'}; ${count ?? 0} from others so far.`);
+          L.push('', `THIS SESSION IS ${about.kind === 'issue' ? 'DECIDE ASYNC' : 'A REQUEST FOR INPUT'} on ${about.kind} ${it.about_item_id ? `[[i:${rRef(about.id)}]] ` : ''}"${about.title}". ${about.owner_id === userId ? 'YOU own it' : `${nameOf(about.owner_id)} owns it`}${about.kind === 'issue' ? ' and decides once the comments are in' : ''}. ${it.recorded_by === userId ? 'You started it.' : `${nameOf(it.recorded_by)} started it.`} Comments ${it.status === 'open' ? `are open until ${mt(it.async_until)}` : 'are closed'}; ${count ?? 0} from others so far.`);
           L.push(`Its write-up: ${String(about.body ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 3000) || '(none)'}`);
         }
       }
-      if (it.status === 'open') for (const rid of ctx.session.blocks) L.push(`YOUR ${it.about_item_id ? 'COMMENT' : 'ANSWER'} SO FAR on [[r:${rRef(rid)}]] ${ritualName(rid)}: ${mine[rid] ? String(mine[rid]).slice(0, 2000) : '(none yet)'}`);
+      if (it.status === 'open') for (const rid of ctx.session.blocks) L.push(`YOUR ${ctx.session.about ? 'COMMENT' : 'ANSWER'} SO FAR on [[r:${rRef(rid)}]] ${ritualName(rid)}: ${mine[rid] ? String(mine[rid]).slice(0, 2000) : '(none yet)'}`);
       L.push('', `THE SESSION ON SCREEN: ${it.status === 'open' ? `async, open until ${mt(it.async_until)}` : it.status === 'live' ? 'live now' : it.status ?? 'recorded'}${it.scheduled_for ? `, for ${it.scheduled_for}` : ''}`);
       L.push(`Agenda: ${(it.live_blocks ?? []).map((b: any) => `${b.ritual_id === on ? '▶ ' : ''}[[r:${rRef(b.ritual_id)}]]${b.min ? ` ${b.min} min` : ''}${b.skipped ? ' (skipped)' : b.seconds ? ` ran ${Math.round(b.seconds / 60)} min` : ''}`).join(', ')}`);
       if (on) L.push(`The block on screen: [[r:${rRef(on)}]] ${ritualName(on)}`);
