@@ -1525,3 +1525,11 @@ body.in-session .milespanel{top:0;z-index:53}
 }
 /* Execute's tabs wrap onto more lines on a phone instead of scrolling sideways. */
 @media (max-width:860px){.tabs.wrap{flex-wrap:wrap;overflow-x:visible}}
+.checkins{margin:0 0 12px}
+.checkin{margin:6px 0 10px}
+.byemail{display:grid;gap:8px;margin-bottom:8px}
+.byemail code.addr{background:var(--paper);padding:2px 6px;user-select:all;word-break:break-all}
+.scribedraft{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.scribedraft .milessum{border-left:3px solid #9C7A3C;padding-left:10px;margin:8px 0}
+.scribedraft input.inline{min-width:220px;width:auto;display:inline-block}
+.scribedraft .mchanges li{margin:4px 0}

@@ -334,6 +334,14 @@ export async function setSystemAgenda(systemId, slots) {
   if (error) throw error;
 }
 
+/** Miles's agenda cards: rows of a system's agenda, each with its new minutes or position. */
+export async function setAgendaSlots(rows) {
+  for (const x of rows) {
+    const { error } = await supabase.from('ritual_systems').update(x.fields).eq('id', x.id);
+    if (error) throw error;
+  }
+}
+
 /** R9: a seeded system (and its rituals) added to the org, or brought back. */
 export async function seedSystem(orgId, key) {
   const { data, error } = await supabase.rpc('seed_system', { o: orgId, k: key });
@@ -1242,6 +1250,45 @@ export async function getMyEmailReplies() {
 export async function setEmailReplies(on) {
   const { error } = await supabase.rpc('set_my_email_replies', { p_on: !!on });
   if (error) throw error;
+}
+
+/** Personal reminders by email (due tomorrow, overdue, Friday codes and numbers): off unless turned on. */
+export async function getMyReminders() {
+  const { data } = await supabase.auth.getUser();
+  const { data: rows } = await supabase.from('memberships').select('reminders')
+    .eq('user_id', data?.user?.id ?? '').limit(1);
+  return rows?.[0]?.reminders === true;
+}
+
+export async function setReminders(on) {
+  const { error } = await supabase.rpc('set_my_reminders', { p_on: !!on });
+  if (error) throw error;
+}
+
+/** A rhythm's own address for scribe notes; only whoever runs it can see it. */
+export async function getNotesAddress(rhythmId) {
+  const r = await invokeFunction('rhythm-emails', { notesAddress: rhythmId });
+  return r.address;
+}
+
+/** Scribe notes sent to a rhythm's address, waiting as drafts (newest first). */
+export async function listScribeImports(rhythmId) {
+  const { data, error } = await supabase.from('scribe_imports').select('*')
+    .eq('rhythm_id', rhythmId).eq('status', 'draft').order('received_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+/** Applies a draft (its notes go into the session's notes) or dismisses it. */
+export const settleScribeImport = (id, status, iterationId = null) =>
+  invokeFunction('rhythm-emails', { settleImport: { id, status, iterationId } });
+
+/** Check-ins and comments saved for a rhythm's session date before it runs, newest first. */
+export async function listRhythmAnswers(rhythmId, onDate) {
+  const { data, error } = await supabase.from('rhythm_answers').select('ritual_id, user_id, answer, via, answered_at')
+    .eq('rhythm_id', rhythmId).eq('on_date', onDate).order('answered_at', { ascending: false });
+  if (error) throw error;
+  return data;
 }
 
 /** What your emailed replies to a session changed, oldest first, with what each email said. */

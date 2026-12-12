@@ -10,7 +10,8 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange,
+  listRhythmAnswers
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -456,6 +457,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             })}
           </ul>
           <LastSession ctx={ctx} it={it} />
+          <SentAhead ctx={ctx} it={it} nameOf={nameOf} />
         </aside>
 
         <main className="livemain">
@@ -546,6 +548,28 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
  * same system), with what it decided and raised, which of those are still
  * open, and its notes on request.
  */
+/** Check-ins and comments people sent ahead of this date (by email or the rhythm's page), for a rhythm's session. */
+function SentAhead({ ctx, it, nameOf }) {
+  const [rows, setRows] = useState([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (it?.rhythm_id && it.scheduled_for) listRhythmAnswers(it.rhythm_id, it.scheduled_for).then(setRows).catch(() => setRows([]));
+  }, [it?.rhythm_id, it?.scheduled_for]);
+  if (!rows.length) return null;
+  const ritualName = (id) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === id)?.name ?? 'A ritual';
+  return (
+    <div className="lastsession">
+      <div className="partlabel" style={{ marginTop: 16 }}>Sent ahead ({rows.length})</div>
+      <button type="button" className="xlink" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide them ▴' : 'Show them ▾'}</button>
+      {open && (
+        <ul className="plainlist">
+          {rows.map((a) => <li key={`${a.ritual_id}${a.user_id}`}><b>{nameOf(a.user_id)}</b><span className="meta"> · {ritualName(a.ritual_id)}</span>: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function LastSession({ ctx, it }) {
   const [notes, setNotes] = useState(false);
   const same = (x) => (it.rhythm_id ? x.rhythm_id === it.rhythm_id : it.system_category_id ? x.system_category_id === it.system_category_id : x.ritual_id === it.ritual_id);

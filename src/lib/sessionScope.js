@@ -12,3 +12,14 @@ export function setActiveSession(s) {
 }
 
 export const activeSession = () => active;
+
+/**
+ * The rhythm or team page on screen, if any, so Miles starts from it.
+ * Returns the function that clears it when the page closes.
+ */
+let shown = null;
+export function setOnScreen(s) {
+  shown = s;
+  return () => { if (shown === s) shown = null; };
+}
+export const onScreen = () => shown;
