@@ -178,6 +178,18 @@ export const TOOLS = [
   },
   ...STRATEGY_TOOLS,
   {
+    name: 'propose_comment',
+    description: "Propose the person's comment (or answer) in the open async session on screen: Decide Async, a request for input, or any async run. The card holds their whole comment for that ritual and replaces what they had; they confirm it with Save, and Undo puts back what was there.",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        text: { type: 'string', description: 'Their whole comment, in their voice, first person. Plain text; new lines allowed.' },
+        ritual_ref: { type: 'string', description: 'The REF in [[r:REF]]; leave out for the ritual on screen.' }
+      },
+      required: ['text']
+    }
+  },
+  {
     name: 'propose_ritual_minutes',
     description: "Propose new minutes for one ritual on a system's meeting agenda, from how its runs went. Leaders, champions and admins confirm it.",
     input_schema: {
@@ -493,6 +505,28 @@ export function resolveTool(name: string, a: any, ctx: any) {
   };
   const meetingOf = (sysId: string) => (ctx.slots ?? []).filter((x: any) => x.system_category_id === sysId && x.part === 'meeting').sort((a: any, b: any) => a.position - b.position);
   const total = (slots: any[]) => slots.reduce((n: number, x: any) => n + (Number(x.minutes) || 0), 0);
+
+  if (name === 'propose_comment') {
+    const s = ctx.session;
+    if (!s) throw new Error('Comments are added from the session itself: open it, then ask again.');
+    if (s.status !== 'open') throw new Error('That session is closed, so comments can no longer be added.');
+    const text = String(a.text ?? '').trim();
+    if (!text) throw new Error('Say what the comment is.');
+    if (text.length > 8000) throw new Error('That comment is too long; keep it under 8,000 characters.');
+    const r = a.ritual_ref ? byRef(ctx.rituals, a.ritual_ref) : null;
+    const rid = r?.id ?? (s.blocks.includes(s.on) ? s.on : s.blocks[0]);
+    if (!rid || !s.blocks.includes(rid)) throw new Error("That ritual isn't in this session.");
+    // What's saved now, for Undo; s.mine also holds this reply's earlier drafts.
+    s.saved ??= { ...s.mine };
+    const before = s.saved[rid] ?? null;
+    const draft = s.mine?.[rid] ?? null;
+    if (draft && draft.trim() === text) throw new Error('That is already your comment.');
+    const rName = (ctx.rituals ?? []).find((x: any) => x.id === rid)?.name ?? 'the session';
+    const label = s.about ? s.about.title : rName;
+    s.mine[rid] = text;   // a second card in the same reply builds on this one
+    return { type: 'session_comment', iterationId: s.id, ritualId: rid, label, before, text,
+      summary: `${before ? 'Your comment, changed' : 'Your comment'} on ${label}`, status: 'proposed' };
+  }
 
   if (name === 'propose_ritual_minutes') {
     if (!ctx.canLead) throw new Error('Only leaders, champions and admins change agendas.');

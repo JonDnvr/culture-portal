@@ -268,15 +268,21 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try { await ensureRow(); await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => markRoom(u, status))); loadRoom(); }
     catch (e) { toast(e.message); }
   };
+  // A comment Miles saved for you: show it.
+  useEffect(() => {
+    const on = (e) => { if (e.detail?.iterationId === it?.id) loadAnswers(); };
+    window.addEventListener('cp-answers', on);
+    return () => window.removeEventListener('cp-answers', on);
+  }, [it?.id]);
   const answered = new Set([...answers.map((a) => a.user_id), ...inRoom.map((p) => p.user_id)]);
   const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
   // While it's live or open, what Miles adds belongs to it.
   useEffect(() => {
-    if (it?.id && ['live', 'open'].includes(it.status)) return setActiveSession({ id: it.id });
+    if (it?.id && ['live', 'open'].includes(it.status)) return setActiveSession({ id: it.id, ritual: it.status === 'open' ? viewing : null });
     // A draft: whatever Miles adds saves the run first, then ties to it.
     if (it && !it.id) return setActiveSession({ onItem: async (x) => { try { const id = await ensureRow(); await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays */ } } });
     return undefined;
-  }, [it?.id, it?.status]);
+  }, [it?.id, it?.status, viewing]);
   // Once it ends, everyone lands on the recap.
   useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
 

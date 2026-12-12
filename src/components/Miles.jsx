@@ -5,7 +5,7 @@ import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
   saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal,
-  saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots
+  saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer
 } from '../lib/api.js';
 import { activeSession, onScreen } from '../lib/sessionScope.js';
 
@@ -110,6 +110,11 @@ async function saveAction(ctx, a, refresh = true) {
   if (a.type === 'ritual') { await updateRitualField(a.id, a.field, a.to); await after(ctx.reload); return saved(); }
   if (a.type === 'item_update') { await applyItem(ctx, a.id, a.changes); await after(ctx.refreshItems); return saved(); }
   if (a.type === 'bands') { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.bands); periodsChanged(); return saved(); }
+  if (a.type === 'session_comment') {
+    await saveAnswer(a.iterationId, a.ritualId, a.text);
+    window.dispatchEvent(new CustomEvent('cp-answers', { detail: { iterationId: a.iterationId } }));
+    return saved();
+  }
   if (a.type === 'ritual_minutes') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { minutes: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'agenda_order') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { position: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'rhythm_new') {
@@ -174,6 +179,7 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'bands') return run(async () => { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.before); periodsChanged(); }, 'undone');
     if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
     if (a.type === 'ritual_minutes') return run(async () => { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { minutes: x.from } }))); await ctx.reload(); }, 'undone');
+    if (a.type === 'session_comment') return run(async () => { await saveAnswer(a.iterationId, a.ritualId, a.before ?? ''); window.dispatchEvent(new CustomEvent('cp-answers', { detail: { iterationId: a.iterationId } })); }, 'undone');
     if (a.type === 'agenda_order') return run(async () => { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { position: x.from } }))); await ctx.reload(); }, 'undone');
     if (a.type === 'rhythm_new') return run(async () => { await deleteRhythm(a.createdId); await ctx.reload(); }, 'undone');
     if (a.type === 'team_new') return run(async () => { await deleteTeam(a.createdId); await ctx.reload(); }, 'undone');
@@ -187,6 +193,7 @@ function ActionCard({ ctx, action, onChange }) {
     : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
     : a.type === 'bands' ? `${labels.measure.one} bands: ${a.label}`
     : a.type === 'item_update' ? `${labels[a.kind]?.one ?? 'Item'}: ${a.label}`
+    : a.type === 'session_comment' ? `Your comment: ${a.label}`
     : a.type === 'ritual_minutes' ? `Minutes: ${a.label}`
     : a.type === 'agenda_order' ? `Agenda order: ${a.label}`
     : a.type === 'rhythm_new' ? 'New rhythm'
@@ -230,6 +237,7 @@ function ActionCard({ ctx, action, onChange }) {
           ))}
         </ul>
       )}
+      {a.type === 'session_comment' && (a.before ? <Diff from={a.before} to={a.text} /> : <p className="mcomment">{a.text}</p>)}
       {a.type === 'agenda_order' && (
         <ol className="mchanges">
           {a.after.map((n, i) => <li key={i}>{n}{a.before[i] !== n && <span className="meta"> (was {a.before.indexOf(n) + 1})</span>}</li>)}
@@ -337,7 +345,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
     try {
       const formOpen = draft?.label && ctx.draftTarget?.kind ? { kind: ctx.draftTarget.kind, label: draft.label, form: draft.form } : undefined;
-      const r = await askMiles({ thread_id: threadId, message, page: { ...page, draft: formOpen, ...(onScreen() ?? {}), session: activeSession()?.id ?? undefined }, org_id: ctx.org.id });
+      const r = await askMiles({ thread_id: threadId, message, page: { ...page, draft: formOpen, ...(onScreen() ?? {}), session: activeSession()?.id ?? undefined, ritual: activeSession()?.ritual ?? undefined }, org_id: ctx.org.id });
       setThreadId(r.thread_id);
       setMessages((m) => [...m, r.message]);
       if (r.usage) setUsage(r.usage);
