@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, useToast, Avatar } from './ui.jsx';
-import PersonPicker, { pickablePeople } from './PersonPicker.jsx';
+import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
 import { RichTextArea } from './RichText.jsx';
 import { IssueCloseDialog, labelsFor, personName } from './items.jsx';
 import { saveItem } from '../lib/execute.js';
@@ -18,12 +18,15 @@ const atFive = (days) => { const d = new Date(); d.setDate(d.getDate() + days); 
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const endOf = (date) => new Date(`${date}T17:00:00`).toISOString();
 
-/** Miles's prompts as lines to fill in: "Outcome wanted: what does good look like?" */
-const promptHtml = (prompts) => prompts.map((p) => {
+/**
+ * Miles's prompts as lines to fill in, in the description's own marks
+ * (**bold**, *italic*, a blank line between): "**Outcome wanted:** *what does good look like?*"
+ */
+const clean = (s) => s.replace(/[*_]/g, '').trim();
+const promptMarks = (prompts) => prompts.map((p) => {
   const i = p.indexOf(':');
-  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return i > 0 && i < 40 ? `<p><b>${esc(p.slice(0, i))}:</b> <i>${esc(p.slice(i + 1).trim())}</i></p>` : `<p><i>${esc(p)}</i></p>`;
-}).join('');
+  return i > 0 && i < 40 ? `**${clean(p.slice(0, i))}:** *${clean(p.slice(i + 1))}*` : `*${clean(p)}*`;
+}).join('\n\n');
 
 /** Emails it to the people asked and the owner. */
 async function emailIt(ctx, it, item, ids) {
@@ -33,7 +36,27 @@ async function emailIt(ctx, it, item, ids) {
   return r?.sent ?? 0;
 }
 
+/** The Decide Async already open on an item, if any: one at a time. */
+export const openDecideOn = (ctx, itemId) => (ctx.activity?.iterations ?? [])
+  .find((it) => it.about_item_id === itemId && it.status === 'open' && (!it.async_until || new Date(it.async_until) > new Date()));
+
 export function StartDecideAsync({ ctx, item, onClose }) {
+  const running = openDecideOn(ctx, item.id);
+  if (running) {
+    return (
+      <Modal title={`${decideWord(item)}: ${item.title}`} onClose={onClose}
+        footer={<>
+          <button className="btn ghost" onClick={onClose}>Close</button>
+          <button className="btn" onClick={() => { onClose(); ctx.openLive?.(running.id); }}>Open it</button>
+        </>}>
+        <p className="confirmbody">One is already open on this, from {running.recorded_by_name ?? 'someone'}, with comments due {new Date(running.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Only one runs at a time: add to that one, or wait until it closes.</p>
+      </Modal>
+    );
+  }
+  return <StartForm ctx={ctx} item={item} onClose={onClose} />;
+}
+
+function StartForm({ ctx, item, onClose }) {
   const toast = useToast();
   const labels = labelsFor(ctx.org);
   const issue = item.kind === 'issue';
@@ -47,15 +70,20 @@ export function StartDecideAsync({ ctx, item, onClose }) {
   const owner = personName(ctx, item.owner_id) || 'its owner';
   const add = (u) => setIds((xs) => (xs.includes(u) ? xs : [...xs, u]));
 
+  // The prompts and who to ask come back separately, so each shows as soon as it's ready.
   async function askMiles() {
     setMiles({ busy: true });
-    try {
-      const r = await decidePrompts(item.id);
-      if (r.off) { setMiles({ off: true }); return; }
-      if (r.prompts?.length) setBody((b) => `${b ?? ''}${promptHtml(r.prompts)}`);
+    const people = decidePrompts(item.id, 'people').then((r) => {
       (r.people ?? []).forEach(add);
-      setMiles({ why: r.why, n: r.prompts?.length ?? 0 });
+      if (r.why) setMiles((m) => ({ ...m, why: r.why }));
+    }).catch(() => {});
+    try {
+      const r = await decidePrompts(item.id, 'prompts');
+      if (r.off) { setMiles({ off: true }); return; }
+      if (r.prompts?.length) setBody((b) => [String(b ?? '').trim(), promptMarks(r.prompts)].filter(Boolean).join('\n\n'));
+      setMiles((m) => ({ ...m, busy: false, n: r.prompts?.length ?? 0 }));
     } catch (e) { setMiles(null); setErr(e.message); }
+    await people;
   }
 
   async function start() {
@@ -116,7 +144,9 @@ export function StartDecideAsync({ ctx, item, onClose }) {
           ))}
         </div>
       )}
-      <PersonPicker ctx={ctx} people={pickablePeople(ctx)} exclude={exclude} onPick={(p) => add(p.user_id)} placeholder="Add someone…" label="Who gives input" />
+      <PersonPicker ctx={ctx} people={pickablePeople(ctx)} exclude={exclude} onPick={(p) => add(p.user_id)}
+        teams={pickableTeams(ctx)} onTeam={(t) => t.ids.filter((u) => u !== item.owner_id).forEach(add)}
+        placeholder="Add someone or a team…" label="Who gives input" />
       {miles?.why && <p className="meta">Miles: {miles.why}</p>}
 
       <div className="tworow" style={{ marginTop: 10 }}>

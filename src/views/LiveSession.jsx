@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal, CheckOption, Emailed } from '../components/ui.jsx';
-import PersonPicker from '../components/PersonPicker.jsx';
+import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf } from '../lib/agenda.js';
@@ -246,7 +246,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
   const invited = useMemo(() => (it ? [...(liveAudience(ctx, it) ?? [])] : []), [it, ctx.teamMembers, ctx.rhythms]);
-  const invite = (uid) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), uid])]).catch((e) => toast(e.message));
+  const invite = (...uids) => liveInvite(it.id, [...new Set([...(it.live_invites ?? []), ...uids])]).catch((e) => toast(e.message));
   const inRoom = room.filter((p) => IN_ROOM.includes(p.status));
   // The clocks tick on their own (LiveClock); the block's time is read when a block is left.
   const blockSecs = () => (it?.block_started_at ? (Date.now() - new Date(it.block_started_at).getTime()) / 1000 : 0);
@@ -448,7 +448,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
           {isLead && !ended && !isHere && (
-            <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} placeholder="Invite someone…" label="Invite someone to this session" />
+            <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} teams={pickableTeams(ctx)} onTeam={(t) => invite(...t.ids)} placeholder="Invite someone or a team…" label="Invite someone to this session" />
           )}
           {isLead && !ended && !isHere && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
           {isHere && !ended && <p className="meta">Run here: just you, on this screen. Start Live is for a session others join.</p>}

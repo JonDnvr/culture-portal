@@ -646,6 +646,11 @@ function LiveNow({ ctx, onJoin }) {
   // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
   const mine = live.filter((it) => liveForMe(ctx, it));
   if (!mine.length) return null;
+  // A Decide Async names its item: "Decide Async: Portal colors for the…"
+  const aboutOf = (it) => {
+    const t = it.about_item_id && (ctx.items ?? []).find((x) => x.id === it.about_item_id)?.title;
+    return t ? (t.length > 30 ? `${t.slice(0, 30).trimEnd()}…` : t) : null;
+  };
   const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
@@ -654,7 +659,7 @@ function LiveNow({ ctx, onJoin }) {
       {mine.map((it) => (
         <div key={it.id} className="livenowrow">
           <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
-          <b>{nameOf(it)}</b>
+          <b>{nameOf(it)}{aboutOf(it) && <span className="aboutname">: {aboutOf(it)}</span>}</b>
           <span className="meta">{it.status === 'open'
             ? `answer by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>

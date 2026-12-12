@@ -971,32 +971,56 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string) {
     null, `you were asked for your input on ${item.title}`));
 }
 
-/** Miles's prompts for what a write-up is missing, and who to ask. */
-async function decidePromptsFor(org: Row, item: Row, me: string) {
-  const { data: ms } = await admin.from('memberships').select('user_id, display_name, role').eq('org_id', org.id).eq('inactive', false);
-  const { data: tm } = await admin.from('team_members').select('user_id, team_id, left_on').is('left_on', null);
-  const { data: teams } = await admin.from('teams').select('id, name').eq('org_id', org.id).eq('archived', false);
-  const { data: rocks } = await admin.from('items').select('owner_id, title').eq('org_id', org.id).eq('kind', 'rock').not('state', 'in', '(done,cancelled,dropped,solved,carried)').eq('archived', false).limit(200);
-  const tName = Object.fromEntries((teams ?? []).map((t: Row) => [t.id, t.name]));
-  const people = (ms ?? []).filter((m: Row) => m.user_id && m.user_id !== item.owner_id && m.user_id !== me).slice(0, 80).map((m: Row) => {
-    const ts = (tm ?? []).filter((x: Row) => x.user_id === m.user_id && tName[x.team_id]).map((x: Row) => tName[x.team_id]);
-    const rs = (rocks ?? []).filter((r: Row) => r.owner_id === m.user_id).slice(0, 3).map((r: Row) => r.title);
-    return `${m.user_id} | ${m.display_name ?? 'Someone'} | ${m.role ?? 'member'}${ts.length ? ` | teams: ${ts.join(', ')}` : ''}${rs.length ? ` | owns: ${rs.join('; ')}` : ''}`;
-  });
+/**
+ * Miles's prompts for what a write-up is missing, and who to ask. Two small
+ * asks run side by side, so the prompts come back quickly; `part` ('prompts'
+ * or 'people') asks for one only, so the page can show each as it lands.
+ */
+async function decidePromptsFor(org: Row, item: Row, me: string, part: string | null = null) {
   const kind = kindWord(org, item.kind).toLowerCase();
-  const text = await milesWrites(org.id, 'decide',
-    `You are Miles. Someone is asking for written input on a ${kind}${item.kind === 'issue' ? ' so its owner can decide it' : ''}. 1) Write up to four short prompts for what its description is missing, so the people asked can give useful input${item.kind === 'issue' ? ': the issue in a few sentences, the outcome wanted, the options with the preferred one marked, who or what it touches, and what it costs' : ': what input is wanted, and what has been tried or decided so far'}. Skip anything the description already covers. Each prompt is a short label and a question, like "Outcome wanted: what does good look like, and by when?". 2) From PEOPLE, pick up to six whose input is needed: those whose teams or work it touches. Use only ids from the list. ${WRITE_RULES} Reply with JSON only: {"prompts":["..."],"people":["id"],"why":"one sentence on who you picked"}`,
-    `${kind.toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 4000) || '(none)'}\nPEOPLE (id | name | role | teams | owns):\n${people.join('\n')}`, 600);
-  if (!text) return { prompts: [], people: [], why: null, off: true };
-  try {
-    const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-    const ok = new Set((ms ?? []).map((m: Row) => m.user_id));
+  const about = `${kind.toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 3000) || '(none)'}`;
+  const parse = (text: string | null) => {
+    if (!text) return null;
+    try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return null; }
+  };
+  const prompts = async () => {
+    const want = item.kind === 'issue'
+      ? 'Issue: the issue in a few sentences. Outcome wanted: what does good look like, and by when? Options: the options, with the preferred one marked. Touches: who or what it affects. Cost: what it costs in time, money, effort, morale?'
+      : 'Input wanted: what input is wanted? So far: what has been tried or decided?';
+    const j = parse(await milesWrites(org.id, 'decide',
+      `You are Miles. Someone is asking for written input on a ${kind}. Write up to five short prompts for what its description is missing, so the people asked can give useful input. Use these, keeping their words, and skip any the description already covers: ${want} Each prompt is a short label, a colon, then the question. ${WRITE_RULES} Reply with JSON only: {"prompts":["Label: question"]}`,
+      about, 250));
+    if (!j) return null;
+    return (Array.isArray(j.prompts) ? j.prompts : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 5).map((x: string) => x.trim().slice(0, 240))
+      // The cost question is always worded the same way.
+      .map((x: string) => (/^cost\s*:/i.test(x) ? 'Cost: What does it cost in time, money, effort, morale?' : x));
+  };
+  const people = async () => {
+    const [{ data: ms }, { data: teams }, { data: rocks }] = await Promise.all([
+      admin.from('memberships').select('user_id, display_name, role').eq('org_id', org.id).eq('inactive', false),
+      admin.from('teams').select('id, name').eq('org_id', org.id).eq('archived', false),
+      admin.from('items').select('owner_id, title').eq('org_id', org.id).eq('kind', 'rock').not('state', 'in', '(done,cancelled,dropped,solved,carried)').eq('archived', false).limit(200)
+    ]);
+    const tName = Object.fromEntries((teams ?? []).map((t: Row) => [t.id, t.name]));
+    const { data: tm } = Object.keys(tName).length
+      ? await admin.from('team_members').select('user_id, team_id').in('team_id', Object.keys(tName)).is('left_on', null) : { data: [] };
+    const list = (ms ?? []).filter((m: Row) => m.user_id && m.user_id !== item.owner_id && m.user_id !== me).slice(0, 80).map((m: Row, i: number) => {
+      const ts = (tm ?? []).filter((x: Row) => x.user_id === m.user_id).map((x: Row) => tName[x.team_id]);
+      const rs = (rocks ?? []).filter((r: Row) => r.owner_id === m.user_id).slice(0, 2).map((r: Row) => r.title);
+      return { id: m.user_id, line: `${i + 1} | ${m.display_name ?? 'Someone'} | ${m.role ?? 'member'}${ts.length ? ` | teams: ${ts.join(', ')}` : ''}${rs.length ? ` | owns: ${rs.join('; ')}` : ''}` };
+    });
+    const j = parse(await milesWrites(org.id, 'decide',
+      `You are Miles. Someone is asking for written input on a ${kind}${item.kind === 'issue' ? ' so its owner can decide it' : ''}. From PEOPLE, pick up to six whose input is needed: those whose teams or work it touches. Use only the numbers in the list. ${WRITE_RULES} Reply with JSON only: {"people":[1,2],"why":"one sentence on who you picked"}`,
+      `${about}\nPEOPLE (number | name | role | teams | owns):\n${list.map((x) => x.line).join('\n')}`, 150));
+    if (!j) return null;
     return {
-      prompts: (Array.isArray(j.prompts) ? j.prompts : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 4).map((x: string) => x.trim().slice(0, 240)),
-      people: (Array.isArray(j.people) ? j.people : []).filter((x: unknown) => typeof x === 'string' && ok.has(x)).slice(0, 6),
+      people: (Array.isArray(j.people) ? j.people : []).map((n: unknown) => list[Number(n) - 1]?.id).filter(Boolean).slice(0, 6),
       why: typeof j.why === 'string' ? j.why.slice(0, 300) : null
     };
-  } catch { return { prompts: [], people: [], why: null, off: true }; }
+  };
+  const [ps, pp] = await Promise.all([part === 'people' ? [] : prompts(), part === 'prompts' ? { people: [], why: null } : people()]);
+  if (ps === null && pp === null) return { prompts: [], people: [], why: null, off: true };
+  return { prompts: ps ?? [], people: pp?.people ?? [], why: pp?.why ?? null };
 }
 
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
@@ -1080,7 +1104,7 @@ Deno.serve(async (req) => {
     const { data: item } = await asUser.from('items').select('id, org_id, kind, title, body, owner_id').eq('id', decidePrompts).maybeSingle();
     if (!item) return json({ error: "That item isn't one you can see." }, 404);
     const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
-    return json(await decidePromptsFor(org, item, user.id));
+    return json(await decidePromptsFor(org, item, user.id, part === 'prompts' || part === 'people' ? part : null));
   }
   if (decideSummary || decided) {
     const id = String(decideSummary ?? decided);

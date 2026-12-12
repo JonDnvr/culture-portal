@@ -2,6 +2,12 @@ import React, { useRef, useState } from 'react';
 import { Avatar } from './ui.jsx';
 
 /** Everyone in the organization who can be picked, by name. */
+/** Each team with the people on it now, for a picker that can add a whole team. */
+export const pickableTeams = (ctx) => (ctx.teams ?? []).map((t) => ({
+  id: t.id, name: t.name,
+  ids: (ctx.teamMembers ?? []).filter((m) => m.team_id === t.id && !m.left_on).map((m) => m.user_id)
+})).filter((t) => t.ids.length).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
 export const pickablePeople = (ctx) => [...(ctx.people ?? [])].filter((p) => p.user_id && p.in_org !== false)
   .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
 
@@ -16,11 +22,12 @@ export const pickablePeople = (ctx) => [...(ctx.people ?? [])].filter((p) => p.u
  * (invite, add to a team, add to a list); `exclude` leaves people out.
  * `note(p)` adds a word on the right; `blocked(p)` greys one out with that
  * word. `onFree(text)` offers whatever was typed (an email address) as is.
- * `compact` draws it small, for a table cell.
+ * `compact` draws it small, for a table cell. `teams` (from pickableTeams)
+ * with `onTeam(team)` offers whole teams above the people.
  */
 export default function PersonPicker({
   ctx, people = null, value = null, onChange, onPick, exclude = null, noneLabel = null, placeholder = 'Find someone…',
-  note = null, blocked = null, onFree = null, freeTest = null, id, label, compact = false, disabled = false, autoFocus = false
+  note = null, blocked = null, onFree = null, teams = null, onTeam = null, freeTest = null, id, label, compact = false, disabled = false, autoFocus = false
 }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -32,6 +39,7 @@ export default function PersonPicker({
   const skip = exclude instanceof Set ? exclude : new Set(exclude ?? []);
   const words = q.trim().toLowerCase();
   const list = all.filter((p) => !skip.has(p.user_id) && (!words || `${p.display_name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(words))).slice(0, 30);
+  const teamList = open && onTeam ? (teams ?? []).filter((t) => t.ids.some((u) => !skip.has(u)) && (!words || String(t.name).toLowerCase().includes(words))).slice(0, 10) : [];
   const free = onFree && q.trim() && (!freeTest || freeTest(q.trim())) && !list.some((p) => String(p.email ?? '').toLowerCase() === words) ? q.trim() : null;
   const pick = (p) => {
     if (blocked?.(p)) return;
@@ -57,6 +65,13 @@ export default function PersonPicker({
               <span className="meta">{noneLabel}</span>
             </button>
           )}
+          {teamList.map((t) => (
+            <button key={`t:${t.id}`} type="button" role="option" aria-selected="false" className="pickeropt"
+              onMouseDown={(e) => e.preventDefault()} onClick={() => { onTeam(t); setQ(''); input.current?.focus(); }}>
+              <span className="who2"><span className="teamdot" aria-hidden="true">◆</span>{t.name}</span>
+              <span className="meta">team · {t.ids.filter((u) => !skip.has(u)).length} {t.ids.filter((u) => !skip.has(u)).length === 1 ? 'person' : 'people'}</span>
+            </button>
+          ))}
           {list.map((p) => (
             <button key={p.user_id} type="button" role="option" aria-selected={p.user_id === value} className="pickeropt" disabled={!!blocked?.(p)}
               onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
@@ -69,7 +84,7 @@ export default function PersonPicker({
               <span>Add {free}</span><span className="meta">not in the portal</span>
             </button>
           )}
-          {!list.length && !free && <p className="meta" style={{ margin: 6 }}>{words ? 'Nobody by that name.' : 'Nobody left to add.'}</p>}
+          {!list.length && !teamList.length && !free && <p className="meta" style={{ margin: 6 }}>{words ? 'Nobody by that name.' : 'Nobody left to add.'}</p>}
         </div>
       )}
     </div>

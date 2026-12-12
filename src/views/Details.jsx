@@ -10,7 +10,7 @@ import { ShareDialog } from './Connection.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { ItemRow, ItemDialog, HistoryLine, labelsFor, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -510,10 +510,7 @@ function SessionItems({ ctx, iteration }) {
           <div className="scopelabel" style={{ marginTop: 14 }}>Updated in the session ({updated.length})</div>
           <div className="rowlist">
             {updated.map((i) => (
-              <div key={i.id} className="updgroup">
-                <ItemRow ctx={ctx} item={i} labels={labels} onOpen={setOpen} />
-                <div className="updlines">{changed.filter((e) => e.item_id === i.id).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} />)}</div>
-              </div>
+              <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />
             ))}
           </div>
         </>

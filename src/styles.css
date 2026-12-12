@@ -1558,3 +1558,5 @@ body.in-session .milespanel{top:0;z-index:53}
 .decidebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:6px;background:var(--paper)}
 .mcomment{margin:0 0 6px;font-size:15px;white-space:pre-wrap;border-left:3px solid var(--line);padding-left:10px}
 .mcard .mdiff{white-space:pre-wrap}
+.teamdot{display:inline-flex;width:18px;justify-content:center;color:var(--spruce);font-size:11px}
+.livenowrow .aboutname{font-weight:400}
