@@ -651,7 +651,9 @@ function LiveNow({ ctx, onJoin }) {
     const t = it.about_item_id ? (ctx.items ?? []).find((x) => x.id === it.about_item_id)?.title
       : it.about_measure_id ? (ctx.measures ?? []).find((x) => x.id === it.about_measure_id)?.name
         : it.about_theme_id ? (ctx.strategy?.themes ?? []).find((x) => x.id === it.about_theme_id)?.title : null;
-    return t ? (t.length > 30 ? `${t.slice(0, 30).trimEnd()}…` : t) : null;
+    // 30 characters, or up to 40 for an open async run rather than cut a few short.
+    const max = it.status === 'open' ? 40 : 30;
+    return t ? (t.length > max ? `${t.slice(0, max).trimEnd()}…` : t) : null;
   };
   const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name

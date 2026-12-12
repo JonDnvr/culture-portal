@@ -206,6 +206,8 @@ export function IterationPage({ ctx, id }) {
     ...(it.practiced_team_ids ?? []).map((id) => ctx.teams.find((t) => t.id === id)?.name),
     ...(it.practiced_user_ids ?? []).map((u) => personName(ctx, u))
   ].filter(Boolean).join(', ');
+  // An open async run: who's responded goes after the notes.
+  const roomLater = !!it.async_until && it.status === 'open';
   return (
     <article className="record recap">
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
@@ -222,7 +224,7 @@ export function IterationPage({ ctx, id }) {
           <>
             {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.owner} / {it.system.cadence}</p>}
             {it.system.template && <Rich text={it.system.template} />}
-            <SessionRun ctx={ctx} it={it} reload={reload} />
+            <SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} />
             <Practiced ctx={ctx} it={it} />
           </>
         ) : (
@@ -260,6 +262,7 @@ export function IterationPage({ ctx, id }) {
         ? <Rich text={it.notes} className="recordbody" />
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
+      {roomLater && it.system && <SessionRoom ctx={ctx} it={it} />}
       <SessionRatings ctx={ctx} it={it} />
     </article>
   );
@@ -344,14 +347,43 @@ function Practiced({ ctx, it }) {
   );
 }
 
-function SessionRun({ ctx, it, reload }) {
+/** Who was invited and who was in the room, from a rhythm's session. */
+function SessionRoom({ ctx, room: given = null, it = null }) {
+  const [loaded, setLoaded] = useState([]);
+  useEffect(() => { if (!given && it?.rhythm_id) listSessionPeople(it.id).then(setLoaded).catch(() => setLoaded([])); }, [it?.id]);
+  const room = given ?? loaded;
+  const names = (sts) => room.filter((x) => sts.includes(x.status)).map((x) => personName(ctx, x.user_id)).join(', ');
+  return (
+    <>
+      {room.length > 0 && (
+        <div className="recaproom">
+          {[['present', 'In the room'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
+            const who = names([st]);
+            if (!who && !['present', 'absent'].includes(st)) return null;
+            const none = !who && st === 'absent' && !names(['absent_notice']);
+            if (!who && !none && st === 'absent') return null;
+            return (
+              <div key={st} className="recaprow">
+                <span className={`att at-${st}`} aria-hidden="true" />
+                <span className="recapk">{t}</span>
+                <span>{who || (st === 'absent' ? 'Nobody' : 'Nobody marked')}</span>
+              </div>
+            );
+          })}
+          <p className="meta">{room.filter((x) => ['present', 'late', 'early'].includes(x.status)).length} of {room.length} invited were in the room.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SessionRun({ ctx, it, reload, roomLater = false }) {
   const [run, setRun] = useState(null);
   const [mailing, setMailing] = useState(null);
   // From a rhythm: who was invited and who was in the room.
   const [room, setRoom] = useState([]);
   useEffect(() => { if (it.rhythm_id) listSessionPeople(it.id).then(setRoom).catch(() => setRoom([])); }, [it.id]);
   const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
-  const names = (sts) => room.filter((x) => sts.includes(x.status)).map((x) => personName(ctx, x.user_id)).join(', ');
   const toast = useToast();
   const agenda = agendaOf(ctx, it.system_category_id).filter((x) => !x.ritual.archived || (it.included ?? []).some((k) => k.ritualId === x.ritual.id));
   const kids = it.included ?? [];
@@ -378,24 +410,7 @@ function SessionRun({ ctx, it, reload }) {
         {kids.length} {kids.length === 1 ? 'ritual' : 'rituals'} run.
         {rhythm && <> Part of <b>{rhythm.name}</b>{it.scheduled_for ? `, the session for ${fmtDay(`${it.scheduled_for}T12:00:00`)}` : ''}.</>}
       </p>
-      {room.length > 0 && (
-        <div className="recaproom">
-          {[['present', 'In the room'], ['late', 'Arrived late'], ['early', 'Left early'], ['absent_notice', 'Absent, told us'], ['absent', 'Absent'], ['invited', 'Not marked']].map(([st, t]) => {
-            const who = names([st]);
-            if (!who && !['present', 'absent'].includes(st)) return null;
-            const none = !who && st === 'absent' && !names(['absent_notice']);
-            if (!who && !none && st === 'absent') return null;
-            return (
-              <div key={st} className="recaprow">
-                <span className={`att at-${st}`} aria-hidden="true" />
-                <span className="recapk">{t}</span>
-                <span>{who || (st === 'absent' ? 'Nobody' : 'Nobody marked')}</span>
-              </div>
-            );
-          })}
-          <p className="meta">{room.filter((x) => ['present', 'late', 'early'].includes(x.status)).length} of {room.length} invited were in the room.</p>
-        </div>
-      )}
+      {!roomLater && <SessionRoom ctx={ctx} room={room} />}
       {before.length > 0 && (
         <>
           <div className="partlabel">Before the session</div>
