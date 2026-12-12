@@ -1041,6 +1041,73 @@ async function decidePromptsFor(org: Row, item: Row, me: string, part: string | 
   return { prompts: ps ?? [], people: pp?.people ?? [], why: pp?.why ?? null };
 }
 
+/**
+ * One sentence into a rhythm form: "Ops, every Tuesday 9:00-10:25 from Dec 15.
+ * The agenda goes out Monday morning." Miles picks from the org's own systems,
+ * teams and people by number; only what was said is returned.
+ */
+async function readRhythm(org: Row, text: string) {
+  const [{ data: systems }, { data: teams }, { data: ms }] = await Promise.all([
+    admin.from('system_categories').select('id, name').eq('org_id', org.id).eq('archived', false).order('position'),
+    admin.from('teams').select('id, name').eq('org_id', org.id).eq('archived', false),
+    admin.from('memberships').select('user_id, display_name').eq('org_id', org.id).eq('inactive', false)
+  ]);
+  const list = (rows: Row[], k: string) => rows.map((r, i) => `${i + 1} | ${r[k]}`).join('\n');
+  const today = nowMountain().slice(0, 10);
+  const out = await milesWrites(org.id, 'summary',
+    `You are Miles, filling in a form to schedule a recurring meeting (a rhythm) from one sentence. Today is ${today} (${new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}), Mountain time. Use only what the sentence says; leave out anything it doesn't. Pick the system, team and people by their numbers in the lists; a team name like "Ops" can match "Operations". "The agenda goes out Monday morning" for a Tuesday meeting means before_days 1. Reply with JSON only: {"system":1,"team":2,"people":[3],"repeats":"daily|weekdays|weekly|biweekly|monthly|quarterly|yearly","weekday":0-6 with 0 Sunday,"week_of_month":1-4 or -1 for last (only for "the 2nd Tuesday"),"day_of_month":1-31,"starts_on":"YYYY-MM-DD","starts_at":"HH:MM","ends_at":"HH:MM","before_days":1,"after_days":0,"name":"only if they named it"}`,
+    `SENTENCE: ${text}\nSYSTEMS:\n${list(systems ?? [], 'name')}\nTEAMS:\n${list(teams ?? [], 'name')}\nPEOPLE:\n${list(ms ?? [], 'display_name')}`, 250);
+  if (!out) return { off: true };
+  let v: Row;
+  try { v = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { return { off: true }; }
+  const at = (rows: Row[] | null, n: unknown) => (rows ?? [])[Number(n) - 1] ?? null;
+  const hm = (t: unknown) => (/^\d{1,2}:\d{2}$/.test(String(t ?? '')) ? String(t).padStart(5, '0') : null);
+  const day = (d: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d ?? '')) ? String(d) : null);
+  const repeats = ['daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'].includes(v.repeats) ? v.repeats : null;
+  const wd = Number.isInteger(v.weekday) && v.weekday >= 0 && v.weekday <= 6 ? v.weekday : null;
+  const nth = [1, 2, 3, 4, -1].includes(v.week_of_month) ? v.week_of_month : null;
+  const dom = Number.isInteger(v.day_of_month) && v.day_of_month >= 1 && v.day_of_month <= 31 ? v.day_of_month : null;
+  const whole = (n: unknown) => (Number.isFinite(Number(n)) && n !== null && n !== '' ? Math.max(0, Math.round(Number(n))) : null);
+  const fields: Row = {
+    system_category_id: at(systems, v.system)?.id ?? null,
+    team_id: at(teams, v.team)?.id ?? null,
+    people: (Array.isArray(v.people) ? v.people : []).map((n: unknown) => at(ms, n)?.user_id).filter(Boolean),
+    repeats, starts_on: day(v.starts_on), starts_at: hm(v.starts_at), ends_at: hm(v.ends_at),
+    before_days: whole(v.before_days), after_days: whole(v.after_days),
+    name: typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 120) : null
+  };
+  if (nth != null && wd != null) { fields.on_week = nth; fields.on_day = wd; }
+  else if (['monthly', 'quarterly', 'yearly'].includes(repeats ?? '') && dom) { fields.on_week = null; fields.on_day = dom; }
+  else if (wd != null) fields.on_day = wd;
+  const got = Object.entries(fields).filter(([, x]) => x != null && !(Array.isArray(x) && !x.length)).length;
+  return { fields, note: got ? null : 'Miles could not read a schedule from that. Fill in the form instead.' };
+}
+
+/**
+ * Capture turned on for a rhythm: everyone it invites is told, once, what that
+ * means. Sent again only after it is turned off and on.
+ */
+async function captureNotice(r: Row, preview = false) {
+  const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
+  let ids: string[] | null = null;
+  if (r.audience !== 'org') {
+    const { data: ppl } = await admin.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);
+    const team = r.team_id ? (await admin.from('team_members').select('user_id').eq('team_id', r.team_id).is('left_on', null)).data ?? [] : [];
+    ids = [...new Set([...(ppl ?? []), ...team].map((x: Row) => x.user_id))];
+  }
+  const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
+  const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
+  const pact = sys?.seeded_from === 'pact';
+  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> A transcript or a meeting summary (from Zoom, Teams or Gemini) can be added to a session, and Miles drafts the record from it: who was there, decisions, issues and action items, which parts of the agenda ran, and the recap.</p>` +
+    `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pact ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
+    `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
+  const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
+  if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
+  await deliver(mails);
+  await admin.from('rhythms').update({ capture_told_at: new Date().toISOString() }).eq('id', r.id);
+  return { sent: mails.length };
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1049,6 +1116,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   if (!preview) q = q.eq('rhythm_emails_enabled', true);
   const { data: orgs } = await q;
   const done: string[] = [];
+  // Keep only what was approved, plus short quotes: raw transcripts go after three days.
+  if (!preview && !event) { const { data: n } = await admin.rpc('purge_transcripts'); if (n) done.push(`purged ${n} raw transcript${n === 1 ? '' : 's'}`); }
   for (const org of orgs ?? []) {
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
@@ -1081,6 +1150,14 @@ Deno.serve(async (req) => {
     if (!secret || cron !== secret) return new Response('Forbidden', { status: 403 });
     const body = await req.json().catch(() => ({}));
     // Checks from the database only: Miles's prompts for an item, and the ask email for a run, made and not sent.
+    if (body.checkCapture) {
+      const { data: r } = await admin.from('rhythms').select('*').eq('id', body.checkCapture).single();
+      return json(await captureNotice(r, true));
+    }
+    if (body.checkRhythm) {
+      const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
+      return json(await readRhythm(org, String(body.checkRhythm)));
+    }
     if (body.checkPrompts) {
       const { data: item } = await admin.from('items').select('id, org_id, kind, title, body, owner_id').eq('id', body.checkPrompts).single();
       const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
@@ -1116,7 +1193,19 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
+  if (captureFor) {
+    const { data: r } = await asUser.from('rhythms').select('*').eq('id', captureFor).maybeSingle();
+    if (!r) return json({ error: "That rhythm isn't one you can see." }, 404);
+    if (!r.capture || r.capture_told_at) return json({ sent: 0 });
+    return json(await captureNotice(r));
+  }
+  if (parseRhythm && forOrg) {
+    const { data: me } = await asUser.from('memberships').select('user_id').eq('org_id', forOrg).eq('user_id', user.id).maybeSingle();
+    if (!me) return json({ error: "That isn't your organization." }, 403);
+    const { data: org } = await admin.from('organizations').select('*').eq('id', forOrg).single();
+    return json(await readRhythm(org, String(parseRhythm).slice(0, 600)));
+  }
   if (decidePrompts) {
     // Decide Async: Miles's prompts for the write-up, and who to ask. Only for an item the caller can see.
     const item = await aboutRow(decideKind === 'measure' || decideKind === 'theme' ? decideKind : 'item', String(decidePrompts), asUser);
@@ -1159,18 +1248,22 @@ Deno.serve(async (req) => {
     // items were saved in the portal, as the person applying), or dismissed.
     const { data: imp } = await admin.from('scribe_imports').select('*').eq('id', settleImport.id).maybeSingle();
     if (!imp || imp.status !== 'draft') return json({ error: 'That draft is already settled.' }, 409);
-    const { data: may } = await asUser.rpc('can_run_rhythm', { r: imp.rhythm_id });
-    if (!may) return json({ error: 'Only whoever runs this rhythm can apply its notes.' }, 403);
+    const { data: may } = imp.rhythm_id ? await asUser.rpc('can_run_rhythm', { r: imp.rhythm_id }) : await asUser.rpc('can_lead_session', { p_iteration: imp.iteration_id });
+    if (!may) return json({ error: 'Only whoever runs this rhythm or session can apply its draft.' }, 403);
     const iterationId = settleImport.iterationId ?? imp.iteration_id;
     if (settleImport.status === 'applied' && iterationId && settleImport.notes !== false) {
       const { data: it } = await admin.from('iterations').select('id, notes, rhythm_id').eq('id', iterationId).single();
-      if (it.rhythm_id !== imp.rhythm_id) return json({ error: "That session isn't this rhythm's." }, 400);
+      if (imp.rhythm_id && it.rhythm_id !== imp.rhythm_id) return json({ error: "That session isn't this rhythm's." }, 400);
       const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const added = `<p><b>Scribe notes</b>${imp.from_addr ? ` from ${esc(imp.from_addr)}` : ''}</p>${imp.body.split(/\n{2,}/).map((x: string) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}`;
-      await admin.from('iterations').update({ notes: it.notes ? `${it.notes}${added}` : added }).eq('id', it.id);
+      // A transcript or summary adds Miles's recap (as edited), never the raw text; scribe notes go in as written.
+      const words = imp.source === 'email' ? imp.body : (typeof settleImport.recap === 'string' ? settleImport.recap : imp.recap ?? imp.summary ?? '');
+      const head = imp.source === 'email' ? `Scribe notes${imp.from_addr ? ` from ${esc(imp.from_addr)}` : ''}` : `Recap from the ${imp.source === 'summary' ? 'meeting summary' : 'transcript'}, by Miles`;
+      const added = words.trim() ? `<p><b>${head}</b></p>${words.split(/\n{2,}/).map((x: string) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}` : '';
+      if (added) await admin.from('iterations').update({ notes: it.notes ? `${it.notes}${added}` : added }).eq('id', it.id);
     }
     const status = settleImport.status === 'applied' ? 'applied' : 'dismissed';
-    await admin.from('scribe_imports').update({ status, iteration_id: iterationId ?? null, done_by: user.id, done_at: new Date().toISOString() }).eq('id', imp.id);
+    await admin.from('scribe_imports').update({ status, iteration_id: iterationId ?? null, done_by: user.id, done_at: new Date().toISOString(),
+      ...(Array.isArray(settleImport.proposals) ? { proposals: settleImport.proposals } : {}) }).eq('id', imp.id);
     return json({ ok: true, status });
   }
   if (notesAddress) {

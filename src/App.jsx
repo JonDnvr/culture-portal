@@ -62,6 +62,7 @@ const IterationPage = detailPage('IterationPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
+const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
 const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
@@ -84,10 +85,12 @@ function ShareHost({ ctx }) {
     const item = (e) => setOpen({ kind: 'item', ...e.detail });
     const decide = (e) => setOpen({ kind: 'decide-async', ...e.detail });
     window.addEventListener('cp-decide-async', decide);
+    const recognize = (e) => setOpen({ kind: 'recognize', ...e.detail });
+    window.addEventListener('cp-recognize', recognize);
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
-    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); };
+    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -96,6 +99,8 @@ function ShareHost({ ctx }) {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
   }
+  // A recognition Miles suggested from a transcript: the form, filled in, for you to finish and post.
+  if (open.kind === 'recognize') return <Suspense fallback={null}><PostForm ctx={ctx} kind="recognition" seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} /></Suspense>;
   if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;

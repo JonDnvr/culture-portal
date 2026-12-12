@@ -1560,3 +1560,21 @@ body.in-session .milespanel{top:0;z-index:53}
 .mcard .mdiff{white-space:pre-wrap}
 .teamdot{display:inline-flex;width:18px;justify-content:center;color:var(--spruce);font-size:11px}
 .livenowrow .aboutname{font-weight:400}
+.formpart{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--spruce);margin:16px 0 2px;border-top:1px solid var(--line);padding-top:10px}
+.rhsentence{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:8px 10px 10px}
+.rhsentence .fl{margin-top:0}
+.rhsentence .inlineform{display:flex;gap:8px;align-items:center}
+.rhsentence .inlineform input{flex:1}
+.finetune{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.finetune summary{cursor:pointer;font-weight:600;color:var(--spruce)}
+.finetune summary .meta{font-weight:400}
+/* R10.5 recap lists: wider, detail after the title, Miles's lines under it */
+.itemmain{flex:1;min-width:0}
+.itemmain .itemopen{width:100%}
+.itemmain .histline{padding:2px 0 0 2px;font-size:12.5px}
+@media (min-width:881px){.record .sessitems,.record .sessioncapture{width:max(100%,min(960px,calc(100vw - 380px)))}}
+.sessioncapture{margin-top:18px}
+.capadd textarea{width:100%;margin:8px 0}
+.capquote{display:inline;font-style:italic;color:var(--muted);font-size:13px}
+.capdraft .partlabel{margin-top:10px}
+.capdraft input.inline{min-width:16ch;max-width:44ch}

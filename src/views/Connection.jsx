@@ -320,7 +320,7 @@ function Recognition({ ctx }) {
  * One form for both, since they differ only by the recipient field. With
  * `initial` it edits that record; a draft can be saved again or published.
  */
-export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) {
+export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDone, toast }) {
   const { org, behaviors, people, teams, userId, term, values = [] } = ctx;
   const isRecognition = kind === 'recognition';
   const mode = formMode(initial);
@@ -329,7 +329,9 @@ export function PostForm({ ctx, kind, initial = null, onClose, onDone, toast }) 
   const [f, setF] = useState(() => initial
     ? { behaviorId: initial.behavior_id ?? '', recipientId: initial.recipient_user_id ?? '', title: initial.title ?? '', body: initial.body ?? '', files: [], notify: !!initial.notify_team,
       tie: initial.tie ?? '', valueId: initial.value_id ?? '', themeId: initial.theme_id ?? '' }
-    : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true, tie: '', valueId: '', themeId: '' });
+    : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true, tie: '', valueId: '', themeId: '',
+      // A suggestion (from a meeting transcript): who and what, for the person to finish and post.
+      ...(seed ? { recipientId: seed.recipientId ?? '', body: seed.body ?? '' } : {}) });
   // A story can be about a behavior, or the Purpose, the Vision, a value or a theme.
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || t.id === f.themeId);
   const ties = isRecognition ? [] : [

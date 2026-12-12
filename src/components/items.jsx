@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, listItemEvents, undoEmailChange } from '../lib/api.js';
+import { saveItem, deleteItem, listItemEvents, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -62,7 +62,7 @@ export function StateChip({ item }) {
 }
 
 /** One line in any list of items. */
-export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState }) {
+export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState, lines = null, onLinesChanged = null }) {
   const bits = [];
   if (item.owner_id) bits.push(personName(ctx, item.owner_id));
   if (item.due_on) bits.push(`due ${fmtDay(item.due_on)}`);
@@ -72,11 +72,23 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
   if (item.level === 'private') bits.push('only you see it');
   return (
     <div className="row itemrow">
-      <button className="itemopen" onClick={() => onOpen(item)}>
-        {showKind && <span className={`kindtag k-${item.kind}`}>{labels[item.kind].one}</span>}
-        <span className="t">{item.title}</span>
-        <span className="meta">{bits.join(' · ')}</span>
-      </button>
+      {(() => {
+        const open = (
+          <button className="itemopen" onClick={() => onOpen(item)}>
+            {showKind && <span className={`kindtag k-${item.kind}`}>{labels[item.kind].one}</span>}
+            <span className="t">{item.title}</span>
+            <span className="meta">{bits.join(' · ')}</span>
+          </button>
+        );
+        if (!lines?.length) return open;
+        // What Miles did to it, under the title, each with Undo.
+        return (
+          <div className="itemmain">
+            {open}
+            {lines.map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={onLinesChanged} onGone={onLinesChanged} />)}
+          </div>
+        );
+      })()}
       <div className="rowactions">{children}{onState
         ? <button className="chipbtn" onClick={() => onState(item)} title="Open in its list"><StateChip item={item} /></button>
         : <StateChip item={item} />}</div>
@@ -380,6 +392,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
   // Undoing one it created deletes it, so that asks first, like Delete does.
   async function undo() {
     const made = e.kind === 'created';
+    if (e.via === 'coach') return undoMiles(made);
     if (made) {
       const how = await confirmDelete({ name: 'this item', canArchive: true });
       if (how === 'archive') {
@@ -397,6 +410,34 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     } catch (err) { showToast(err.message); }
     setBusy(false);
   }
+  // Made with Miles in the portal (a chat, or a transcript approved): created
+  // ones delete after the check; a field change puts the earlier value back.
+  async function undoMiles(made) {
+    if (made) {
+      const how = await confirmDelete({ name: 'this item', canArchive: true });
+      if (how === 'archive') {
+        try { await saveItem(ctx.org.id, { id: e.item_id, archived: true }); showToast('Archived.'); onGone?.(); await ctx.refreshItems?.(); } catch (err) { showToast(err.message); }
+        return;
+      }
+      if (how !== 'delete') return;
+      setBusy(true);
+      try { await deleteItem(e.item_id); showToast('Deleted.'); onGone?.(); await ctx.refreshItems?.(); } catch (err) { showToast(err.message); }
+      setBusy(false);
+      return;
+    }
+    const col = UNDO_COLS[e.kind];
+    if (!col) return;
+    const cur = (ctx.items ?? []).find((i) => i.id === e.item_id);
+    if (cur && String(cur[col] ?? '') !== String(e.to_val ?? '')) { showToast('It has changed since, so Undo would overwrite that. Open it to change it by hand.'); return; }
+    setBusy(true);
+    try {
+      const v = e.from_val === '' ? null : e.from_val;
+      await saveItem(ctx.org.id, { id: e.item_id, [col]: col === 'priority' ? (v == null ? null : Number(v)) : col === 'archived' ? v === 'true' : v });
+      showToast('Undone.'); onUndone?.(); await ctx.refreshItems?.();
+    } catch (err) { showToast(err.message); }
+    setBusy(false);
+  }
+  const canUndo = (e.via === 'email' && e.change_id) || (e.via === 'coach' && (e.kind === 'created' || UNDO_COLS[e.kind]));
   const who = personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
   const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : '';
@@ -412,7 +453,22 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
-  return <div className="meta histline">{when} · {who} {text}{via}{e.via === 'email' && e.change_id && <> · <button type="button" className="xlink" disabled={busy} onClick={undo}>Undo</button></>}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
+  return <div className="meta histline">{when} · {who} {text}{via}{canUndo && <> · <button type="button" className="xlink" disabled={busy} onClick={undo}>Undo</button></>}{open && <div className="earlier"><Rich text={e.from_val || '(empty)'} /></div>}</div>;
+}
+
+const UNDO_COLS = { state: 'state', due: 'due_on', owner: 'owner_id', title: 'title', body: 'body', priority: 'priority', archived: 'archived' };
+
+/** What Miles did to these items, by item id: for the lines under a recap's lists. */
+export function useMilesLines(items) {
+  const [byItem, setByItem] = useState({});
+  const key = items.map((i) => i.id).sort().join(',');
+  const load = () => listMilesEvents(items.map((i) => i.id)).then((ev) => {
+    const m = {};
+    for (const e of ev) (m[e.item_id] ??= []).push(e);
+    setByItem(m);
+  }).catch(() => setByItem({}));
+  useEffect(() => { load(); }, [key]);
+  return [byItem, load];
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */
@@ -604,7 +660,8 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
  * first, by type or by due date, and closed and archived ones on request. A
  * team's page and a rhythm's page use it.
  */
-export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = 'Nothing here yet.' }) {
+export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = 'Nothing here yet.', miles = false }) {
+  const [lines, reloadLines] = useMilesLines(miles ? items : []);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('all');
   const [owner, setOwner] = useState('all');
@@ -641,7 +698,7 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
         ]}
         shown={shown.length} total={closed ? live.length : nOpen} unit={closed ? '' : ' open'} />
       {shown.length
-        ? <div className="rowlist">{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} />)}</div>
+        ? <div className={`rowlist${miles ? ' widelist' : ''}`}>{shown.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={onOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : !closed && nOpen === 0 ? <Empty>{`All ${live.length} are closed. Tick Closed to see them.`}</Empty>
           : <Empty match onClear={() => { setQ(''); setKind('all'); setOwner('all'); setSort('newest'); setClosed(false); setArchived(false); }} />}
     </>

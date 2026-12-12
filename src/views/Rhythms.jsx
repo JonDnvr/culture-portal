@@ -1,19 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails,
-  getNotesAddress, listScribeImports, settleScribeImport, listRhythmAnswers, saveItem } from '../lib/api.js';
+  getNotesAddress, listScribeImports, listRhythmAnswers, parseRhythm, setCapture, listMembers } from '../lib/api.js';
+import { rhythmFromIcs } from '../lib/ics.js';
+import { CaptureDraft } from '../components/Capture.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead } from '../components/ui.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
-import PersonPicker, { pickablePeople } from '../components/PersonPicker.jsx';
+import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
-import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldOf, nextScribe, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
+import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 import { fmtDay } from '../lib/dates.js';
 
@@ -86,7 +88,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
     if (mine && !(r.people ?? []).some((p) => p.user_id === ctx.userId) && r.facilitator_id !== ctx.userId) return false;
     if (!paused && r.paused_at) return false;
     if (!words.length) return true;
-    const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r), r.facilitator_id && personName(ctx, r.facilitator_id)].join(' ').toLowerCase();
+    const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r)].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   }).sort((a, b) => a.name.localeCompare(b.name));
   if (!rhythms.length) return <Empty>{empty}</Empty>;
@@ -119,7 +121,6 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
               <Tag type="system">{sysOf(r)?.name ?? 'A system'}</Tag>
               {!teamId && <Tag type="plain">For {r.audience === 'team' ? forWords(ctx, r) : forWords(ctx, r).toLowerCase()}</Tag>}
               <Tag type="plain">{scheduleWords(r)}</Tag>
-              {r.facilitator_id && <Tag type="plain">Facilitator {personName(ctx, r.facilitator_id)}</Tag>}
               <Tag type="plain">{r.people.length} {r.people.length === 1 ? 'attendee' : 'attendees'}</Tag>
               {next && !r.paused_at && <Tag type="ritual">Next {fmtDate(next)}{time(r)}</Tag>}
             </div>
@@ -152,7 +153,6 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const raised = (ctx.items ?? []).filter((i) => ids.has(i.source_iteration_id));
   const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
   const held = heldOf(r, ctx.activity?.iterations ?? []);
-  const scribe = nextScribe(r, ctx.activity?.iterations ?? []);
   const canRun = canRunRhythm(ctx, r);
   const today = todayISO();
   const runDate = next ?? today;
@@ -243,8 +243,6 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <div className="kvrow">
         <span><b>{scheduleWords(r)}</b></span>
         <span>For <b>{forWords(ctx, r)}</b></span>
-        {r.facilitator_id && <span>Facilitator <b>{personName(ctx, r.facilitator_id)}</b></span>}
-        {scribe && <span>Scribe {r.scribe === 'rotate' ? 'rotates · next ' : ''}<b>{personName(ctx, scribe)}</b></span>}
         <span>{VIS.find(([v]) => v === r.visibility)?.[1]}</span>
       </div>
       <div className="tagrow"><HeldBadge held={held} />{r.people.map((p) => <Tag key={p.user_id} type="plain">{personName(ctx, p.user_id)}</Tag>)}</div>
@@ -322,7 +320,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           </span>
         ) : null}
       </div>
-      <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} empty="Nothing raised in its sessions yet." />
+      <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} miles empty="Nothing raised in its sessions yet." />
 
       <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
       {(pastShown.shown.length ? (
@@ -392,10 +390,8 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
 function ScribeNotes({ ctx, r, sessions, toast }) {
   const [addr, setAddr] = useState(null);
   const [drafts, setDrafts] = useState([]);
-  const [busy, setBusy] = useState(null);
   const load = () => listScribeImports(r.id).then(setDrafts).catch(() => setDrafts([]));
   useEffect(() => { load(); }, [r.id]);
-  const labels = labelsFor(ctx.org);
   const show = async () => {
     try { setAddr(await getNotesAddress(r.id)); } catch (e) { toast(e.message); }
   };
@@ -403,26 +399,11 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   const brief = async () => {
     try { await updateRhythm(r.id, { brief: r.brief === false }); toast(r.brief === false ? "Miles's brief is on." : "Miles's brief is off."); ctx.reload(); } catch (e) { toast(e.message); }
   };
-  const edit = (d, i, field, value) => setDrafts((all) => all.map((x) => (x.id !== d.id ? x : { ...x, proposals: x.proposals.map((p, k) => (k === i ? { ...p, [field]: value } : p)) })));
-  const settle = async (d, status) => {
-    setBusy(d.id);
-    try {
-      const sid = d.iteration_id ?? sessions[0]?.id ?? null;
-      let n = 0;
-      if (status === 'applied') {
-        for (const p of (d.proposals ?? []).filter((x) => x.keep && x.title?.trim())) {
-          await saveItem(ctx.org.id, {
-            kind: p.kind, title: p.title.trim(), body: p.details ?? null, owner_id: p.owner_id ?? null, due_on: p.due_on ?? null,
-            priority: p.kind === 'issue' ? p.priority ?? 2 : null, source_iteration_id: sid, behavior_ids: [],
-            level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null
-          });
-          n += 1;
-        }
-      }
-      await settleScribeImport(d.id, status, sid);
-      toast(status === 'applied' ? `Applied: ${n} item${n === 1 ? '' : 's'} saved${sid ? ', notes added to the session' : ''}.` : 'Draft dismissed.');
-      load(); ctx.refreshItems?.();
-    } catch (e) { toast(e.message); } finally { setBusy(null); }
+  const pact = (ctx.systems ?? []).find((x) => x.id === r.system_category_id)?.seeded_from === 'pact';
+  const capture = async () => {
+    const mineYes = (r.capture_ok ?? []).includes(ctx.userId);
+    const on = pact && r.capture ? !mineYes : !r.capture;
+    try { await setCapture(r.id, on); toast(on ? (r.capture || !pact ? 'Capture is on. Everyone invited is told.' : 'Capture is on. It works once both of you say yes.') : 'Capture is off.'); ctx.reload(); } catch (e) { toast(e.message); }
   };
   return (
     <>
@@ -437,34 +418,12 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
           Miles's brief: the day before each session, everyone invited gets a short brief: what's due, rocks at risk, top issues and check-ins so far.{' '}
           <button type="button" className="xlink" onClick={brief}>{r.brief === false ? 'Turn it on' : 'Turn it off'}</button>
         </div>
-        {drafts.map((d) => (
-          <div key={d.id} className="scribedraft">
-            <div className="fl">{d.subject || 'Notes'} · from {d.from_addr} · {new Date(d.received_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
-            {d.summary && <p className="milessum">{d.summary}</p>}
-            {(d.proposals ?? []).length > 0 && (
-              <ul className="mchanges">
-                {d.proposals.map((p, i) => (
-                  <li key={i}>
-                    <label><input type="checkbox" checked={!!p.keep} onChange={(e) => edit(d, i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
-                    <input className="inline" value={p.title} onChange={(e) => edit(d, i, 'title', e.target.value)} />{' '}
-                    {p.kind !== 'decision' && (
-                      <select value={p.owner_id ?? ''} onChange={(e) => edit(d, i, 'owner_id', e.target.value || null)}>
-                        <option value="">No owner</option>
-                        {pickablePeople(ctx).map((x) => <option key={x.user_id} value={x.user_id}>{x.display_name}</option>)}
-                      </select>
-                    )}
-                    {p.due_on && <span className="meta"> due {fmtDate(p.due_on)}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <details><summary className="meta">See the notes</summary><div className="emailbody">{d.body}</div></details>
-            <div className="mcardbtns">
-              <button className="btn small" disabled={busy === d.id} onClick={() => settle(d, 'applied')}>{busy === d.id ? 'Applying…' : 'Apply'}</button>
-              <button className="btn ghost small" disabled={busy === d.id} onClick={() => settle(d, 'dismissed')}>Dismiss</button>
-            </div>
-          </div>
-        ))}
+        <div className="meta">
+          Capture: {r.capture ? <b>on</b> : 'off'}. With it on, forward the meeting summary Zoom, Teams or Gemini sends (or a transcript file) to the address above, or add a transcript on a session's page; Miles drafts the record for you to approve, and the raw text is deleted after three days.{' '}
+          {pact && r.capture && <>A one-to-one captures once both of you say yes: {(r.capture_ok ?? []).includes(ctx.userId) ? 'you have. ' : 'you have not yet. '}</>}
+          {(canRunRhythm(ctx, r) || pact) && <button type="button" className="xlink" onClick={capture}>{pact && r.capture ? ((r.capture_ok ?? []).includes(ctx.userId) ? 'Take back my yes' : 'Say yes') : r.capture ? 'Turn it off' : 'Turn it on'}</button>}
+        </div>
+        {drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={d.iteration_id ?? sessions[0]?.id ?? null} rhythm={r} onDone={load} />)}
       </div>
     </>
   );
@@ -615,71 +574,186 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
   );
 }
 
+/** What a seeded system already knows about its rhythm: how often, and how long. */
+export const SYSTEM_DEFAULTS = {
+  leadership_team: { repeats: 'weekly', minutes: 85 },
+  standup: { repeats: 'weekdays', minutes: 15 },
+  pact: { repeats: 'weekly', minutes: 50 },
+  leadership_council: { repeats: 'monthly', minutes: 60 },
+  team_council: { repeats: 'monthly', minutes: 60 },
+  strategy_refresh: { repeats: 'quarterly', minutes: 240 }
+};
+/** A system's usual length: its seed's, or its session rituals' minutes. */
+export function systemMinutes(ctx, sys) {
+  if (!sys) return null;
+  const seeded = SYSTEM_DEFAULTS[sys.seeded_from]?.minutes;
+  if (seeded) return seeded;
+  const m = agendaOf(ctx, sys.id).filter((x) => x.part === 'meeting' && !x.ritual.archived).reduce((a, x) => a + (x.min ?? 0), 0);
+  return m || null;
+}
+const plusMinutes = (hhmm, min) => {
+  if (!hhmm || !min) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  const t = Math.min(23 * 60 + 59, h * 60 + m + min);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
 /**
- * Setting up a rhythm: a system, a schedule, who it's for (a team, whose
- * people it follows; chosen people; or the whole org), and per ritual who
- * leads and when.
+ * Setting up a rhythm. Up front, When and Who; the name, length, visibility
+ * and email timing are filled in from the system. Fine-tune, closed, holds
+ * visibility, who leads each ritual and when its emails go. A sentence
+ * ("Ops, every Tuesday 9:00–10:25 from Dec 15; the agenda goes out Monday
+ * morning") can fill the form through Miles. `presetSystemId` comes from a
+ * system card's Schedule for…; `fill` from Miles or a calendar invite.
  */
-export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, onClose, onDone }) {
+export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSystemId = null, fill = null, toast, onClose, onDone }) {
   const systems = ctx.systems ?? [];
   const everyone = people(ctx);
+  const firstSys = systems.find((s) => s.id === (initial?.system_category_id ?? presetSystemId)) ?? systems[0];
   const [f, setF] = useState(() => ({
-    id: initial?.id ?? null, system_category_id: initial?.system_category_id ?? systems[0]?.id ?? '',
-    name: initial?.name ?? '', repeats: initial?.repeats ?? 'weekly', on_day: initial?.on_day ?? 2, on_week: initial?.on_week ?? null,
+    id: initial?.id ?? null, system_category_id: firstSys?.id ?? '',
+    name: initial?.name ?? '', repeats: initial?.repeats ?? SYSTEM_DEFAULTS[firstSys?.seeded_from]?.repeats ?? 'weekly', on_day: initial?.on_day ?? 2, on_week: initial?.on_week ?? null,
     starts_on: initial?.starts_on ?? todayISO(), starts_at: initial?.starts_at ? String(initial.starts_at).slice(0, 5) : '',
-    ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '', facilitator_id: initial?.facilitator_id ?? '',
-    scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? '', visibility: initial?.visibility ?? 'org',
+    ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '',
+    // No longer asked for; an older rhythm keeps what it had.
+    facilitator_id: initial?.facilitator_id ?? null, scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? null,
+    visibility: initial?.visibility ?? 'org',
     audience: initial?.audience ?? (presetTeamId || ctx.myTeamId ? 'team' : 'people'),
-    team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? ''
+    team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? '',
+    calendar_uid: initial?.calendar_uid ?? null
   }));
+  const [capture, setCaptureOn] = useState(!!initial?.capture);
   const [ids, setIds] = useState(() => (initial?.people ?? []).sort((a, b) => a.position - b.position).map((p) => p.user_id));
   const [leads, setLeads] = useState(() => Object.fromEntries((initial?.leads ?? []).map((l) => [`${l.ritual_id}|${l.part}`, l])));
   const [busy, setBusy] = useState(false);
+  // The name and end time follow the system, team and start until someone types their own.
+  const [named, setNamed] = useState(!!initial);
+  const [ended, setEnded] = useState(!!initial?.ends_at);
+  const [sentence, setSentence] = useState('');
+  const [reading, setReading] = useState(false);
+  const [tune, setTune] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const sys = systems.find((s) => s.id === f.system_category_id);
+  const length = systemMinutes(ctx, sys);
+  const team = f.audience === 'team' ? ctx.teams.find((t) => t.id === f.team_id) : null;
+  const autoName = sys ? `${team ? `${team.name} ` : ''}${sys.name}` : '';
+  const name = named ? f.name : autoName;
+  const endsAt = ended ? f.ends_at : plusMinutes(f.starts_at, length);
   const agenda = useMemo(() => (sys ? agendaOf(ctx, sys.id).filter((x) => !x.ritual.archived) : []), [sys?.id, ctx.allRituals]);
-  const leadOf = (x) => leads[`${x.ritual.id}|${x.part}`] ?? { ritual_id: x.ritual.id, part: x.part, lead_user_id: null, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null) };
+  const [delays, setDelays] = useState({ before: null, after: null });   // whole days from a sentence, for every ritual of that part
+  const leadOf = (x) => leads[`${x.ritual.id}|${x.part}`] ?? { ritual_id: x.ritual.id, part: x.part, lead_user_id: null,
+    delay_minutes: x.part === 'meeting' ? null : delays[x.part] != null ? (x.part === 'before' ? -1 : 1) * delays[x.part] * 1440 : (x.delay_minutes ?? null) };
   const setLead = (x, k, v) => setLeads((m) => ({ ...m, [`${x.ritual.id}|${x.part}`]: { ...leadOf(x), [k]: v } }));
   const toggle = (u) => setIds((cur) => (cur.includes(u) ? cur.filter((x) => x !== u) : [...cur, u]));
-  // Who it's for decides who is invited: the team's people now, everyone, or the people chosen.
   const onTeamNow = (ctx.teamMembers ?? []).filter((m) => m.team_id === f.team_id && !m.left_on).map((m) => m.user_id);
   const attendees = f.audience === 'org' ? everyone
     : f.audience === 'team' ? everyone.filter((p) => onTeamNow.includes(p.user_id))
       : everyone.filter((p) => ids.includes(p.user_id));
   const dayPicker = ['weekly', 'biweekly'].includes(f.repeats) ? 'weekday' : ['monthly', 'quarterly', 'yearly'].includes(f.repeats) ? 'monthday' : null;
-  // Monthly and quarterly fall on a day of the month, or on the nth weekday: the 2nd Tuesday.
   const byWeek = ['monthly', 'quarterly'].includes(f.repeats) && !!f.on_week;
   const onWeek = byWeek ? Number(f.on_week) : null;
 
+  // A system picked: its usual cadence comes with it, for a new rhythm.
+  const pickSystem = (id) => setF((x) => ({ ...x, system_category_id: id, repeats: initial ? x.repeats : SYSTEM_DEFAULTS[systems.find((s) => s.id === id)?.seeded_from]?.repeats ?? x.repeats }));
+
+  /** Puts what Miles read (or a calendar invite held) into the form. */
+  function apply(v) {
+    if (!v) return;
+    setF((x) => ({
+      ...x,
+      ...(v.system_category_id ? { system_category_id: v.system_category_id } : {}),
+      ...(v.repeats ? { repeats: v.repeats } : {}),
+      ...(v.on_day != null ? { on_day: v.on_day } : {}),
+      ...('on_week' in v ? { on_week: v.on_week } : {}),
+      ...(v.starts_on ? { starts_on: v.starts_on } : {}),
+      ...(v.starts_at ? { starts_at: v.starts_at } : {}),
+      ...(v.ends_at ? { ends_at: v.ends_at } : {}),
+      ...(v.team_id ? { audience: 'team', team_id: v.team_id } : v.people?.length ? { audience: 'people' } : {}),
+      ...(v.calendar_uid ? { calendar_uid: v.calendar_uid } : {}),
+      ...(v.name ? { name: v.name } : {})
+    }));
+    if (v.ends_at) setEnded(true);
+    if (v.name) setNamed(true);
+    if (!v.team_id && v.people?.length) setIds(v.people);
+    if (v.before_days != null || v.after_days != null) setDelays({ before: v.before_days ?? null, after: v.after_days ?? null });
+  }
+  useEffect(() => { if (fill) apply(fill); }, []);
+
+  // A calendar invite (.ics): its day, time, length, people and series id.
+  async function readInvite(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const members = await listMembers(ctx.org.id).catch(() => ctx.people ?? []);
+      const v = rhythmFromIcs(await file.text(), members.filter((m) => m.user_id && !m.inactive));
+      const { unmatched, length, ...fields } = v;
+      if (fields.name && named) delete fields.name;
+      apply(fields);
+      toast(`Filled in from the invite${length ? ` (${length} min)` : ''}, and linked to its calendar series.${unmatched.length ? ` ${unmatched.length} invitee${unmatched.length === 1 ? " isn't" : "s aren't"} in the portal: ${unmatched.slice(0, 3).join(', ')}${unmatched.length > 3 ? '…' : ''}.` : ''}`);
+    } catch (err) { toast(err.message); }
+  }
+
+  async function readSentence() {
+    if (!sentence.trim()) return;
+    setReading(true);
+    try {
+      const r = await parseRhythm(ctx.org.id, sentence.trim());
+      if (r.off) toast("Miles isn't available just now. Fill in the form instead.");
+      else { apply(r.fields); toast(r.note || 'Filled in. Check it, then save.'); }
+    } catch (e) { toast(e.message); }
+    setReading(false);
+  }
+
   async function save() {
     if (!f.system_category_id) return toast('Pick the system it runs.');
-    if (!f.name.trim()) return toast('Give the rhythm a name.');
+    if (!name.trim()) return toast('Give the rhythm a name.');
     if (f.audience === 'team' && !f.team_id) return toast('Pick the team it is for.');
     if (f.audience === 'people' && !ids.length) return toast('Add its people.');
-    if (f.facilitator_id && !attendees.some((p) => p.user_id === f.facilitator_id)) return toast('The facilitator should be one of its people.');
     setBusy(true);
     try {
       const rows = agenda.map(leadOf).map((l) => ({ ritual_id: l.ritual_id, part: l.part, lead_user_id: l.lead_user_id || null, delay_minutes: l.part === 'meeting' ? null : l.delay_minutes }));
-      const saved = await saveRhythm(ctx.org.id, { ...f, name: f.name.trim(), on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek, team_id: f.audience === 'team' ? f.team_id : null },
+      const saved = await saveRhythm(ctx.org.id, { ...f, name: name.trim(), ends_at: endsAt, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek, team_id: f.audience === 'team' ? f.team_id : null },
         f.audience === 'people' ? ids : [], rows);
+      if (saved?.id && capture !== !!initial?.capture) await setCapture(saved.id, capture).catch((e) => toast(e.message));
       toast(initial ? 'Rhythm saved.' : 'Rhythm created.'); onDone(saved?.id);
     } catch (e) { toast(e.message); setBusy(false); }
   }
 
   return (
-    <Modal title={initial ? `Edit rhythm: ${initial.name}` : 'New rhythm'} onClose={onClose} wide
+    <Modal title={initial ? `Edit rhythm: ${initial.name}` : presetSystemId && sys ? `Schedule ${sys.name}` : 'New rhythm'} onClose={onClose} wide
       footer={<><span className="meta" style={{ marginRight: 'auto' }}>{sys ? `From ${sys.name}: ${agenda.filter((x) => x.part === 'before').length} before, ${agenda.filter((x) => x.part === 'meeting').length} in the session, ${agenda.filter((x) => x.part === 'after').length} after.` : ''}</span>
         <button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save rhythm'}</button></>}>
+      {!initial && (
+        <div className="rhsentence">
+          <label className="fl" htmlFor="rh-say">Say it in a sentence, optional</label>
+          <div className="inlineform">
+            <input id="rh-say" type="text" value={sentence} onChange={(e) => setSentence(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); readSentence(); } }}
+              placeholder="Ops, every Tuesday 9:00–10:25 from Dec 15. The agenda goes out Monday morning." />
+            <button type="button" className="btn ghost" disabled={reading || !sentence.trim()} onClick={readSentence}>
+              <img className="milesmini" src="/miles.webp" alt="" /> {reading ? 'Reading…' : 'Fill it in'}
+            </button>
+          </div>
+          <p className="meta">
+            Or from a calendar meeting:{' '}
+            <label className="xlink">upload its invite (.ics)<input type="file" accept=".ics,text/calendar" hidden onChange={readInvite} /></label>
+            {' '}· In Google Calendar or Outlook, open the meeting and download or forward the invite. Day, time, length and attendees come with it.
+          </p>
+        </div>
+      )}
+
+      <h3 className="formpart">When</h3>
       <div className="tworow">
         <div>
           <label className="fl" htmlFor="rh-sys">System</label>
-          <select id="rh-sys" className="field" value={f.system_category_id} onChange={(e) => set('system_category_id', e.target.value)} disabled={!!initial}>
+          <select id="rh-sys" className="field" value={f.system_category_id} onChange={(e) => pickSystem(e.target.value)} disabled={!!initial}>
             {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
         <div>
           <label className="fl" htmlFor="rh-name">Name</label>
-          <input id="rh-name" type="text" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={sys ? `${sys.name}, weekly` : ''} />
+          <input id="rh-name" type="text" value={name} onChange={(e) => { setNamed(true); set('name', e.target.value); }} placeholder={autoName} />
         </div>
       </div>
       <label className="fl">Repeats</label>
@@ -716,11 +790,11 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
         )}
         <div><label className="fl" htmlFor="rh-start">Starting</label><input id="rh-start" type="date" value={f.starts_on} onChange={(e) => set('starts_on', e.target.value)} /></div>
         <div><label className="fl" htmlFor="rh-from">From</label><input id="rh-from" type="time" value={f.starts_at} onChange={(e) => set('starts_at', e.target.value)} /></div>
-        <div><label className="fl" htmlFor="rh-to">To</label><input id="rh-to" type="time" value={f.ends_at} onChange={(e) => set('ends_at', e.target.value)} /></div>
+        <div><label className="fl" htmlFor="rh-to">To</label><input id="rh-to" type="time" value={endsAt} onChange={(e) => { setEnded(true); set('ends_at', e.target.value); }} /></div>
       </div>
-      <p className="meta">Times are Mountain time.{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek }) ?? '') || 'none'}.` : ''}</p>
+      <p className="meta">Times are Mountain time.{length && !ended ? ` ${sys.name} runs ${length} minutes, so the end follows the start.` : ''}{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek }) ?? '') || 'none'}.` : ''}{f.calendar_uid ? ' Linked to its calendar meeting.' : ''}</p>
 
-      <label className="fl">Who it's for</label>
+      <h3 className="formpart">Who</h3>
       <div className="tagrow">{FOR.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.audience === v} onClick={() => set('audience', v)}>{t}</button>)}</div>
       {f.audience === 'team' && (
         <>
@@ -735,52 +809,44 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, toast, on
         <div className="tagrow">{everyone.map((p) => <button key={p.user_id} type="button" className="pill" aria-pressed={ids.includes(p.user_id)} onClick={() => toggle(p.user_id)}>{p.display_name}</button>)}</div>
       )}
       {f.audience === 'org' && <p className="meta">Everyone in {ctx.org.name} is invited, such as an all-hands.</p>}
-      <div className="tworow">
-        <div>
-          <label className="fl" htmlFor="rh-fac">Facilitator</label>
-          <PersonPicker ctx={ctx} id="rh-fac" people={attendees} value={f.facilitator_id} onChange={(v) => set('facilitator_id', v)} noneLabel="Not set" placeholder="Not set" label="Facilitator" />
-        </div>
-        <div>
-          <label className="fl" htmlFor="rh-scribe">Scribe</label>
-          <select id="rh-scribe" className="field" value={f.scribe} onChange={(e) => set('scribe', e.target.value)}>
-            <option value="facilitator">Same as the facilitator</option><option value="rotate">Rotates through its people</option><option value="fixed">One person</option>
-          </select>
-          {f.scribe === 'fixed' && (
-            <div style={{ marginTop: 6 }}><PersonPicker ctx={ctx} people={attendees} value={f.scribe_id} onChange={(v) => set('scribe_id', v)} placeholder="Pick the scribe" label="Scribe" /></div>
-          )}
-        </div>
-      </div>
-      <label className="fl">Who can see it</label>
-      <div className="tagrow">{VIS.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.visibility === v} onClick={() => set('visibility', v)}>{t}</button>)}</div>
 
-      {agenda.length > 0 && (
-        <>
-          <label className="fl">Rituals: who leads, and when before and after go out</label>
-          <div className="rhythmleads">
-            {agenda.map((x) => {
-              const l = leadOf(x);
-              return (
-                <div key={x.id} className="agendarow">
-                  <span className="grow">{x.ritual.name} <span className="meta">· {PART_NAME[x.part].replace(' the session', '')}</span></span>
-                  {x.part !== 'meeting' && (
-                    <label className="meta delayfield">
-                      <input type="number" min={x.part === 'before' ? 1 : 0} step="1" className="field inline" aria-label="Days"
-                        value={l.delay_minutes == null ? '' : Math.round(Math.abs(l.delay_minutes) / 1440)}
-                        placeholder={x.part === 'before' ? 'by hand' : '0'}
-                        onChange={(e) => setLead(x, 'delay_minutes', e.target.value === '' ? null
-                          : x.part === 'before' ? -Math.max(1, Math.round(Number(e.target.value) || 1)) * 1440 : Math.max(0, Math.round(Number(e.target.value) || 0)) * 1440)} />
-                      {' '}days {x.part === 'before' ? 'before' : 'after'}
-                    </label>
-                  )}
-                  <PersonPicker ctx={ctx} compact people={attendees} value={l.lead_user_id ?? ''} onChange={(v) => setLead(x, 'lead_user_id', v || null)}
-                    noneLabel={x.part === 'meeting' ? 'Led by the facilitator' : 'Sent to everyone'} placeholder={x.part === 'meeting' ? 'Led by the facilitator' : 'Sent to everyone'} label={`Who leads ${x.ritual.name}`} />
-                </div>
-              );
-            })}
-          </div>
-          <p className="meta">Whole days from the session date: Before 1 or more (empty sends it by hand only), After 0 or more, where 0 goes out when the session is saved. With rhythm emails on, everything due for a person that day goes in one email, at the time set in Admin, Settings ({String(ctx.org.rhythm_email_time ?? '07:30').slice(0, 5)} Mountain).</p>
-        </>
-      )}
+      <details className="finetune" open={tune} onToggle={(e) => setTune(e.currentTarget.open)}>
+        <summary>Fine-tune <span className="meta">· {VIS.find(([v]) => v === f.visibility)?.[1] ?? ''}; ritual leads and email timing from {sys?.name ?? 'the system'}</span></summary>
+        {f.calendar_uid && <p className="meta">Linked to a calendar series, so transcripts and summaries from it find this rhythm. <button type="button" className="xlink" onClick={() => set('calendar_uid', null)}>Unlink</button></p>}
+        <label className="fl">Who can see it</label>
+        <div className="tagrow">{VIS.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.visibility === v} onClick={() => set('visibility', v)}>{t}</button>)}</div>
+        <label className="fl">Capture</label>
+        <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from a transcript or meeting summary</label>
+        <p className="meta">Miles drafts who was there, decisions, issues, action items and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
+        {agenda.length > 0 && (
+          <>
+            <label className="fl">Rituals: who leads, and when before and after go out</label>
+            <div className="rhythmleads">
+              {agenda.map((x) => {
+                const l = leadOf(x);
+                return (
+                  <div key={x.id} className="agendarow">
+                    <span className="grow">{x.ritual.name} <span className="meta">· {PART_NAME[x.part].replace(' the session', '')}</span></span>
+                    {x.part !== 'meeting' && (
+                      <label className="meta delayfield">
+                        <input type="number" min={x.part === 'before' ? 1 : 0} step="1" className="field inline" aria-label="Days"
+                          value={l.delay_minutes == null ? '' : Math.round(Math.abs(l.delay_minutes) / 1440)}
+                          placeholder={x.part === 'before' ? 'by hand' : '0'}
+                          onChange={(e) => setLead(x, 'delay_minutes', e.target.value === '' ? null
+                            : x.part === 'before' ? -Math.max(1, Math.round(Number(e.target.value) || 1)) * 1440 : Math.max(0, Math.round(Number(e.target.value) || 0)) * 1440)} />
+                        {' '}days {x.part === 'before' ? 'before' : 'after'}
+                      </label>
+                    )}
+                    <PersonPicker ctx={ctx} compact people={attendees} value={l.lead_user_id ?? ''} onChange={(v) => setLead(x, 'lead_user_id', v || null)}
+                      noneLabel={x.part === 'meeting' ? 'Whoever runs it' : 'Sent to everyone'} placeholder={x.part === 'meeting' ? 'Whoever runs it' : 'Sent to everyone'} label={`Who leads ${x.ritual.name}`} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="meta">Whole days from the session date: Before 1 or more (empty sends it by hand only), After 0 or more, where 0 goes out when the session is saved. With rhythm emails on, everything due for a person that day goes in one email, at the time set in Admin, Settings ({String(ctx.org.rhythm_email_time ?? '07:30').slice(0, 5)} Mountain).</p>
+          </>
+        )}
+      </details>
     </Modal>
   );
 }
