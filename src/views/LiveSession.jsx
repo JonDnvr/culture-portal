@@ -14,6 +14,7 @@ import {
   listRhythmAnswers
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
+import { DecideDialog, KeepOpenDialog } from '../components/DecideAsync.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
@@ -231,6 +232,16 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     asked.current = true;
     ctx.openMilesAsk?.(milesAsk(ctx, r, rhythm?.name ?? system?.name ?? solo?.name ?? 'this session'));
   }, [it?.id]);
+  // Decide Async: a run about one item. Its owner decides (an issue) or reads (anything else).
+  const about = it?.about_item_id ? (ctx.items ?? []).find((x) => x.id === it.about_item_id) ?? null : null;
+  const decider = !!about && about.owner_id === ctx.userId;
+  const [deciding, setDeciding] = useState(null);   // 'decide' | 'keep'
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!it || !startAt?.decide || opened.current || !about) return;
+    opened.current = true;
+    if (decider && about.kind === 'issue' && isOpen(about) && it.status === 'open') setDeciding('decide');
+  }, [it?.id, about?.id]);
   const until = it?.async_until ? fmtDayTime(it.async_until) : '';
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   // Who it's for: the rhythm or team's people and anyone invited (the whole org shows only the room).
@@ -363,7 +374,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   }
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
 
-  const title = rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
+  const title = about ? `${about.kind === 'issue' ? 'Decide Async' : 'Input'}: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">
@@ -389,6 +400,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
         <button className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
       </div>
 
+      {deciding === 'decide' && about && <DecideDialog ctx={ctx} it={it} item={about} onDone={(ok) => { setDeciding(null); if (ok) onClose(); }} />}
+      {deciding === 'keep' && about && <KeepOpenDialog ctx={ctx} it={it} item={about}
+        onDone={(ok) => { setDeciding(null); if (ok) getLiveSession(it.id).then((x) => x && setIt(x)).catch(() => {}); }} />}
       {leaving && (
         <Modal title="Leave this run?" onClose={() => setLeaving(false)}
           footer={<>
@@ -525,7 +539,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   {!iAmDone && <button className="btn" onClick={done}>I'm done</button>}
                   {isLead && <span style={{ marginLeft: 'auto' }}><Emailed at={it.async_emailed_at} n={it.async_emailed} /></span>}
                   {isLead && <button className="btn ghost" onClick={() => offerAsyncShare(it)}>Email it</button>}
-                  {isLead && <button className="btn ghost danger" onClick={closeNow}>Close it now</button>}
+                  {isLead && !about && <button className="btn ghost danger" onClick={closeNow}>Close it now</button>}
+                  {about && (decider || isLead) && <button className="btn ghost" onClick={() => setDeciding('keep')}>Keep it open</button>}
+                  {about && decider && about.kind === 'issue' && isOpen(about) && <button className="btn" onClick={() => setDeciding('decide')}>Decide</button>}
+                  {about && decider && about.kind !== 'issue' && <button className="btn ghost danger" onClick={closeNow}>Close it</button>}
                 </div>
               )}
               {isLead && !isAsync && (

@@ -1547,3 +1547,12 @@ body.in-session .milespanel{top:0;z-index:53}
 .recordcard ol{margin:0 0 8px;padding-left:20px;display:grid;gap:6px}
 .recordtry{margin:0 0 6px}
 .recordcard .milesmark{width:16px;height:16px;border-radius:50%;vertical-align:-3px}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.pchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 3px;font-size:14px;background:var(--paper)}
+.pchip .x{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:var(--muted);padding:0 4px}
+.milesmini{width:16px;height:16px;border-radius:50%;vertical-align:-3px}
+.decidesum{display:flex;gap:10px;align-items:flex-start;background:var(--paper);border-left:3px solid #9C7A3C;padding:10px 12px;margin-bottom:10px;font-size:15px}
+.decidesum .milesmark{width:24px;height:24px;border-radius:50%;flex:0 0 24px}
+.aboutitem{border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.aboutitem h3{margin:2px 0 6px;font-size:19px}
+.decidebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:6px;background:var(--paper)}

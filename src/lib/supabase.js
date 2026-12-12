@@ -510,6 +510,39 @@ export async function saveAnswer(iterationId, ritualId, answer) {
   if (error) throw error;
 }
 
+/**
+ * Decide Async (R10.2): an async run about one item, for the people asked and
+ * its owner, who leads it and, for an issue, decides. Anyone can start one.
+ */
+export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
+  const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
+  if (e1) throw new Error(e1.message);
+  const { data: { user } } = await supabase.auth.getUser();
+  const now = new Date().toISOString();
+  const name = user.user_metadata?.display_name ?? user.email;
+  const asked = [...new Set(invited.filter((u) => u && u !== item.owner_id))];
+  const { data, error } = await supabase.from('iterations').insert({
+    org_id: orgId, ritual_id: rid, about_item_id: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
+    async_until: until, async_note: note || null, async_invited: asked.length, live_invites: asked,
+    recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
+    live_blocks: [{ ritual_id: rid, min: null, item_id: item.id }], current_block: null, behavior_ids: []
+  }).select().single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** Miles's prompts for what an item's write-up is missing, and who to ask. */
+export const decidePrompts = (itemId) => invokeFunction('rhythm-emails', { decidePrompts: itemId });
+/** Miles's summary of the comments on a Decide Async run. */
+export const decideSummary = (iterationId) => invokeFunction('rhythm-emails', { decideSummary: iterationId });
+/** After Decide: the decision and its action items, to everyone asked. */
+export const sendDecided = (iterationId) => invokeFunction('rhythm-emails', { decided: iterationId });
+/** Keep it open: a new deadline, the same people. */
+export async function reopenDecide(iterationId, until) {
+  const { error } = await supabase.rpc('decide_async_reopen', { p_iteration: iterationId, p_until: until });
+  if (error) throw new Error(error.message);
+}
+
 export async function closeAsync(id) {
   const { error } = await supabase.rpc('close_async', { p_iteration: id });
   if (error) throw error;

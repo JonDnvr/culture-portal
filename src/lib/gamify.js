@@ -310,7 +310,7 @@ export const FLUENCY_STEPS = [
   { key: 'template', label: () => 'Read a ritual practice or a systems template', section: 'Name' },
   { key: 'botw', label: (t) => `You or your team recorded a ${t.One} of the Week discussion`, section: 'Practice' },
   { key: 'practice', label: () => 'You or your team recorded a ritual or system practice', section: 'Practice' },
-  { key: 'rated', label: (t) => `You rated this ${t.one}`, section: 'Track' }
+  { key: 'rated', label: (t) => `You rated this ${t.one}`, section: 'Survey' }
 ];
 
 /**
@@ -444,5 +444,41 @@ export function weeklyEvents(iterations, recognitions, stories, people, scope, w
       return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     }),
     cadence, connection
+  };
+}
+
+/* ---------------------------------------------------------------- execute */
+
+/**
+ * Execute awards over the last quarter (91 days), from items already kept.
+ * whose: { userId } for your own wall, { teamId } for a team, {} for the org.
+ * - Promise Kept: at least 5 commitments closed with an outcome, 90% kept
+ *   (on the first due date, or moved in time). Late or moved late counts against.
+ * - Rocks Delivered: rocks marked done in the window.
+ * - Issues Solved (team, org): at least 3 issues solved in the window.
+ * - Spoke Up (you): issues you raised that were solved, whoever solved them.
+ */
+export const EXECUTE_DAYS = 91;
+export const PROMISE_MIN = 5;
+export const PROMISE_PCT = 0.9;
+export const ISSUES_MIN = 3;
+
+export function executeAwards(items, whose = {}, today = new Date()) {
+  const since = today.getTime() - EXECUTE_DAYS * DAY;
+  const closed = (items ?? []).filter((i) => !i.archived && !i.is_draft && i.closed_at && new Date(i.closed_at).getTime() >= since);
+  const ours = (i) => (whose.userId ? i.owner_id === whose.userId : whose.teamId ? i.team_id === whose.teamId : true);
+  const counted = closed.filter((i) => i.kind === 'commitment' && ours(i) && ['kept', 'kept_moved', 'late'].includes(i.outcome));
+  const kept = counted.filter((i) => i.outcome !== 'late').length;
+  const rate = counted.length ? kept / counted.length : 0;
+  const rocks = closed.filter((i) => i.kind === 'rock' && i.state === 'done' && ours(i));
+  const solved = closed.filter((i) => i.kind === 'issue' && i.state === 'solved');
+  const spoke = whose.userId ? solved.filter((i) => i.created_by === whose.userId) : [];
+  const teamSolved = solved.filter(ours);
+  return {
+    days: EXECUTE_DAYS,
+    promise: { earned: counted.length >= PROMISE_MIN && rate >= PROMISE_PCT, kept, total: counted.length, rate },
+    rocks,
+    issues: { earned: !whose.userId && teamSolved.length >= ISSUES_MIN, count: teamSolved.length },
+    spoke
   };
 }
