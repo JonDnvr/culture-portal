@@ -13,7 +13,7 @@ export type Skill = {
   id: string;
   title: string;
   when: string;              // one line: when Miles should load it
-  needs: Array<'execute'>;   // extra record slices
+  needs: Array<'execute' | 'sessions'>;   // extra record slices
   words: RegExp;             // a question that plainly asks for this job
   prompt: string;
 };
@@ -136,6 +136,23 @@ A good behavior is something you could see someone do this week. Avoid abstract 
   }
 ];
 
+SKILLS.push({
+  id: 'sessions',
+  title: 'Sessions, rhythms and teams',
+  when: 'Anything about a meeting or session (live, async or coming up), a rhythm, a system\'s agenda or a ritual\'s minutes, a team, prep for a meeting, notes from one, or what the org decided or learned in the past.',
+  needs: ['sessions'],
+  words: /\b(prep|prepare|brief|session|meeting|agenda|rhythm|minutes|ran over|run over|recap|last time|check-?ins?|set up a (weekly|monthly|daily)|team|what did we (decide|learn)|history|remember when|last (month|quarter|year))\b/i,
+  prompt: `SKILL: SESSIONS, RHYTHMS AND TEAMS. Use the SESSIONS record below.
+
+In a session (THE SESSION ON SCREEN is filled in): you know the agenda, the block on screen and what its filter shows, the notes so far, what's been raised and the last session of the same rhythm. Answer about the block on screen first.
+- Drafts in the room: when they paste or point at notes ("draft the decision from these notes"), propose the decision and the action items as cards (propose_new_item: decision; commitment with one owner, a date and what done means). Saved cards belong to the session. Never invent an owner or date: ask.
+- Prep on request ("prep me for Tuesday", on a rhythm or team page or in a session): what's due before it, rocks at risk or blocked and why, the top issues, and check-ins so far (themes only, never who said what). Keep it under 12 lines, then offer one next step.
+- Ritual and agenda changes: when a ritual keeps running over or under, or the order isn't working, propose it as a card with its reason and evidence from RUNS: propose_ritual_minutes (a ritual's minutes on a system's agenda; the card lists each system it's in and the new total) or propose_agenda_order (a system's meeting rituals in a new order). Only someone who can edit the system saves it.
+- Setting up: "set up a weekly leadership meeting for the five of us" drafts a rhythm card (propose_new_rhythm) from a system in SYSTEMS, usually a seeded one, with its repeat, day, time and people. Ask for what's missing (day, time, who) before proposing.
+- Suggesting teams: when PEOPLE WHO MEET TOGETHER shows the same people meeting without a team, suggest one (propose_new_team) and say why ("these 5 met 3 times this month").
+- The org's history, when asked ("what did we decide about the SOC 2 report last month?"): call search_history with a few words, then answer from what it returns, naming each record as it does. There is no lore tab; recaps, decisions, items, notices, stories and awards are the history, archived teams included. Use only what search_history returns; if it finds nothing, say so.`
+});
+
 const byId = new Map(SKILLS.map((s) => [s.id, s]));
 export const skillById = (id: string) => byId.get(String(id ?? '').trim());
 
@@ -148,9 +165,11 @@ export function autoSkills(page: any, message: string): string[] {
   if (draft === 'measure') out.add('design_measure');
   if (['issue', 'decision'].includes(draft)) out.add('work_issue');
   if (['clarity', 'behavior'].includes(view) && /\b(write|draft|rewrite|new)\b/i.test(message)) out.add('write_culture');
+  // In a session, or on a rhythm or team page, the sessions playbook is always at hand.
+  if (page?.session || page?.rhythm || page?.team) out.add('sessions');
   for (const s of SKILLS) if (s.words.test(message)) out.add(s.id);
   // At most three at once, the most specific first.
-  const order = ['weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'write_culture', 'execute_rules'];
+  const order = ['sessions', 'weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'write_culture', 'execute_rules'];
   return order.filter((id) => out.has(id)).slice(0, 3);
 }
 

@@ -176,8 +176,79 @@ export const TOOLS = [
       required: ['kind', 'title']
     }
   },
-  ...STRATEGY_TOOLS
+  ...STRATEGY_TOOLS,
+  {
+    name: 'propose_ritual_minutes',
+    description: "Propose new minutes for one ritual on a system's meeting agenda, from how its runs went. Leaders, champions and admins confirm it.",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        ritual_ref: { type: 'string', description: 'The REF in [[r:REF]].' },
+        minutes: { type: 'integer', minimum: 0, maximum: 600 },
+        system_name: { type: 'string', description: 'Only this system, exactly as in SYSTEMS; leave out for every system it is in.' },
+        reason: { type: 'string', description: 'The evidence, in one sentence.' }
+      },
+      required: ['ritual_ref', 'minutes', 'reason']
+    }
+  },
+  {
+    name: 'propose_agenda_order',
+    description: "Propose a new order for a system's meeting rituals. Leaders, champions and admins confirm it.",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        system_name: { type: 'string', description: 'Exactly as in SYSTEMS.' },
+        order: { type: 'array', items: { type: 'string' }, description: 'Ritual REFs in the new order; any left out keep their order after these.' },
+        reason: { type: 'string' }
+      },
+      required: ['system_name', 'order', 'reason']
+    }
+  },
+  {
+    name: 'propose_new_rhythm',
+    description: 'Propose a new rhythm: a system run on a schedule for some people or a team. Ask for the day, time and who first when they are not clear.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        system_name: { type: 'string', description: 'Exactly as in SYSTEMS.' },
+        repeats: { type: 'string', enum: ['daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'none'] },
+        weekday: { type: 'string', enum: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'], description: 'For weekly and every 2 weeks.' },
+        starts_on: { type: 'string', description: 'YYYY-MM-DD, the first session.' },
+        starts_at: { type: 'string', description: 'HH:MM, 24-hour, Mountain time.' },
+        ends_at: { type: 'string', description: 'HH:MM, 24-hour.' },
+        team_name: { type: 'string', description: 'For a team: exactly as in TEAMS. Leave out to list people.' },
+        people_names: { type: 'array', items: { type: 'string' }, description: 'Exactly as in PEOPLE; the person asking is added.' }
+      },
+      required: ['name', 'system_name', 'repeats']
+    }
+  },
+  {
+    name: 'propose_new_team',
+    description: 'Propose a new team with its people, when the same people keep meeting together. Anyone can start a team.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        name: { type: 'string' },
+        purpose: { type: 'string' },
+        people_names: { type: 'array', items: { type: 'string' }, description: 'Exactly as in PEOPLE.' },
+        reason: { type: 'string' }
+      },
+      required: ['name', 'people_names', 'reason']
+    }
+  }
 ];
+
+/** Read-only: Miles looks up the org's history and gets the matching records back as text. */
+export const SEARCH_TOOL = {
+  name: 'search_history',
+  description: "Search the org's history (session recaps and notes, decisions and other items, open or closed, notices, stories, recognition and awards, archived teams included) for a few words. Returns the matching records with their dates. Use before answering a question about what happened, was decided or was learned.",
+  input_schema: {
+    type: 'object', additionalProperties: false,
+    properties: { words: { type: 'string', description: 'A few key words, for example "SOC 2 report" or "results night".' } },
+    required: ['words']
+  }
+};
 
 export function editRules(ctx: any) {
   const can = [
@@ -412,6 +483,85 @@ export function resolveTool(name: string, a: any, ctx: any) {
       quick_tip: a.quick_tip ?? null, valueIds
     };
     return { type: 'behavior_new', row, label: title, summary: `New behavior: ${short(title)}`, status: 'proposed' };
+  }
+
+  const systemNamed = (n: any) => {
+    const t = String(n ?? '').trim().toLowerCase();
+    const sys = (ctx.systems ?? []).find((x: any) => String(x.name).toLowerCase() === t);
+    if (!sys) throw new Error(`There is no system called "${n}". Use a name from SYSTEMS.`);
+    return sys;
+  };
+  const meetingOf = (sysId: string) => (ctx.slots ?? []).filter((x: any) => x.system_category_id === sysId && x.part === 'meeting').sort((a: any, b: any) => a.position - b.position);
+  const total = (slots: any[]) => slots.reduce((n: number, x: any) => n + (Number(x.minutes) || 0), 0);
+
+  if (name === 'propose_ritual_minutes') {
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins change agendas.');
+    const r = byRef(ctx.rituals, a.ritual_ref);
+    if (!r) throw new Error('That ritual reference is not in the record.');
+    const to = Number(a.minutes);
+    if (!Number.isInteger(to) || to < 0) throw new Error('Minutes must be a whole number.');
+    const only = a.system_name ? systemNamed(a.system_name) : null;
+    const rows = (ctx.slots ?? []).filter((x: any) => x.ritual_id === r.id && x.part === 'meeting' && (!only || x.system_category_id === only.id) && Number(x.minutes ?? -1) !== to)
+      .map((x: any) => {
+        const sys = (ctx.systems ?? []).find((y: any) => y.id === x.system_category_id);
+        const t = total(meetingOf(x.system_category_id));
+        return { id: x.id, system: sys?.name ?? 'a system', from: x.minutes ?? null, to, totalFrom: t, totalTo: t - (Number(x.minutes) || 0) + to };
+      });
+    if (!rows.length) throw new Error(only ? `${r.name} isn't on ${only.name}'s meeting agenda, or already has ${to} minutes.` : `${r.name} isn't on any meeting agenda, or already has ${to} minutes.`);
+    return { type: 'ritual_minutes', label: r.name, rows, reason: a.reason ?? '', summary: `${r.name}: ${to} minutes in ${rows.length} ${rows.length === 1 ? 'system' : 'systems'}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_agenda_order') {
+    if (!ctx.canLead) throw new Error('Only leaders, champions and admins change agendas.');
+    const sys = systemNamed(a.system_name);
+    const slots = meetingOf(sys.id);
+    if (slots.length < 2) throw new Error(`${sys.name} has fewer than two rituals in its meeting.`);
+    const picked: any[] = [];
+    for (const ref of Array.isArray(a.order) ? a.order : []) {
+      const r = byRef(ctx.rituals, ref);
+      const slot = r && slots.find((x: any) => x.ritual_id === r.id);
+      if (!slot) throw new Error(`[[r:${ref8(ref)}]] isn't in ${sys.name}'s meeting.`);
+      if (!picked.includes(slot)) picked.push(slot);
+    }
+    const order = [...picked, ...slots.filter((x: any) => !picked.includes(x))];
+    if (order.every((x: any, i: number) => x === slots[i])) throw new Error('That is already the order.');
+    const nameOf = (x: any) => ctx.rituals.find((r: any) => r.id === x.ritual_id)?.name ?? 'a ritual';
+    const positions = slots.map((x: any) => x.position).sort((p: number, q: number) => p - q);
+    return {
+      type: 'agenda_order', label: sys.name, reason: a.reason ?? '',
+      rows: order.map((x: any, i: number) => ({ id: x.id, name: nameOf(x), minutes: x.minutes ?? null, from: x.position, to: positions[i] })),
+      before: slots.map(nameOf), after: order.map(nameOf),
+      summary: `${sys.name}: a new order`, status: 'proposed'
+    };
+  }
+
+  if (name === 'propose_new_rhythm') {
+    const sys = systemNamed(a.system_name);
+    const title = String(a.name ?? '').trim();
+    if (!title) throw new Error('It needs a name.');
+    const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const hm = (t: any) => (/^\d{1,2}:\d{2}$/.test(String(t ?? '')) ? String(t).padStart(5, '0') : null);
+    const team = a.team_name ? (ctx.teams ?? []).find((t: any) => String(t.name).toLowerCase() === String(a.team_name).trim().toLowerCase()) : null;
+    if (a.team_name && !team) throw new Error(`There is no team called "${a.team_name}".`);
+    const people = team ? [] : [...new Set([ctx.userId, ...(Array.isArray(a.people_names) ? a.people_names : []).map((n: string) => person(ctx, n).user_id)])];
+    const start = isDate(a.starts_on) ? a.starts_on : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+    const onDay = a.weekday ? days.indexOf(a.weekday) : ['weekly', 'biweekly'].includes(a.repeats) ? new Date(`${start}T12:00:00Z`).getUTCDay() : ['monthly', 'quarterly', 'yearly'].includes(a.repeats) ? Number(start.slice(8, 10)) : null;
+    const row = { name: title, system_category_id: sys.id, repeats: a.repeats, on_day: onDay, starts_on: start, starts_at: hm(a.starts_at), ends_at: hm(a.ends_at),
+      facilitator_id: ctx.userId, scribe: 'facilitator', visibility: 'org', audience: team ? 'team' : 'people', team_id: team?.id ?? null };
+    const when = `${a.repeats === 'biweekly' ? 'every 2 weeks' : a.repeats}${a.weekday ? ` on ${a.weekday[0].toUpperCase()}${a.weekday.slice(1)}` : ''}${row.starts_at ? ` at ${row.starts_at}` : ''}`;
+    return { type: 'rhythm_new', row, people, label: title, systemName: sys.name, teamName: team?.name ?? null, when,
+      peopleNames: people.map((id: string) => ctx.people.find((p: any) => p.user_id === id)?.display_name ?? 'someone'),
+      summary: `New rhythm: ${short(title)}, ${when}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_new_team') {
+    const title = String(a.name ?? '').trim();
+    if (!title) throw new Error('It needs a name.');
+    if ((ctx.teams ?? []).some((t: any) => String(t.name).toLowerCase() === title.toLowerCase())) throw new Error(`There is already a team called ${title}.`);
+    const people = [...new Set((Array.isArray(a.people_names) ? a.people_names : []).map((n: string) => person(ctx, n).user_id))];
+    return { type: 'team_new', row: { name: title, purpose: a.purpose ?? null }, people, label: title, reason: a.reason ?? '',
+      peopleNames: people.map((id: any) => ctx.people.find((p: any) => p.user_id === id)?.display_name ?? 'someone'),
+      summary: `New team: ${short(title)} with ${people.length}`, status: 'proposed' };
   }
 
   throw new Error(`Unknown tool ${name}.`);

@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails } from '../lib/api.js';
+import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails,
+  getNotesAddress, listScribeImports, settleScribeImport, listRhythmAnswers, saveItem } from '../lib/api.js';
+import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead } from '../components/ui.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
-import PersonPicker from '../components/PersonPicker.jsx';
+import PersonPicker, { pickablePeople } from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
 import { agendaOf } from '../lib/agenda.js';
@@ -164,6 +166,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const dateFor = (part) => (part === 'after' ? lastDate ?? runDate : runDate);
   const [mailing, setMailing] = useState(null);   // { x, onDate }: the Email it dialog for one Before or After ritual
   const [asyncOpen, setAsyncOpen] = useState(false);
+  // Miles starts from this rhythm while its page is open.
+  useEffect(() => setOnScreen({ rhythm: r.id }), [r.id]);
   // A link from an email ("Answer in the portal") opens that ritual's Run It Here.
   useEffect(() => {
     if (!autoRun) return;
@@ -301,6 +305,9 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         })}
       </div>
 
+      {next && !r.paused_at && <RhythmCheckins ctx={ctx} r={r} onDate={next} agenda={agenda} />}
+      {canRun && <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />}
+
       <div className="sectionhead rhsec">
         <h3>Items raised ({raised.filter(isOpen).length} open)</h3>
         {/* New items tie to the last session, so they come up at the next one. */}
@@ -349,6 +356,117 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={() => { setEditing(false); ctx.reload(); }} />}
       {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
     </section>
+  );
+}
+
+/** Check-ins and comments people sent ahead of the next session, by email or the portal, under each ritual. */
+function RhythmCheckins({ ctx, r, onDate, agenda }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => { listRhythmAnswers(r.id, onDate).then(setRows).catch(() => setRows([])); }, [r.id, onDate]);
+  if (!rows?.length) return null;
+  const byRitual = [...new Set(rows.map((x) => x.ritual_id))];
+  const nameOf = (id) => agenda.find((x) => x.ritual.id === id)?.ritual.name ?? (ctx.allRituals ?? ctx.rituals).find((x) => x.id === id)?.name ?? 'A ritual';
+  return (
+    <>
+      <div className="sectionhead rhsec"><h3>Before {fmtDate(onDate)} ({rows.length})</h3><span className="note">Sent ahead of the session</span></div>
+      {byRitual.map((rid) => (
+        <div key={rid} className="checkins">
+          <div className="fl">{nameOf(rid)}</div>
+          {rows.filter((x) => x.ritual_id === rid).map((x) => (
+            <div key={x.user_id} className="checkin">
+              <div className="meta histline">{personName(ctx, x.user_id)} · {new Date(x.answered_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{x.via === 'email' ? ' · by email' : ''}</div>
+              <div className="emailbody">{x.answer}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Scribe notes by email: the rhythm's own address, Miles's brief the day
+ * before, and notes sent to the address waiting as drafts. Applying saves the
+ * items ticked (as you) and adds the notes to the session's notes.
+ */
+function ScribeNotes({ ctx, r, sessions, toast }) {
+  const [addr, setAddr] = useState(null);
+  const [drafts, setDrafts] = useState([]);
+  const [busy, setBusy] = useState(null);
+  const load = () => listScribeImports(r.id).then(setDrafts).catch(() => setDrafts([]));
+  useEffect(() => { load(); }, [r.id]);
+  const labels = labelsFor(ctx.org);
+  const show = async () => {
+    try { setAddr(await getNotesAddress(r.id)); } catch (e) { toast(e.message); }
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(addr); toast('Address copied.'); } catch { /* shown anyway */ } };
+  const brief = async () => {
+    try { await updateRhythm(r.id, { brief: r.brief === false }); toast(r.brief === false ? "Miles's brief is on." : "Miles's brief is off."); ctx.reload(); } catch (e) { toast(e.message); }
+  };
+  const edit = (d, i, field, value) => setDrafts((all) => all.map((x) => (x.id !== d.id ? x : { ...x, proposals: x.proposals.map((p, k) => (k === i ? { ...p, [field]: value } : p)) })));
+  const settle = async (d, status) => {
+    setBusy(d.id);
+    try {
+      const sid = d.iteration_id ?? sessions[0]?.id ?? null;
+      let n = 0;
+      if (status === 'applied') {
+        for (const p of (d.proposals ?? []).filter((x) => x.keep && x.title?.trim())) {
+          await saveItem(ctx.org.id, {
+            kind: p.kind, title: p.title.trim(), body: p.details ?? null, owner_id: p.owner_id ?? null, due_on: p.due_on ?? null,
+            priority: p.kind === 'issue' ? p.priority ?? 2 : null, source_iteration_id: sid, behavior_ids: [],
+            level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null
+          });
+          n += 1;
+        }
+      }
+      await settleScribeImport(d.id, status, sid);
+      toast(status === 'applied' ? `Applied: ${n} item${n === 1 ? '' : 's'} saved${sid ? ', notes added to the session' : ''}.` : 'Draft dismissed.');
+      load(); ctx.refreshItems?.();
+    } catch (e) { toast(e.message); } finally { setBusy(null); }
+  };
+  return (
+    <>
+      <div className="sectionhead rhsec"><h3>By email{drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}</h3></div>
+      <div className="byemail">
+        <div className="meta">
+          Scribe notes: forward or send the session's notes to this rhythm's own address and Miles reads them into a draft here, with the items it finds. Nothing changes until you apply it.{' '}
+          {addr ? <><code className="addr">{addr}</code> <button type="button" className="xlink" onClick={copy}>Copy</button></>
+            : <button type="button" className="xlink" onClick={show}>Show the address</button>}
+        </div>
+        <div className="meta">
+          Miles's brief: the day before each session, everyone invited gets a short brief: what's due, rocks at risk, top issues and check-ins so far.{' '}
+          <button type="button" className="xlink" onClick={brief}>{r.brief === false ? 'Turn it on' : 'Turn it off'}</button>
+        </div>
+        {drafts.map((d) => (
+          <div key={d.id} className="scribedraft">
+            <div className="fl">{d.subject || 'Notes'} · from {d.from_addr} · {new Date(d.received_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+            {d.summary && <p className="milessum">{d.summary}</p>}
+            {(d.proposals ?? []).length > 0 && (
+              <ul className="mchanges">
+                {d.proposals.map((p, i) => (
+                  <li key={i}>
+                    <label><input type="checkbox" checked={!!p.keep} onChange={(e) => edit(d, i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
+                    <input className="inline" value={p.title} onChange={(e) => edit(d, i, 'title', e.target.value)} />{' '}
+                    {p.kind !== 'decision' && (
+                      <select value={p.owner_id ?? ''} onChange={(e) => edit(d, i, 'owner_id', e.target.value || null)}>
+                        <option value="">No owner</option>
+                        {pickablePeople(ctx).map((x) => <option key={x.user_id} value={x.user_id}>{x.display_name}</option>)}
+                      </select>
+                    )}
+                    {p.due_on && <span className="meta"> due {fmtDate(p.due_on)}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <details><summary className="meta">See the notes</summary><div className="emailbody">{d.body}</div></details>
+            <div className="mcardbtns">
+              <button className="btn small" disabled={busy === d.id} onClick={() => settle(d, 'applied')}>{busy === d.id ? 'Applying…' : 'Apply'}</button>
+              <button className="btn ghost small" disabled={busy === d.id} onClick={() => settle(d, 'dismissed')}>Dismiss</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
@@ -39,6 +40,8 @@ export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people'
 export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm, sessions = null }) {
   const toast = useToast();
   const team = (ctx.allTeams ?? ctx.teams).find((t) => t.id === teamId);
+  // Miles starts from this team while its page is open.
+  useEffect(() => setOnScreen({ team: teamId }), [teamId]);
   const [files, setFiles] = useState([]);
   const [reads, setReads] = useState([]);
   const [modal, setModal] = useState(null);

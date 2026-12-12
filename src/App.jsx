@@ -25,7 +25,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -848,20 +848,22 @@ function EmailPrefs({ onClose }) {
   const [meet, setMeet] = useState(null);
   const [own, setOwn] = useState(null);
   const [reply, setReply] = useState(null);
+  const [remind, setRemind] = useState(null);
   const toast = useToast();
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
     getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
     getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
     getMyEmailReplies().then(setReply).catch(() => setReply(true));
+    getMyReminders().then(setRemind).catch(() => setRemind(false));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
       </Switch>
@@ -872,7 +874,10 @@ function EmailPrefs({ onClose }) {
         A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
-        Reply to a session's email and Miles saves your answers, then emails you what it saved, each with an Undo link.
+        Reply to a meeting's email and Miles saves what you said: answers, RSVPs, your rock codes and numbers, changes to your items. Then it emails you what it changed, each with an Undo link.
+      </Switch>
+      <Switch on={remind} set={setRemind} title="Reminders about my items">
+        Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.
       </Switch>
       <p className="meta">
         Off stops that group. Emails about your account, such as a password reset, still
