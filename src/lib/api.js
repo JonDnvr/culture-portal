@@ -132,6 +132,11 @@ export const saveAnswer = (...a) => impl.saveAnswer(...a);
 export const closeAsync = (...a) => impl.closeAsync(...a);
 export const startDecideAsync = (...a) => impl.startDecideAsync(...a);
 export const decidePrompts = (...a) => impl.decidePrompts(...a);
+export const parseRhythm = (...a) => impl.parseRhythm(...a);
+export const listSessionDrafts = (...a) => impl.listSessionDrafts(...a);
+export const addTranscript = (...a) => impl.addTranscript(...a);
+export const listSessionRituals = (...a) => impl.listSessionRituals(...a);
+export const setCapture = (...a) => impl.setCapture(...a);
 export const decideSummary = (...a) => impl.decideSummary(...a);
 export const sendDecided = (...a) => impl.sendDecided(...a);
 export const reopenDecide = (...a) => impl.reopenDecide(...a);
@@ -267,7 +272,7 @@ export const getAiUsage = (...a) => impl.getAiUsage(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents, listItemEventsBetween,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents, listItemEventsBetween, listMilesEvents,
   getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
 } from './execute.js';

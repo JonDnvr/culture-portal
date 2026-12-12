@@ -79,6 +79,14 @@ export async function listItemEvents(itemId) {
 }
 
 /** Changes to any item you can see between two moments: what a session updated. */
+/** What Miles did to these items (with Miles, or from an emailed reply), newest first: for the lines under a list. */
+export async function listMilesEvents(itemIds) {
+  if (!itemIds.length) return [];
+  const { data, error } = await supabase.from('item_events').select('*').in('item_id', itemIds.slice(0, 300)).in('via', ['coach', 'email']).order('at', { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function listItemEventsBetween(orgId, from, to) {
   const { data, error } = await supabase.from('item_events').select('*').eq('org_id', orgId)
     .gte('at', from).lte('at', to).neq('kind', 'created').order('at');

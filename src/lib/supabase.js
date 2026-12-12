@@ -402,7 +402,8 @@ export async function saveRhythm(orgId, r, people, leads) {
     system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null, on_week: r.on_week ?? null,
     starts_on: r.starts_on, starts_at: r.starts_at || null, ends_at: r.ends_at || null,
     facilitator_id: r.facilitator_id || null, scribe: r.scribe, scribe_id: r.scribe_id || null,
-    visibility: r.visibility, audience: r.audience ?? 'people', team_id: r.team_id || null
+    visibility: r.visibility, audience: r.audience ?? 'people', team_id: r.team_id || null,
+    ...(r.calendar_uid !== undefined ? { calendar_uid: r.calendar_uid || null } : {})
   };
   const q = r.id ? supabase.from('rhythms').update(fields).eq('id', r.id)
     : supabase.from('rhythms').insert({ org_id: orgId, ...fields });
@@ -533,6 +534,8 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
 }
 
 /** Miles's prompts for what an item's write-up is missing, and who to ask. */
+/** Miles reads a sentence ("Ops, every Tuesday 9:00–10:25…") into a rhythm form's fields. */
+export const parseRhythm = (orgId, text) => invokeFunction('rhythm-emails', { parseRhythm: text, orgId });
 export const decidePrompts = (itemId, part = null, kind = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}), ...(kind === 'measure' || kind === 'theme' ? { decideKind: kind } : {}) });
 /** Miles's summary of the comments on a Decide Async run. */
 export const decideSummary = (iterationId) => invokeFunction('rhythm-emails', { decideSummary: iterationId });
@@ -1325,8 +1328,34 @@ export async function listScribeImports(rhythmId) {
 }
 
 /** Applies a draft (its notes go into the session's notes) or dismisses it. */
-export const settleScribeImport = (id, status, iterationId = null) =>
-  invokeFunction('rhythm-emails', { settleImport: { id, status, iterationId } });
+export const settleScribeImport = (id, status, iterationId = null, extra = {}) =>
+  invokeFunction('rhythm-emails', { settleImport: { id, status, iterationId, ...extra } });
+
+/** A session's Capture drafts waiting for review, newest first. */
+export async function listSessionDrafts(iterationId) {
+  const { data, error } = await supabase.from('scribe_imports').select('*').eq('iteration_id', iterationId).eq('status', 'draft').order('received_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+/** A pasted or uploaded transcript (or meeting summary): Miles drafts the session's record from it. */
+export const addTranscript = (iterationId, { text, name = null, kind = 'transcript' }) =>
+  invokeFunction('email-inbound', { transcript: { iterationId, text, name, kind } });
+
+/** The rituals recorded as run inside a session. */
+export async function listSessionRituals(sessionId) {
+  const { data, error } = await supabase.from('iterations').select('id, ritual_id, behavior_ids').eq('parent_id', sessionId);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Capture on or off for a rhythm (or your own yes, for a one-to-one); everyone invited is told when it goes on. */
+export async function setCapture(rhythmId, on) {
+  const { data, error } = await supabase.rpc('set_capture', { p_rhythm: rhythmId, p_on: !!on });
+  if (error) throw new Error(error.message);
+  if (data?.capture && !data.capture_told_at) await invokeFunction('rhythm-emails', { captureNotice: rhythmId }).catch(() => {});
+  return data;
+}
 
 /** Check-ins and comments saved for a rhythm's session date before it runs, newest first. */
 export async function listRhythmAnswers(rhythmId, onDate) {

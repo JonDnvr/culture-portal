@@ -8,6 +8,7 @@ import {
   saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer
 } from '../lib/api.js';
 import { activeSession, onScreen } from '../lib/sessionScope.js';
+import { agendaOf } from '../lib/agenda.js';
 
 // Bands live with the Execute screen's period data; tell it to reload.
 const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
@@ -118,7 +119,13 @@ async function saveAction(ctx, a, refresh = true) {
   if (a.type === 'ritual_minutes') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { minutes: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'agenda_order') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { position: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'rhythm_new') {
-    const r = await saveRhythm(ctx.org.id, a.row, a.people ?? [], []);
+    // "The agenda goes out Monday morning": the Before rituals' timing, set for every one of them.
+    const timed = a.beforeDays != null || a.afterDays != null
+      ? agendaOf(ctx, a.row.system_category_id).filter((x) => x.part !== 'meeting' && !x.ritual.archived).map((x) => {
+        const d = x.part === 'before' ? a.beforeDays : a.afterDays;
+        return { ritual_id: x.ritual.id, part: x.part, lead_user_id: null, delay_minutes: d == null ? (x.delay_minutes ?? null) : x.part === 'before' ? -Math.max(1, d) * 1440 : d * 1440 };
+      }) : [];
+    const r = await saveRhythm(ctx.org.id, a.row, a.people ?? [], timed);
     await after(ctx.reload);
     return saved({ createdId: r?.id });
   }

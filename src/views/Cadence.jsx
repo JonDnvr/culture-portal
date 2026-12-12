@@ -1045,6 +1045,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 {canRunIt && ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                 {canRunIt && <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>}
                 {canRunIt && ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+                {canRunIt && ctx.canLead && <button className="btn ghost small" title="Make it a rhythm: pick the day and time; the rest comes from the system" onClick={() => setModal({ kind: 'schedule', system: s })}>Schedule for…</button>}
                 <button className="btn ghost small" onClick={open}>Open</button>
               </div>
             </div>
@@ -1063,6 +1064,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                     {ctx.canLead && <button className="btn small" onClick={() => live(s)}>Start Live</button>}
                     <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
                     {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+                    {ctx.canLead && <button className="btn ghost small" onClick={() => setModal({ kind: 'schedule', system: s })}>Schedule for…</button>}
                   </>}
                   {canEditSys(s) && <>
                     {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
@@ -1174,6 +1176,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system} onClose={() => setModal(null)} />}
+      {modal?.kind === 'schedule' && <RhythmForm ctx={ctx} presetSystemId={modal.system.id} toast={toast}
+        onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
       {modal?.kind === 'editPlacement' && (
         <PlacementForm ctx={ctx} system={modal.s} placement={modal.p} behavior={modal.b} toast={toast}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />

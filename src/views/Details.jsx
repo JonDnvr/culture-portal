@@ -10,7 +10,8 @@ import { ShareDialog } from './Connection.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { ItemRow, ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { ItemRow, ItemDialog, labelsFor, personName, useMilesLines } from '../components/items.jsx';
+import { SessionCapture } from '../components/Capture.jsx';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions, DraftTag } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -256,6 +257,7 @@ export function IterationPage({ ctx, id }) {
       </p>
       {practicedBy && <p className="meta">Who was there: {practicedBy}.</p>}
       <SessionItems ctx={ctx} iteration={it} />
+      {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
       {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
       <h4 className="recaphead">Notes</h4>
       {it.notes
@@ -508,6 +510,7 @@ function SessionItems({ ctx, iteration }) {
   const changed = events.filter((e) => !raisedIds.has(e.item_id) && (!there.size || there.has(e.by)));
   const updated = [...new Set(changed.map((e) => e.item_id))]
     .map((id) => (ctx.items ?? []).find((i) => i.id === id)).filter((i) => i && i.kind !== 'notice');
+  const [lines, reloadLines] = useMilesLines([...rows, ...updated]);
   const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
     level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
@@ -518,14 +521,14 @@ function SessionItems({ ctx, iteration }) {
         <span className="note"><button className="btn small" onClick={() => setOpen({ seed })}>Add an item</button></span>
       </div>
       {rows.length
-        ? <div className="rowlist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />)}</div>
+        ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
       {updated.length > 0 && (
         <>
           <div className="scopelabel" style={{ marginTop: 14 }}>Updated in the session ({updated.length})</div>
-          <div className="rowlist">
+          <div className="rowlist widelist">
             {updated.map((i) => (
-              <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} />
+              <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />
             ))}
           </div>
         </>

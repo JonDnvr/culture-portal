@@ -218,7 +218,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_new_rhythm',
-    description: 'Propose a new rhythm: a system run on a schedule for some people or a team. Ask for the day, time and who first when they are not clear.',
+    description: 'Propose a new rhythm: a system run on a schedule for some people or a team. One sentence like "Ops, every Tuesday 9:00-10:25 from Dec 15, the agenda goes out Monday morning" is enough: the name defaults to the team and system ("Ops Leadership Team Meeting"). Ask for the day, time and who only when they are not clear.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -230,9 +230,11 @@ export const TOOLS = [
         starts_at: { type: 'string', description: 'HH:MM, 24-hour, Mountain time.' },
         ends_at: { type: 'string', description: 'HH:MM, 24-hour.' },
         team_name: { type: 'string', description: 'For a team: exactly as in TEAMS. Leave out to list people.' },
-        people_names: { type: 'array', items: { type: 'string' }, description: 'Exactly as in PEOPLE; the person asking is added.' }
+        people_names: { type: 'array', items: { type: 'string' }, description: 'Exactly as in PEOPLE; the person asking is added.' },
+        before_days: { type: 'integer', description: 'Whole days before the session its Before rituals (the agenda) go out: "Monday morning" for a Tuesday session is 1.' },
+        after_days: { type: 'integer', description: 'Whole days after the session its After rituals go out; 0 is when the session is saved.' }
       },
-      required: ['name', 'system_name', 'repeats']
+      required: ['system_name', 'repeats']
     }
   },
   {
@@ -571,19 +573,19 @@ export function resolveTool(name: string, a: any, ctx: any) {
 
   if (name === 'propose_new_rhythm') {
     const sys = systemNamed(a.system_name);
-    const title = String(a.name ?? '').trim();
-    if (!title) throw new Error('It needs a name.');
     const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
     const hm = (t: any) => (/^\d{1,2}:\d{2}$/.test(String(t ?? '')) ? String(t).padStart(5, '0') : null);
     const team = a.team_name ? (ctx.teams ?? []).find((t: any) => String(t.name).toLowerCase() === String(a.team_name).trim().toLowerCase()) : null;
     if (a.team_name && !team) throw new Error(`There is no team called "${a.team_name}".`);
+    const title = String(a.name ?? '').trim() || `${team ? `${team.name} ` : ''}${sys.name}`;
+    const whole = (n: any) => (Number.isFinite(Number(n)) && n !== null && n !== '' ? Math.max(0, Math.round(Number(n))) : null);
     const people = team ? [] : [...new Set([ctx.userId, ...(Array.isArray(a.people_names) ? a.people_names : []).map((n: string) => person(ctx, n).user_id)])];
     const start = isDate(a.starts_on) ? a.starts_on : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
     const onDay = a.weekday ? days.indexOf(a.weekday) : ['weekly', 'biweekly'].includes(a.repeats) ? new Date(`${start}T12:00:00Z`).getUTCDay() : ['monthly', 'quarterly', 'yearly'].includes(a.repeats) ? Number(start.slice(8, 10)) : null;
     const row = { name: title, system_category_id: sys.id, repeats: a.repeats, on_day: onDay, starts_on: start, starts_at: hm(a.starts_at), ends_at: hm(a.ends_at),
-      facilitator_id: ctx.userId, scribe: 'facilitator', visibility: 'org', audience: team ? 'team' : 'people', team_id: team?.id ?? null };
+      facilitator_id: null, scribe: 'facilitator', visibility: 'org', audience: team ? 'team' : 'people', team_id: team?.id ?? null };
     const when = `${a.repeats === 'biweekly' ? 'every 2 weeks' : a.repeats}${a.weekday ? ` on ${a.weekday[0].toUpperCase()}${a.weekday.slice(1)}` : ''}${row.starts_at ? ` at ${row.starts_at}` : ''}`;
-    return { type: 'rhythm_new', row, people, label: title, systemName: sys.name, teamName: team?.name ?? null, when,
+    return { type: 'rhythm_new', row, people, label: title, beforeDays: whole(a.before_days), afterDays: whole(a.after_days), systemName: sys.name, teamName: team?.name ?? null, when,
       peopleNames: people.map((id: string) => ctx.people.find((p: any) => p.user_id === id)?.display_name ?? 'someone'),
       summary: `New rhythm: ${short(title)}, ${when}`, status: 'proposed' };
   }
