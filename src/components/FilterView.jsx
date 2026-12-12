@@ -80,6 +80,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBe
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
+  if (key === 'quarter_review') return <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} /></Suspense>;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <ItemList ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
   if (key === 'wrap_up') return <RateRecap ctx={ctx} st={st} onNotes={onNotes} live={live} added={added} onRate={onRate} />;

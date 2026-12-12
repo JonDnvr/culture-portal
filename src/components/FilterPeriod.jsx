@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { listPeriodData } from '../lib/api.js';
+import { listPeriodData, planAhead } from '../lib/api.js';
+import { versionsOf, versionName, latestIn, windowOf } from '../lib/versions.js';
+import { zone, score, fmtNum, todayISO, CODES } from '../lib/periods.js';
+import { ZoneChip } from './PeriodBar.jsx';
+import { personName } from './items.jsx';
 import { labelsFor, isOpen } from './items.jsx';
 import { MeasureDialog, StrategyDialog } from './StrategyForms.jsx';
 import MeasuresView from '../views/Measures.jsx';
@@ -35,11 +39,155 @@ export default function PeriodList({ ctx, k, st, ownerOk = () => true }) {
         onEdit={(table, row) => setEditing({ table, row })}
         rowFilter={(r) => st.open_only === false || isOpen(r) || r.state === 'done'} />}
       {k === 'strategy' && <Strategy ctx={ctx} />}
+      {k === 'quarter_review' && <QuarterReview ctx={ctx} data={data} onMeasure={setMeasure} />}
       {measure && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measure} canEdit={ctx.canLead}
         onClose={() => setMeasure(null)} onSaved={() => ctx.refreshItems()} />}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
     </>
   );
+}
+
+/**
+ * The quarterly review, run from Strategy Refresh: the quarter against its
+ * bands, the rocks delivered, follow-through on commitments, and a start for
+ * Miles to draft next quarter's rocks and bands. Opens on the quarter just
+ * closed (within six weeks), otherwise the one under way.
+ */
+const HONORED = new Set(['kept', 'kept_moved', 'cancelled_in_time']);
+const ZONE_ORDER = ['outstanding', 'good', 'satisfactory', 'unacceptable'];
+function QuarterReview({ ctx, data, onMeasure }) {
+  const labels = labelsFor(ctx.org);
+  const today = todayISO();
+  // The quarters to pick from: closed ones (newest first, at most four) and the current one, by fiscal start.
+  const quarters = quartersOf(data, ctx.org);
+  const recent = quarters.find((q) => q.closed && q.end >= isoMinus(today, 42));
+  const [pick, setPick] = useState(null);
+  const q = quarters.find((x) => x.key === pick) ?? recent ?? quarters.find((x) => !x.closed) ?? quarters[0] ?? null;
+  const [busy, setBusy] = useState(false);
+  if (!q) return <p className="quiet">No quarter to review yet.</p>;
+  const mv = q.measures, rv = q.rocks;
+
+  // Measures against bands.
+  const goals = data.goals ?? [];
+  const ms = (ctx.measures ?? []).filter((m) => m.active !== false).map((m) => {
+    const val = mv ? latestIn(mv, m.id, data.values ?? [], ctx.org) : null;
+    const g = (mv && goals.find((x) => x.measure_id === m.id && x.version_id === mv.id)) ?? mv?.final?.measures?.[m.id]?.bands ?? null;
+    const z = val && g ? zone(val.value, g, m.direction) : null;
+    return { m, val, g, z, s: val && g ? score(val.value, g, m.direction) : null };
+  }).filter((x) => x.val || x.g);
+  const byZone = Object.fromEntries(ZONE_ORDER.map((z) => [z, ms.filter((x) => x.z === z).length]));
+  const noBands = ms.filter((x) => !x.z).length;
+
+  // Rocks: their code at close (or now), delivered = Complete.
+  const rocks = rv ? (ctx.items ?? []).filter((i) => i.kind === 'rock' && i.version_id === rv.id && !i.archived).map((r) => {
+    const f = rv.final?.rocks?.[r.id];
+    return { r, code: f?.code ?? r.status_code ?? (r.state === 'done' ? 'C' : null) };
+  }) : [];
+  const counted = rocks.filter((x) => x.code !== 'D' && x.r.state !== 'dropped');
+  const done = counted.filter((x) => x.code === 'C' || x.r.state === 'done');
+  const unfinished = counted.filter((x) => !done.includes(x));
+  const dropped = rocks.filter((x) => !counted.includes(x));
+
+  // Follow-through: commitments that closed, or fell due, in the quarter.
+  const w = mv ? windowOf(mv, ctx.org) : rv ? windowOf(rv, ctx.org) : null;
+  const due = w ? (ctx.items ?? []).filter((i) => i.kind === 'commitment' && !i.is_draft && !i.archived).filter((i) => {
+    const d = (i.closed_at ? String(i.closed_at).slice(0, 10) : null) ?? i.due_on;
+    return d && d >= w.start && d <= w.end && (['done', 'cancelled'].includes(i.state) || (i.due_on && i.due_on < today));
+  }) : [];
+  const honored = due.filter((i) => HONORED.has(i.outcome));
+  const rate = due.length ? Math.round((honored.length / due.length) * 100) : null;
+  const teams = (ctx.teams ?? []).map((t) => {
+    const xs = due.filter((i) => i.team_id === t.id);
+    return { t, n: xs.length, rate: xs.length ? Math.round((xs.filter((i) => HONORED.has(i.outcome)).length / xs.length) * 100) : null };
+  }).filter((x) => x.n >= 3);
+
+  // Miles drafts the quarter after this one: the current quarter when this one is closed, else the one planned ahead.
+  const nextWord = q.closed ? 'this quarter' : 'next quarter';
+  async function draft() {
+    setBusy(true);
+    try {
+      if (!q.closed && ctx.canLead) { await planAhead(ctx.org.id, 'rocks', 'quarter'); await planAhead(ctx.org.id, 'measures', 'quarter'); }
+      const facts = [
+        `${q.label}: ${done.length} of ${counted.length} ${labels.rock.many.toLowerCase()} complete${unfinished.length ? ` (${unfinished.length} not finished)` : ''}${dropped.length ? `, ${dropped.length} dropped` : ''}`,
+        ms.length ? `${labels.measure.many.toLowerCase()}: ${ZONE_ORDER.filter((z) => byZone[z]).map((z) => `${byZone[z]} ${z}`).join(', ') || 'none in a zone'}${noBands ? `, ${noBands} without bands` : ''}` : null,
+        rate !== null ? `follow-through ${rate}% of ${due.length} commitments honored` : null
+      ].filter(Boolean).join('; ');
+      ctx.openMilesAsk?.(`We're reviewing ${q.label} at our Strategy Refresh (${facts}). Draft ${nextWord}'s ${labels.rock.many.toLowerCase()} (3 to 7, each with one owner, due at that quarter's end, and what done means) and the ${labels.measure.one.toLowerCase()} bands for ${nextWord}${q.closed ? ' (the current version)' : ' (the version planned ahead)'}, as cards. Carry forward what still matters from the ones not finished, and say why for each.`);
+    } catch (e) { window.alert?.(e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="qreview">
+      <div className="qrhead">
+        <label className="meta" htmlFor="qr-pick">Quarter</label>{' '}
+        <select id="qr-pick" className="field inline" value={q.key} onChange={(e) => setPick(e.target.value)}>
+          {quarters.map((x) => <option key={x.key} value={x.key}>{x.label}{x.closed ? '' : ' (under way)'}</option>)}
+        </select>
+      </div>
+      <div className="qrstats">
+        <div><b>{counted.length ? `${done.length} of ${counted.length}` : '—'}</b><span className="meta">{labels.rock.many} delivered</span></div>
+        <div><b>{ms.length ? `${byZone.outstanding + byZone.good} of ${ms.length}` : '—'}</b><span className="meta">{labels.measure.many} at target or better</span></div>
+        <div><b>{rate !== null ? `${rate}%` : '—'}</b><span className="meta">Follow-through{due.length ? `, ${due.length} due` : ''}</span></div>
+      </div>
+
+      <div className="partlabel" style={{ marginTop: 14 }}>{labels.measure.many} against bands</div>
+      {ms.length ? (
+        <table className="qrtable"><tbody>
+          {ms.sort((a, b) => ZONE_ORDER.indexOf(a.z ?? 'x') - ZONE_ORDER.indexOf(b.z ?? 'x')).map(({ m, val, g, z, s }) => (
+            <tr key={m.id}>
+              <td><button type="button" className="xlink" onClick={() => onMeasure(m)}>{m.name}</button></td>
+              <td className="num">{val ? fmtNum(val.value) : '—'}{m.unit ? <span className="meta"> {m.unit}</span> : null}</td>
+              <td className="meta">{g ? `${fmtNum(g.threshold)} / ${fmtNum(g.target)} / ${fmtNum(g.stretch)}` : 'No bands'}</td>
+              <td><ZoneChip z={z} s={s} /></td>
+            </tr>
+          ))}
+        </tbody></table>
+      ) : <p className="quiet">No {labels.measure.many.toLowerCase()} with numbers or bands in {q.label}.</p>}
+
+      <div className="partlabel" style={{ marginTop: 14 }}>{labels.rock.many} delivered</div>
+      {rocks.length ? (
+        <ul className="plainlist">
+          {[...done, ...unfinished, ...dropped].map(({ r, code }) => (
+            <li key={r.id}>
+              <span className={`codesel faux ${code ? `c-${code}` : 'c-none'}`} title={code ? CODES[code].label : 'No code'}>{code ?? '·'}</span>{' '}
+              {r.title} <span className="meta">· {personName(ctx, r.owner_id) || 'No owner'}{r.state === 'carried' ? ' · carried forward' : ''}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="quiet">No {labels.rock.many.toLowerCase()} in {q.label}.</p>}
+
+      <div className="partlabel" style={{ marginTop: 14 }}>Follow-through</div>
+      {due.length ? (
+        <p className="meta">{honored.length} of {due.length} {labels.commitment.many.toLowerCase()} honored: done by the date, moved in time, or cancelled in time.
+          {teams.length ? ` By team: ${teams.map((x) => `${x.t.name} ${x.rate}%`).join(' · ')}.` : ''}</p>
+      ) : <p className="quiet">No {labels.commitment.many.toLowerCase()} came due in {q.label}.</p>}
+
+      <div className="qrmiles">
+        <img className="milesmark" src="/miles.webp" alt="" />
+        <div>
+          <b>Next: {nextWord}</b>
+          <div className="meta">Miles drafts {nextWord}'s {labels.rock.many.toLowerCase()} and {labels.measure.one.toLowerCase()} bands from this review, as cards you save or skip. The New goals and rocks block is where they're set.</div>
+          {ctx.openMilesAsk && <button type="button" className="btn small" style={{ marginTop: 6 }} disabled={busy} onClick={draft}>{busy ? 'Getting ready…' : `Draft ${nextWord} with Miles`}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const isoMinus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
+
+/** Quarters by fiscal start, with the measures and rocks versions for each. */
+function quartersOf(data, org) {
+  const pick = (scope) => versionsOf(data, scope, 'quarter').filter((v) => (v.status === 'closed' && !v.archived) || v.status === 'current');
+  const ms = pick('measures'), rs = pick('rocks');
+  const keys = [...new Set([...ms, ...rs].map((v) => `${v.fiscal_start}|${v.status === 'current' ? 'now' : v.ends_on}`))];
+  return keys.map((key) => {
+    const [fs, end] = key.split('|');
+    const match = (v) => v.fiscal_start === fs && (end === 'now' ? v.status === 'current' : v.ends_on === end);
+    const measures = ms.find(match) ?? null, rocks = rs.find(match) ?? null;
+    const v = measures ?? rocks;
+    return { key, measures, rocks, closed: end !== 'now', end: end === 'now' ? '9999' : end, label: versionName(v, org, null, { withDate: false }) || fs };
+  }).sort((a, b) => b.end.localeCompare(a.end)).slice(0, 5);
 }
 
 function Strategy({ ctx }) {

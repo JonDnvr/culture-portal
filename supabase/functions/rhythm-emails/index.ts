@@ -680,7 +680,7 @@ async function dueFor(r: Row, org: Row, now: string, event: { onDate: string } |
   const { data: logged } = await admin.from('rhythm_sends').select('ritual_id, part, on_date').eq('rhythm_id', r.id).gte('on_date', addDays(today, -30));
   const has = new Set((logged ?? []).map((x: Row) => `${x.ritual_id}|${x.part}|${x.on_date}`));
   const { data: ran } = await admin.from('iterations').select('scheduled_for').eq('rhythm_id', r.id).is('parent_id', null)
-    .eq('is_draft', false).neq('status', 'live').not('scheduled_for', 'is', null);
+    .eq('is_draft', false).or('status.is.null,status.neq.live').not('scheduled_for', 'is', null);
   const runDates = new Set((ran ?? []).map((x: Row) => x.scheduled_for));
   const dates = event ? [event.onDate] : occurrences(r, addDays(today, -14), addDays(today, 15));
   const out: Due[] = [];
@@ -700,6 +700,115 @@ async function dueFor(r: Row, org: Row, now: string, event: { onDate: string } |
 }
 
 /** The morning run for one org (or every org with rhythm emails on), or a session's save. */
+/* ------------------------------------------------------------ What the record says */
+
+/** The first of a month, and of the month before, as YYYY-MM-DD. */
+const monthStart = (d: string) => `${d.slice(0, 7)}-01`;
+const monthBefore = (m: string) => { const x = new Date(`${m}T12:00:00Z`); x.setUTCMonth(x.getUTCMonth() - 1); return x.toISOString().slice(0, 10); };
+const monthAfter = (m: string) => { const x = new Date(`${m}T12:00:00Z`); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString().slice(0, 10); };
+const monthWord = (m: string) => new Date(`${m}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const HONORED = new Set(['kept', 'kept_moved', 'cancelled_in_time']);
+const IN_ROOM = new Set(['present', 'late', 'early']);
+
+/**
+ * One team's numbers for a month, and the month before for comparison: its
+ * sessions (held, attendance, ratings, run time against plan), what they
+ * raised and closed, follow-through on commitments, its people's rocks, and
+ * the behaviors credited. Totals only: nobody is named.
+ */
+async function teamRecord(org: Row, team: Row, month: string) {
+  const end = monthAfter(month);
+  const { data: members } = await admin.from('team_members').select('user_id, joined_on, left_on').eq('team_id', team.id);
+  const ids = (members ?? []).filter((m: Row) => m.joined_on < end && (!m.left_on || m.left_on >= month)).map((m: Row) => m.user_id);
+  const { data: rhythms } = await admin.from('rhythms').select('id, name').eq('team_id', team.id);
+  const rids = (rhythms ?? []).map((r: Row) => r.id);
+  const one = async (from: string, to: string) => {
+    const or = [`team_id.eq.${team.id}`, ...(rids.length ? [`rhythm_id.in.(${rids.join(',')})`] : [])].join(',');
+    const { data: its } = await admin.from('iterations').select('id, held_at, run_seconds, live_blocks, behavior_ids, rhythm_id, status')
+      .eq('org_id', org.id).is('parent_id', null).eq('is_draft', false).or('status.is.null,status.neq.live').gte('held_at', `${from}T00:00:00Z`).lt('held_at', `${to}T00:00:00Z`).or(or);
+    const itIds = (its ?? []).map((i: Row) => i.id);
+    const [people, ratings, raised, owed] = await Promise.all([
+      itIds.length ? admin.from('session_people').select('iteration_id, status').in('iteration_id', itIds) : { data: [] },
+      itIds.length ? admin.from('session_ratings').select('rating').in('iteration_id', itIds) : { data: [] },
+      itIds.length ? admin.from('items').select('kind, state, priority').in('source_iteration_id', itIds) : { data: [] },
+      admin.from('items').select('kind, state, outcome, due_on, closed_at, team_id, owner_id').eq('org_id', org.id).eq('kind', 'commitment').eq('is_draft', false)
+        .or(`team_id.eq.${team.id}${ids.length ? `,owner_id.in.(${ids.join(',')})` : ''}`)
+    ]);
+    const marked = (people.data ?? []).filter((p: Row) => p.status !== 'invited');
+    const present = marked.filter((p: Row) => IN_ROOM.has(p.status)).length;
+    const rs = (ratings.data ?? []).map((r: Row) => r.rating);
+    const due = (owed.data ?? []).filter((i: Row) => {
+      const d = i.closed_at ? String(i.closed_at).slice(0, 10) : i.due_on;
+      return d && d >= from && d < to && (['done', 'cancelled'].includes(i.state) || (i.due_on && i.due_on < nowMountain().slice(0, 10)));
+    });
+    const planned = (its ?? []).map((i: Row) => (i.live_blocks ?? []).reduce((a: number, b: Row) => a + (Number(b.min) || 0), 0)).filter(Boolean);
+    const ran = (its ?? []).filter((i: Row) => i.run_seconds).map((i: Row) => Math.round(i.run_seconds / 60));
+    const behaviors = new Map<string, number>();
+    for (const i of its ?? []) for (const b of i.behavior_ids ?? []) behaviors.set(b, (behaviors.get(b) ?? 0) + 1);
+    const R = raised.data ?? [];
+    return {
+      sessions: (its ?? []).length,
+      attendance: marked.length ? Math.round((present / marked.length) * 100) : null,
+      rating: rs.length ? Math.round((rs.reduce((a: number, b: number) => a + b, 0) / rs.length) * 10) / 10 : null,
+      ratings: rs.length,
+      avg_planned_min: planned.length ? Math.round(planned.reduce((a: number, b: number) => a + b, 0) / planned.length) : null,
+      avg_run_min: ran.length ? Math.round(ran.reduce((a: number, b: number) => a + b, 0) / ran.length) : null,
+      raised: { issues: R.filter((i: Row) => i.kind === 'issue').length, high_issues: R.filter((i: Row) => i.kind === 'issue' && i.priority === 1).length,
+        decisions: R.filter((i: Row) => i.kind === 'decision').length, commitments: R.filter((i: Row) => i.kind === 'commitment').length,
+        issues_still_open: R.filter((i: Row) => i.kind === 'issue' && ['open', 'working'].includes(i.state)).length },
+      follow_through: due.length ? { due: due.length, honored: due.filter((i: Row) => HONORED.has(i.outcome)).length } : null,
+      behaviors: [...behaviors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+    };
+  };
+  const [now, before] = await Promise.all([one(month, end), one(monthBefore(month), month)]);
+  // Its people's rocks as they stand now: codes, not names.
+  const { data: rocks } = ids.length ? await admin.from('items').select('status_code, state').eq('org_id', org.id).eq('kind', 'rock').eq('archived', false)
+    .in('owner_id', ids).in('state', ['open']) : { data: [] };
+  const codes: Row = {};
+  for (const r of rocks ?? []) codes[r.status_code ?? 'none'] = (codes[r.status_code ?? 'none'] ?? 0) + 1;
+  const { data: bs } = await admin.from('behaviors').select('id, number, title').eq('org_id', org.id);
+  const bName = (id: string) => { const b = (bs ?? []).find((x: Row) => x.id === id); return b ? `#${b.number} ${b.title}` : 'a behavior'; };
+  return { month, people: ids.length, rhythms: (rhythms ?? []).map((r: Row) => r.name), now: { ...now, behaviors: now.behaviors.map(([id, n]) => `${bName(id)} (${n})`) },
+    before: { ...before, behaviors: before.behaviors.map(([id, n]) => `${bName(id)} (${n})`) }, rocks_now: codes };
+}
+
+/**
+ * Makes a team's card for a month, once: three patterns and one suggestion.
+ * A team with no sessions and nothing due that month gets none.
+ */
+async function teamCard(org: Row, team: Row, month: string, by: string | null = null) {
+  const { data: had } = await admin.from('team_cards').select('*').eq('team_id', team.id).eq('month', month).maybeSingle();
+  if (had) return had;
+  const rec = await teamRecord(org, team, month);
+  if (!rec.now.sessions && (rec.now.follow_through?.due ?? 0) < 3) return null;
+  const text = await milesWrites(org.id, 'team_card',
+    `You are Miles, writing "What the record says" for one team's month: exactly three patterns and one suggestion, from its record. A pattern is something the numbers show, especially a change from the month before or between two numbers (for example sessions running over plan while issues stay open). Each pattern is one or two sentences with the numbers in it. The suggestion is one concrete thing the team could try next month, tied to a pattern. About the team only: never name, rank or single out a person. If the record is thin, say so in a pattern rather than stretch. ${WRITE_RULES} Reply with JSON only: {"patterns":["...","...","..."],"suggestion":"..."}`,
+    `TEAM: ${team.name}${team.purpose ? ` (${team.purpose})` : ''}\nMONTH: ${monthWord(month)}\nRECORD (JSON; "before" is the month before; attendance and follow-through are percentages and counts; rocks_now are its people's open rocks by this week's code):\n${JSON.stringify(rec)}`, 700);
+  if (!text) return null;
+  let j: Row;
+  try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return null; }
+  const patterns = (Array.isArray(j.patterns) ? j.patterns : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 3).map((x: string) => x.trim().slice(0, 600));
+  if (!patterns.length) return null;
+  const { data, error } = await admin.from('team_cards').upsert({ org_id: org.id, team_id: team.id, month, patterns,
+    suggestion: typeof j.suggestion === 'string' ? j.suggestion.trim().slice(0, 600) : null, record: rec, made_by: by }, { onConflict: 'team_id,month' }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+/** Early each month (the 1st to the 5th), last month's card for every team that has one to make. */
+async function teamCards(org: Row, now: string, preview: boolean) {
+  const day = Number(now.slice(8, 10));
+  if (day > 5 || preview) return [];
+  const month = monthBefore(monthStart(now.slice(0, 10)));
+  const { data: teams } = await admin.from('teams').select('id, name, purpose, archived').eq('org_id', org.id).eq('archived', false);
+  const out: string[] = [];
+  for (const t of teams ?? []) {
+    try { const c = await teamCard(org, t, month); if (c) out.push(`${org.name} · ${t.name}: card for ${monthWord(month)}`); }
+    catch (e) { out.push(`${org.name} · ${t.name}: card failed, ${e instanceof Error ? e.message : e}`); }
+  }
+  return out;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -711,6 +820,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   for (const org of orgs ?? []) {
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
+    if (!event) done.push(...await teamCards(org, now, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);
     const { data: rhythms } = await rq;
@@ -738,6 +848,11 @@ Deno.serve(async (req) => {
     const secret = Deno.env.get('RHYTHM_CRON_SECRET');
     if (!secret || cron !== secret) return new Response('Forbidden', { status: 403 });
     const body = await req.json().catch(() => ({}));
+    // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.
+    if (body.teamCards && body.orgId) {
+      const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
+      return json({ cards: await teamCards(org, body.at ?? nowMountain(), false) });
+    }
     const event = body.event === 'session' && body.rhythmId && body.onDate ? { rhythmId: body.rhythmId, onDate: body.onDate } : null;
     // A save is followed by its items being tied to the session; give that a moment.
     if (event && !body.preview) await new Promise((ok) => setTimeout(ok, 20000));
@@ -749,7 +864,17 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor } = await req.json().catch(() => ({}));
+  if (cardFor) {
+    // What the record says, on a team's page: last month's card, made now if it hasn't been.
+    const { data: may } = await asUser.rpc('can_see_team', { p_team: cardFor });
+    if (!may) return json({ error: "You can't see that team." }, 403);
+    const { data: team } = await admin.from('teams').select('id, org_id, name, purpose').eq('id', cardFor).single();
+    const { data: org } = await admin.from('organizations').select('*').eq('id', team.org_id).single();
+    const month = monthBefore(monthStart(nowMountain().slice(0, 10)));
+    const card = await teamCard(org, team, month, user.id);
+    return json({ card, month, reason: card ? null : 'Not enough in the record for that month, or Miles is not available.' });
+  }
   if (settleImport?.id) {
     // Scribe notes waiting as a draft: applied (the notes go into the session's notes; the
     // items were saved in the portal, as the person applying), or dismissed.

@@ -13,6 +13,7 @@ export const FILTERS = [
   { key: 'commitments', name: 'Commitments', group: 'Execute', about: 'Status from each owner, as on the Commitments tab.' },
   { key: 'headlines', name: 'Headlines', group: 'Execute', about: 'Decisions told to this rhythm, and short headlines.' },
   { key: 'strategy', name: 'Strategy', group: 'Execute', about: 'Themes, initiatives, rocks and measures together.' },
+  { key: 'quarter_review', name: 'Quarterly review', group: 'Execute', about: 'The quarter against its bands, rocks delivered and follow-through; then Miles drafts next quarter.' },
   { key: 'wrap_up', name: 'Rating and recap', group: 'Talk and culture', about: 'What came out of the session, who else needs to hear, and everyone rates it 1 to 10.' },
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
@@ -21,7 +22,7 @@ export const FILTERS = [
 ];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
-export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request']);
+export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review']);
 import { relabel } from './itemCore.js';
 /** A filter's name and description, in the org's own words for each kind. */
 export const filterName = (key, labels) => relabel(FILTER[key]?.name ?? 'Discussion guide', labels);
