@@ -1108,6 +1108,57 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award' };
+
+/** A reply address for one record's thread, per person: replies become comments. */
+async function commentToken(org: Row, p: Row, kind: string, id: string) {
+  if (!REPLY_DOMAIN || org.email_replies_enabled === false || p.email_replies === false) return null;
+  const expires = new Date(Date.now() + 30 * 864e5).toISOString();
+  const { data: had } = await admin.from('reply_tokens').select('id').eq('kind', 'comment').eq('user_id', p.user_id).contains('about', [{ kind, id }]).limit(1).maybeSingle();
+  if (had) {
+    await admin.from('reply_tokens').update({ expires_at: expires }).eq('id', had.id);
+    return `${REPLY_PREFIX}+${had.id}@${REPLY_DOMAIN}`;
+  }
+  const tid = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => B32[b % 32]).join('');
+  const { error } = await admin.from('reply_tokens').insert({ id: tid, org_id: org.id, user_id: p.user_id, kind: 'comment', about: [{ kind, id }], expires_at: expires });
+  if (error) { console.error(error); return null; }
+  return `${REPLY_PREFIX}+${tid}@${REPLY_DOMAIN}`;
+}
+
+/**
+ * A new comment on any record: its people (by and for) and everyone on the
+ * thread hear about it, except whoever wrote it. Replying adds a comment.
+ */
+async function commentNotice(id: string, preview = false) {
+  const { data: c } = await admin.from('record_comments').select('*').eq('id', id).maybeSingle();
+  if (!c) return { sent: 0 };
+  const { data: rec } = await admin.rpc('get_record', { p_kind: c.kind, p_id: c.record_id });
+  if (!rec || rec.draft) return { sent: 0 };
+  const { data: org } = await admin.from('organizations').select('*').eq('id', c.org_id).single();
+  const ids = new Set<string>();
+  for (const p of [...rec.by, ...rec.for]) if (p.id && (p.kind ?? 'person') === 'person') ids.add(p.id);
+  for (const x of rec.comments) ids.add(x.user_id);
+  ids.delete(c.user_id);
+  const { data: ppl } = ids.size ? await admin.from('memberships').select('user_id, display_name, email, email_opt_out, email_replies, inactive').eq('org_id', org.id).in('user_id', [...ids]) : { data: [] };
+  const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out);
+  const who = (await names(org.id, [c.user_id]))[c.user_id] ?? 'Someone';
+  const word = KIND_WORD[c.kind] ?? 'record';
+  const title = String(rec.title ?? word).slice(0, 90);
+  const open = link(`${c.kind}:${c.record_id}`);
+  const quote = esc(c.body).replace(/\n/g, '<br>');
+  const mails = [];
+  for (const p of to) {
+    const replyTo = await commentToken(org, p, c.kind, c.record_id);
+    const html = `<p><b>${esc(who)}</b> commented on the ${word} <b>${esc(title)}</b>${c.via === 'email' ? ' (by email)' : c.via === 'coach' ? ' (with Miles)' : ''}:</p>` +
+      `<p style="margin:10px 0;padding:8px 14px;border-left:3px solid #D5DBD8;color:#151A18">${quote}</p>` +
+      `${replyTo ? '<p style="font-size:14px;color:#3E4A46">Reply to this email to answer. Your reply goes on the thread, word for word.</p>' : ''}<p>${button('Open the ' + word, open)}</p>`;
+    mails.push(itemMail(org, p, title, `${who} commented on ${title}`, html, replyTo, `you are on this ${word}'s thread`));
+  }
+  if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, reply_to: m.reply_to ?? null, text: m.text })) };
+  if (mails.length) await deliver(mails);
+  return { sent: mails.length };
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1175,6 +1226,8 @@ Deno.serve(async (req) => {
       const { mails } = await asyncMails(it, org, { reminder: !!body.reminder });
       return json({ mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, reply_to: m.reply_to ?? null, text: m.text })) });
     }
+    // A new comment on a record (a trigger on record_comments).
+    if (body.commentNotice) { try { return json(await commentNotice(String(body.commentNotice), !!body.preview)); } catch (e) { console.error('commentNotice', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // The last comment asked for just came in (a trigger on session_answers): tell the owner.
     if (body.allIn) { try { return json({ sent: await aboutReady(String(body.allIn), 'all', !!body.preview) }); } catch (e) { console.error('allIn', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.

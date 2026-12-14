@@ -1623,7 +1623,7 @@ function storyTie({ behaviorId, tie, valueId, themeId }) {
  * Any member can add a story. Files go to the story-media bucket under
  * {org_id}/{story_id}/, which is what the storage policies key on.
  */
-export async function createStory(orgId, { behaviorId, tie = null, valueId = null, themeId = null, body, authorName, files = [], isDraft = false, notifyTeam = false }) {
+export async function createStory(orgId, { behaviorId, tie = null, valueId = null, themeId = null, body, authorName, files = [], isDraft = false, notifyTeam = false, from = null }) {
   const { data: { user } } = await supabase.auth.getUser();
   const { data: story, error } = await supabase
     .from('stories')
@@ -1634,7 +1634,8 @@ export async function createStory(orgId, { behaviorId, tie = null, valueId = nul
       author_name: authorName,
       body,
       is_draft: !!isDraft,
-      notify_team: !!notifyTeam
+      notify_team: !!notifyTeam,
+      ...fromOf(from)
     })
     .select()
     .single();
@@ -1692,7 +1693,7 @@ export async function listRecognitions(orgId, { behaviorId } = {}) {
   return data.map((r) => ({ ...r, attachments: r.recognition_attachments ?? [] }));
 }
 
-export async function createRecognition(orgId, { behaviorId, recipient, recipientUserId = null, title = null, body, authorName, files = [], isDraft = false, notifyTeam = false }) {
+export async function createRecognition(orgId, { behaviorId, recipient, recipientUserId = null, title = null, body, authorName, files = [], isDraft = false, notifyTeam = false, from = null }) {
   const { data: { user } } = await supabase.auth.getUser();
   if (recipientUserId && recipientUserId === user.id) throw new Error('Recognition goes to someone else.');
   const { data: rec, error } = await supabase.from('recognitions').insert({
@@ -1703,6 +1704,7 @@ export async function createRecognition(orgId, { behaviorId, recipient, recipien
     recipient,
     recipient_user_id: recipientUserId,
     title: title || null,
+    ...fromOf(from),
     body,
     is_draft: !!isDraft,
     notify_team: !!notifyTeam
@@ -2021,24 +2023,67 @@ export async function saveAwardType(orgId, fields) {
   return data;
 }
 
+const GRANT = '*, award_types ( *, award_type_values ( value_id ) ), award_grant_recipients ( user_id ), award_grant_attachments ( * )';
+const shapeGrant = (g) => ({
+  ...g,
+  award: g.award_types
+    ? { ...g.award_types, valueIds: (g.award_types.award_type_values ?? []).map((v) => v.value_id) }
+    : null,
+  recipients: (g.award_grant_recipients ?? []).map((r) => r.user_id),
+  attachments: g.award_grant_attachments ?? []
+});
+
 export async function listAwardGrants(orgId) {
-  const { data, error } = await supabase
-    .from('award_grants')
-    .select('*, award_types ( *, award_type_values ( value_id ) ), award_grant_recipients ( user_id ), award_grant_attachments ( * )')
-    .eq('org_id', orgId)
-    .order('granted_at', { ascending: false });
+  const { data, error } = await supabase.from('award_grants').select(GRANT).eq('org_id', orgId).order('granted_at', { ascending: false });
   if (error) throw error;
-  return data.map((g) => ({
-    ...g,
-    award: g.award_types
-      ? { ...g.award_types, valueIds: (g.award_types.award_type_values ?? []).map((v) => v.value_id) }
-      : null,
-    recipients: (g.award_grant_recipients ?? []).map((r) => r.user_id),
-    attachments: g.award_grant_attachments ?? []
-  }));
+  return data.map(shapeGrant);
 }
 
-export async function grantAward(orgId, { awardTypeId, recipientUserId = null, teamId = null, citation, recipientName, files = [], isDraft = false }) {
+export async function getAwardGrant(id) {
+  const { data, error } = await supabase.from('award_grants').select(GRANT).eq('id', id).single();
+  if (error) throw error;
+  return shapeGrant(data);
+}
+
+/* ---------------------------------------------- one shape for every record */
+
+/** What led to a new story, recognition or award: { kind, id } of a run, recognition or award. */
+const fromOf = (from) => (from?.kind && from?.id ? { from_kind: from.kind, from_id: from.id } : {});
+
+/**
+ * Any record in one shape: title, status, date, by, for, ties, led from,
+ * led to, comments and history. The same for items, runs, stories,
+ * recognition and awards.
+ */
+export async function getRecord(kind, id) {
+  const { data, error } = await supabase.rpc('get_record', { p_kind: kind, p_id: id });
+  if (error) throw error;
+  return data;
+}
+
+/** Everything tied to a behavior, value, theme, team, rock or measure, newest first. */
+export async function recordsTied(kind, id) {
+  const { data, error } = await supabase.rpc('records_tied', { p_kind: kind, p_id: id });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function addComment(orgId, kind, recordId, body) {
+  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim() });
+  if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? "You can't comment on that." : error.message);
+}
+
+export async function editComment(id, body) {
+  const { error } = await supabase.from('record_comments').update({ body: body.trim() }).eq('id', id);
+  if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? 'Only whoever wrote it can change it.' : error.message);
+}
+
+export async function deleteComment(id) {
+  const { error } = await supabase.from('record_comments').delete().eq('id', id);
+  if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? 'Only whoever wrote it, or an admin, can delete it.' : error.message);
+}
+
+export async function grantAward(orgId, { awardTypeId, recipientUserId = null, teamId = null, citation, recipientName, files = [], isDraft = false, from = null }) {
   if (!!recipientUserId === !!teamId) throw new Error('An award goes to one person or one team.');
   if (!String(citation ?? '').trim()) throw new Error('Write the citation: what they did.');
   const { data: { user } } = await supabase.auth.getUser();
@@ -2047,7 +2092,7 @@ export async function grantAward(orgId, { awardTypeId, recipientUserId = null, t
     org_id: orgId, award_type_id: awardTypeId,
     recipient_user_id: recipientUserId, team_id: teamId, recipient_name: recipientName,
     granted_by: user.id, granted_by_name: user.user_metadata?.display_name ?? user.email,
-    citation: citation.trim(), is_draft: !!isDraft
+    citation: citation.trim(), is_draft: !!isDraft, ...fromOf(from)
   }).select().single();
   // The cap and recipient rules live in a trigger; its message is the useful part.
   if (error) throw new Error(error.message?.replace(/^.*?ERROR:\s*/, '') || 'That award could not be given.');

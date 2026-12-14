@@ -331,7 +331,7 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
       tie: initial.tie ?? '', valueId: initial.value_id ?? '', themeId: initial.theme_id ?? '' }
     : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true, tie: '', valueId: '', themeId: '',
       // A suggestion (from a meeting transcript): who and what, for the person to finish and post.
-      ...(seed ? { recipientId: seed.recipientId ?? '', body: seed.body ?? '' } : {}) });
+      ...(seed ? { recipientId: seed.recipientId ?? '', body: seed.body ?? '', behaviorId: seed.behaviorId ?? (isRecognition ? '' : behaviors[0]?.id) } : {}) });
   // A story can be about a behavior, or the Purpose, the Vision, a value or a theme.
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || t.id === f.themeId);
   const ties = isRecognition ? [] : [
@@ -383,12 +383,12 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
         saved = await createRecognition(org.id, {
           behaviorId: f.behaviorId, recipientUserId: f.recipientId, recipient: who?.display_name ?? '',
           title: f.title.trim(), body: f.body.trim(), authorName: org.displayName, files: f.files, isDraft: asDraft,
-          notifyTeam
+          notifyTeam, from: seed?.from
         });
       } else {
         saved = await createStory(org.id, {
           behaviorId: f.behaviorId, tie, valueId: f.valueId, themeId: f.themeId, body: f.body.trim(), authorName: org.displayName, files: f.files, isDraft: asDraft,
-          notifyTeam
+          notifyTeam, from: seed?.from
         });
       }
       const noun = isRecognition ? 'Recognition' : 'Story';

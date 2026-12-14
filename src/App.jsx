@@ -59,6 +59,8 @@ const detailPage = (name) => lazy(() => SCREENS.details().then((m) => ({ default
 const StoryPage = detailPage('StoryPage');
 const RecognitionPage = detailPage('RecognitionPage');
 const IterationPage = detailPage('IterationPage');
+const AwardPage = detailPage('AwardPage');
+const TiedPage = detailPage('TiedPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
@@ -213,7 +215,7 @@ function OpenLink({ ctx }) {
       window.history.replaceState(null, '', u.pathname + u.search + u.hash);
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
-    if (['story', 'recognition', 'iteration'].includes(kind) && id) ctx.openRecord(kind, id);
+    if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
@@ -488,6 +490,11 @@ function App() {
       setHistory((h) => [...h, { view, behaviorId, detail }]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
     },
+    // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
+    openTied: (tie) => {
+      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
+    },
     // A behavior's Rituals or Systems tag: that list, filtered, with Back to here.
     openList: (tab, behavior) => {
       setHistory((h) => [...h, { view, behaviorId, detail }]);
@@ -606,6 +613,8 @@ function App() {
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'award' && <AwardPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'tied' && <TiedPage key={detail.id} ctx={ctx} tie={detail.tie} />}
             {view === 'record' && detail?.kind === 'ritual' && <RitualPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'placement' && <PlacementPage key={detail.id} ctx={ctx} id={detail.id} />}
             </Suspense>

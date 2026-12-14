@@ -7,7 +7,7 @@ import {
 } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail } from '../components/badgeDetails.jsx';
 import { PostForm, ShareRecord } from './Connection.jsx';
-import { RecordActions, FormButtons, FileEditor, formMode, DraftTag } from '../components/records.jsx';
+import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import HomeBadges from './HomeBadges.jsx';
 import { Attachments } from './Details.jsx';
@@ -68,10 +68,6 @@ export default function TrophyWall({ ctx }) {
       {modal?.kind === 'recognize' && (
         <PostForm ctx={ctx} kind="recognition" onClose={() => setModal(null)} toast={toast}
           onDone={() => setModal(null)} />
-      )}
-      {modal?.kind === 'grant' && (
-        <GrantDetail ctx={ctx} grant={modal.grant} onClose={() => setModal(null)}
-          onEdit={(g) => setModal({ kind: 'edit', grant: g })} />
       )}
       {modal?.kind === 'edit' && <GiveAward ctx={ctx} initial={modal.grant} onClose={() => setModal(null)} />}
       {modal?.kind === 'given' && <GivenList ctx={ctx} onClose={() => setModal(null)} />}
@@ -136,7 +132,7 @@ function CrestTrophy({ ctx, g, setModal }) {
       title={g.award?.name ?? 'Value award'}
       meta={<>Conferred on {g.recipient_name} by {g.granted_by_name} · {fmt(g.granted_at)}</>}
       files={g.attachments}
-      onClick={() => setModal({ kind: 'grant', grant: g })} />
+      onClick={() => ctx.openRecord('award', g.id)} />
   );
 }
 
@@ -385,34 +381,12 @@ function EventsChart({ events }) {
 
 /* ------------------------------------------------------------------ modals */
 
-function GrantDetail({ ctx, grant, onClose, onEdit }) {
-  const [sharing, setSharing] = useState(false);
-  const [emailed, setEmailed] = useState(null);
-  useEffect(() => { lastEmailed('award', grant.id).then(setEmailed).catch(() => {}); }, [grant.id]);
-  const toast = useToast();
+/** An award's own content, inside the record shell. */
+export function AwardBody({ ctx, grant }) {
   const names = valueNames(ctx, grant.award);
-  if (sharing) {
-    return (
-      <ShareRecord ctx={ctx} kind="award" id={grant.id} onClose={onClose} toast={toast}
-        summary={<div className="badgehead">
-          <span className="badgeart"><Crest height={44} pips={Math.max(1, names.length)} /></span>
-          <span><span className="kicker2">{names.join(' · ')}</span>
-            <span className="badgestatus">{grant.award?.name} for {grant.recipient_name}</span></span>
-        </div>} />
-    );
-  }
   const recipient = grant.recipient_user_id ? findPerson(ctx.people, { id: grant.recipient_user_id }) : null;
-  const giver = findPerson(ctx.people, { id: grant.granted_by, name: grant.granted_by_name });
   return (
-    <Modal title={grant.award?.name ?? 'Value award'} onClose={onClose}
-      footer={<>
-        <RecordActions ctx={ctx} kind="award" row={grant} toast={toast}
-          onEdit={onEdit} onDeleted={onClose} onChanged={onClose} />
-        {emailed && <Emailed at={emailed.sent_at} n={emailed.recipients} />}
-        {!grant.is_draft && <button className="btn ghost" onClick={() => setSharing(true)}>Email it</button>}
-        <button className="btn ghost" onClick={onClose}>Close</button>
-      </>}>
-      {grant.is_draft && <div className="tagrow"><DraftTag /></div>}
+    <>
       <div className="badgehead">
         <span className="badgeart"><Crest height={64} pips={Math.max(1, names.length)} /></span>
         <span>
@@ -424,12 +398,31 @@ function GrantDetail({ ctx, grant, onClose, onEdit }) {
       </div>
       <p className="recordbody">{grant.citation}</p>
       <Attachments files={grant.attachments ?? []} />
-      <p className="byline who2">
-        <Avatar person={giver} name={grant.granted_by_name} size={20} />
-        Conferred by {grant.granted_by_name} · {fmt(grant.granted_at)}
-      </p>
       {grant.award?.description && <p className="meta">{grant.award.description}</p>}
-    </Modal>
+    </>
+  );
+}
+
+/** Email an award, with when it last went. */
+export function AwardEmail({ ctx, grant }) {
+  const [sharing, setSharing] = useState(false);
+  const [emailed, setEmailed] = useState(null);
+  useEffect(() => { lastEmailed('award', grant.id).then(setEmailed).catch(() => {}); }, [grant.id, sharing]);
+  const toast = useToast();
+  const names = valueNames(ctx, grant.award);
+  return (
+    <>
+      {emailed && <Emailed at={emailed.sent_at} n={emailed.recipients} />}
+      <button className="btn ghost small" onClick={() => setSharing(true)}>Email it</button>
+      {sharing && (
+        <ShareRecord ctx={ctx} kind="award" id={grant.id} onClose={() => setSharing(false)} toast={toast}
+          summary={<div className="badgehead">
+            <span className="badgeart"><Crest height={44} pips={Math.max(1, names.length)} /></span>
+            <span><span className="kicker2">{names.join(' · ')}</span>
+              <span className="badgestatus">{grant.award?.name} for {grant.recipient_name}</span></span>
+          </div>} />
+      )}
+    </>
   );
 }
 
@@ -464,13 +457,13 @@ function GivenList({ ctx, onClose }) {
  * own rules decide which, and how many a leader may give per period; the
  * database enforces both.
  */
-export function GiveAward({ ctx, initial = null, onClose, onDone }) {
+export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone }) {
   const { org, awardTypes, people, teams, userId, reload } = ctx;
   const mode = formMode(initial);
   const active = awardTypes.filter((a) => a.active !== false || a.id === initial?.award_type_id);
   const [f, setF] = useState(initial
     ? { awardId: initial.award_type_id, to: initial.team_id ? 'team' : 'member', recipientId: initial.recipient_user_id ?? '', teamId: initial.team_id ?? '', citation: initial.citation ?? '', files: [], date: dayOf(initial.granted_at) }
-    : { awardId: active[0]?.id ?? '', to: 'member', recipientId: '', teamId: '', citation: '', files: [] });
+    : { awardId: active[0]?.id ?? '', to: 'member', recipientId: seed?.recipientId ?? '', teamId: '', citation: seed?.citation ?? '', files: [] });
   const [removeIds, setRemoveIds] = useState([]);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -517,7 +510,7 @@ export function GiveAward({ ctx, initial = null, onClose, onDone }) {
         : members.find((p) => p.user_id === f.recipientId)?.display_name;
       await grantAward(org.id, {
         awardTypeId: award.id, citation: f.citation, recipientName, files: f.files, isDraft: asDraft,
-        recipientUserId: to === 'member' ? f.recipientId : null, teamId: to === 'team' ? f.teamId : null
+        recipientUserId: to === 'member' ? f.recipientId : null, teamId: to === 'team' ? f.teamId : null, from: seed?.from
       });
       await finish(asDraft
         ? 'Saved as a draft. Publish it from your top account dropdown.'

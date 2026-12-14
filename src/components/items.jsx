@@ -3,6 +3,7 @@ import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, listItemEvents, undoEmailChange, listMilesEvents } from '../lib/api.js';
+import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -114,6 +115,11 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState(null);
+  // The parts every record shares: ties, related, comments, Ask Miles (R10.6).
+  const [shared, reloadShared] = useSharedRecord('item', item?.id);
+  // Going somewhere from the dialog (a tie, a related record, Miles) closes it first.
+  const away = { ...ctx, openTied: (t) => { onClose(); ctx.openTied?.(t); }, openRecord: (k, id) => { onClose(); ctx.openRecord(k, id); },
+    openMilesAsk: ctx.openMilesAsk && ((q) => { onClose(); ctx.openMilesAsk(q); }) };
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   const L = labels[f.kind];
 
@@ -366,21 +372,27 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
-      {!isNew && events?.length > 0 && (() => {
-        // The latest change shows; the rest open on request.
-        const newest = [...events].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-        return (
-          <div className="history">
-            <div className="fl">History</div>
-            {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} onGone={() => { onSaved?.(null); onClose(); }} />)}
-            {newest.length > 1 && (
-              <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
-                {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
-              </button>
-            )}
-          </div>
-        );
-      })()}
+      {!isNew && shared && <Ties ctx={away} rec={shared} />}
+      {!isNew && shared && (
+        <RecordParts ctx={away} rec={shared} reload={reloadShared} history={
+          <>
+            {events?.length > 0 && (() => {
+              // The latest change shows; the rest open on request.
+              const newest = [...events].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+              return (
+                <div className="history">
+                  <div className="fl">History</div>
+                  {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} onGone={() => { onSaved?.(null); onClose(); }} />)}
+                  {newest.length > 1 && (
+                    <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
+                      {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </>} />
+      )}
     </Modal>
   );
 }
@@ -440,7 +452,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
   const canUndo = (e.via === 'email' && e.change_id) || (e.via === 'coach' && (e.kind === 'created' || UNDO_COLS[e.kind]));
   const who = personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
-  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : '';
+  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
   const text = {
     created: 'created it',
     state: `changed it from ${e.from_val} to ${e.to_val}`,
