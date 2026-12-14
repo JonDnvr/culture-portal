@@ -147,9 +147,9 @@ export default function Behavior({ ctx, id }) {
                     : <Tag type="ritual">Used here only</Tag>}
               </div>
               <div className="btnrow">
+                <button className="btn small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
                 {ctx.canLead && !r.archived && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
                 {ctx.canLead && !r.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
-                <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
                 {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
@@ -180,9 +180,9 @@ export default function Behavior({ ctx, id }) {
               ))}
             </p>
             <div className="btnrow">
+              <button className="btn small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
               {ctx.canLead && !s.archived && <button className="btn small" onClick={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))}>Start Live</button>}
               {ctx.canLead && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
-              <button className="btn ghost small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Systems, Edit agenda puts a ritual on a system.</div>}

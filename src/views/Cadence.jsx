@@ -440,10 +440,10 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   <div className="s">{[systemOf(r.system_category_id)?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="rowactions">
+                  <button className="btn small" onClick={() => onRhythm(r.id)}>Open</button>
                   {ctx.canLead && systemOf(r.system_category_id) && (
                     <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}>Start Live</button>
                   )}
-                  <button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button>
                 </div>
               </div>
             ))}
@@ -609,12 +609,12 @@ function ThisWeek({ ctx }) {
                   This is a ritual that applies to every {term.one}. Editing it changes the session for all of them.
                 </p>
                 <div className="btnrow">
+                  <button className="btn" onClick={() => ctx.openRecord('ritual', session.id)}>Open</button>
                   <button className="btn" onClick={() => setModal({ kind: 'run', ritual: session, readFor: [week.id], preselect: [week.id] })}>
                     Practice It
                   </button>
                   {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn ghost" onClick={() => goLive(ctx, { ritual: session }).catch((e) => toast(e.message))}>Start Live</button>}
                   {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost" onClick={() => setModal({ kind: 'async', ritual: session })}>Run Async</button>}
-                  <button className="btn ghost" onClick={() => ctx.openRecord('ritual', session.id)}>Open</button>
                 </div>
               </>
             ) : <div className="empty">No practice session ritual defined yet.</div>}
@@ -641,7 +641,7 @@ function ThisWeek({ ctx }) {
                         {r.recorded_by_name}
                       </div>
                     </div>
-                    <button className="btn ghost small" onClick={() => openRecord('iteration', r.id)}>Open</button>
+                    <button className="btn small" onClick={() => openRecord('iteration', r.id)}>Open</button>
                   </div>
                 ))}
               </div>
@@ -740,7 +740,7 @@ export function Rotation({ ctx }) {
                 </div>
               </div>
               <div className="rowactions">
-                {!editing && <button className="btn ghost small" onClick={() => openBehavior(b.id)}>Open</button>}
+                {!editing && <button className="btn small" onClick={() => openBehavior(b.id)}>Open</button>}
               </div>
             </div>
           );
@@ -865,6 +865,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
             </div>
             {/* As on a system's card: run it live, here, or async, and Open. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
+              <button className="btn small" onClick={() => openIt(r.id)}>Open</button>
               {!r.archived && ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
               {!r.archived && (
                 <button className={`btn ${ctx.canLead ? 'ghost ' : ''}small`} title="Run it on this screen, just for you and whoever you invite; you mark who was there" onClick={() => setModal({
@@ -875,7 +876,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 </button>
               )}
               {!r.archived && ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
-              <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
             </div>
           </div>
         );
@@ -1056,7 +1056,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   : <Tag type="warn">Never run</Tag>}
               </div>
               <div className="btnrow">
-                <button className="btn ghost small" onClick={open}>Open</button>
+                <button className="btn small" onClick={open}>Open</button>
                 {canRunIt && ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
                 {canRunIt && <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>}
                 {canRunIt && ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
