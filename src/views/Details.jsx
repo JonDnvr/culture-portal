@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import {
-  getStory, getRecognition, getIteration, getRitual, signAttachment, listIterations,
+  getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
 import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed, ItemHead } from '../components/ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
-import { ShareDialog } from './Connection.jsx';
+import { ShareDialog, PostForm } from './Connection.jsx';
+import { GiveAward, AwardBody, AwardEmail } from './TrophyWall.jsx';
+import { RecordShell } from '../components/RecordShell.jsx';
+export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
 import { ItemRow, ItemDialog, labelsFor, personName, useMilesLines } from '../components/items.jsx';
 import { SessionCapture } from '../components/Capture.jsx';
 import { useToast } from '../components/ui.jsx';
-import { RecordActions, DraftTag } from '../components/records.jsx';
+import { RecordActions } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
 import { dropRitual, RitualForm, RecordIteration, PlacementForm, dropPlacement, agendaOf, fmtClock } from './Cadence.jsx';
 import { filterOf } from '../components/FilterView.jsx';
@@ -38,20 +41,6 @@ function BehaviorHeader({ behavior: given, ctx }) {
       <button className="btn ghost small" onClick={() => ctx.openBehavior(behavior.id)}>
         Open the full {ctx.term.one}
       </button>
-    </div>
-  );
-}
-
-/** A story about the Purpose, the Vision, a value or a theme, in place of a behavior. */
-function TieHeader({ ctx, story }) {
-  const a = story.tie ? storyAbout(ctx, story) : null;
-  if (!a) return null;
-  return (
-    <div className="recordhead">
-      <div className="kicker">{a.label}</div>
-      <h2 className="recordbehavior">{a.title}</h2>
-      {a.text && <p className="recorddesc">{a.text}</p>}
-      {a.kind === 'theme' && <button className="btn ghost small" onClick={() => ctx.goto('execute')}>Open Execute</button>}
     </div>
   );
 }
@@ -142,25 +131,15 @@ export function StoryPage({ ctx, id }) {
   const [story, reload] = useRecord(getStory, id);
   if (story === undefined) return <div className="empty">Loading…</div>;
   if (!story) return <div className="empty">That story is no longer here.</div>;
-
+  const a = storyAbout(ctx, story);
+  const about = a?.kind === 'behavior' ? a.behavior?.title : a?.title;
   return (
-    <article className="record">
-      <div className="dateline">
-        <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
-      </div>
-      <div className="detailhead">
-        <div className="kicker">Story {story.is_draft && <DraftTag />}{story.archived && <Tag type="warn">Archived</Tag>}</div>
-        <RecordTools ctx={ctx} kind="story" row={story} reload={reload} />
-      </div>
-      <BehaviorHeader behavior={story.behavior} ctx={ctx} />
-      <TieHeader ctx={ctx} story={story} />
-      <p className="byline who2">
-        <Avatar person={findPerson(ctx.people, { id: story.author_id, name: story.author_name })} name={story.author_name} size={24} />
-        {story.author_name} &nbsp;/&nbsp; {when(story.created_at)}
-      </p>
+    <RecordShell ctx={ctx} kind="story" id={id} date={story.created_at} title={about ? `A story about ${about}` : 'A story'}
+      actions={<RecordTools ctx={ctx} kind="story" row={story} reload={reload} />}
+      extraRelated={!story.is_draft && <MakeFrom ctx={ctx} from={{ kind: 'story', id }} />}>
       <Rich className="recordbody" text={story.body} />
       <Attachments files={story.story_attachments ?? []} />
-    </article>
+    </RecordShell>
   );
 }
 
@@ -168,31 +147,49 @@ export function RecognitionPage({ ctx, id }) {
   const [rec, reload] = useRecord(getRecognition, id);
   if (rec === undefined) return <div className="empty">Loading…</div>;
   if (!rec) return <div className="empty">That recognition is no longer here.</div>;
-
   return (
-    <article className="record">
-      <div className="dateline">
-        <BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink>
-      </div>
-      <div className="detailhead">
-        <div className="kicker">Recognition {rec.is_draft && <DraftTag />}{rec.archived && <Tag type="warn">Archived</Tag>}</div>
-        <RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload} />
-      </div>
-      <BehaviorHeader behavior={rec.behavior} ctx={ctx} />
+    <RecordShell ctx={ctx} kind="recognition" id={id} date={rec.created_at} title={rec.title || `Recognition of ${rec.recipient}`}
+      actions={<RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload} />}
+      extraRelated={!rec.is_draft && <MakeFrom ctx={ctx} from={{ kind: 'recognition', id }} recipientId={rec.recipient_user_id} behaviorId={rec.behavior_id} text={plainText(rec.body)} award />}>
       <div className="recordwho who2">
         <Avatar person={findPerson(ctx.people, { id: rec.recipient_user_id, name: rec.recipient })} name={rec.recipient} size={36} />
-        <span>
-          <h3 className="recordwho" style={{ margin: 0 }}>{rec.recipient}</h3>
-          {rec.title && <span className="rectitle">{rec.recipient_user_id && <GoldStar size={16} />} {rec.title}</span>}
-        </span>
+        <h3 className="recordwho" style={{ margin: 0 }}>{rec.recipient_user_id && <GoldStar size={16} />} {rec.recipient}</h3>
       </div>
-      <p className="byline who2">
-        <Avatar person={findPerson(ctx.people, { id: rec.author_id, name: rec.author_name })} name={rec.author_name} size={20} />
-        Recognized by {rec.author_name} &nbsp;/&nbsp; {when(rec.created_at)}
-      </p>
       <Rich className="recordbody" text={rec.body} />
       <Attachments files={rec.attachments ?? []} />
-    </article>
+    </RecordShell>
+  );
+}
+
+/**
+ * Write the story, or give an award, from this record: the new one remembers
+ * what led to it, so Related shows the chain.
+ */
+export function MakeFrom({ ctx, from, recipientId = null, behaviorId = null, text = '', award = false }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(null);
+  const canAward = award && (ctx.awardTypes ?? []).some((a) => a.active !== false) && ctx.canLead;
+  return (
+    <div className="btnrow shellmake">
+      {from.kind !== 'story' && <button type="button" className="btn ghost small" onClick={() => setOpen('story')}>Write the story</button>}
+      {canAward && <button type="button" className="btn ghost small" onClick={() => setOpen('award')}>Give a Value award</button>}
+      {open === 'story' && <PostForm ctx={ctx} kind="story" seed={{ from, behaviorId, body: text }} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} />}
+      {open === 'award' && <GiveAward ctx={ctx} seed={{ from, recipientId, citation: text }} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** A Value award as its own page, in the same shell as every record. */
+export function AwardPage({ ctx, id }) {
+  const [grant, reload] = useRecord(getAwardGrant, id);
+  if (grant === undefined) return <div className="empty">Loading…</div>;
+  if (!grant) return <div className="empty">That award is no longer here.</div>;
+  return (
+    <RecordShell ctx={ctx} kind="award" id={id} date={grant.granted_at} title={grant.award?.name ?? 'Value award'}
+      actions={<RecordTools ctx={ctx} kind="award" row={grant} reload={reload} extra={!grant.is_draft && <AwardEmail ctx={ctx} grant={grant} />} />}
+      extraRelated={!grant.is_draft && <MakeFrom ctx={ctx} from={{ kind: 'award', id }} text={grant.citation} />}>
+      <AwardBody ctx={ctx} grant={grant} />
+    </RecordShell>
   );
 }
 
@@ -201,25 +198,12 @@ export function IterationPage({ ctx, id }) {
   if (it === undefined) return <div className="empty">Loading…</div>;
   if (!it) return <div className="empty">That session is no longer here.</div>;
 
-  // Who practiced a ritual run: the org, teams and people it names.
-  const practicedBy = [
-    it.practiced_org ? ctx.org.name : null,
-    ...(it.practiced_team_ids ?? []).map((id) => ctx.teams.find((t) => t.id === id)?.name),
-    ...(it.practiced_user_ids ?? []).map((u) => personName(ctx, u))
-  ].filter(Boolean).join(', ');
   // An open async run: who's responded goes after the notes.
   const roomLater = !!it.async_until && it.status === 'open';
   return (
-    <article className="record recap">
-      <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
-        title={it.system?.name ?? it.ritual?.name ?? 'Session'}
-        pills={<>
-          <Tag type="plain">{fmtDay(it.held_at)}</Tag>
-          {it.is_draft && <DraftTag />}
-          {it.archived && <Tag type="warn">Archived</Tag>}
-        </>}
-        actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />} />
-
+    <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={it.system?.name ?? it.ritual?.name ?? 'Session'}
+      marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
+      actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}>
       <div className="recordpanel">
         {it.system ? (
           <>
@@ -249,13 +233,9 @@ export function IterationPage({ ctx, id }) {
         )}
       </div>
 
-      <p className="byline who2">
-        <Avatar person={findPerson(ctx.people, { id: it.run_by ?? it.recorded_by, name: it.run_by_name ?? it.recorded_by_name })} name={it.run_by_name ?? it.recorded_by_name} size={22} />
-        {it.run_by_name && it.run_by !== it.recorded_by ? <>Run by {it.run_by_name} · recorded by {it.recorded_by_name}</> : <>Run and recorded by {it.recorded_by_name}</>}
-        {!practicedBy && ctx.teams.find((t) => t.id === it.team_id) ? ` for ${ctx.teams.find((t) => t.id === it.team_id).name}` : ''}
-        &nbsp;/&nbsp; run {when(it.held_at)}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}
-      </p>
-      {practicedBy && <p className="meta">Who was there: {practicedBy}.</p>}
+      {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
+        <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
+      )}
       <SessionItems ctx={ctx} iteration={it} />
       {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
       {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
@@ -266,7 +246,7 @@ export function IterationPage({ ctx, id }) {
       <Attachments files={it.attachments ?? []} />
       {roomLater && it.system && <SessionRoom ctx={ctx} it={it} />}
       <SessionRatings ctx={ctx} it={it} />
-    </article>
+    </RecordShell>
   );
 }
 

@@ -297,6 +297,14 @@ async function whereOf(tok: Row): Promise<Where | null> {
     return { kind: 'rhythm', it: null, r, date: tok.on_date, name: r.name, rituals: await rhythmRituals(tok.about), open: link(`rhythm:${r.id}`),
       rsvp: keys.some((k: string) => ['rsvp', 'invite', 'brief'].includes(k)) };
   }
+  if (tok.kind === 'comment') {
+    // A reply to a comment email: it goes on that record's thread.
+    const a = (tok.about ?? [])[0];
+    if (!a) return null;
+    const { data: rec } = await admin.rpc('get_record', { p_kind: a.kind, p_id: a.id });
+    if (!rec) return null;
+    return { kind: 'comment', it: null, r: null, date: null, name: String(rec.title ?? 'Comment').slice(0, 90), rituals: [], rsvp: false, open: link(`${a.kind}:${a.id}`) };
+  }
   if (tok.kind === 'items') return { kind: 'items', it: null, r: null, date: null, name: 'Your reminders', rituals: [], rsvp: false, open: link('mine') };
   return null;
 }
@@ -882,6 +890,14 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   if (w.it && w.it.status !== 'open') return notApplied('the session is closed', `${name} closed${w.it.ended_at ? ` on ${when(w.it.ended_at)}` : ''}, so nothing in your reply was saved.`);
   if (!body) { await inbound('nothing written', 'nothing'); return { status: 'nothing' }; }
 
+  if (tok.kind === 'comment') {
+    const a = tok.about[0];
+    if (preview) return { status: 'applied', comment: body, on: a };
+    const { error } = await admin.from('record_comments').insert({ org_id: tok.org_id, kind: a.kind, record_id: a.id, user_id: tok.user_id, body: body.slice(0, 8000), via: 'email' });
+    if (error) { await inbound(error.message, 'error'); throw error; }
+    await inbound(null, 'applied');
+    return { status: 'applied', comment: body };
+  }
   const items = await myItems(tok.org_id, tok.user_id);
   const measures = await myMeasures(tok.org_id, tok.user_id);
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.

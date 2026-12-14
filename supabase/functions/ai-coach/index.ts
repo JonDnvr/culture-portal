@@ -98,6 +98,8 @@ Deno.serve(async (req) => {
     // The sessions record: systems, runs, rhythms, teams and what's on screen, when the sessions skill is loaded.
     let sessionsGiven = loaded.some((id) => skillById(id)?.needs.includes('sessions'));
     if (sessionsGiven) context.text += `\n\n${await sessionsContext(asUser, orgId, user.id, input.page, context)}`;
+    // The record on screen (any kind), in the shape every record shares.
+    if (input.page?.record?.kind && input.page?.record?.id) context.text += await recordContext(asUser, input.page.record);
     const system = systemPrompt(coachName, context, loaded, detailGiven);
     const actions: any[] = [];
 
@@ -416,6 +418,25 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
 // What the sessions skill reads: systems and their agendas, how rituals ran,
 // rhythms, teams, people who meet together without a team, and the session,
 // rhythm or team on screen. Read as the person asking.
+/** The record on screen, from get_record: what Miles means by "this". */
+async function recordContext(db: any, ref: any) {
+  const { data: r } = await db.rpc('get_record', { p_kind: String(ref.kind), p_id: String(ref.id) });
+  if (!r) return '';
+  const plain = (t: any, n: number) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const ppl = (xs: any[]) => xs.map((p) => `${p.name ?? 'someone'}${p.role ? ` (${p.role})` : ''}`).join(', ') || 'none';
+  const lab = (xs: any[]) => xs.map((l) => `${l.kind}${l.sub ? `/${l.sub}` : ''} "${plain(l.title, 80)}"${l.state ? ` ${l.state}` : ''}`).join('; ') || 'none';
+  const L = ['', '', `THE RECORD ON SCREEN ("this"): a ${r.kind === 'iteration' ? 'session' : r.kind}${r.status ? `, ${r.status}` : ''}${r.draft ? ', draft' : ''}, "${plain(r.title, 120)}", ${String(r.date ?? '').slice(0, 10)}`,
+    `By: ${ppl(r.by)}. For: ${ppl(r.for)}.`,
+    `Tied to: ${(r.ties ?? []).map((t: any) => `${t.kind} ${t.name}`).join(', ') || 'nothing'}.`,
+    `Led to it: ${lab(r.led_from ?? [])}. Came from it: ${lab(r.led_to ?? [])}.`,
+    `Its text: ${plain(r.body, 3000) || '(none)'}`];
+  const cs = (r.comments ?? []).slice(-12);
+  if (cs.length) L.push(`Comments (${(r.comments ?? []).length}): ${cs.map((c: any) => `${c.name ?? 'someone'}: ${plain(c.body, 300)}`).join(' | ')}`);
+  const hs = (r.history ?? []).slice(0, 8);
+  if (hs.length) L.push(`Recent changes: ${hs.map((h: any) => `${String(h.at).slice(0, 10)} ${h.name ?? 'someone'} ${h.field}${h.to_val && h.to_val.length < 40 ? ` to ${h.to_val}` : ''} (${h.via})`).join('; ')}`);
+  return L.join('\n');
+}
+
 async function sessionsContext(db: any, orgId: string, userId: string, page: any, ctx: any) {
   const since = new Date(Date.now() - 90 * DAY).toISOString();
   const [systems, slots, rhythms, teams, members, runs] = await Promise.all([

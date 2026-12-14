@@ -1578,3 +1578,32 @@ body.in-session .milespanel{top:0;z-index:53}
 .capquote{display:inline;font-style:italic;color:var(--muted);font-size:13px}
 .capdraft .partlabel{margin-top:10px}
 .capdraft input.inline{min-width:16ch;max-width:44ch}
+/* R10.6 one layout for every record */
+.recordshell .itemhead{margin-bottom:6px}
+.shellpeople{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:4px 0 8px;font-size:14px}
+.shellgroup{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.shelllabel{font-family:"Archivo";font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.shellperson{display:inline-flex;align-items:center;gap:6px}
+.shellties{margin:0 0 14px}
+.shellties .tag{cursor:pointer}
+.shellbody{margin:8px 0 4px}
+.shellpart{margin-top:22px}
+.shellpart .shelllabel{display:block;margin:6px 0 4px}
+.shellrels{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.shellrel{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;text-align:left;padding:8px 12px;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;cursor:pointer}
+.shellrel:first-child{border-top:0}
+.shellrel:hover .t{text-decoration:underline;text-decoration-color:var(--line)}
+.shellrel .kindword{font-family:"Archivo";font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);min-width:9ch}
+.shellrel .t{font-size:15px}
+.shellmake{margin-top:10px}
+.shellcomment{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.shellcomment:first-of-type{border-top:0}
+.shellcomment .grow{flex:1;min-width:0}
+.shellcommentbody{white-space:pre-wrap;font-size:15px;margin-top:2px}
+.shellcomment textarea,.shellcompose textarea{width:100%;margin:6px 0}
+.shellcompose{margin-top:6px}
+.shellcompose .btnrow{align-items:center}
+.shellmiles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:14px;border-top:1px solid var(--line)}
+.tag.tg-behavior{color:var(--t-category);border-color:var(--t-category)}
+.tag.tg-theme,.tag.tg-rock,.tag.tg-measure{color:var(--t-system);border-color:var(--t-system)}
+.tag.tg-team{color:var(--t-ritual);border-color:var(--t-ritual)}
