@@ -74,12 +74,11 @@ export default function SignIn() {
           <ul className="hlg-four">
             <li><strong>Name</strong> Values turned into behaviors, with tips and questions that bring
               them to life.</li>
-            <li><strong>Practice</strong> Rhythms for every team. Run them live, in the room, or on
-              everyone's own time. Agendas, recaps and attendance take care of themselves, and anyone
-              can answer without opening the app.</li>
+            <li><strong>Practice</strong> Run team rhythms live, in the room, or on everyone's own time
+              outside the app.</li>
             <li><strong>Execute</strong> Rocks, measures, issues, decisions and commitments, each with
               an owner. Review shows what was delivered.</li>
-            <li><strong>Recognize</strong> Recognize someone in seconds and tell the stories. The awards
+            <li><strong>Track</strong> Recognize someone in seconds and tell the stories. The awards
               wall tracks streaks and promises kept.</li>
             <li><strong>Miles, your AI coach</strong> Ask anything about your culture or your work.
               Drafts behaviors, agendas, and recaps what the record says.</li>
