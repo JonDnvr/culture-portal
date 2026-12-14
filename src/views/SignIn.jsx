@@ -52,9 +52,9 @@ export default function SignIn() {
             alt="A stone with a single white line across it, the sea behind." />
           <h1 id="hlg-h1" className="hlg-h1">Your culture, practiced regularly.</h1>
           <p className="hlg-lede">
-            Most culture lives on a wall. The Culture Portal turns your values into defined behaviors
-            people can name, practice together, and recognize in each other, with a read on
-            what's working. A couple of minutes a week is enough.
+            Most culture lives on a wall. The Culture Portal defines behaviors people can name, and runs
+            the follow-through where those behaviors show up, with a coach that keeps the record. A few
+            minutes a week is enough.
           </p>
 
           <div className="hlg-trial">
@@ -72,18 +72,17 @@ export default function SignIn() {
 
           <h2 className="hlg-youget">You get</h2>
           <ul className="hlg-four">
-            <li><strong>Name</strong> Translate values to clear behaviors with tips and questions
-              to bring them to life.</li>
-            <li><strong>Practice</strong> Behavior of the week, rituals, systems and templates, to
-              make practice routine.</li>
-            <li><strong>Recognize</strong> Recognize someone in seconds. Add Stories to make the
-              good visible. Fluency tracking, and awards keep people engaged.</li>
-            <li><strong>Execute</strong> Themes, measures, rocks and commitments, each with an
-              owner, so the work and the culture move together.</li>
-            <li><strong>Survey</strong> Ratings, coverage gaps and team streaks show
-              where culture is strong and where it is thin.</li>
-            <li><strong>Engagement</strong> Emails with practice prompts, and printable handouts bring
-              culture outside the portal.</li>
+            <li><strong>Name</strong> Values turned into behaviors, with tips and questions that bring
+              them to life.</li>
+            <li><strong>Practice</strong> Rhythms for every team. Run them live, in the room, or on
+              everyone's own time. Agendas, recaps and attendance take care of themselves, and anyone
+              can answer without opening the app.</li>
+            <li><strong>Execute</strong> Rocks, measures, issues, decisions and commitments, each with
+              an owner. Review shows what was delivered.</li>
+            <li><strong>Recognize</strong> Recognize someone in seconds and tell the stories. The awards
+              wall tracks streaks and promises kept.</li>
+            <li><strong>Miles, your AI coach</strong> Ask anything about your culture or your work.
+              Drafts behaviors, agendas, and recaps what the record says.</li>
           </ul>
 
           <p className="hlg-members">

@@ -130,7 +130,7 @@ export function Stories({ ctx }) {
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
-                <button className="btn ghost small" onClick={() => openRecord('story', s.id)}>Open</button>
+                <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
               </div>
             </div>
@@ -252,7 +252,7 @@ function Recognition({ ctx }) {
                   {p.more && <Tag type="live">More to read</Tag>}
                 </div>
                 <div className="btnrow">
-                  <button className="btn ghost small" onClick={() => setOpenAward(x)}>Open</button>
+                  <button className="btn small" onClick={() => setOpenAward(x)}>Open</button>
                   <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
                 </div>
               </div>
@@ -281,7 +281,7 @@ function Recognition({ ctx }) {
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
               <div className="btnrow">
-                <button className="btn ghost small" onClick={() => openRecord('recognition', r.id)}>Open</button>
+                <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
               </div>
             </div>
@@ -722,7 +722,7 @@ function WhatsGood({ ctx }) {
                 )}
               </div>
               <div className="rowactions">
-                <button className="btn ghost small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button>
+                <button className="btn small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button>
               </div>
             </div>
           );

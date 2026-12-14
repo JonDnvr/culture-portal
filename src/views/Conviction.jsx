@@ -332,7 +332,7 @@ function RhythmIterations({ ctx }) {
                   </div>
                 )}
               </div>
-              <button className="btn ghost small" onClick={() => openRecord('iteration', r.id)}>Open</button>
+              <button className="btn small" onClick={() => openRecord('iteration', r.id)}>Open</button>
             </div>
           ))}
           {!runs.length && <div className="row"><div className="s">Nothing recorded yet.</div></div>}
