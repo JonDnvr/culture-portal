@@ -1607,3 +1607,4 @@ body.in-session .milespanel{top:0;z-index:53}
 .tag.tg-behavior{color:var(--t-category);border-color:var(--t-category)}
 .tag.tg-theme,.tag.tg-rock,.tag.tg-measure{color:var(--t-system);border-color:var(--t-system)}
 .tag.tg-team{color:var(--t-ritual);border-color:var(--t-ritual)}
+.teamcard > .tag{align-self:flex-start}

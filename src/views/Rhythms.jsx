@@ -604,7 +604,7 @@ const plusMinutes = (hhmm, min) => {
  * visibility, who leads each ritual and when its emails go. A sentence
  * ("Ops, every Tuesday 9:00–10:25 from Dec 15; the agenda goes out Monday
  * morning") can fill the form through Miles. `presetSystemId` comes from a
- * system card's Schedule for…; `fill` from Miles or a calendar invite.
+ * system card's Schedule Rhythm; `fill` from Miles or a calendar invite.
  */
 export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSystemId = null, fill = null, toast, onClose, onDone }) {
   const systems = ctx.systems ?? [];

@@ -189,10 +189,11 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
   };
   const [openSec, setOpenSec] = useState({});
   const sec = (t, k) => !!openSec[`${t.id}|${k}`];
-  const SecHead = ({ t, k, tag, label, n, add }) => (
+  const SecHead = ({ t, k, tag, label, n, add, also = null }) => (
     <div className="inithead">
       <button className="xlink sectoggle" aria-expanded={sec(t, k)} onClick={() => setOpenSec({ ...openSec, [`${t.id}|${k}`]: !sec(t, k) })}>
         <span className="caret">{sec(t, k) ? '▾' : '▸'}</span> <span className={`kindtag ${tag}`}>{label}</span> <span className="meta">({n})</span>
+        {also && <> <span className={`kindtag ${also.tag}`}>{also.label}</span> <span className="meta">({also.n})</span></>}
       </button>
       {sec(t, k) && add}
     </div>
@@ -278,6 +279,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
             </div>
             <div className="measureblock">
               <SecHead t={t} k="i" tag="k-initiative" label={labels.initiative.many} n={realInits.length}
+                also={{ tag: 'k-rock', label: labels.rock.many, n: qRocks.filter((r) => r.state !== 'carried').length }}
                 add={canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', { theme_id: t.id, version_id: yv?.id, year, title: '' })}>+ {labels.initiative.one}</button>} />
             </div>
             {sec(t, 'i') && groups.map((ini) => {
