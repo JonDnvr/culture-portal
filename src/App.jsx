@@ -36,6 +36,7 @@ import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
 import { fmtDayTime } from './lib/dates.js';
+import { InboxButton } from './components/Inbox.jsx';
 
 // Every other screen loads on first visit, and is fetched in the background
 // once the portal is idle, so moving between screens stays instant.
@@ -606,6 +607,7 @@ function App() {
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
+          {!isSuper && <InboxButton ctx={ctx} />}
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />

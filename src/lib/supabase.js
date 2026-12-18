@@ -2115,6 +2115,18 @@ export async function publishBehaviorChange(id, discard = false) {
   if (error) throw new Error(error.message);
 }
 
+/** Mentions of you, replies to you, and activity on what you follow. */
+export async function getInbox(orgId) {
+  const { data, error } = await supabase.rpc('inbox', { p_org: orgId });
+  if (error) throw error;
+  return data ?? { unread: 0, items: [] };
+}
+
+export async function inboxRead(orgId, ids = null) {
+  const { error } = await supabase.rpc('inbox_read', { p_org: orgId, p_ids: ids });
+  if (error) throw error;
+}
+
 /** Counts for every record a list shows: reactions, comments, proposals, rounds. */
 export async function listRecordCounts(orgId) {
   const { data, error } = await supabase.rpc('record_counts', { p_org: orgId });

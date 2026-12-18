@@ -280,7 +280,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
           <div className="btnrow">
-            <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email, and can reply to answer.`}</span>
+            <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email. Type @ and a name to mention someone.`}</span>
             <button className="btn small" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : mode === 'propose' ? 'Propose' : 'Comment'}</button>
           </div>
         </div>
