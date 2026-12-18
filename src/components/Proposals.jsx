@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal, sendDecided } from '../lib/api.js';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal } from '../lib/api.js';
 import { Tag, useToast } from './ui.jsx';
 import { viaWord } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
@@ -19,6 +19,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [concern, setConcern] = useState(null);
   const [choosing, setChoosing] = useState(null);
   const [past, setPast] = useState(false);
+  const isB = rec.kind === 'behavior';
+  const canAct = isB ? !!ctx.canEdit : !!rec.can_choose;
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
   if (!list.length && !rec.round) return null;
   const live = list.filter((p) => p.state === 'open');
@@ -52,7 +54,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
         <div className="threadpropbody">
           <div className="meta threadpropmeta">
             <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
-            {p.state === 'chosen' && <Tag type="ritual">Chosen</Tag>}
+            {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
+            {p.state === 'chosen' && <Tag type="ritual">{isB ? 'Adopted' : 'Chosen'}</Tag>}
             {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
             {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
@@ -75,15 +78,48 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
           {p.mine === 'concern' && p.change_mind && concern?.id !== p.id && <div className="meta">Your concern: {p.change_mind}</div>}
           {isOpen && (
             <div className="threadrow">
-              {rec.can_choose && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : { id: p.id, comment: '', commit: false, title: '', due: '' })}>Choose this one</button>}
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true } : { id: p.id, comment: '', commit: false, title: '', due: '' })}>{isB ? 'Adopt' : 'Choose'}</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}>Withdraw</button>}
             </div>
           )}
-          {choosing?.id === p.id && chooseForm(p)}
+          {choosing?.id === p.id && (isB ? adoptForm(p) : chooseForm(p))}
         </div>
       </div>
     );
   };
+
+  function adoptForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    const isNew = p.type === 'new_behavior';
+    async function go() {
+      if (isNew && !choosing.title.trim()) return toast('Give the new behavior a title.');
+      try {
+        const res = await adoptProposal(p.id, { title: isNew ? choosing.title : null, body: choosing.body, comment: choosing.comment, award: choosing.award && p.user_id !== ctx.userId });
+        toast(res?.awarded ? 'Adopted. They get the Proposal Adopted award. It waits for you to publish.' : 'Adopted. It waits for you to publish.');
+        setChoosing(null);
+        reload();
+        await ctx.reload?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        {isNew && (<><label className="fl" htmlFor={`bt-${p.id}`}>Title of the new {ctx.term?.one ?? 'behavior'}</label>
+          <input id={`bt-${p.id}`} type="text" className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
+        <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
+        <textarea id={`bb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
+        <label className="fl" htmlFor={`bc-${p.id}`}>A comment, optional</label>
+        <textarea id={`bc-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {p.user_id !== ctx.userId && (
+          <label className="checkoption"><input type="checkbox" checked={choosing.award} onChange={(e) => set({ award: e.target.checked })} /><span>Give {p.name ?? 'them'} the Proposal Adopted award</span></label>
+        )}
+        <p className="meta">{isNew ? 'This makes a draft behavior under the same values.' : 'This makes a draft change to this behavior.'} Nobody sees it until you publish it.</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
 
   function chooseForm(p) {
     const top = (p.totals?.support ?? 0) >= topSupport;
@@ -127,7 +163,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       {rec.round && rec.can_choose && (
         <p className="meta">Or <button type="button" className="xlink" onClick={write}>write the decision yourself</button>, without choosing a proposal.</p>
       )}
-      {chosen && (
+      {chosen && !isB && (
         <div className="threaddecided" role="status">
           <b>Decided:</b> {chosen.short}
           {chosen.result_id && <> · <button type="button" className="xlink" onClick={() => openItem(chosen.result_id)}>Open the Decision</button></>}

@@ -64,6 +64,14 @@ export default function Clarity({ ctx }) {
         ]}
         shown={list.length} total={behaviors.length} />
 
+      {ctx.canEdit && (ctx.draftBehaviors ?? []).length > 0 && (
+        <div className="behaviorbanner">
+          <h4>Waiting to be published ({ctx.draftBehaviors.length})</h4>
+          <p className="meta">Adopted from proposals. Only admins see these.</p>
+          {ctx.draftBehaviors.map((d) => <p key={d.id}><button type="button" className="xlink" onClick={() => openBehavior(d.id)}>{d.number}. {d.title}</button></p>)}
+        </div>
+      )}
+
       <section>
         {list.length ? (
           <div className="grid">

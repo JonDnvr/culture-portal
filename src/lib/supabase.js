@@ -2074,8 +2074,8 @@ export async function recordsTied(kind, id) {
   return data ?? [];
 }
 
-export async function addComment(orgId, kind, recordId, body, parentId = null) {
-  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), ...(parentId ? { parent_id: parentId } : {}) });
+export async function addComment(orgId, kind, recordId, body, parentId = null, behaviorIds = null) {
+  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), ...(parentId ? { parent_id: parentId } : {}), ...(behaviorIds?.length ? { behavior_ids: behaviorIds } : {}) });
   if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? "You can't comment on that." : error.message);
 }
 
@@ -2096,6 +2096,30 @@ const friendly = (error, no) => new Error(/cannot|policy|permission|row-level/i.
 export async function addProposal(orgId, kind, recordId, body, type = 'solution') {
   const { error } = await supabase.from('proposals').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), type });
   if (error) throw friendly(error, "You can't propose on that.");
+}
+
+/** An admin adopts a proposal on a behavior: a draft new behavior or a draft change, and optionally the Proposal Adopted award. */
+export async function adoptProposal(id, { title = null, body = null, comment = null, award = false } = {}) {
+  const { data, error } = await supabase.rpc('adopt_proposal', { p_id: id, p_title: title, p_body: body, p_comment: comment, p_award: award });
+  if (error) throw friendly(error, "You can't adopt that.");
+  return data;
+}
+
+export async function publishBehavior(id) {
+  const { error } = await supabase.from('behaviors').update({ is_draft: false }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function publishBehaviorChange(id, discard = false) {
+  const { error } = await supabase.rpc('publish_behavior_change', { p_change: id, p_discard: discard });
+  if (error) throw new Error(error.message);
+}
+
+/** Who has had a proposal adopted, for fluency. */
+export async function listAdoptedProposals(orgId) {
+  const { data, error } = await supabase.rpc('adopted_proposals', { p_org: orgId });
+  if (error) throw error;
+  return data ?? [];
 }
 
 /** Support or Concern (with what would change your mind); null takes the vote back. */

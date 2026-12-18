@@ -13,7 +13,7 @@ import {
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
-  listIterations, listRecognitions, listStories, listMyFluencyMarks,
+  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
@@ -324,7 +324,7 @@ function App() {
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
         iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads] = await Promise.all([
+        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads, adopted] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -337,10 +337,11 @@ function App() {
         soft(listRitualFilters(org.id), []),
         org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
         soft(listTeamMembers(org.id), []),
-        soft(listMyNoticeReads(), [])
+        soft(listMyNoticeReads(), []),
+        soft(listAdoptedProposals(org.id), [])
       ]);
       setData({
-        values, behaviors, categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
         // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
         teams: teams.filter((t) => !t.archived), allTeams: teams,
         // Archived systems and rituals stay in the record; pickers and lists use the active ones.
@@ -348,7 +349,7 @@ function App() {
         allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
         grants: published(grants),
         activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
-          fluencyMarks, pulseStatus, pulseSpread },
+          fluencyMarks, pulseStatus, pulseSpread, adopted },
         drafts: { iterations: drafts(iterations), recognitions: drafts(recognitions), stories: drafts(stories), grants: drafts(grants) }
       });
     } catch (e) { setError(e.message); }
@@ -390,11 +391,12 @@ function App() {
   const refreshActivity = useCallback(async () => {
     if (!org) return;
     const soft = (p, fallback) => p.catch(() => fallback);
-    const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants] = await Promise.all([
+    const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants, adopted] = await Promise.all([
       soft(listIterations(org.id, WITH_DRAFTS), null), soft(listRecognitions(org.id, WITH_DRAFTS), null),
       soft(listStories(org.id, WITH_DRAFTS), null),
       soft(listMyFluencyMarks(org.id), null), soft(getPulseStatus(org.id), null),
-      soft(getPulseSpreadByRound(org.id), null), soft(listAwardGrants(org.id, WITH_DRAFTS), null)
+      soft(getPulseSpreadByRound(org.id), null), soft(listAwardGrants(org.id, WITH_DRAFTS), null),
+      soft(listAdoptedProposals(org.id), null)
     ]);
     // Anything that failed to load keeps what was there before.
     const pick = (rows, split, before) => (rows ? split(rows) : before);
@@ -407,7 +409,8 @@ function App() {
         stories: pick(stories, published, d.activity.stories),
         fluencyMarks: fluencyMarks ?? d.activity.fluencyMarks,
         pulseStatus: pulseStatus ?? d.activity.pulseStatus,
-        pulseSpread: pulseSpread ?? d.activity.pulseSpread
+        pulseSpread: pulseSpread ?? d.activity.pulseSpread,
+        adopted: adopted ?? d.activity.adopted
       },
       drafts: {
         iterations: pick(iterations, drafts, d.drafts.iterations),

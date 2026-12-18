@@ -13,20 +13,21 @@ import { termFor } from '../lib/term.js';
 import { categoriesOf } from '../lib/categories.js';
 import { plainText } from '../lib/format.js';
 import { fmtDay } from '../lib/dates.js';
+import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
 
 const DEFAULT_TERM = termFor(null);
 
 
 export default function Behavior({ ctx, id }) {
   const { behaviors, systems, rituals, values, categories, canEdit, reload, goto, org, term } = ctx;
-  const b = behaviors.find((x) => x.id === id);
+  const b = behaviors.find((x) => x.id === id) ?? (ctx.draftBehaviors ?? []).find((x) => x.id === id);
   const [modal, setModal] = useState(null);
   const badges = useBehaviorBadges(ctx);
 
   // Opening the behavior is reading its full description: the first fluency
   // step. The rings then refresh, so the step shows straight away.
   useEffect(() => {
-    if (!b) return;
+    if (!b || b.is_draft) return;
     markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity());
   }, [org.id, b?.id]);
   const [recent, setRecent] = useState({ stories: [], recognitions: [], iterations: [] });
@@ -46,6 +47,7 @@ export default function Behavior({ ctx, id }) {
   }, [org.id, b?.id]);
 
   if (!b) return <div className="empty">{term.One} not found.</div>;
+  if (b.is_draft) return <DraftBehavior ctx={ctx} b={b} />;
 
   // R9: the systems that hold it, through its rituals on their agendas.
   const held = systemsHolding(ctx, b);
@@ -253,6 +255,8 @@ export default function Behavior({ ctx, id }) {
           ]}
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
       </section>
+
+      <BehaviorThread ctx={ctx} b={b} />
 
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (

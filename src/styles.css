@@ -1683,3 +1683,8 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadmenu .meta{padding:4px 8px}
 .threadmenu button{text-align:left;background:none;border:0;border-radius:4px;padding:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
 .threadmenu button:hover{background:var(--paper)}
+.threadseen{max-width:100%;padding:5px 8px;font-size:13px}
+.threadprop .typetag{margin-left:6px}
+.behaviorbanner{border:1px solid var(--line);border-left:4px solid var(--gold,#A87A16);border-radius:6px;padding:12px 14px;margin:10px 0;background:var(--paper)}
+.behaviorbanner h4{margin:0 0 4px}
+.behaviorbanner .btnrow{margin-top:8px}

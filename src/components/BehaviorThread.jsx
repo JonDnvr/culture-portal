@@ -1,0 +1,103 @@
+import React, { useState } from 'react';
+import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
+import { SocialBar, canProposeOn } from './Activity.jsx';
+import { RecordParts, useSharedRecord } from './RecordShell.jsx';
+import { publishBehavior, publishBehaviorChange, deleteBehavior } from '../lib/api.js';
+import { fmtDay } from '../lib/dates.js';
+
+/**
+ * A behavior on the thread (R10.7 phase 4): the same Proposals and Activity as
+ * every record, plus what only a behavior has: changes and new behaviors an
+ * admin adopted and has yet to publish, and where it was seen in action.
+ */
+
+/** Adopted changes waiting to be published (admins only). */
+export function ChangesWaiting({ ctx, rec, reload }) {
+  const toast = useToast();
+  const list = rec?.changes ?? [];
+  if (!list.length) return null;
+  async function go(c, discard) {
+    try { await publishBehaviorChange(c.id, discard); toast(discard ? 'Change dropped.' : 'Published. The old wording stays in the history.'); await ctx.reload?.(); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <>
+      {list.map((c) => (
+        <div key={c.id} className="behaviorbanner" role="status">
+          <h4>Adopted change, waiting to be published</h4>
+          <p><b>{c.title}</b></p>
+          <p>{c.description}</p>
+          <p className="meta">Proposed by {c.name ?? 'someone'} · adopted {fmtDay(c.at)}. Nobody sees it until you publish.</p>
+          <div className="btnrow">
+            <button className="btn small" onClick={() => go(c, false)}>Publish the change</button>
+            <button className="btn ghost small" onClick={() => go(c, true)}>Drop it</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Comments anywhere that were tagged with this behavior. */
+export function SeenInAction({ ctx, rec }) {
+  const list = rec?.seen ?? [];
+  const [all, setAll] = useState(false);
+  if (!list.length) return null;
+  const shown = all ? list : list.slice(0, 5);
+  const open = (c) => (c.kind === 'item' ? window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: c.record_id } })) : ctx.openRecord?.(c.kind, c.record_id));
+  return (
+    <section className="shellpart">
+      <h4 className="recaphead">Seen in action <span className="meta">({list.length})</span></h4>
+      <div className="shellrels">
+        {shown.map((c) => (
+          <button key={c.id} type="button" className="shellrel" onClick={() => open(c)}>
+            <span className="kindword">{c.name ?? 'Someone'}</span>
+            <span className="t">{c.body}</span>
+            <span className="meta">{[c.title, fmtDay(c.at)].filter(Boolean).join(' · ')}</span>
+          </button>
+        ))}
+      </div>
+      {list.length > 5 && <button type="button" className="xlink" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
+    </section>
+  );
+}
+
+/** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
+export function BehaviorThread({ ctx, b }) {
+  const [rec, reload] = useSharedRecord('behavior', b.id);
+  if (!rec) return null;
+  return (
+    <div className="recordshell">
+      <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
+      <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
+      <SeenInAction ctx={ctx} rec={rec} />
+      <RecordParts ctx={ctx} rec={rec} reload={reload} />
+    </div>
+  );
+}
+
+/** A behavior adopted from a proposal, not yet published: admins see it, members don't. */
+export function DraftBehavior({ ctx, b }) {
+  const toast = useToast();
+  const { term, goto, reload } = ctx;
+  async function publish() {
+    try { await publishBehavior(b.id); toast(`Published. Everyone sees this ${term.one} now.`); await reload(); } catch (e) { toast(e.message); }
+  }
+  async function discard() {
+    if (!(await confirmAction({ title: `Discard this draft ${term.one}?`, body: 'Nothing is lost from the proposal it came from.', action: 'Discard' }))) return;
+    try { await deleteBehavior(b.id); toast('Draft discarded.'); await reload(); goto('clarity'); } catch (e) { toast(e.message); }
+  }
+  return (
+    <>
+      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}, draft`}
+        title={<><BNum n={b.number} /> {b.title}</>}
+        pills={<Tag type="warn">Draft, from a proposal</Tag>}
+        actions={ctx.canEdit && <>
+          <button className="btn small" onClick={publish}>Publish</button>
+          <button className="btn ghost small danger" onClick={discard}>Discard</button>
+        </>} />
+      <p className="lede">{b.description}</p>
+      <p className="meta">Adopted from a proposal. Only admins see it until it is published.</p>
+      <BehaviorThread ctx={ctx} b={b} />
+    </>
+  );
+}

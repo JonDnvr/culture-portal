@@ -17,6 +17,7 @@ export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: '
 
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
+  if (rec.kind === 'behavior') return true;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return it?.kind === 'issue' && it.state === 'open';
@@ -149,6 +150,9 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [editing, setEditing] = useState(null);
   const [reply, setReply] = useState(null);
   const [mode, setMode] = useState('comment');
+  const [ptype, setPtype] = useState('change');
+  const [seen, setSeen] = useState('');
+  const isB = rec.kind === 'behavior';
   const box = useRef(null);
 
   useEffect(() => {
@@ -176,9 +180,9 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     if (!body.trim()) return;
     setBusy(true);
     try {
-      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body);
-      else await addComment(ctx.org.id, rec.kind, rec.id, body, parentId);
-      if (parentId) setReply(null); else setText('');
+      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body, rec.kind === 'behavior' ? ptype : 'solution');
+      else await addComment(ctx.org.id, rec.kind, rec.id, body, parentId, !parentId && seen ? [seen] : null);
+      if (parentId) setReply(null); else { setText(''); setSeen(''); }
       reload();
     } catch (e) { toast(e.message); }
     setBusy(false);
@@ -252,12 +256,24 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             <div className="threadmode">
               <div className="seg small" role="group" aria-label="Post as">
                 <button type="button" aria-pressed={mode === 'comment'} onClick={() => setMode('comment')}>Comment</button>
-                <button type="button" aria-pressed={mode === 'propose'} onClick={() => setMode('propose')}>Propose a solution</button>
+                <button type="button" aria-pressed={mode === 'propose'} onClick={() => setMode('propose')}>{isB ? 'Propose a change' : 'Propose a solution'}</button>
               </div>
+              {mode === 'propose' && isB && (
+                <div className="seg small" role="group" aria-label="What is proposed">
+                  <button type="button" aria-pressed={ptype === 'change'} onClick={() => setPtype('change')}>A change to this one</button>
+                  <button type="button" aria-pressed={ptype === 'new_behavior'} onClick={() => setPtype('new_behavior')}>A new behavior</button>
+                </div>
+              )}
+              {mode === 'comment' && !isB && (ctx.behaviors ?? []).length > 0 && (
+                <select className="field threadseen" value={seen} onChange={(e) => setSeen(e.target.value)} aria-label="Seen in action">
+                  <option value="">Seen in action: none</option>
+                  {ctx.behaviors.map((b) => <option key={b.id} value={b.id}>Seen in action: {b.number}. {b.title}</option>)}
+                </select>
+              )}
             </div>
           )}
-          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === 'propose' ? 'Propose a solution' : 'Add a comment'}
-            placeholder={mode === 'propose' ? 'How could this be solved?' : 'Add a comment'}
+          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
+            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
           <div className="btnrow">
             <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email, and can reply to answer.`}</span>

@@ -318,7 +318,7 @@ export const FLUENCY_STEPS = [
  * the behavior, or a story they wrote about it, makes them Fully Fluent
  * whatever the ring says: someone else saw it, or they put it into words.
  */
-export function fluencyFor(behavior, { marks, iterations, recognitions, stories, userId, me = null, sessionId }) {
+export function fluencyFor(behavior, { marks, iterations, recognitions, stories, adopted = [], userId, me = null, sessionId }) {
   // Runs you were there for: recorded, named, the whole org, or a team you were on that day.
   const mine = (it) => it.recorded_by === userId || wasThere(it, me);
   const covers = (it) => (it.behavior_ids ?? []).includes(behavior.id);
@@ -331,15 +331,17 @@ export function fluencyFor(behavior, { marks, iterations, recognitions, stories,
     rated: marks.some((m) => m.behavior_id === behavior.id && m.step === 'rated')
   };
   const star = recognitions.find((r) => r.behavior_id === behavior.id && r.recipient_user_id === userId);
-  const story = stories.find((s) => s.behavior_id === behavior.id && s.author_id === userId);
+  // A proposal of yours that was adopted counts like a story you wrote about it.
+  const story = stories.find((s) => s.behavior_id === behavior.id && s.author_id === userId)
+    ?? (adopted.find((a) => a.behavior_id === behavior.id && a.user_id === userId) && { id: null, adopted: true });
   const done = Object.values(steps).filter(Boolean).length;
   const of = FLUENCY_STEPS.length;
   return {
     steps, done, of, pct: Math.round((done / of) * 100),
     fluent: done === of,
     full: !!(star || story),
-    fullBy: star ? 'star' : story ? 'story' : null,
-    fullRecord: star ? { kind: 'recognition', id: star.id } : story ? { kind: 'story', id: story.id } : null
+    fullBy: star ? 'star' : story?.adopted ? 'adopted' : story ? 'story' : null,
+    fullRecord: star ? { kind: 'recognition', id: star.id } : story?.id ? { kind: 'story', id: story.id } : null
   };
 }
 
