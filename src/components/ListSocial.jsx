@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { memo, useSyncExternalStore } from 'react';
 import { react, setFollow } from '../lib/api.js';
 import { useToast } from './ui.jsx';
 
@@ -12,22 +12,34 @@ import { useToast } from './ui.jsx';
 const VIEW_KEY = 'cp.rowview';
 const seenKey = (id) => `cp.seen.${id}`;
 
+// One shared copy of what storage holds, so a list of hundreds of rows reads
+// storage once, not once per row on every render.
+const seenCache = new Map();
+let view = null;
+const listeners = new Set();
+const emit = () => listeners.forEach((f) => f());
+
 export function markSeen(id) {
-  try { localStorage.setItem(seenKey(id), new Date().toISOString()); } catch { /* private mode */ }
+  const now = new Date().toISOString();
+  seenCache.set(id, now);
+  try { localStorage.setItem(seenKey(id), now); } catch { /* private mode */ }
+  emit();
 }
-const isNew = (id, c) => {
-  if (!c?.last) return false;
-  try { const s = localStorage.getItem(seenKey(id)); return !s || c.last > s; } catch { return false; }
-};
+function seenAt(id) {
+  if (!seenCache.has(id)) { let v = null; try { v = localStorage.getItem(seenKey(id)); } catch { /* ignore */ } seenCache.set(id, v); }
+  return seenCache.get(id);
+}
+const isNew = (id, c) => !!c?.last && (!seenAt(id) || c.last > seenAt(id));
+
+function currentView() {
+  if (view === null) { try { view = localStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } }
+  return view;
+}
+const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
 
 export function useRowView() {
-  const [v, setV] = useState(() => { try { return localStorage.getItem(VIEW_KEY) || 'compact'; } catch { return 'compact'; } });
-  useEffect(() => {
-    const on = () => { try { setV(localStorage.getItem(VIEW_KEY) || 'compact'); } catch { /* ignore */ } };
-    window.addEventListener('cp-rowview', on);
-    return () => window.removeEventListener('cp-rowview', on);
-  }, []);
-  const set = (x) => { try { localStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } window.dispatchEvent(new Event('cp-rowview')); };
+  const v = useSyncExternalStore(subscribe, currentView, () => 'compact');
+  const set = (x) => { view = x; try { localStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
   return [v, set];
 }
 
@@ -63,7 +75,7 @@ export function Counts({ id, c, onOpen = openItem }) {
 }
 
 /** Dot, counts, hover actions and (expanded) the latest comment, for an item row. */
-export function RowSocial({ ctx, item }) {
+export const RowSocial = memo(function RowSocial({ ctx, item }) {
   const toast = useToast();
   const [view] = useRowView();
   const c = ctx.counts?.[item.id];
@@ -88,7 +100,7 @@ export function RowSocial({ ctx, item }) {
       )}
     </>
   );
-}
+}, (a, b) => a.item === b.item && a.ctx.counts?.[a.item.id] === b.ctx.counts?.[b.item.id]);
 
 /** Gold banner: you are asked in a round and have not weighed in. */
 export function WaitingOnYou({ ctx }) {
