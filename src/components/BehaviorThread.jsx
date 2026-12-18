@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
 import { SocialBar, canProposeOn } from './Activity.jsx';
 import { RecordParts, useSharedRecord } from './RecordShell.jsx';
-import { publishBehavior, publishBehaviorChange, deleteBehavior } from '../lib/api.js';
+import { publishBehavior, publishBehaviorChange, publishRitualChange, deleteBehavior } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
 
 /**
@@ -99,5 +99,45 @@ export function DraftBehavior({ ctx, b }) {
       <p className="meta">Adopted from a proposal. Only admins see it until it is published.</p>
       <BehaviorThread ctx={ctx} b={b} />
     </>
+  );
+}
+
+/** Adopted changes to a ritual, waiting to be published (admins only). */
+function RitualChanges({ ctx, rec, reload, onPublished }) {
+  const toast = useToast();
+  const list = rec?.changes ?? [];
+  if (!list.length) return null;
+  async function go(c, discard) {
+    try { await publishRitualChange(c.id, discard); toast(discard ? 'Change dropped.' : 'Published.'); await ctx.reload?.(); onPublished?.(); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <>
+      {list.map((c) => (
+        <div key={c.id} className="behaviorbanner" role="status">
+          <h4>Adopted change, waiting to be published</h4>
+          {c.cadence && <p><b>Cadence:</b> {c.cadence}</p>}
+          {c.practice && <p><b>The practice:</b> {c.practice}</p>}
+          {c.ritual_description && <p><b>Description:</b> {c.ritual_description}</p>}
+          <p className="meta">Proposed by {c.name ?? 'someone'} · adopted {fmtDay(c.at)}. Nobody sees it until you publish.</p>
+          <div className="btnrow">
+            <button className="btn small" onClick={() => go(c, false)}>Publish the change</button>
+            <button className="btn ghost small" onClick={() => go(c, true)}>Drop it</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** The thread under a ritual's page. */
+export function RitualThread({ ctx, ritual, onPublished = null }) {
+  const [rec, reload] = useSharedRecord('ritual', ritual.id);
+  if (!rec) return null;
+  return (
+    <div className="recordshell">
+      <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
+      <RitualChanges ctx={ctx} rec={rec} reload={reload} onPublished={onPublished} />
+      <RecordParts ctx={ctx} rec={rec} reload={reload} />
+    </div>
   );
 }

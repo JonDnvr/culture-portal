@@ -9,6 +9,7 @@ import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog, PostForm } from './Connection.jsx';
 import { GiveAward, AwardBody, AwardEmail } from './TrophyWall.jsx';
 import { RecordShell } from '../components/RecordShell.jsx';
+import { RitualThread } from '../components/BehaviorThread.jsx';
 export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
@@ -623,6 +624,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
           toast={toast} onClose={() => setPracticing(false)}
           onDone={() => { setPracticing(false); listIterations(ctx.org.id, { ritualId: ritual.id }).then(setRuns).catch(() => {}); }} />
       )}
+      <RitualThread ctx={ctx} ritual={ritual} onPublished={reload} />
       {editing && (
         <RitualForm title="Edit ritual" ctx={ctx} term={ctx.term} initial={ritual} toast={toast}
           behaviors={ritual.applies_to_all ? null : ctx.behaviors} selected={(ritual.behaviors ?? []).map((b) => b.id)}

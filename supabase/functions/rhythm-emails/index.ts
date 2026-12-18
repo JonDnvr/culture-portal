@@ -1109,7 +1109,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {
@@ -1139,7 +1139,7 @@ async function commentNotice(id: string, preview = false) {
   const ids = new Set<string>();
   for (const p of [...rec.by, ...rec.for]) if (p.id && (p.kind ?? 'person') === 'person') ids.add(p.id);
   for (const x of rec.comments) ids.add(x.user_id);
-  for (const f of rec.followers ?? []) ids.add(f.user_id);
+  // Followers who are not in the conversation hear in the daily digest, not one email per comment.
   ids.delete(c.user_id);
   const { data: ppl } = ids.size ? await admin.from('memberships').select('user_id, display_name, email, email_opt_out, email_replies, inactive').eq('org_id', org.id).in('user_id', [...ids]) : { data: [] };
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out);
@@ -1161,6 +1161,56 @@ async function commentNotice(id: string, preview = false) {
   return { sent: mails.length };
 }
 
+/**
+ * The daily digest (R10.7): from 7 in the morning Mountain, one email to each
+ * person with something new on the records they follow, grouped by record, from
+ * the notifications table. Their own words and anything already read are left
+ * out. People who turned it off, or all portal email, get nothing, and their
+ * pending rows are cleared so a backlog never builds.
+ */
+async function digest(org: Row, now: string, preview: boolean) {
+  if (Number(now.slice(11, 13)) < 7) return [];
+  const since = new Date(Date.now() - 3 * 86400000).toISOString();
+  const { data: rows } = await admin.from('notifications').select('*').eq('org_id', org.id).is('digested_at', null).is('read_at', null).gte('created_at', since).order('created_at');
+  if (!rows?.length) return [];
+  const byUser = new Map<string, Row[]>();
+  for (const n of rows) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
+  const { data: ppl } = await admin.from('memberships').select('user_id, display_name, email, email_opt_out, digest_emails, email_replies, inactive').eq('org_id', org.id).in('user_id', [...byUser.keys()]);
+  const out: string[] = [];
+  for (const p of ppl ?? []) {
+    const mine = byUser.get(p.user_id) ?? [];
+    const ids = mine.map((n: Row) => n.id);
+    if (!p.email || p.inactive || p.email_opt_out || p.digest_emails === false) {
+      if (!preview) await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+      continue;
+    }
+    const who = await names(org.id, [...new Set(mine.map((n: Row) => n.actor_id).filter(Boolean))] as string[]);
+    const groups = new Map<string, Row[]>();
+    for (const n of mine) groups.set(`${n.record_kind}:${n.record_id}`, [...(groups.get(`${n.record_kind}:${n.record_id}`) ?? []), n]);
+    const blocks: string[] = [];
+    let first = '';
+    for (const [key, ns] of groups) {
+      const [kind, rid] = key.split(':');
+      const { data: lab } = await admin.rpc('record_label', { p_kind: kind, p_id: rid });
+      const title = String(lab?.title ?? KIND_WORD[kind] ?? 'a record').slice(0, 90);
+      if (!first) first = title;
+      const people = [...new Set(ns.map((n: Row) => who[n.actor_id] ?? 'Someone'))];
+      const said = ns.slice(-3).map((n: Row) => `<li>${esc(who[n.actor_id] ?? 'Someone')}: ${esc(String(n.text ?? '').slice(0, 160))}</li>`).join('');
+      blocks.push(`<p style="margin:16px 0 4px"><b>${esc(title)}</b> <span style="color:#5F6C67">· ${ns.length} new from ${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ' and others' : ''}</span></p><ul style="margin:4px 0">${said}</ul><p style="margin:4px 0">${button('Open it', link(`${kind}:${rid}`))}</p>`);
+    }
+    const subject = `${groups.size === 1 ? first : `${groups.size} records`}: ${mine.length} new on what you follow`;
+    const html = `<p>Here is what happened on the records you follow.</p>${blocks.join('')}`;
+    const m = itemMail(org, p, 'Your daily digest', subject, html, null, 'you follow these records');
+    m.html = m.html.replace('turns these emails off.', 'turns the daily digest off.');
+    if (!preview) {
+      await deliver([m]);
+      await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+    }
+    out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} the digest (${mine.length} on ${groups.size})`);
+  }
+  return out;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1174,6 +1224,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   for (const org of orgs ?? []) {
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
+    if (!event) done.push(...await digest(org, now, preview));
     if (!event) done.push(...await teamCards(org, now, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);

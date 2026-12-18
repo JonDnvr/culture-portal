@@ -25,7 +25,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyDigestEmails, setDigestEmails, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -226,6 +226,8 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
+    else if (kind === 'ritual' && id) ctx.openRecord('ritual', id);
+    else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
@@ -938,6 +940,7 @@ function EmailPrefs({ onClose }) {
   const [own, setOwn] = useState(null);
   const [reply, setReply] = useState(null);
   const [remind, setRemind] = useState(null);
+  const [digest, setDigest] = useState(null);
   const toast = useToast();
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
@@ -945,14 +948,15 @@ function EmailPrefs({ onClose }) {
     getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
     getMyEmailReplies().then(setReply).catch(() => setReply(true));
     getMyReminders().then(setRemind).catch(() => setRemind(false));
+    getMyDigestEmails().then(setDigest).catch(() => setDigest(true));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
       </Switch>
@@ -964,6 +968,9 @@ function EmailPrefs({ onClose }) {
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, your rock codes and numbers, changes to your items. Then it emails you what it changed, each with an Undo link.
+      </Switch>
+      <Switch on={digest} set={setDigest} title="Daily digest">
+        One email a morning with what happened on the records you follow: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new.
       </Switch>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.

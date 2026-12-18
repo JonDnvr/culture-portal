@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal } from '../lib/api.js';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal } from '../lib/api.js';
 import { Tag, useToast } from './ui.jsx';
 import { viaWord } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
@@ -20,9 +20,10 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [choosing, setChoosing] = useState(null);
   const [past, setPast] = useState(false);
   const isB = rec.kind === 'behavior';
+  const isR = rec.kind === 'ritual';
   const ik = (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
   const forced = ik === 'goal' || ik === 'rock';
-  const canAct = isB ? !!ctx.canEdit : !!rec.can_choose;
+  const canAct = isB || isR ? !!ctx.canEdit : !!rec.can_choose;
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
   if (!list.length && !rec.round) return null;
   const live = list.filter((p) => p.state === 'open');
@@ -56,8 +57,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
         <div className="threadpropbody">
           <div className="meta threadpropmeta">
             <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
+            {isR && <Tag type="plain">Change</Tag>}
             {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
-            {p.state === 'chosen' && <Tag type="ritual">{isB ? 'Adopted' : 'Chosen'}</Tag>}
+            {p.state === 'chosen' && <Tag type="ritual">{isB || isR ? 'Adopted' : 'Chosen'}</Tag>}
             {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
             {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
@@ -80,15 +82,45 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
           {p.mine === 'concern' && p.change_mind && concern?.id !== p.id && <div className="meta">Your concern: {p.change_mind}</div>}
           {isOpen && (
             <div className="threadrow">
-              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true } : { id: p.id, comment: '', commit: forced, title: forced ? p.short : '', due: '' })}>{isB ? 'Adopt' : 'Choose'}</button>}
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' } : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true } : { id: p.id, comment: '', commit: forced, title: forced ? p.short : '', due: '' })}>{isB || isR ? 'Adopt' : 'Choose'}</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}>Withdraw</button>}
             </div>
           )}
-          {choosing?.id === p.id && (isB ? adoptForm(p) : chooseForm(p))}
+          {choosing?.id === p.id && (isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
         </div>
       </div>
     );
   };
+
+  function ritualForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    async function go() {
+      if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice or the description.');
+      try {
+        await adoptRitualProposal(p.id, choosing);
+        toast('Adopted. It waits for you to publish.');
+        setChoosing(null); reload(); await ctx.reload?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        <p className="meta">What the ritual becomes. Leave a field empty to keep it as it is.</p>
+        <label className="fl" htmlFor={`rc-${p.id}`}>Cadence</label>
+        <input id={`rc-${p.id}`} type="text" className="field" value={choosing.cadence} onChange={(e) => set({ cadence: e.target.value })} placeholder="For example, weekly" />
+        <label className="fl" htmlFor={`rp-${p.id}`}>The practice</label>
+        <textarea id={`rp-${p.id}`} rows={3} value={choosing.practice} onChange={(e) => set({ practice: e.target.value })} placeholder={p.body} />
+        <label className="fl" htmlFor={`rd-${p.id}`}>Description</label>
+        <textarea id={`rd-${p.id}`} rows={2} value={choosing.description} onChange={(e) => set({ description: e.target.value })} />
+        <label className="fl" htmlFor={`rm-${p.id}`}>A comment, optional</label>
+        <textarea id={`rm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        <p className="meta">This makes a draft change. Nobody sees it until you publish it.</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
 
   function adoptForm(p) {
     const set = (patch) => setChoosing({ ...choosing, ...patch });
@@ -165,7 +197,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       {rec.round && rec.can_choose && (
         <p className="meta">Or <button type="button" className="xlink" onClick={write}>write the decision yourself</button>, without choosing a proposal.</p>
       )}
-      {chosen && !isB && (
+      {chosen && !isB && !isR && (
         <div className="threaddecided" role="status">
           <b>Decided:</b> {chosen.short}
           {chosen.result_id && <> · <button type="button" className="xlink" onClick={() => openItem(chosen.result_id)}>Open the Decision</button></>}

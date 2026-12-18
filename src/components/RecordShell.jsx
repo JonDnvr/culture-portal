@@ -24,7 +24,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior' };
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior', ritual: 'Ritual' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -34,6 +34,7 @@ const ASKS = {
   recognition: () => ['Turn this recognition into a story.', 'Which value does this show?'],
   award: () => ['Help me write the citation for this award.'],
   story: () => ['Which behavior does this story show?', 'Who else should hear this story?'],
+  ritual: (r) => [`How could "${r.title}" run better?`, 'What do we usually skip in this ritual?'],
   behavior: (r) => [`How could "${r.title}" be clearer?`, 'Where have we seen this in action?']
 };
 

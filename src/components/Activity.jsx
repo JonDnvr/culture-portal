@@ -10,14 +10,14 @@ import { fmtDay, fmtDayTime } from '../lib/dates.js';
  * sit above it, in the social bar and the action bar.
  */
 
-export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior' };
+export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual' };
 const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
-  if (rec.kind === 'behavior') return true;
+  if (rec.kind === 'behavior' || rec.kind === 'ritual') return true;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';
@@ -153,6 +153,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [ptype, setPtype] = useState('change');
   const [seen, setSeen] = useState('');
   const isB = rec.kind === 'behavior';
+  const isR = rec.kind === 'ritual';
   const box = useRef(null);
 
   useEffect(() => {
@@ -180,7 +181,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     if (!body.trim()) return;
     setBusy(true);
     try {
-      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body, rec.kind === 'behavior' ? ptype : 'solution');
+      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body, rec.kind === 'behavior' ? ptype : rec.kind === 'ritual' ? 'change' : 'solution');
       else await addComment(ctx.org.id, rec.kind, rec.id, body, parentId, !parentId && seen ? [seen] : null);
       if (parentId) setReply(null); else { setText(''); setSeen(''); }
       reload();
@@ -260,7 +261,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             <div className="threadmode">
               <div className="seg small" role="group" aria-label="Post as">
                 <button type="button" aria-pressed={mode === 'comment'} onClick={() => setMode('comment')}>Comment</button>
-                <button type="button" aria-pressed={mode === 'propose'} onClick={() => setMode('propose')}>{isB ? 'Propose a change' : 'Propose a solution'}</button>
+                <button type="button" aria-pressed={mode === 'propose'} onClick={() => setMode('propose')}>{isB || isR ? 'Propose a change' : 'Propose a solution'}</button>
               </div>
               {mode === 'propose' && isB && (
                 <div className="seg small" role="group" aria-label="What is proposed">
@@ -268,7 +269,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
                   <button type="button" aria-pressed={ptype === 'new_behavior'} onClick={() => setPtype('new_behavior')}>A new behavior</button>
                 </div>
               )}
-              {mode === 'comment' && !isB && (ctx.behaviors ?? []).length > 0 && (
+              {mode === 'comment' && !isB && !isR && (ctx.behaviors ?? []).length > 0 && (
                 <select className="field threadseen" value={seen} onChange={(e) => setSeen(e.target.value)} aria-label="Seen in action">
                   <option value="">Seen in action: none</option>
                   {ctx.behaviors.map((b) => <option key={b.id} value={b.id}>Seen in action: {b.number}. {b.title}</option>)}
@@ -277,7 +278,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             </div>
           )}
           <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
-            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : 'How could this be solved?') : 'Add a comment'}
+            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
           <div className="btnrow">
             <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email. Type @ and a name to mention someone.`}</span>

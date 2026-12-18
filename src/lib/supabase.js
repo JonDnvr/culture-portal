@@ -1307,6 +1307,18 @@ export async function setAsyncEmails(on) {
   if (error) throw error;
 }
 
+/** The daily digest of what happened on what you follow: on unless turned off. */
+export async function getMyDigestEmails() {
+  const user = await localUser();
+  const { data: rows } = await supabase.from('memberships').select('digest_emails').eq('user_id', user?.id ?? '').limit(1);
+  return rows?.[0]?.digest_emails !== false;
+}
+
+export async function setDigestEmails(on) {
+  const { error } = await supabase.rpc('set_my_digest_emails', { p_on: !!on });
+  if (error) throw error;
+}
+
 /** Replying to an email to answer: on unless turned off. */
 export async function getMyEmailReplies() {
   const data = { user: await localUser() };
@@ -2128,6 +2140,18 @@ export async function adoptProposal(id, { title = null, body = null, comment = n
   const { data, error } = await supabase.rpc('adopt_proposal', { p_id: id, p_title: title, p_body: body, p_comment: comment, p_award: award });
   if (error) throw friendly(error, "You can't adopt that.");
   return data;
+}
+
+/** An admin adopts a proposal on a ritual: a draft change to its cadence or practice. */
+export async function adoptRitualProposal(id, { cadence = null, practice = null, description = null, comment = null } = {}) {
+  const { data, error } = await supabase.rpc('adopt_ritual_proposal', { p_id: id, p_cadence: cadence, p_practice: practice, p_description: description, p_comment: comment });
+  if (error) throw friendly(error, "You can't adopt that.");
+  return data;
+}
+
+export async function publishRitualChange(id, discard = false) {
+  const { error } = await supabase.rpc('publish_ritual_change', { p_change: id, p_discard: discard });
+  if (error) throw new Error(error.message);
 }
 
 export async function publishBehavior(id) {
