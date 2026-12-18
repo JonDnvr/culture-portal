@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
-import { SocialBar, canProposeOn } from './Activity.jsx';
-import { RecordParts, useSharedRecord } from './RecordShell.jsx';
+import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
+import { Proposals } from './Proposals.jsx';
+import { RecordParts, RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, deleteBehavior } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
 
@@ -62,15 +63,23 @@ export function SeenInAction({ ctx, rec }) {
 }
 
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
-export function BehaviorThread({ ctx, b }) {
+export function BehaviorThread({ ctx, b, children = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return null;
+  if (!rec) return children;
   return (
     <div className="recordshell">
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
-      <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
-      <SeenInAction ctx={ctx} rec={rec} />
-      <RecordParts ctx={ctx} rec={rec} reload={reload} />
+      <div className="threadcols">
+        <div className="threadmain">
+          <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
+          {children}
+          <Proposals ctx={ctx} rec={rec} reload={reload} />
+          <SeenInAction ctx={ctx} rec={rec} />
+          <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
+        </div>
+        <RecordSide ctx={ctx} rec={rec} reload={reload}
+          details={(rec.ties ?? []).length > 0 && <div className="threadbox"><h4 className="recaphead">Details</h4><Ties ctx={ctx} rec={rec} /></div>} />
+      </div>
     </div>
   );
 }

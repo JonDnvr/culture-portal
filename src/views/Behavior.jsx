@@ -111,6 +111,7 @@ export default function Behavior({ ctx, id }) {
         </div>
       </div>
 
+      <BehaviorThread ctx={ctx} b={b}>
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
       <List title="Coaching tips" items={b.coaching_tips} />
       <List title="Teaching points" items={b.teaching_points} />
@@ -257,8 +258,7 @@ export default function Behavior({ ctx, id }) {
           ]}
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
       </section>
-
-      <BehaviorThread ctx={ctx} b={b} />
+      </BehaviorThread>
 
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (
