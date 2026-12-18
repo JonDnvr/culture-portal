@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getRecord, recordsTied } from '../lib/api.js';
-import { Tag, Avatar, findPerson, ItemHead, BNum } from './ui.jsx';
+import { getRecord, recordsTied, setFollow } from '../lib/api.js';
+import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
@@ -72,11 +72,20 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
           {pills}
         </>}
         actions={actions} />
-      {rec && people && <People ctx={ctx} rec={rec} />}
-      {rec && <Ties ctx={ctx} rec={rec} />}
       {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
-      <div className="shellbody">{children}</div>
-      {rec && <RecordParts ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated} />}
+      <div className="threadcols">
+        <div className="threadmain">
+          <div className="shellbody">{children}</div>
+          {rec && <><Proposals ctx={ctx} rec={rec} reload={reload} />
+            <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} /></>}
+        </div>
+        {rec && (
+          <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
+            details={(people || (rec.ties ?? []).length > 0) && (
+              <div className="threadbox"><h4 className="recaphead">Details</h4>{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} /></div>
+            )} />
+        )}
+      </div>
     </article>
   );
 }
@@ -163,12 +172,45 @@ function Label({ ctx, l }) {
   );
 }
 
-function Related({ ctx, rec, extra }) {
+/** The right-hand column: Details (the kind's own), Miles, Related and who is following. */
+export function RecordSide({ ctx, rec, reload, details = null, extraRelated = null, milesExtra = null }) {
+  return (
+    <aside className="threadside">
+      {details}
+      <AskMiles ctx={ctx} rec={rec} extra={milesExtra} />
+      <Related ctx={ctx} rec={rec} extra={extraRelated} box />
+      <Following ctx={ctx} rec={rec} reload={reload} />
+    </aside>
+  );
+}
+
+/** Who follows this record, and how they hear. */
+export function Following({ ctx, rec, reload }) {
+  const toast = useToast();
+  const who = rec.followers ?? [];
+  async function toggle() {
+    try { await setFollow(rec.kind, rec.id, !rec.following); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <div className="threadbox">
+      <h4 className="recaphead">Following <span className="meta">{who.length}</span></h4>
+      {who.length > 0 && (
+        <div className="threadavatars">
+          {who.map((w) => <Avatar key={w.user_id ?? w.name} person={findPerson(ctx.people, { id: w.user_id, name: w.name })} name={w.name} size={26} />)}
+        </div>
+      )}
+      <p className="meta">Mentions and replies reach your Inbox at once; everything else comes in one daily email.</p>
+      <button type="button" className="btn ghost small" aria-pressed={!!rec.following} onClick={toggle}>{rec.following ? 'Stop following' : 'Follow'}</button>
+    </div>
+  );
+}
+
+export function Related({ ctx, rec, extra, box = false }) {
   const from = rec.led_from ?? [];
   const to = rec.led_to ?? [];
   if (!from.length && !to.length && !extra) return null;
   return (
-    <section className="shellpart">
+    <section className={box ? 'threadbox' : 'shellpart'}>
       <h4 className="recaphead">Related</h4>
       {from.length > 0 && <><div className="shelllabel">Led to it</div><div className="shellrels">{from.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {to.length > 0 && <><div className="shelllabel">Came from it</div><div className="shellrels">{to.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
@@ -178,7 +220,7 @@ function Related({ ctx, rec, extra }) {
 }
 
 /** Miles, with this record already in context, and questions to start from. */
-function AskMiles({ ctx, rec }) {
+export function AskMiles({ ctx, rec, extra = null }) {
   if (!ctx.openMilesAsk) return null;
   const asks = (ASKS[rec.kind] ?? (() => []))(rec);
   const ask = (q) => {
@@ -186,7 +228,9 @@ function AskMiles({ ctx, rec }) {
     ctx.openMilesAsk(q);
   };
   return (
-    <section className="shellpart shellmiles">
+    <section className="threadbox shellmiles">
+      <h4 className="recaphead">Miles</h4>
+      {extra}
       <button type="button" className="btn ghost small" onClick={() => ask(`About this ${KIND[rec.kind].toLowerCase()}, "${String(rec.title ?? '').slice(0, 80)}": `)}>
         <img className="milesmini" src="/miles.webp" alt="" /> Ask Miles about this
       </button>

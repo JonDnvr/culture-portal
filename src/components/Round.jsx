@@ -55,7 +55,12 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
   function closeAndChoose() {
     setOpen(false);
     const first = (rec.proposals ?? []).some((p) => p.state === 'open');
-    if (first) { onClose?.('proposals'); document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); toast('Choose one of the proposals below.'); }
+    if (first) {
+      // Opens the Choose form on the proposal with the most support.
+      const top = [...rec.proposals].filter((p) => p.state === 'open').sort((a, b) => (b.totals?.support ?? 0) - (a.totals?.support ?? 0))[0];
+      onClose?.('proposals');
+      window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
+    }
     else onWrite?.();
   }
   return (

@@ -2220,8 +2220,8 @@ export async function withdrawProposal(id) {
 }
 
 /** Choose a proposal: the Decision, an optional commitment for its proposer, the issue Solved. */
-export async function chooseProposal(id, { comment = null, commitTitle = null, commitDue = null } = {}) {
-  const { data, error } = await supabase.rpc('choose_proposal', { p_id: id, p_comment: comment, p_commit_title: commitTitle, p_commit_due: commitDue });
+export async function chooseProposal(id, { comment = null, commitTitle = null, commitDue = null, decisionTitle = null } = {}) {
+  const { data, error } = await supabase.rpc('choose_proposal', { p_id: id, p_comment: comment, p_commit_title: commitTitle, p_commit_due: commitDue, p_decision_title: decisionTitle });
   if (error) throw friendly(error, 'Only the owner can choose.');
   return data;
 }

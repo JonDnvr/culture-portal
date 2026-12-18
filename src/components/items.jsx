@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
-import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
-import { SocialBar, canProposeOn } from './Activity.jsx';
+import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
+import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
+import { Proposals } from './Proposals.jsx';
 import { RoundMenu } from './Round.jsx';
 import { RowSocial, markSeen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
@@ -142,7 +143,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     ...cur, ...Object.fromEntries(ITEM_KEYS.filter((k) => x?.[k] !== undefined && x?.[k] !== null && x?.[k] !== '').map((k) => [k, x[k]])), source: 'coach'
   })));
 
-  const save = async () => {
+  const save = async (opts = null) => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
     if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
@@ -157,7 +158,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       if (item && !(await askIssueClose(ctx, item, f.state))) { setBusy(false); return; }
       const saved = await saveItem(ctx.org.id, row);
       onSaved?.(saved);
-      onClose();
+      if (opts?.after) { setBusy(false); opts.after(); reloadShared(); } else onClose();
     } catch (e) { setErr(e.message); setBusy(false); }
   };
 
@@ -191,29 +192,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       head={kindTabs} onClose={onClose} onSaved={() => { ctx.refreshItems?.(); onSaved?.(null); }} />;
   }
 
-  return (
-    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
-      footer={<>
-        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
-        {!isNew && shared?.round && (
-          <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
-            onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
-        )}
-        {!isNew && !shared?.round && !item.archived && isOpen(item) && item.kind !== 'measure' && (
-          <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
-            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-            {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
-          </button>
-        )}
-        {!isNew && (item.archived
-          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
-          : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
-        <FootErr err={err} />
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-      </>}>
-      {kindTabs}
-
+  const formBody = (
+    <>
       <div className="createdline meta">
         {isNew
           ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
@@ -373,6 +353,38 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}
         placeholder={f.kind === 'issue' ? "Detailed description, ideal outcome, impact it's having (time, money, relationships, morale), background info, what's been tried, solutions considering, obstacles, how to evaluate options." : ''} />
       {f.kind === 'decision' && <p className="meta">Say why, and the options set aside.</p>}
+    </>
+  );
+
+  if (!isNew) {
+    return <ItemPage ctx={ctx} away={away} item={item} f={f} setF={setF} shared={shared} reloadShared={reloadShared} labels={labels} L={L}
+      onClose={onClose} onSaved={onSaved} save={save} busy={busy} err={err} archive={archive} remove={remove} formBody={formBody} items={items} />;
+  }
+
+  return (
+    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
+      footer={<>
+        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        {!isNew && shared?.round && (
+          <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
+            onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
+        )}
+        {!isNew && !shared?.round && !item.archived && isOpen(item) && item.kind !== 'measure' && (
+          <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+            {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
+          </button>
+        )}
+        {!isNew && (item.archived
+          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
+          : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
+        <FootErr err={err} />
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </>}>
+      {kindTabs}
+
+      {formBody}
 
       {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
@@ -381,6 +393,165 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} />}
       {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} onChosen={() => { onSaved?.(); onClose(); }} />}
     </Modal>
+  );
+}
+
+const KIND_WHERE = { issue: 'Issues', commitment: 'Commitments', rock: 'Rocks', goal: 'Goals', decision: 'Decisions' };
+const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
+
+/**
+ * An item as a full page (R10.7): the title, who is talking about it and the
+ * actions on top; the description, Proposals and Activity on the left; Details,
+ * Miles, Related and who is following on the right. New items still open in the
+ * dialog.
+ */
+function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, onClose, onSaved, save, busy, err, archive, remove, formBody, items }) {
+  const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [ed, setEd] = useState(null);
+  const [box, setBox] = useState(null);
+  // Sits over the content area only, so the top bar and the menu stay.
+  useEffect(() => {
+    const fit = () => { const r = document.querySelector('main')?.getBoundingClientRect(); setBox(r ? { left: r.left, top: r.top } : { left: 0, top: 56 }); };
+    fit(); window.addEventListener('resize', fit);
+    const key = (e) => { if (e.key === 'Escape' && !editing) onClose(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('resize', fit); window.removeEventListener('keydown', key); };
+  }, [editing]);
+  const link = `${window.location.origin}/?open=item:${item.id}`;
+  const me = (ctx.people ?? []).find((p) => p.user_id === ctx.userId);
+  const team = f.level === 'team' ? (ctx.teams ?? []).find((t) => t.id === f.team_id)?.name : null;
+  const open = isOpen(f);
+  const kids = (ctx.items ?? []).filter((x) => x.parent_id === item.id);
+  const decision = kids.find((x) => x.kind === 'decision');
+  const follow = kids.find((x) => x.kind === 'commitment' && x.source === 'person');
+  const parent = (ctx.items ?? []).find((x) => x.id === f.parent_id);
+  const openThat = (id) => { onClose(); window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })); };
+
+  const persist = async (patch) => {
+    setEd(null);
+    try {
+      if (patch.state && !(await askIssueClose(ctx, item, patch.state))) return;
+      const saved = await saveItem(ctx.org.id, { id: item.id, ...patch });
+      setF((x) => ({ ...x, ...patch }));
+      onSaved?.(saved);
+      reloadShared();
+    } catch (e) { showToast(e.message); }
+  };
+  const row = (key, label, view, control) => (
+    <React.Fragment key={key}>
+      <span className="meta">{label}</span>
+      {ed === key && control
+        ? <span onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setEd(null); }}>{control}</span>
+        : <button type="button" className="threadval" onClick={() => control && setEd(key)} disabled={!control}>{view}</button>}
+    </React.Fragment>
+  );
+  const sel = (id, value, opts, onPick) => (
+    <select id={id} autoFocus className="field" value={value ?? ''} onChange={(e) => onPick(e.target.value)}>{opts}</select>
+  );
+  const rows = [
+    f.kind !== 'decision' && row('state', 'Status', <StateChip item={f} />,
+      sel('d-state', f.state, (STATES[f.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ state: v }))),
+    row('owner', f.kind === 'issue' ? 'Owns solving' : f.kind === 'decision' ? 'Decided by' : 'Owner', personName(ctx, f.owner_id) || 'Nobody',
+      <OwnerSelect ctx={ctx} id="d-owner" value={f.owner_id} onChange={(v) => persist({ owner_id: v })} />),
+    f.kind === 'issue' && row('type', 'Type', ISSUE_TYPE[f.issue_type ?? 'blocker'],
+      sel('d-type', f.issue_type ?? 'blocker', Object.entries(ISSUE_TYPE).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ issue_type: v }))),
+    f.kind === 'issue' && row('prio', 'Priority', f.priority ? { 1: 'High', 2: 'Medium', 3: 'Low' }[f.priority] : 'Not set',
+      sel('d-prio', f.priority ?? '', [<option key="" value="">Not set</option>, <option key="1" value="1">High</option>, <option key="2" value="2">Medium</option>, <option key="3" value="3">Low</option>], (v) => persist({ priority: v ? Number(v) : null }))),
+    ['commitment', 'rock'].includes(f.kind) && row('due', f.kind === 'rock' ? 'Due' : 'By when', f.due_on ? fmtDay(f.due_on) : 'No date',
+      <input id="d-due" autoFocus type="date" className="field" defaultValue={f.due_on ?? ''} onChange={(e) => e.target.value && persist({ due_on: e.target.value })} />),
+    row('level', 'Who sees it', (LEVELS.find(([v]) => v === f.level)?.[1] ?? f.level) + (team ? `: ${team}` : ''),
+      sel('d-level', f.level, LEVELS.filter(([v]) => v !== 'private' || f.level === 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId)).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ level: v }))),
+    parent && row('parent', f.kind === 'decision' ? 'Solves' : 'Under', <span className="xlink" role="link" onClick={(e) => { e.stopPropagation(); openThat(parent.id); }}>{parent.title}</span>, null),
+    ['decision', 'commitment'].includes(f.kind) && (f.behavior_ids ?? []).length > 0 && row('practices', ctx.term.Many, (f.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)).filter(Boolean).map((b) => `${String(b.number).padStart(2, '0')} ${b.title}`).join(', '), null),
+    row('created', 'Created', <>{fmtDay(f.created_at)} by {personName(ctx, f.created_by) || 'someone'}{f.source === 'coach' ? ', with Miles' : ''}</>, null)
+  ].filter(Boolean);
+
+  const askRecord = (q) => { onClose(); ctx.openMilesAsk?.(q); };
+  const milesBox = ctx.openMilesAsk && f.kind === 'issue' && open && (
+    <button type="button" className="btn small" onClick={() => askRecord(`Draft the decision for "${f.title}": `)}>Draft the decision</button>
+  );
+
+  return (
+    <div className="itempage" style={box ? { left: box.left, top: box.top } : undefined} role="dialog" aria-label={L.one}>
+      <div className="itempagein">
+        <div className="itemhead" style={{ marginTop: 0 }}>
+          <div className="itemnav">
+            <span className="itemnavl">
+              <BackLink onClick={onClose}>{KIND_WHERE[f.kind] ?? L.many}</BackLink>
+              <span className="itemmarker">Execute · {L.one}{team ? ` · ${team}` : ''}</span>
+            </span>
+            <span className="btnrow itemacts" style={{ position: 'relative' }}>
+              {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>}
+              {shared?.round && (
+                <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
+                  onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
+              )}
+              {!shared?.round && !item.archived && open && f.kind !== 'measure' && (
+                <button type="button" className="btn ghost small" title={f.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
+                  onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+                  {f.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
+                </button>
+              )}
+              <button type="button" className="btn ghost small" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu(!menu)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+              </button>
+              {menu && (
+                <div className="menupop" role="menu" onClick={() => setMenu(false)}>
+                  <button type="button" className="mi" role="menuitem" onClick={async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.'); } catch { showToast(link); } }}>Copy link</button>
+                  <a className="mi" role="menuitem" href={`mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}`}>Email me a reminder</a>
+                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" onClick={() => archive(!item.archived)}>{item.archived ? 'Unarchive' : 'Archive'}</button>}
+                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" style={{ color: 'var(--flag)' }} onClick={remove}>Delete</button>}
+                </div>
+              )}
+            </span>
+          </div>
+          <h2 className="itemtitle" style={{ borderBottom: 0, paddingBottom: 0, marginBottom: 6 }}>
+            {f.title}
+            <span className="tagrow itempills"><StateChip item={f} />{f.kind === 'issue' && <Tag type="warn">{ISSUE_TYPE[f.issue_type ?? 'blocker']}</Tag>}{item.archived && <Tag type="warn">Archived</Tag>}</span>
+          </h2>
+        </div>
+        {shared && <Ties ctx={away} rec={shared} />}
+        {shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} />}
+
+        <div className="threadcols">
+          <div className="threadmain">
+            {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
+              <div className="threadsolved" role="status">
+                <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
+                {decision && <div><span className="kindtag k-decision">Decision</span> <button type="button" className="xlink" onClick={() => openThat(decision.id)}>{decision.title}</button></div>}
+                {follow && <div><span className="kindtag k-commitment">Commitment</span> <button type="button" className="xlink" onClick={() => openThat(follow.id)}>{follow.title}</button> <span className="meta">{personName(ctx, follow.owner_id)} · due {fmtDay(follow.due_on)}</span></div>}
+              </div>
+            )}
+            {editing ? (
+              <div className="threadedit">
+                {formBody}
+                <div className="btnrow">
+                  <FootErr err={err} />
+                  <button type="button" className="btn ghost" onClick={() => { setF({ ...item }); setEditing(false); }}>Cancel</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => save({ after: () => setEditing(false) })}>{busy ? 'Saving…' : 'Save'}</button>
+                </div>
+              </div>
+            ) : (
+              f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
+                : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>
+            )}
+            {shared && !editing && (
+              <>
+                <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />
+                <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />
+              </>
+            )}
+            {!editing && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
+            {!editing && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
+          </div>
+          {shared ? (
+            <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox}
+              details={<div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>} />
+          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div></aside>}
+        </div>
+      </div>
+    </div>
   );
 }
 
