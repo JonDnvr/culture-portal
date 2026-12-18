@@ -2115,6 +2115,13 @@ export async function publishBehaviorChange(id, discard = false) {
   if (error) throw new Error(error.message);
 }
 
+/** Counts for every record a list shows: reactions, comments, proposals, rounds. */
+export async function listRecordCounts(orgId) {
+  const { data, error } = await supabase.rpc('record_counts', { p_org: orgId });
+  if (error) throw error;
+  return data ?? {};
+}
+
 /** Who has had a proposal adopted, for fluency. */
 export async function listAdoptedProposals(orgId) {
   const { data, error } = await supabase.rpc('adopted_proposals', { p_org: orgId });

@@ -5,6 +5,8 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
+import { react } from '../lib/api.js';
+import { Counts } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
@@ -22,6 +24,9 @@ export default function Clarity({ ctx }) {
   const [system, setSystem] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState('number');
+  const cnt = (id) => ctx.counts?.[id];
+  const openBeh = (id, action) => { openBehavior(id); if (action) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { action } })), 500); };
   // The systems that hold each behavior, through its rituals on their agendas.
   const held = useMemo(() => Object.fromEntries(behaviors.map((b) => [b.id, systemsHolding(ctx, b).map((g) => g.system.name)])), [behaviors, ctx.rituals, ctx.systems]);
 
@@ -35,7 +40,7 @@ export default function Clarity({ ctx }) {
     unapplied: behaviors.filter((b) => held[b.id].length === 0).length
   }), [behaviors, values, systems, categories, held]);
 
-  const list = behaviors.filter((b) => {
+  const list0 = behaviors.filter((b) => {
     if (value !== ALL && !b.values.some((v) => v.name === value)) return false;
     if (system === UNAPPLIED && held[b.id].length > 0) return false;
     if (system !== ALL && system !== UNAPPLIED && !held[b.id].includes(system)) return false;
@@ -48,7 +53,12 @@ export default function Clarity({ ctx }) {
     return true;
   });
 
-  const clear = () => { setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
+  const list = sort === 'number' ? list0 : [...list0].sort((a, b) => sort === 'proposals'
+    ? (cnt(b.id)?.proposals ?? 0) - (cnt(a.id)?.proposals ?? 0) || a.number - b.number
+    : ((cnt(b.id)?.comments ?? 0) + (cnt(b.id)?.reactions ?? 0) + (cnt(b.id)?.seen30 ?? 0) + (cnt(b.id)?.proposals ?? 0))
+      - ((cnt(a.id)?.comments ?? 0) + (cnt(a.id)?.reactions ?? 0) + (cnt(a.id)?.seen30 ?? 0) + (cnt(a.id)?.proposals ?? 0)) || a.number - b.number);
+  const openProps = behaviors.reduce((n, b) => n + (cnt(b.id)?.proposals ?? 0), 0);
+  const clear = () => { setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
     <>
@@ -59,10 +69,14 @@ export default function Clarity({ ctx }) {
         picks={[
           { label: 'Value', value, set: setValue, options: values.map((v) => [v.name, `${v.name} (${counts.value[v.name]})`]) },
           ...(ctx.showCats ? [{ label: 'Category', value: category, set: setCategory, options: categories.map((c) => [c.name, `${c.name} (${counts.category[c.name]})`]) }] : []),
+          { label: 'Sort', value: sort, set: setSort, all: 'number', noAll: true, always: true, aria: 'Sort',
+            options: [['number', 'Sort: by number'], ['active', 'Sort: most active'], ['proposals', 'Sort: open proposals first']] },
           { label: 'System', value: system, set: setSystem, always: true,
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
         shown={list.length} total={behaviors.length} />
+
+      {openProps > 0 && <p className="meta"><button type="button" className="xlink" onClick={() => setSort('proposals')}>{openProps} open {openProps === 1 ? 'proposal' : 'proposals'}</button></p>}
 
       {ctx.canEdit && (ctx.draftBehaviors ?? []).length > 0 && (
         <div className="behaviorbanner">
@@ -99,6 +113,15 @@ export default function Clarity({ ctx }) {
                   <button className="chip gold" onClick={() => setDetail({ kind: 'practice', b })}>
                     <Metronome size={13} /> Practiced {pr.count} of {pr.of} <WeekMarks marks={pr.marks} />
                   </button>
+                </div>
+                <div className="fcardsocial">
+                  <Counts id={b.id} c={cnt(b.id) && { ...cnt(b.id), round: null }} onOpen={openBeh} />
+                  {(cnt(b.id)?.seen30 ?? 0) > 0 && <button type="button" className="rowcount" onClick={() => openBeh(b.id, null)} title="Seen in action, last 30 days">{cnt(b.id).seen30} seen in action</button>}
+                  <span className="rowquick">
+                    <button type="button" onClick={() => openBeh(b.id, 'compose')}>Comment</button>
+                    <button type="button" onClick={() => openBeh(b.id, 'propose')}>Propose a change</button>
+                    <button type="button" onClick={() => react('behavior', b.id, null, 'agree').then(() => ctx.refreshCounts?.()).catch(() => {})}>Agree</button>
+                  </span>
                 </div>
                 <div className="tagrow">
                   {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}

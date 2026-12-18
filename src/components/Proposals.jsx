@@ -20,6 +20,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [choosing, setChoosing] = useState(null);
   const [past, setPast] = useState(false);
   const isB = rec.kind === 'behavior';
+  const ik = (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
+  const forced = ik === 'goal' || ik === 'rock';
   const canAct = isB ? !!ctx.canEdit : !!rec.can_choose;
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
   if (!list.length && !rec.round) return null;
@@ -78,7 +80,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
           {p.mine === 'concern' && p.change_mind && concern?.id !== p.id && <div className="meta">Your concern: {p.change_mind}</div>}
           {isOpen && (
             <div className="threadrow">
-              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true } : { id: p.id, comment: '', commit: false, title: '', due: '' })}>{isB ? 'Adopt' : 'Choose'}</button>}
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true } : { id: p.id, comment: '', commit: forced, title: forced ? p.short : '', due: '' })}>{isB ? 'Adopt' : 'Choose'}</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}>Withdraw</button>}
             </div>
           )}
@@ -140,14 +142,14 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       <div className="threadchoose">
         <label className="fl" htmlFor={`why-${p.id}`}>{top ? 'A comment, optional' : 'Why this one? Required: it is not the most supported'}</label>
         <textarea id={`why-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was chosen, with this." />
-        <label className="checkoption"><input type="checkbox" checked={choosing.commit} onChange={(e) => set({ commit: e.target.checked })} /><span>Add a commitment for {p.name ?? 'them'} to put it in place</span></label>
+        {!forced && <label className="checkoption"><input type="checkbox" checked={choosing.commit} onChange={(e) => set({ commit: e.target.checked })} /><span>Add a commitment for {p.name ?? 'them'} to put it in place</span></label>}
         {choosing.commit && (
           <div className="tworow">
             <input type="text" className="field" placeholder="What they will do" value={choosing.title} onChange={(e) => set({ title: e.target.value })} />
             <input type="date" className="field" value={choosing.due} onChange={(e) => set({ due: e.target.value })} aria-label="Due" />
           </div>
         )}
-        <p className="meta">This creates a Decision, “{p.short}”{choosing.commit ? `, and a commitment for ${p.name ?? 'them'}${choosing.due ? ` due ${fmtDay(choosing.due)}` : ''}` : ''}. The issue becomes Solved and the other proposals become Not chosen.</p>
+        {forced ? <p className="meta">This adds a commitment for {p.name ?? 'them'}{choosing.due ? ` due ${fmtDay(choosing.due)}` : ''}, under this {ik}. Pick a date.</p> : <p className="meta">This creates a Decision, “{p.short}”{choosing.commit ? `, and a commitment for ${p.name ?? 'them'}${choosing.due ? ` due ${fmtDay(choosing.due)}` : ''}` : ''}. The issue becomes Solved and the other proposals become Not chosen.</p>}
         <div className="btnrow">
           <button className="btn small" onClick={go}>Choose it</button>
           <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>

@@ -13,7 +13,7 @@ import {
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
-  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals,
+  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
@@ -324,7 +324,7 @@ function App() {
       const [values, systems, behaviors, rituals, categories,
         people, teams, awardTypes, grants,
         iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads, adopted] = await Promise.all([
+        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads, adopted, counts] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []),
@@ -338,10 +338,11 @@ function App() {
         org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
         soft(listTeamMembers(org.id), []),
         soft(listMyNoticeReads(), []),
-        soft(listAdoptedProposals(org.id), [])
+        soft(listAdoptedProposals(org.id), []),
+        soft(listRecordCounts(org.id), {})
       ]);
       setData({
-        values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
+        counts, values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
         // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
         teams: teams.filter((t) => !t.archived), allTeams: teams,
         // Archived systems and rituals stay in the record; pickers and lists use the active ones.
@@ -481,8 +482,12 @@ function App() {
     org, role, isSuper, ...data, reload: load, refreshActivity, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
-      const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
-      setData((d) => ({ ...d, items, strategy, measures }));
+      const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
+      setData((d) => ({ ...d, items, strategy, measures, counts: counts ?? d.counts }));
+    },
+    refreshCounts: async () => {
+      const counts = await listRecordCounts(org.id).catch(() => null);
+      if (counts) setData((d) => ({ ...d, counts }));
     },
     openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
     openMiles: () => setMilesOpen(true),

@@ -143,6 +143,7 @@ export const roundEdit = (...a) => impl.roundEdit(...a);
 export const adoptProposal = (...a) => impl.adoptProposal(...a);
 export const publishBehavior = (...a) => impl.publishBehavior(...a);
 export const publishBehaviorChange = (...a) => impl.publishBehaviorChange(...a);
+export const listRecordCounts = (...a) => impl.listRecordCounts(...a);
 export const listAdoptedProposals = (...a) => impl.listAdoptedProposals(...a);
 export const addProposal = (...a) => impl.addProposal(...a);
 export const voteProposal = (...a) => impl.voteProposal(...a);

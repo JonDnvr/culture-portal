@@ -6,6 +6,7 @@ import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/a
 import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
 import { SocialBar, canProposeOn } from './Activity.jsx';
 import { RoundMenu } from './Round.jsx';
+import { RowSocial, markSeen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -92,6 +93,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
           </div>
         );
       })()}
+      <RowSocial ctx={ctx} item={item} />
       <div className="rowactions">{children}{onState
         ? <button className="chipbtn" onClick={() => onState(item)} title="Open in its list"><StateChip item={item} /></button>
         : <StateChip item={item} />}</div>
@@ -118,6 +120,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const [busy, setBusy] = useState(false);
   // The parts every record shares: ties, related, comments, Ask Miles (R10.6).
   const [shared, reloadShared] = useSharedRecord('item', item?.id);
+  useEffect(() => { if (item?.id) markSeen(item.id); }, [item?.id]);
   // Going somewhere from the dialog (a tie, a related record, Miles) closes it first.
   const away = { ...ctx, openTied: (t) => { onClose(); ctx.openTied?.(t); }, openRecord: (k, id) => { onClose(); ctx.openRecord(k, id); },
     openMilesAsk: ctx.openMilesAsk && ((q) => { onClose(); ctx.openMilesAsk(q); }) };

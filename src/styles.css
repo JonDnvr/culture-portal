@@ -1688,3 +1688,16 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .behaviorbanner{border:1px solid var(--line);border-left:4px solid var(--gold,#A87A16);border-radius:6px;padding:12px 14px;margin:10px 0;background:var(--paper)}
 .behaviorbanner h4{margin:0 0 4px}
 .behaviorbanner .btnrow{margin-top:8px}
+.rowcounts{display:inline-flex;gap:6px;flex-wrap:wrap}
+.rowcount{background:none;border:0;padding:2px 6px;border-radius:10px;font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer}
+.rowcount:hover{background:var(--paper)}
+.rowcount.hot{color:var(--gold-ink,#7A5A0C);background:rgba(168,122,22,.12)}
+.newdot{width:8px;height:8px;border-radius:50%;background:#C2412F;flex:none}
+.rowquick{display:none;gap:4px}
+.itemrow:hover .rowquick,.itemrow:focus-within .rowquick{display:inline-flex}
+.rowquick button{background:none;border:1px solid var(--line);border-radius:10px;padding:1px 8px;font:inherit;font-size:12px;cursor:pointer}
+.rowmore{display:flex;flex-direction:column;gap:2px;flex-basis:100%;font-size:13px;color:var(--ink-soft);padding:2px 0 4px}
+.waitingbanner{border:1px solid #A87A16;background:rgba(168,122,22,.12);border-radius:6px;padding:8px 12px;margin:8px 0;font-size:14px}
+.itemrow:has(.rowmore){flex-wrap:wrap}
+.fcard:hover .rowquick,.fcard:focus-within .rowquick{display:inline-flex}
+.fcardsocial{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}

@@ -20,7 +20,7 @@ export function canProposeOn(ctx, rec) {
   if (rec.kind === 'behavior') return true;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
-  return it?.kind === 'issue' && it.state === 'open';
+  return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';
 }
 
 const REACTIONS = [
@@ -172,8 +172,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const repliesOf = (id) => all.filter((c) => c.parent_id === id);
   const hist = rec.history ?? [];
   const entries = [
-    ...(filter === 'history' ? [] : tops.map((c) => ({ t: 'c', c, at: c.at, id: c.id }))),
-    ...(filter === 'comments' ? [] : hist.map((e) => ({ t: 'h', e, at: e.at, id: e.id })))
+    ...(filter === 'history' ? [] : tops.filter((c) => filter !== 'seen' || (c.behavior_ids ?? []).length).map((c) => ({ t: 'c', c, at: c.at, id: c.id }))),
+    ...(filter === 'comments' || filter === 'seen' ? [] : hist.map((e) => ({ t: 'h', e, at: e.at, id: e.id })))
   ].sort((a, b) => (order === 'new' ? -1 : 1) * String(a.at).localeCompare(String(b.at)));
 
   async function post(parentId = null, body = text) {
@@ -216,6 +216,10 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             <ReactButton rec={rec} comment={c} sum={c.rx} reload={reload} />
             {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })}>Reply{repliesOf(c.id).length ? ` (${repliesOf(c.id).length})` : ''}</button>}
             {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button>}
+            {(c.behavior_ids ?? []).length > 0 && c.user_id !== ctx.userId && (
+              <button type="button" className="threadib" title="Recognize them for it"
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: { recipientId: c.user_id, body: c.body, behaviorId: c.behavior_ids[0] } } }))}>Recognize</button>
+            )}
             {(c.user_id === ctx.userId || ctx.canEdit) && <button type="button" className="threadib" onClick={() => drop(c)}>Delete</button>}
             {c.rx?.total > 0 && <span className="threadlink threadcount" title={(c.rx.who ?? []).map((w) => `${w.name ?? 'Someone'}: ${RX[w.reaction]?.label}`).join(', ')}><RxStack sum={c.rx} /> {c.rx.total}</span>}
           </div>
@@ -240,7 +244,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       <div className="threadhead">
         <h4 className="recaphead">Activity</h4>
         <div className="seg small" role="group" aria-label="Show">
-          {[['all', 'All'], ['comments', 'Comments'], ['history', 'History']].map(([k, l]) => (
+          {[['all', 'All'], ['comments', 'Comments'], ['seen', 'Seen in action'], ['history', 'History']].map(([k, l]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
           ))}
         </div>

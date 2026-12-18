@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { listPeriodData } from '../lib/api.js';
+import { RowViewSwitch, WaitingOnYou } from '../components/ListSocial.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
@@ -96,6 +97,7 @@ export default function Execute({ ctx }) {
       <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
       <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
 
+      {r8 && <WaitingOnYou ctx={ctx} />}
       {r8 && <div className="tabs wrap">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
@@ -107,7 +109,7 @@ export default function Execute({ ctx }) {
         ))}
       </div>}
       {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
-      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}</div>}
+      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}<RowViewSwitch /></div>}
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`}
           picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
