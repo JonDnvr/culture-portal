@@ -3,6 +3,7 @@ import { addComment, addProposal, editComment, deleteComment, react, setFollow }
 import { Avatar, findPerson, useToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { Icon } from './icons.jsx';
 
 /**
  * One Activity feed on every record (R10.7): comments, replies and history
@@ -86,7 +87,7 @@ export function SocialBar({ rec, reload, canPropose = false }) {
   }
   return (
     <div className="threadtop">
-      {(sum.total > 0 || n > 0 || props > 0 || followers.length > 0) && (
+      {(
         <div className="threadsocial">
           {sum.total > 0 && (
             <span className="threadwhowrap">
@@ -102,18 +103,18 @@ export function SocialBar({ rec, reload, canPropose = false }) {
               )}
             </span>
           )}
-          {n > 0 && <button type="button" className="threadlink" onClick={() => tell('comments')}>{n} {n === 1 ? 'comment' : 'comments'}</button>}
-          {props > 0 && <button type="button" className="threadlink" onClick={() => document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}>{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
-          {followers.length > 0 && <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}>{followers.length} following</span>}
+          <button type="button" className="threadlink" onClick={() => tell('comments')}><Icon name="comment" size={15} />{n} {n === 1 ? 'comment' : 'comments'}</button>
+          {(canPropose || props > 0) && <button type="button" className="threadlink" onClick={() => document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}><Icon name="bulb" size={15} />{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
+          <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}><Icon name="bell" size={15} />{followers.length} following</span>
         </div>
       )}
       <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
         <ReactButton rec={rec} sum={sum} reload={reload} bar />
-        <button type="button" className="threadact" onClick={() => tell('compose')}>Comment</button>
-        {canPropose && <button type="button" className="threadact" onClick={() => tell('propose')}>Propose</button>}
-        <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}>{rec.following ? 'Following' : 'Follow'}</button>
+        <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
+        {canPropose && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
+        <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}><Icon name="bell" />{rec.following ? 'Following' : 'Follow'}</button>
         <span className="threadrw">
-          <button type="button" className="threadact" aria-expanded={send} onClick={() => setSend(!send)}>Send</button>
+          <button type="button" className="threadact" aria-expanded={send} onClick={() => setSend(!send)}><Icon name="send" />Send</button>
           {send && (
             <div className="menupop threadsend" role="menu">
               <button type="button" className="mi" role="menuitem" onClick={copy}>Copy link</button>
@@ -139,6 +140,15 @@ const FIELD = {
   held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
   award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'
 };
+/** The icon on the timeline rail for one history event. */
+function evIcon(e) {
+  const f = e.field ?? e.kind;
+  if (f === 'created') return 'flag';
+  if (['due', 'due_on', 'held_at', 'priority'].includes(f)) return 'clock';
+  if (/round|async|run/.test(String(f))) return 'people';
+  if (f === 'status' || f === 'state') return ['solved', 'done', 'decided'].includes(e.to_val) ? 'check' : 'edit';
+  return 'edit';
+}
 const LONG = ['body', 'notes', 'citation', 'description'];
 
 function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
@@ -262,16 +272,16 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         {editing?.id !== c.id && (
           <div className="threadrow">
             <ReactButton rec={rec} comment={c} sum={c.rx} reload={reload} />
-            {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })}>Reply{repliesOf(c.id).length ? ` (${repliesOf(c.id).length})` : ''}</button>}
-            {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button>}
+            {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })} title="Reply"><Icon name="reply" size={15} />{repliesOf(c.id).length || 'Reply'}</button>}
+            {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })} title="Edit" aria-label="Edit"><Icon name="edit" size={15} /></button>}
             {canPropose && !c.parent_id && editing?.id !== c.id && (isB || isR || (rec.proposals ?? []).every((x) => x.body !== c.body)) && (
-              <button type="button" className="threadib" title="Make it a proposal people can vote on" onClick={() => promote(c)}>Turn into a proposal</button>
+              <button type="button" className="threadib" title="Make it a proposal people can vote on" aria-label="Turn into a proposal" onClick={() => promote(c)}><Icon name="bulb" size={15} /></button>
             )}
             {(c.behavior_ids ?? []).length > 0 && c.user_id !== ctx.userId && (
               <button type="button" className="threadib" title="Recognize them for it"
-                onClick={() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: { recipientId: c.user_id, body: c.body, behaviorId: c.behavior_ids[0] } } }))}>Recognize</button>
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: { recipientId: c.user_id, body: c.body, behaviorId: c.behavior_ids[0] } } }))}><Icon name="medal" size={15} />Recognize</button>
             )}
-            {(c.user_id === ctx.userId || ctx.canEdit) && <button type="button" className="threadib" onClick={() => drop(c)}>Delete</button>}
+            {(c.user_id === ctx.userId || ctx.canEdit) && <button type="button" className="threadib" title="Delete" aria-label="Delete" onClick={() => drop(c)}><Icon name="trash" size={15} /></button>}
             {c.rx?.total > 0 && <span className="threadlink threadcount" title={(c.rx.who ?? []).map((w) => `${w.name ?? 'Someone'}: ${RX[w.reaction]?.label}`).join(', ')}><RxStack sum={c.rx} /> {c.rx.total}</span>}
           </div>
         )}
@@ -325,10 +335,10 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
           <div className="threadtools">
-            <button type="button" className="threadib" aria-label="Mention someone" title="Mention someone: type @ and a name" onClick={mention}>@</button>
+            <button type="button" className="threadib" aria-label="Mention someone" title="Mention someone: type @ and a name" onClick={mention}><Icon name="at" size={17} /></button>
             {mode === 'comment' && !isR && (ctx.behaviors ?? []).length > 0 && (
               <span className="threadrw">
-                <button type="button" className="threadib" aria-label="Tag a behavior" aria-expanded={tagOpen} title="Tag a behavior this shows" onClick={() => setTagOpen(!tagOpen)}>#</button>
+                <button type="button" className="threadib" aria-label="Tag a behavior" aria-expanded={tagOpen} title="Tag a behavior this shows" onClick={() => setTagOpen(!tagOpen)}><Icon name="hash" size={17} /></button>
                 {tagOpen && (
                   <div className="menupop threadtag" role="menu">
                     {ctx.behaviors.filter((b) => !b.archived).map((b) => (
@@ -346,8 +356,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       <div className="threadfeed">
         {entries.map((x) => (x.t === 'c'
           ? renderComment(x.c)
-          : x.t === 'p' ? <div key={x.id} className="threadev"><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}</div></div>
-          : <div key={x.id} className="threadev"><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
+          : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}</div></div>
+          : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
         {!entries.length && <p className="quiet">{filter === 'history' ? 'No changes yet.' : filter === 'comments' ? 'No comments yet.' : filter === 'proposals' ? 'No proposals yet.' : 'Nothing yet. Start the conversation.'}</p>}
       </div>
     </section>

@@ -3,6 +3,7 @@ import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptPropo
 import { Tag, useToast } from './ui.jsx';
 import { viaWord } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
+import { Icon } from './icons.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 /**
@@ -104,7 +105,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
                 {p.mine === 'concern' ? 'Your concern' : 'Concern'}
               </button>
               {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{isB || isR ? 'Adopt' : 'Choose'}</button>}
-              {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}>Withdraw</button>}
+              {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
             </div>
           )}
           {choosing?.id === p.id && (isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
@@ -228,10 +229,14 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
 
   return (
     <section className="shellpart threadprops" id={`proposals-${rec.id}`}>
-      <h4 className="recaphead">Proposals <span className="meta">({list.filter((p) => p.state !== 'withdrawn').length})</span></h4>
+      <div className="threadboxhead">
+        <span className="threadboxic"><Icon name="bulb" /></span>
+        <h4 className="recaphead">Proposals <span className="meta">{list.filter((p) => p.state !== 'withdrawn').length}</span></h4>
+        <span className="meta threadboxnote">{chosen ? (isB || isR ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
+      </div>
       <RoundStrip ctx={ctx} rec={rec} />
       {rec.round && rec.can_choose && (
-        <p className="meta">Or <button type="button" className="xlink" onClick={write}>write the decision yourself</button>, without choosing a proposal.</p>
+        <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, without a proposal. It closes the round too.</p>
       )}
       {chosen && !isB && !isR && (
         <div className="threaddecided" role="status">

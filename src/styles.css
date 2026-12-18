@@ -1743,3 +1743,25 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .rowsocial .rowmore{flex-basis:100%}
 .threadmilesx{margin:0 0 8px}
+
+/* R10.7 design pass: cards, icons and the Activity timeline rail. */
+.threadact .ic,.threadib .ic,.threadlink .ic{flex:0 0 auto}
+.threadib{min-width:30px;justify-content:center}
+.threadprops{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0;margin-top:0;overflow:visible}
+.threadboxhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
+.threadboxhead .recaphead{margin:0;font-size:19px}
+.threadboxic{color:var(--accent);display:inline-flex}
+.threadboxnote{margin-left:auto}
+.threadprops .threadround{border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
+.threadprops .threadprop{padding:14px}
+.threadprops .threaddecided{margin:10px 14px}
+.threadprops>.xlink{margin:10px 14px;display:inline-block}
+.threadwrite{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:0;border-top:1px solid var(--line)}
+.threadvotes{flex:0 0 56px}
+.threadvote{width:56px;height:60px;font-size:11px;font-weight:600}
+.threadvote b{font-size:17px}
+.threadfeed::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.threadev{position:relative;display:flex;gap:10px;align-items:flex-start;padding:7px 0 7px 4px}
+.threadev .histline{min-width:0;font-family:"Archivo";font-size:12.5px}
+.evic{position:relative;z-index:1;width:24px;height:24px;flex:0 0 24px;border-radius:50%;background:var(--paper);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-soft);margin-top:-3px}
+.threadc>.avatar,.threadc>span:first-child{position:relative;z-index:1}
