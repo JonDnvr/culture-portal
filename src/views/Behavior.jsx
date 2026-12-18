@@ -28,7 +28,9 @@ export default function Behavior({ ctx, id }) {
   // step. The rings then refresh, so the step shows straight away.
   useEffect(() => {
     if (!b || b.is_draft) return;
-    markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity());
+    // Only the first reading changes anything; later visits skip the refetch unless it is stale.
+    const had = (ctx.activity.fluencyMarks ?? []).some((m) => m.behavior_id === b.id && m.step === 'description');
+    markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity(had ? { ifStale: true } : {}));
   }, [org.id, b?.id]);
   const [recent, setRecent] = useState({ stories: [], recognitions: [], iterations: [] });
   const [showOld, setShowOld] = useState(false);

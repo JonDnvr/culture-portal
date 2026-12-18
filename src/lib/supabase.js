@@ -24,6 +24,16 @@ export async function getSession() {
   return data.session;
 }
 
+/**
+ * The signed-in user, read from the session kept in this browser. Unlike
+ * auth.getUser(), it makes no network call. The server still checks the token
+ * on every request, so nothing here decides who may do what.
+ */
+export async function localUser() {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user ?? null;
+}
+
 export function onAuthChange(cb) {
   return supabase.auth.onAuthStateChange((_event, session) => cb(session));
 }
@@ -455,7 +465,7 @@ export async function listSessionPeople(iterationId) {
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
 export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const now = new Date().toISOString();
   const began = startedAt ?? now;
   const { data, error } = await supabase.from('iterations').insert({
@@ -482,7 +492,7 @@ export async function getLiveSession(id) {
  * opens at once for whoever it's for; the starter can email it to them.
  */
 export async function startAsync(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], until, note = null, invited = null }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const now = new Date().toISOString();
   const name = user.user_metadata?.display_name ?? user.email;
   const { data, error } = await supabase.from('iterations').insert({
@@ -503,7 +513,7 @@ export async function listAnswers(iterationId) {
 }
 
 export async function saveAnswer(iterationId, ritualId, answer) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const q = answer.trim()
     ? supabase.from('session_answers').upsert({ iteration_id: iterationId, ritual_id: ritualId, user_id: user.id, answer: answer.trim(), answered_at: new Date().toISOString(), via: null }, { onConflict: 'iteration_id,ritual_id,user_id' })
     : supabase.from('session_answers').delete().eq('iteration_id', iterationId).eq('ritual_id', ritualId).eq('user_id', user.id);
@@ -518,7 +528,7 @@ export async function saveAnswer(iterationId, ritualId, answer) {
 export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
   const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
   if (e1) throw new Error(e1.message);
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const now = new Date().toISOString();
   const name = user.user_metadata?.display_name ?? user.email;
   const asked = [...new Set(invited.filter((u) => u && u !== item.owner_id))];
@@ -572,7 +582,7 @@ export async function liveSet(id, current, blocks = null, end = false) {
 
 /** Joining marks you in the room (late, after the first minutes). */
 export async function joinLive(id, late) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('session_people')
     .upsert({ iteration_id: id, user_id: user.id, status: late ? 'late' : 'present' }, { onConflict: 'iteration_id,user_id', ignoreDuplicates: true });
   if (error) throw error;
@@ -584,7 +594,7 @@ export async function setRoomStatus(id, userId, status) {
 }
 
 export async function rateSession(id, rating, comment) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('session_ratings')
     .upsert({ iteration_id: id, user_id: user.id, rating, comment: comment?.trim() || null, rated_at: new Date().toISOString() }, { onConflict: 'iteration_id,user_id' });
   if (error) throw error;
@@ -680,7 +690,8 @@ export async function deleteSystemCategory(id) {
  */
 export async function listBehaviors(orgId) {
   // R4: the database moves the featured behavior on the organization's cadence.
-  try { await supabase.rpc('maybe_advance_weekly', { p_org: orgId }); } catch { /* not migrated yet */ }
+  // Not awaited: it changes the organization's row, not the behaviors read below.
+  Promise.resolve(supabase.rpc('maybe_advance_weekly', { p_org: orgId })).catch(() => { /* not migrated yet */ });
   const { data, error } = await supabase
     .from('behaviors')
     .select(`
@@ -810,7 +821,7 @@ export async function setSessionRituals(orgId, sessionId, wanted) {
   const present = new Set((have ?? []).map((h) => h.ritual_id));
   const add = wanted.filter((w) => !present.has(w.ritualId));
   if (!add.length) return;
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error: insErr } = await supabase.from('iterations').insert(add.map((w) => ({
     org_id: orgId, ritual_id: w.ritualId, parent_id: sessionId, behavior_ids: w.behaviorIds,
     run_seconds: w.runSeconds ?? null,
@@ -870,7 +881,7 @@ export async function unapplyRitual(behaviorId, ritualId) {
 export async function recordIteration(orgId, { ritualId = null, systemId = null, teamId = null, behaviorIds = [], heldAt, notes, files = [], isDraft = false, runSeconds = null, runBy = null, runByName = null, parentId = null, rhythmId = null, scheduledFor = null, practiced = null }) {
   if (!!ritualId === !!systemId) throw new Error('A session runs one ritual or one system.');
   // A ritual with no behaviors (a seeded invite or RSVP) can be run with none.
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { data: it, error } = await supabase.from('iterations').insert({
     org_id: orgId, ritual_id: ritualId, system_category_id: systemId, team_id: teamId,
     behavior_ids: behaviorIds,
@@ -901,15 +912,27 @@ export async function recordIteration(orgId, { ritualId = null, systemId = null,
  * are looked up in one extra query and attached, which the local backend has
  * always done; hosted mode was missing them.
  */
-async function attachBehaviors(rows, orgId, full = false) {
+async function behaviorMap(rows, full = false, known = null) {
   const ids = [...new Set(rows.flatMap((r) => r.behavior_ids ?? []))];
-  if (!ids.length) return rows.map((r) => ({ ...r, behaviors: [] }));
+  if (!ids.length) return {};
+  // Behaviors the caller already has need no second trip.
+  if (known && !full) {
+    const have = Object.fromEntries(known.map((b) => [b.id, b]));
+    if (ids.every((id) => have[id])) return have;
+  }
   const { data, error } = await supabase
     .from('behaviors')
     .select(full ? 'id, number, title, description, category' : 'id, number, title')
     .in('id', ids);
   if (error) throw error;
-  const byId = Object.fromEntries(data.map((b) => [b.id, b]));
+  return Object.fromEntries(data.map((b) => [b.id, b]));
+}
+
+async function attachBehaviors(rows, orgId, full = false, known = null) {
+  return applyBehaviors(rows, await behaviorMap(rows, full, known));
+}
+
+function applyBehaviors(rows, byId) {
   return rows.map((r) => ({
     ...r,
     behaviors: (r.behavior_ids ?? []).map((id) => byId[id]).filter(Boolean).sort((a, b) => a.number - b.number)
@@ -920,7 +943,7 @@ const ITERATION_SELECT =
   '*, rituals ( id, name, cadence, owner, description, practice, applies_to_all ), ' +
   'system_categories ( id, name ), iteration_attachments ( * )';
 
-export async function listIterations(orgId, { behaviorId, ritualId, systemId, days } = {}) {
+export async function listIterations(orgId, { behaviorId, ritualId, systemId, days, behaviors = null } = {}) {
   let q = supabase
     .from('iterations')
     .select(ITERATION_SELECT)
@@ -935,8 +958,10 @@ export async function listIterations(orgId, { behaviorId, ritualId, systemId, da
   const rows = data.map((it) => ({
     ...it, ritual: it.rituals, system: it.system_categories, attachments: it.iteration_attachments ?? []
   }));
-  await attachParents(rows);
-  return attachBehaviors(rows, orgId);
+  // Parents and behaviors are looked up together. `behaviors` may be a list, or
+  // a promise of one that is still loading.
+  const [, map] = await Promise.all([attachParents(rows), Promise.resolve(behaviors).then((known) => behaviorMap(rows, false, known).catch(() => ({})))]);
+  return applyBehaviors(rows, map);
 }
 
 /**
@@ -1054,7 +1079,7 @@ export async function listMeasureEntries(orgId) {
 }
 
 export async function recordMeasureEntry(orgId, { period, values }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('measure_entries').insert({
     org_id: orgId, period, values,
     recorded_by_name: user.user_metadata?.display_name ?? user.email
@@ -1258,7 +1283,7 @@ export async function setEmailOptOut(optOut) {
 
 /** Meeting emails (invites, RSVPs, check-ins, status, items owned, recaps): on unless turned off. */
 export async function getMyMeetingEmails() {
-  const { data } = await supabase.auth.getUser();
+  const data = { user: await localUser() };
   const { data: row } = await supabase.from('memberships').select('meeting_emails')
     .eq('user_id', data?.user?.id ?? '').maybeSingle();
   return row?.meeting_emails !== false;
@@ -1271,7 +1296,7 @@ export async function setMeetingEmails(on) {
 
 /** Emails asking for your answers to an async run, and its reminder: on unless turned off. */
 export async function getMyAsyncEmails() {
-  const { data } = await supabase.auth.getUser();
+  const data = { user: await localUser() };
   const { data: rows } = await supabase.from('memberships').select('async_emails')
     .eq('user_id', data?.user?.id ?? '').limit(1);
   return rows?.[0]?.async_emails !== false;
@@ -1284,7 +1309,7 @@ export async function setAsyncEmails(on) {
 
 /** Replying to an email to answer: on unless turned off. */
 export async function getMyEmailReplies() {
-  const { data } = await supabase.auth.getUser();
+  const data = { user: await localUser() };
   const { data: rows } = await supabase.from('memberships').select('email_replies')
     .eq('user_id', data?.user?.id ?? '').limit(1);
   return rows?.[0]?.email_replies !== false;
@@ -1308,7 +1333,7 @@ export const makeTeamCard = (teamId) => invokeFunction('rhythm-emails', { teamCa
 
 /** Personal reminders by email (due tomorrow, overdue, Friday codes and numbers): off unless turned on. */
 export async function getMyReminders() {
-  const { data } = await supabase.auth.getUser();
+  const data = { user: await localUser() };
   const { data: rows } = await supabase.from('memberships').select('reminders')
     .eq('user_id', data?.user?.id ?? '').limit(1);
   return rows?.[0]?.reminders === true;
@@ -1417,7 +1442,7 @@ export async function listRhythmSends(rhythmId) {
 }
 
 export async function getMyEmailOptOut() {
-  const { data } = await supabase.auth.getUser();
+  const data = { user: await localUser() };
   const { data: row } = await supabase.from('memberships').select('email_opt_out')
     .eq('user_id', data?.user?.id ?? '').maybeSingle();
   return !!row?.email_opt_out;
@@ -1630,7 +1655,7 @@ function storyTie({ behaviorId, tie, valueId, themeId }) {
  * {org_id}/{story_id}/, which is what the storage policies key on.
  */
 export async function createStory(orgId, { behaviorId, tie = null, valueId = null, themeId = null, body, authorName, files = [], isDraft = false, notifyTeam = false, from = null }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { data: story, error } = await supabase
     .from('stories')
     .insert({
@@ -1700,7 +1725,7 @@ export async function listRecognitions(orgId, { behaviorId } = {}) {
 }
 
 export async function createRecognition(orgId, { behaviorId, recipient, recipientUserId = null, title = null, body, authorName, files = [], isDraft = false, notifyTeam = false, from = null }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   if (recipientUserId && recipientUserId === user.id) throw new Error('Recognition goes to someone else.');
   const { data: rec, error } = await supabase.from('recognitions').insert({
     org_id: orgId,
@@ -1774,7 +1799,7 @@ export async function listPeople(orgId) {
  * name each time, so browsers and the CDN never show the old face.
  */
 export async function uploadMyAvatar(orgId, file) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const ext = (file.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
   const path = `${orgId}/${user.id}/avatar-${Date.now()}.${ext}`;
   const { error: upErr } = await supabase.storage
@@ -1791,7 +1816,7 @@ export async function uploadMyAvatar(orgId, file) {
 }
 
 export async function removeMyAvatar(orgId) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.rpc('set_my_avatar', { p_path: null });
   if (error) throw error;
   const { data: old } = await supabase.storage.from('avatars').list(`${orgId}/${user.id}`);
@@ -1828,7 +1853,7 @@ export async function createTeam(orgId, name, { purpose = null, isPrivate = fals
     throw error;
   }
   if (join) {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await localUser();
     const { data: me } = await supabase.from('memberships').select('user_id').eq('org_id', orgId).eq('user_id', user.id).maybeSingle();
     if (me) await addToTeam(orgId, data.id, user.id);
   }
@@ -1842,7 +1867,7 @@ export async function listJoinRequests(orgId) {
   return data ?? [];
 }
 export async function askToJoin(orgId, teamId) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('team_join_requests').upsert({ org_id: orgId, team_id: teamId, user_id: user.id }, { onConflict: 'team_id,user_id', ignoreDuplicates: true });
   if (error) throw error;
 }
@@ -1912,7 +1937,7 @@ const fileKind = (f) => (f.type?.startsWith('image/') ? 'image' : f.type?.starts
 export async function saveNotice(orgId, { id = null, teamId, title, body, pinned, addFiles = [], removeFileIds = [] }) {
   const clean = String(title ?? '').trim();
   if (!clean) throw new Error('Give the notice a title.');
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const row = { title: clean, body: body?.trim() || null };
   if (pinned !== undefined) row.pinned_at = pinned ? new Date().toISOString() : null;
   const q = id
@@ -1961,7 +1986,7 @@ export async function listNoticeReads(itemIds) {
 
 /** The notices you've read, for the count on your name badge. */
 export async function listMyNoticeReads() {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { data, error } = await supabase.from('notice_reads').select('item_id').eq('user_id', user.id);
   if (error) throw error;
   return (data ?? []).map((r) => r.item_id);
@@ -1969,7 +1994,7 @@ export async function listMyNoticeReads() {
 
 export async function markNoticesRead(itemIds) {
   if (!itemIds.length) return;
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('notice_reads')
     .upsert(itemIds.map((item_id) => ({ item_id, user_id: user.id })), { onConflict: 'item_id,user_id', ignoreDuplicates: true });
   if (error) throw error;
@@ -2172,7 +2197,7 @@ export async function deleteComment(id) {
 export async function grantAward(orgId, { awardTypeId, recipientUserId = null, teamId = null, citation, recipientName, files = [], isDraft = false, from = null }) {
   if (!!recipientUserId === !!teamId) throw new Error('An award goes to one person or one team.');
   if (!String(citation ?? '').trim()) throw new Error('Write the citation: what they did.');
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   if (recipientUserId === user.id) throw new Error('A Value award goes to someone else.');
   const { data, error } = await supabase.from('award_grants').insert({
     org_id: orgId, award_type_id: awardTypeId,
@@ -2208,20 +2233,22 @@ export const shareAwardByEmail = (id, recipients, note) =>
 /* ---------------------------------------------------------------- fluency */
 
 export async function listMyFluencyMarks(orgId) {
-  const { data, error } = await supabase
-    .from('fluency_marks').select('behavior_id, step, marked_at').eq('org_id', orgId);
+  // Having rated a behavior in any pulse round is a fluency step too. Both
+  // queries run together; the session is read locally.
+  const [{ data, error }, auth] = await Promise.all([
+    supabase.from('fluency_marks').select('behavior_id, step, marked_at').eq('org_id', orgId),
+    localUser()
+  ]);
   if (error) throw error;
-  // Having rated a behavior in any pulse round is a fluency step too.
-  const { data: auth } = await supabase.auth.getUser();
   const { data: rated } = await supabase.from('pulse_responses').select('behavior_id')
-    .eq('org_id', orgId).eq('user_id', auth?.user?.id ?? '');
+    .eq('org_id', orgId).eq('user_id', auth?.id ?? '');
   const ids = [...new Set((rated ?? []).map((r) => r.behavior_id))];
   return [...data, ...ids.map((behavior_id) => ({ behavior_id, step: 'rated' }))];
 }
 
 /** Reading steps are recorded once; a repeat is a quiet no-op. */
 export async function markFluency(orgId, behaviorId, step) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await localUser();
   const { error } = await supabase.from('fluency_marks')
     .upsert({ user_id: user.id, behavior_id: behaviorId, org_id: orgId, step },
       { onConflict: 'user_id,behavior_id,step', ignoreDuplicates: true });

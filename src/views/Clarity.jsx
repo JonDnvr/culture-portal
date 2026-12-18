@@ -19,7 +19,7 @@ export default function Clarity({ ctx }) {
   const { behaviors, values, systems, categories, rituals, openBehavior, org, term } = ctx;
   const badges = useBehaviorBadges(ctx);
   const [detail, setDetail] = useState(null);
-  useEffect(() => { ctx.refreshActivity(); }, []);
+  useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, []);
   const [value, setValue] = useState(ALL);
   const [system, setSystem] = useState(ALL);
   const [category, setCategory] = useState(ALL);

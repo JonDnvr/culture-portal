@@ -70,7 +70,7 @@ export default function Cadence({ ctx }) {
   const show = (t, o) => { setTab(t); setOnly(o); window.scrollTo(0, 0); };
   // Fluency rings and streaks read from recorded activity; opening Cadence,
   // or coming back to it, brings them up to date.
-  useEffect(() => { ctx.refreshActivity(); }, []);
+  useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, []);
   // The Practice switch, as Execute's works: off, Practice is This Week alone.
   const on = !!ctx.org.rhythms_enabled;
   const shown = on ? tab : 'week';

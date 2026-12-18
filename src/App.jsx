@@ -315,47 +315,77 @@ function App() {
       .catch((e) => setError(e.message));
   }, [session]);
 
+  // The first screen needs only what Home and the top bar show. Everything
+  // else loads right after it paints, in groups; a group is fetched once and
+  // kept, and screens that need one early call ctx.ensure(name).
+  const groupsRef = useRef({ org: null, loaded: new Set(), pending: new Map() });
+  const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
+  const GROUPS = {
+    // Awards: the types and what has been given.
+    awards: async (o) => { const [awardTypes, grants] = await Promise.all([soft(listAwardTypes(o.id), []), soft(listAwardGrants(o.id, WITH_DRAFTS), [])]); return (d) => ({ ...d, awardTypes, grants: published(grants), drafts: { ...d.drafts, grants: drafts(grants) } }); },
+    // What the badges and fluency rings are made of.
+    activity: async (o) => {
+      const [recognitions, stories, fluencyMarks, adopted] = await Promise.all([soft(listRecognitions(o.id, WITH_DRAFTS), []), soft(listStories(o.id, WITH_DRAFTS), []), soft(listMyFluencyMarks(o.id), []), soft(listAdoptedProposals(o.id), [])]);
+      return (d) => ({ ...d, activity: { ...d.activity, recognitions: published(recognitions), stories: published(stories), fluencyMarks, adopted }, drafts: { ...d.drafts, recognitions: drafts(recognitions), stories: drafts(stories) } });
+    },
+    // Execute: themes and rocks, measures, saved list filters.
+    strategy: async (o) => { const [strategy, measures, ritualFilters] = await Promise.all([soft(listStrategy(o.id), EMPTY_STRATEGY), soft(listMeasures(o.id), []), soft(listRitualFilters(o.id), [])]); return (d) => ({ ...d, strategy, measures, ritualFilters }); },
+    rhythms: async (o) => { const rhythms = o.rhythms_enabled ? await soft(listRhythms(o.id), []) : []; return (d) => ({ ...d, rhythms }); },
+    counts: async (o) => { const counts = await soft(listRecordCounts(o.id), {}); return (d) => ({ ...d, counts }); },
+    // Only the Awards wall draws on how spread out the pulse was.
+    spread: async (o) => { const pulseSpread = await soft(getPulseSpreadByRound(o.id), []); return (d) => ({ ...d, activity: { ...d.activity, pulseSpread } }); }
+  };
+  const ensure = useCallback((name, force = false) => {
+    const g = groupsRef.current;
+    if (!org || g.org !== org.id) return Promise.resolve();
+    if (!force && g.loaded.has(name)) return Promise.resolve();
+    if (g.pending.has(name)) return g.pending.get(name);
+    const p = GROUPS[name](org).then((apply) => { if (groupsRef.current.org === org.id) { g.loaded.add(name); setData((d) => d && apply(d)); } })
+      .finally(() => g.pending.delete(name));
+    g.pending.set(name, p);
+    return p;
+  }, [org]);
+
   const load = useCallback(async () => {
     if (!org) return;
     try {
-      // Anything added in R1 falls back to empty rather than failing the page,
-      // so the site still loads if it is deployed a moment before the database
-      // migration has run.
-      const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
-      const [values, systems, behaviors, rituals, categories,
-        people, teams, awardTypes, grants,
-        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads, adopted, counts] = await Promise.all([
-        listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
+      const g = groupsRef.current;
+      const first = g.org !== org.id;
+      if (first) { g.org = org.id; g.loaded = new Set(); g.pending = new Map(); }
+      // Tier 1: what Home and the top bar show. Behaviors and iterations load
+      // together (the runs reuse the behaviors instead of asking again).
+      const bp = listBehaviors(org.id);
+      const [values, systems, behaviors, rituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
+        listValues(org.id), listSystemCategories(org.id), bp,
         listRituals(org.id), listCategories(),
-        soft(listPeople(org.id), []), soft(listTeams(org.id), []),
-        soft(listAwardTypes(org.id), []), soft(listAwardGrants(org.id, WITH_DRAFTS), []),
-        soft(listIterations(org.id, WITH_DRAFTS), []), soft(listRecognitions(org.id, WITH_DRAFTS), []),
-        soft(listStories(org.id, WITH_DRAFTS), []),
-        soft(listMyFluencyMarks(org.id), []),
-        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
-        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), []),
-        soft(listRitualFilters(org.id), []),
-        org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
-        soft(listTeamMembers(org.id), []),
-        soft(listMyNoticeReads(), []),
-        soft(listAdoptedProposals(org.id), []),
-        soft(listRecordCounts(org.id), {})
+        soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
+        soft(listItems(org.id), []),
+        soft(listIterations(org.id, { ...WITH_DRAFTS, behaviors: bp.catch(() => null) }), []),
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), [])
       ]);
-      setData({
-        counts, values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
-        // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
-        teams: teams.filter((t) => !t.archived), allTeams: teams,
-        // Archived systems and rituals stay in the record; pickers and lists use the active ones.
-        allSystems: systems, systems: systems.filter((x) => !x.archived),
-        allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
-        grants: published(grants),
-        activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
-          fluencyMarks, pulseStatus, pulseSpread, adopted },
-        drafts: { iterations: drafts(iterations), recognitions: drafts(recognitions), stories: drafts(stories), grants: drafts(grants) }
+      setData((d) => {
+        const keep = first || !d ? null : d;
+        return {
+          // The later groups start empty on a first load, and keep what they held on a reload.
+          counts: keep?.counts ?? {}, awardTypes: keep?.awardTypes ?? [], strategy: keep?.strategy ?? EMPTY_STRATEGY, measures: keep?.measures ?? [],
+          ritualFilters: keep?.ritualFilters ?? [], rhythms: keep?.rhythms ?? [],
+          values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, items,
+          // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
+          teams: teams.filter((t) => !t.archived), allTeams: teams,
+          // Archived systems and rituals stay in the record; pickers and lists use the active ones.
+          allSystems: systems, systems: systems.filter((x) => !x.archived),
+          allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
+          grants: keep?.grants ?? [],
+          activity: { iterations: published(iterations), recognitions: keep?.activity.recognitions ?? [], stories: keep?.activity.stories ?? [],
+            fluencyMarks: keep?.activity.fluencyMarks ?? [], pulseStatus, pulseSpread: keep?.activity.pulseSpread ?? [], adopted: keep?.activity.adopted ?? [] },
+          drafts: { iterations: drafts(iterations), recognitions: keep?.drafts.recognitions ?? [], stories: keep?.drafts.stories ?? [], grants: keep?.drafts.grants ?? [] }
+        };
       });
+      // Tier 2, once Home is up: the groups a reload already had are fetched again; a first load fetches all but the Awards wall's.
+      const names = first ? ['activity', 'strategy', 'awards', 'rhythms', 'counts'] : [...g.loaded];
+      names.forEach((n) => ensure(n, true));
     } catch (e) { setError(e.message); }
-  }, [org]);
+  }, [org, ensure]);
 
   useEffect(() => { load(); }, [load]);
   // A session going live, opening, ending or closing anywhere in the org shows
@@ -390,15 +420,21 @@ function App() {
    * content. Pages that show rings call it when they open, so a practice read
    * or recorded elsewhere shows up when you come back.
    */
-  const refreshActivity = useCallback(async () => {
+  const lastActivity = useRef(0);
+  const refreshActivity = useCallback(async (opts = {}) => {
     if (!org) return;
-    const soft = (p, fallback) => p.catch(() => fallback);
+    // A screen just opening asks with ifStale and skips when the data is under a minute old.
+    // Anything that changed something asks with no argument and always refetches.
+    if (opts?.ifStale && Date.now() - lastActivity.current < 60000) return;
+    lastActivity.current = Date.now();
+    const soft2 = (p, fallback) => p.catch(() => fallback);
+    const g = groupsRef.current;
     const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants, adopted] = await Promise.all([
-      soft(listIterations(org.id, WITH_DRAFTS), null), soft(listRecognitions(org.id, WITH_DRAFTS), null),
-      soft(listStories(org.id, WITH_DRAFTS), null),
-      soft(listMyFluencyMarks(org.id), null), soft(getPulseStatus(org.id), null),
-      soft(getPulseSpreadByRound(org.id), null), soft(listAwardGrants(org.id, WITH_DRAFTS), null),
-      soft(listAdoptedProposals(org.id), null)
+      soft2(listIterations(org.id, WITH_DRAFTS), null), soft2(listRecognitions(org.id, WITH_DRAFTS), null),
+      soft2(listStories(org.id, WITH_DRAFTS), null),
+      soft2(listMyFluencyMarks(org.id), null), soft2(getPulseStatus(org.id), null),
+      g.loaded.has('spread') ? soft2(getPulseSpreadByRound(org.id), null) : null, soft2(listAwardGrants(org.id, WITH_DRAFTS), null),
+      soft2(listAdoptedProposals(org.id), null)
     ]);
     // Anything that failed to load keeps what was there before.
     const pick = (rows, split, before) => (rows ? split(rows) : before);
@@ -480,7 +516,7 @@ function App() {
       : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
         : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, ...data, reload: load, refreshActivity, term, backLabel,
+    org, role, isSuper, ...data, reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);

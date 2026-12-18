@@ -34,6 +34,8 @@ export default function TrophyWall({ ctx }) {
   const { org, teams, myTeamId, canLead } = ctx;
   const team = teams.find((t) => t.id === myTeamId);
   const [scope, setScope] = useState('me');
+  // How spread out the pulse was is only needed here.
+  useEffect(() => { ctx.ensure?.('spread'); }, []);
   const [modal, setModal] = useState(null);
   const toast = useToast();
 
