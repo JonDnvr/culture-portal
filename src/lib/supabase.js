@@ -2084,6 +2084,32 @@ export async function setFollow(kind, id, on) {
   if (error) throw new Error(/cannot|policy|permission/i.test(error.message) ? "You can't follow that." : error.message);
 }
 
+const friendly = (error, no) => new Error(/cannot|policy|permission|row-level/i.test(error.message) ? no : error.message);
+
+/** A proposal on a record: a way to solve an issue. Anyone in the org, any time. */
+export async function addProposal(orgId, kind, recordId, body, type = 'solution') {
+  const { error } = await supabase.from('proposals').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), type });
+  if (error) throw friendly(error, "You can't propose on that.");
+}
+
+/** Support or Concern (with what would change your mind); null takes the vote back. */
+export async function voteProposal(id, vote, changeMind = null) {
+  const { error } = await supabase.rpc('vote_proposal', { p_id: id, p_vote: vote ?? null, p_change_mind: changeMind });
+  if (error) throw friendly(error, "You can't vote on that.");
+}
+
+export async function withdrawProposal(id) {
+  const { error } = await supabase.rpc('withdraw_proposal', { p_id: id });
+  if (error) throw error;
+}
+
+/** Choose a proposal: the Decision, an optional commitment for its proposer, the issue Solved. */
+export async function chooseProposal(id, { comment = null, commitTitle = null, commitDue = null } = {}) {
+  const { data, error } = await supabase.rpc('choose_proposal', { p_id: id, p_comment: comment, p_commit_title: commitTitle, p_commit_due: commitDue });
+  if (error) throw friendly(error, 'Only the owner can choose.');
+  return data;
+}
+
 export async function editComment(id, body) {
   const { error } = await supabase.from('record_comments').update({ body: body.trim() }).eq('id', id);
   if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? 'Only whoever wrote it can change it.' : error.message);

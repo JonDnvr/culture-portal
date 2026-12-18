@@ -1654,3 +1654,23 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadreply{border-top:1px solid var(--line);padding-top:8px;margin:4px 0}
 .threadfeed{position:relative}
 .threadev{padding:5px 0 5px 4px;line-height:1.45}
+.threadmode{padding:2px 0 4px}
+.threadprops{margin-top:22px}
+.threaddecided{border:1px solid var(--ok);border-radius:6px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
+.threadprop{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.threadprop.not_chosen,.threadprop.withdrawn{opacity:.7}
+.threadprop.chosen{background:color-mix(in srgb,var(--ok) 6%,transparent)}
+.threadvotes{display:flex;flex-direction:column;gap:6px;flex:0 0 76px}
+.threadvote{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:52px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink-soft);font-family:"Archivo";font-size:11.5px;cursor:pointer}
+.threadvote b{font-size:16px;color:var(--ink);line-height:1.1}
+.threadvote:hover:not(:disabled){border-color:var(--accent)}
+.threadvote:disabled{cursor:default}
+.threadvote[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
+.threadvote.concern[aria-pressed="true"]{border-color:var(--flag);color:var(--flag)}
+.threadpropbody{flex:1;min-width:0}
+.threadpropmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.threadsplit{display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--line);margin:9px 0 4px;max-width:240px}
+.threadsplit i{background:var(--ok)}
+.threadsplit s{background:var(--flag)}
+.threadchoose{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:10px 12px;margin-top:8px}
+.threadchoose textarea{width:100%;margin:4px 0 8px}

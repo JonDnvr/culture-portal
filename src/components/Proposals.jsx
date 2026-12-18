@@ -1,0 +1,137 @@
+import React, { useState } from 'react';
+import { voteProposal, withdrawProposal, chooseProposal } from '../lib/api.js';
+import { Tag, useToast } from './ui.jsx';
+import { viaWord } from './Activity.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
+
+/**
+ * Proposals on an issue (R10.7 phase 2). Anyone can propose, any time. Votes are
+ * Support or Concern. Counts stay hidden until you vote (the owner always sees
+ * them), and who voted which way is never shown. The owner chooses one: that
+ * makes the Decision, an optional commitment, and solves the issue.
+ */
+
+const openItem = (id) => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
+
+export function Proposals({ ctx, rec, reload, onChosen = null }) {
+  const toast = useToast();
+  const [concern, setConcern] = useState(null);
+  const [choosing, setChoosing] = useState(null);
+  const [past, setPast] = useState(false);
+  const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
+  if (!list.length) return null;
+  const live = list.filter((p) => p.state === 'open');
+  const closed = list.filter((p) => p.state !== 'open');
+  const chosen = list.find((p) => p.state === 'chosen');
+  const topSupport = Math.max(0, ...live.map((p) => p.totals?.support ?? 0));
+
+  async function vote(p, v, text = null) {
+    try { await voteProposal(p.id, p.mine === v ? null : v, text); setConcern(null); reload(); } catch (e) { toast(e.message); }
+  }
+  async function withdraw(p) {
+    if (!window.confirm('Withdraw this proposal?')) return;
+    try { await withdrawProposal(p.id); reload(); } catch (e) { toast(e.message); }
+  }
+
+  const card = (p) => {
+    const t = p.totals;
+    const isOpen = p.state === 'open';
+    return (
+      <div key={p.id} className={`threadprop ${p.state}`} id={`proposal-${p.id}`}>
+        <div className="threadvotes">
+          <button type="button" className="threadvote" aria-pressed={p.mine === 'support'} disabled={!isOpen} onClick={() => vote(p, 'support')} title="Support this proposal">
+            <b>{t ? t.support : '·'}</b>Support
+          </button>
+          <button type="button" className="threadvote concern" aria-pressed={p.mine === 'concern'} disabled={!isOpen}
+            onClick={() => (p.mine === 'concern' ? vote(p, 'concern') : setConcern({ id: p.id, text: p.change_mind ?? '' }))} title="Raise a concern">
+            <b>{t ? t.concern : '·'}</b>Concern
+          </button>
+        </div>
+        <div className="threadpropbody">
+          <div className="meta threadpropmeta">
+            <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
+            {p.state === 'chosen' && <Tag type="ritual">Chosen</Tag>}
+            {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
+            {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
+            {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
+          </div>
+          <div className="shellcommentbody">{p.body}</div>
+          {t && (t.support + t.concern > 0) && (
+            <div className="threadsplit" aria-hidden="true"><i style={{ width: `${(100 * t.support) / (t.support + t.concern)}%` }} /><s style={{ width: `${(100 * t.concern) / (t.support + t.concern)}%` }} /></div>
+          )}
+          {isOpen && !t && <div className="meta">Vote to see where it stands.</div>}
+          {p.state === 'chosen' && p.chosen_comment && <div className="meta">Why: {p.chosen_comment}</div>}
+          {concern?.id === p.id && (
+            <div className="threadreply">
+              <textarea rows={2} autoFocus value={concern.text} onChange={(e) => setConcern({ ...concern, text: e.target.value })} aria-label="What would change your mind?" placeholder="What would change your mind? (optional)" />
+              <div className="btnrow">
+                <button className="btn small" onClick={() => vote(p, 'concern', concern.text)}>Raise the concern</button>
+                <button className="btn ghost small" onClick={() => setConcern(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+          {p.mine === 'concern' && p.change_mind && concern?.id !== p.id && <div className="meta">Your concern: {p.change_mind}</div>}
+          {isOpen && (
+            <div className="threadrow">
+              {rec.can_choose && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : { id: p.id, comment: '', commit: false, title: '', due: '' })}>Choose this one</button>}
+              {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}>Withdraw</button>}
+            </div>
+          )}
+          {choosing?.id === p.id && chooseForm(p)}
+        </div>
+      </div>
+    );
+  };
+
+  function chooseForm(p) {
+    const top = (p.totals?.support ?? 0) >= topSupport;
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    async function go() {
+      if (!top && !choosing.comment.trim()) return toast('Say why you chose this one: it is not the most supported.');
+      if (choosing.commit && (!choosing.title.trim() || !choosing.due)) return toast('Give the commitment a title and a date.');
+      try {
+        await chooseProposal(p.id, { comment: choosing.comment, commitTitle: choosing.commit ? choosing.title : null, commitDue: choosing.commit ? choosing.due : null });
+        toast('Chosen. The Decision is added.');
+        reload();
+        onChosen?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        <label className="fl" htmlFor={`why-${p.id}`}>{top ? 'A comment, optional' : 'Why this one? Required: it is not the most supported'}</label>
+        <textarea id={`why-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was chosen, with this." />
+        <label className="checkoption"><input type="checkbox" checked={choosing.commit} onChange={(e) => set({ commit: e.target.checked })} /><span>Add a commitment for {p.name ?? 'them'} to put it in place</span></label>
+        {choosing.commit && (
+          <div className="tworow">
+            <input type="text" className="field" placeholder="What they will do" value={choosing.title} onChange={(e) => set({ title: e.target.value })} />
+            <input type="date" className="field" value={choosing.due} onChange={(e) => set({ due: e.target.value })} aria-label="Due" />
+          </div>
+        )}
+        <p className="meta">This creates a Decision, “{p.short}”{choosing.commit ? `, and a commitment for ${p.name ?? 'them'}${choosing.due ? ` due ${fmtDay(choosing.due)}` : ''}` : ''}. The issue becomes Solved and the other proposals become Not chosen.</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Choose it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <section className="shellpart threadprops" id={`proposals-${rec.id}`}>
+      <h4 className="recaphead">Proposals <span className="meta">({list.filter((p) => p.state !== 'withdrawn').length})</span></h4>
+      {chosen && (
+        <div className="threaddecided" role="status">
+          <b>Decided:</b> {chosen.short}
+          {chosen.result_id && <> · <button type="button" className="xlink" onClick={() => openItem(chosen.result_id)}>Open the Decision</button></>}
+        </div>
+      )}
+      {live.map(card)}
+      {closed.length > 0 && (
+        <>
+          <button type="button" className="xlink" aria-expanded={past} onClick={() => setPast(!past)}>{past ? 'Hide closed proposals ▴' : `Show ${closed.length} closed ${closed.length === 1 ? 'proposal' : 'proposals'} ▾`}</button>
+          {past && closed.map(card)}
+        </>
+      )}
+    </section>
+  );
+}

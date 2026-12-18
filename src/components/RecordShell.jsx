@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { getRecord, recordsTied } from '../lib/api.js';
 import { Tag, Avatar, findPerson, ItemHead, BNum } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
-import { Activity, SocialBar, STATUS } from './Activity.jsx';
+import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
+import { Proposals } from './Proposals.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 
@@ -72,7 +73,7 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         actions={actions} />
       {rec && people && <People ctx={ctx} rec={rec} />}
       {rec && <Ties ctx={ctx} rec={rec} />}
-      {rec && <SocialBar rec={rec} reload={reload} />}
+      {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
       <div className="shellbody">{children}</div>
       {rec && <RecordParts ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated} />}
     </article>
@@ -138,11 +139,12 @@ export function Ties({ ctx, rec, only = null }) {
 }
 
 /** Related, Activity and Ask Miles: below every record's body, page or dialog. */
-export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, onGone = null }) {
+export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, onGone = null, onChosen = null }) {
   return (
     <>
+      <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={onChosen} />
       <Related ctx={ctx} rec={rec} extra={extraRelated} />
-      <Activity ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} onGone={onGone} />
+      <Activity ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} onGone={onGone} canPropose={canProposeOn(ctx, rec)} />
       <AskMiles ctx={ctx} rec={rec} />
     </>
   );

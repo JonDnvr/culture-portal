@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addComment, editComment, deleteComment, react, setFollow } from '../lib/api.js';
+import { addComment, addProposal, editComment, deleteComment, react, setFollow } from '../lib/api.js';
 import { Avatar, findPerson, useToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
@@ -14,6 +14,13 @@ export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', r
 const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
+
+/** An open issue takes proposals; other records are comment-only for now. */
+export function canProposeOn(ctx, rec) {
+  if (rec.kind !== 'item') return false;
+  const it = (ctx.items ?? []).find((x) => x.id === rec.id);
+  return it?.kind === 'issue' && it.state === 'open';
+}
 
 const REACTIONS = [
   { k: 'agree', label: 'Agree', color: '#3F6E8C', path: 'M5 12.5l4.5 4.5L19 7.5' },
@@ -59,19 +66,20 @@ function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
-export function SocialBar({ rec, reload }) {
+export function SocialBar({ rec, reload, canPropose = false }) {
   const toast = useToast();
   const [who, setWho] = useState(false);
   const sum = rec.rx ?? {};
   const n = (rec.comments ?? []).length;
   const followers = rec.followers ?? [];
+  const props = (rec.proposals ?? []).filter((x) => x.state !== 'withdrawn').length;
   const tell = (action) => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind: rec.kind, id: rec.id, action } }));
   async function follow() {
     try { await setFollow(rec.kind, rec.id, !rec.following); reload(); } catch (e) { toast(e.message); }
   }
   return (
     <div className="threadtop">
-      {(sum.total > 0 || n > 0 || followers.length > 0) && (
+      {(sum.total > 0 || n > 0 || props > 0 || followers.length > 0) && (
         <div className="threadsocial">
           {sum.total > 0 && (
             <span className="threadwhowrap">
@@ -88,12 +96,14 @@ export function SocialBar({ rec, reload }) {
             </span>
           )}
           {n > 0 && <button type="button" className="threadlink" onClick={() => tell('comments')}>{n} {n === 1 ? 'comment' : 'comments'}</button>}
+          {props > 0 && <button type="button" className="threadlink" onClick={() => document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}>{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
           {followers.length > 0 && <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}>{followers.length} following</span>}
         </div>
       )}
       <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
         <ReactButton rec={rec} sum={sum} reload={reload} bar />
         <button type="button" className="threadact" onClick={() => tell('compose')}>Comment</button>
+        {canPropose && <button type="button" className="threadact" onClick={() => tell('propose')}>Propose</button>}
         <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}>{rec.following ? 'Following' : 'Follow'}</button>
       </div>
     </div>
@@ -130,7 +140,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
 }
 
 /** Comments, replies and history on one record, with the composer on top. */
-export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null }) {
+export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null, canPropose = false }) {
   const toast = useToast();
   const [filter, setFilter] = useState('all');
   const [order, setOrder] = useState('new');
@@ -138,13 +148,16 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(null);
   const [reply, setReply] = useState(null);
+  const [mode, setMode] = useState('comment');
   const box = useRef(null);
 
   useEffect(() => {
     const on = (ev) => {
       if (ev.detail?.kind !== rec.kind || ev.detail?.id !== rec.id) return;
       if (ev.detail.action === 'comments') setFilter('comments');
-      if (ev.detail.action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
+      if (ev.detail.action === 'propose') setMode('propose');
+      if (ev.detail.action === 'compose') setMode('comment');
+      if (ev.detail.action === 'compose' || ev.detail.action === 'propose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };
     window.addEventListener('cp-thread', on);
     return () => window.removeEventListener('cp-thread', on);
@@ -163,7 +176,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     if (!body.trim()) return;
     setBusy(true);
     try {
-      await addComment(ctx.org.id, rec.kind, rec.id, body, parentId);
+      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body);
+      else await addComment(ctx.org.id, rec.kind, rec.id, body, parentId);
       if (parentId) setReply(null); else setText('');
       reload();
     } catch (e) { toast(e.message); }
@@ -234,11 +248,20 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       <div className="threadc compose">
         <Avatar person={me} name={me?.display_name ?? personName(ctx, ctx.userId)} size={32} />
         <div className="threadcompose">
-          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" aria-label="Add a comment"
+          {canPropose && (
+            <div className="threadmode">
+              <div className="seg small" role="group" aria-label="Post as">
+                <button type="button" aria-pressed={mode === 'comment'} onClick={() => setMode('comment')}>Comment</button>
+                <button type="button" aria-pressed={mode === 'propose'} onClick={() => setMode('propose')}>Propose a solution</button>
+              </div>
+            </div>
+          )}
+          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === 'propose' ? 'Propose a solution' : 'Add a comment'}
+            placeholder={mode === 'propose' ? 'How could this be solved?' : 'Add a comment'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
           <div className="btnrow">
-            <span className="meta">Everyone following this {word} hears by email, and can reply to answer.</span>
-            <button className="btn small" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : 'Comment'}</button>
+            <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email, and can reply to answer.`}</span>
+            <button className="btn small" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : mode === 'propose' ? 'Propose' : 'Comment'}</button>
           </div>
         </div>
       </div>

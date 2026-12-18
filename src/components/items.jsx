@@ -4,7 +4,7 @@ import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
-import { SocialBar } from './Activity.jsx';
+import { SocialBar, canProposeOn } from './Activity.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -370,8 +370,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && shared && <Ties ctx={away} rec={shared} />}
-      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} />}
-      {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} />}
+      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} />}
+      {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} onChosen={() => { onSaved?.(); onClose(); }} />}
     </Modal>
   );
 }
@@ -446,6 +446,8 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     team: e.to_val ? `moved it to ${(ctx.teams ?? []).find((t) => t.id === e.to_val)?.name ?? 'another team'}` : 'took it off its team',
     parent: e.to_val ? `tied it to ${(ctx.items ?? []).find((i) => i.id === e.to_val)?.title ?? 'another record'}` : 'untied it from what it sat under',
     behaviors: 'changed the behaviors practiced',
+    proposal: `proposed "${e.to_val ?? ''}"`,
+    proposal_chosen: `chose "${e.to_val ?? ''}"${e.note ? `: ${e.note}` : ''}`,
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
