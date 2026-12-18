@@ -902,7 +902,8 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
   const name = aboutName(org, item);
   const when = deadline(it.async_until);
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
-  const open = link(`async:${it.id}${rid ? `:${rid}` : ''}`);
+  // On an item the round lives on the item itself: its Proposals and Activity.
+  const open = it.about_item_id ? link(`item:${item.id}`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
   const mails = await Promise.all(people.map(async (p) => {
     const mine = p.user_id === item.owner_id;
     const replyTo = mine ? null : await replyAddress(it, org, p);
@@ -914,7 +915,7 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${intro}</p>` +
       `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : '<p><i>No description yet.</i></p>'}</div>` +
-      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words. Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
+      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a solution.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
       `<p>${button(mine && !reminder ? 'Open it' : 'Add my comments', open)}</p>`;
     const subject = mine && !reminder ? name : reminder ? `Still wanted: your comments on ${item.title}` : `Your comments by ${when}: ${item.title}`;
     return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
@@ -1247,7 +1248,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
   if (captureFor) {
     const { data: r } = await asUser.from('rhythms').select('*').eq('id', captureFor).maybeSingle();
     if (!r) return json({ error: "That rhythm isn't one you can see." }, 404);
@@ -1340,7 +1341,7 @@ Deno.serve(async (req) => {
     if (!list?.length) return json({ error: 'Add at least one email address.' }, 400);
     const { data: me } = await admin.from('memberships').select('display_name, email').eq('org_id', it.org_id).eq('user_id', user.id).maybeSingle();
     try {
-      const res = await asyncMails(it, org, { to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
+      const res = await asyncMails(it, org, { reminder: !!remind, to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
       if (preview) return json({ preview: true, mails: res.mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html })), optedOut: res.optedOut, missing: res.missing });
       await deliver(res.mails);
       await admin.from('iterations').update({ async_emailed_at: new Date().toISOString(), async_emailed: res.mails.length }).eq('id', it.id);

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal } from '../lib/api.js';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided } from '../lib/api.js';
 import { Tag, useToast } from './ui.jsx';
 import { viaWord } from './Activity.jsx';
+import { RoundStrip } from './Round.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 /**
@@ -19,12 +20,13 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [choosing, setChoosing] = useState(null);
   const [past, setPast] = useState(false);
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
-  if (!list.length) return null;
+  if (!list.length && !rec.round) return null;
   const live = list.filter((p) => p.state === 'open');
   const closed = list.filter((p) => p.state !== 'open');
   const chosen = list.find((p) => p.state === 'chosen');
   const topSupport = Math.max(0, ...live.map((p) => p.totals?.support ?? 0));
 
+  const write = () => { window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: rec.round.id, itemId: rec.id } })); onChosen?.(); };
   async function vote(p, v, text = null) {
     try { await voteProposal(p.id, p.mine === v ? null : v, text); setConcern(null); reload(); } catch (e) { toast(e.message); }
   }
@@ -90,7 +92,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       if (!top && !choosing.comment.trim()) return toast('Say why you chose this one: it is not the most supported.');
       if (choosing.commit && (!choosing.title.trim() || !choosing.due)) return toast('Give the commitment a title and a date.');
       try {
-        await chooseProposal(p.id, { comment: choosing.comment, commitTitle: choosing.commit ? choosing.title : null, commitDue: choosing.commit ? choosing.due : null });
+        const res = await chooseProposal(p.id, { comment: choosing.comment, commitTitle: choosing.commit ? choosing.title : null, commitDue: choosing.commit ? choosing.due : null });
+        // Everyone asked hears what was chosen, with the comment.
+        if (res?.run_id) await sendDecided(res.run_id).catch(() => null);
         toast('Chosen. The Decision is added.');
         reload();
         onChosen?.();
@@ -119,6 +123,10 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   return (
     <section className="shellpart threadprops" id={`proposals-${rec.id}`}>
       <h4 className="recaphead">Proposals <span className="meta">({list.filter((p) => p.state !== 'withdrawn').length})</span></h4>
+      <RoundStrip ctx={ctx} rec={rec} />
+      {rec.round && rec.can_choose && (
+        <p className="meta">Or <button type="button" className="xlink" onClick={write}>write the decision yourself</button>, without choosing a proposal.</p>
+      )}
       {chosen && (
         <div className="threaddecided" role="status">
           <b>Decided:</b> {chosen.short}

@@ -1674,3 +1674,12 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadsplit s{background:var(--flag)}
 .threadchoose{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:10px 12px;margin-top:8px}
 .threadchoose textarea{width:100%;margin:4px 0 8px}
+.threadround{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-family:"Archivo";font-size:13.5px;color:var(--ink-soft);margin:6px 0 10px}
+.threadround b{color:var(--ink)}
+.threadavatars{display:inline-flex;gap:3px}
+.threadavatars .out{opacity:.35}
+.threadmenuwrap{position:relative;display:inline-flex}
+.threadmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:30;min-width:280px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px}
+.threadmenu .meta{padding:4px 8px}
+.threadmenu button{text-align:left;background:none;border:0;border-radius:4px;padding:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.threadmenu button:hover{background:var(--paper)}

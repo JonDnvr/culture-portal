@@ -65,6 +65,7 @@ const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
+const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
 const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
@@ -86,13 +87,15 @@ function ShareHost({ ctx }) {
     const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
     const item = (e) => setOpen({ kind: 'item', ...e.detail });
     const decide = (e) => setOpen({ kind: 'decide-async', ...e.detail });
+    const write = (e) => setOpen({ kind: 'decide-write', ...e.detail });
+    window.addEventListener('cp-decide-write', write);
     window.addEventListener('cp-decide-async', decide);
     const recognize = (e) => setOpen({ kind: 'recognize', ...e.detail });
     window.addEventListener('cp-recognize', recognize);
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
-    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -103,6 +106,12 @@ function ShareHost({ ctx }) {
   }
   // A recognition Miles suggested from a transcript: the form, filled in, for you to finish and post.
   if (open.kind === 'recognize') return <Suspense fallback={null}><PostForm ctx={ctx} kind="recognition" seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} /></Suspense>;
+  if (open.kind === 'decide-write') {
+    const it = (ctx.activity?.iterations ?? []).find((x) => x.id === open.runId);
+    const item = (ctx.items ?? []).find((x) => x.id === open.itemId);
+    if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
+    return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
+  }
   if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
@@ -487,6 +496,9 @@ function App() {
       setDetail(null); setBehaviorId(id); setView('behavior'); window.scrollTo(0, 0);
     },
     openRecord: (kind, id) => {
+      // A Decide Async on an item lives on the item (R10.7): opening the run opens it.
+      const about = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
+      if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
       setHistory((h) => [...h, { view, behaviorId, detail }]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
     },
@@ -525,7 +537,11 @@ function App() {
     },
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
-    openLive: (id, at = null) => { setLiveId(id); setLiveAt(at); },
+    openLive: (id, at = null) => {
+      const about = (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
+      if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
+      setLiveId(id); setLiveAt(at);
+    },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
     openRhythm: (id, run = null) => {
       setHistory((h) => [...h, { view, behaviorId, detail }]);

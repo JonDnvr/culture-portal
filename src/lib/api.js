@@ -139,6 +139,7 @@ export const addComment = (...a) => impl.addComment(...a);
 export const editComment = (...a) => impl.editComment(...a);
 export const deleteComment = (...a) => impl.deleteComment(...a);
 export const react = (...a) => impl.react(...a);
+export const roundEdit = (...a) => impl.roundEdit(...a);
 export const addProposal = (...a) => impl.addProposal(...a);
 export const voteProposal = (...a) => impl.voteProposal(...a);
 export const withdrawProposal = (...a) => impl.withdrawProposal(...a);

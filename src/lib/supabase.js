@@ -547,6 +547,12 @@ export async function reopenDecide(iterationId, until) {
   if (error) throw new Error(error.message);
 }
 
+/** Ask more people, or move the date, on an item's open round. */
+export async function roundEdit(iterationId, { add = [], until = null } = {}) {
+  const { error } = await supabase.rpc('round_edit', { p_iteration: iterationId, p_add: add, p_until: until });
+  if (error) throw new Error(error.message);
+}
+
 export async function closeAsync(id) {
   const { error } = await supabase.rpc('close_async', { p_iteration: id });
   if (error) throw error;

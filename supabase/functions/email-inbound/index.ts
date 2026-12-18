@@ -898,6 +898,21 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
     await inbound(null, 'applied');
     return { status: 'applied', comment: body };
   }
+  // Input on an item's Decide Async lands on the item itself (R10.7): a comment,
+  // or, on an issue, a reply that starts "Propose:" is a proposal.
+  if (w.kind === 'async' && w.it?.about_item_id) {
+    const itemId = w.it.about_item_id;
+    const { data: about } = await admin.from('items').select('kind').eq('id', itemId).maybeSingle();
+    const pm = about?.kind === 'issue' ? body.match(/^\s*propos(?:e|al)\s*:\s*([\s\S]+)/i) : null;
+    const said = pm ? { proposal: pm[1].trim().slice(0, 8000) } : { comment: body.slice(0, 8000) };
+    if (preview) return { status: 'applied', ...said, on: { kind: 'item', id: itemId } };
+    const { error } = pm
+      ? await admin.from('proposals').insert({ org_id: tok.org_id, kind: 'item', record_id: itemId, user_id: tok.user_id, body: said.proposal, via: 'email' })
+      : await admin.from('record_comments').insert({ org_id: tok.org_id, kind: 'item', record_id: itemId, user_id: tok.user_id, body: said.comment, via: 'email' });
+    if (error) { await inbound(error.message, 'error'); throw error; }
+    await inbound(null, 'applied');
+    return { status: 'applied', ...said };
+  }
   const items = await myItems(tok.org_id, tok.user_id);
   const measures = await myMeasures(tok.org_id, tok.user_id);
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.

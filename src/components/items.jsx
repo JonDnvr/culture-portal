@@ -5,6 +5,7 @@ import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
 import { SocialBar, canProposeOn } from './Activity.jsx';
+import { RoundMenu } from './Round.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -191,7 +192,11 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
       footer={<>
         {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
-        {!isNew && !item.archived && isOpen(item) && item.kind !== 'measure' && (
+        {!isNew && shared?.round && (
+          <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
+            onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
+        )}
+        {!isNew && !shared?.round && !item.archived && isOpen(item) && item.kind !== 'measure' && (
           <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
             {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
