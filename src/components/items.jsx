@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, listItemEvents, undoEmailChange, listMilesEvents } from '../lib/api.js';
+import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
+import { SocialBar } from './Activity.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -114,7 +115,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   }));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [events, setEvents] = useState(null);
   // The parts every record shares: ties, related, comments, Ask Miles (R10.6).
   const [shared, reloadShared] = useSharedRecord('item', item?.id);
   // Going somewhere from the dialog (a tie, a related record, Miles) closes it first.
@@ -123,9 +123,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   const L = labels[f.kind];
 
-  const loadEvents = () => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); };
-  useEffect(loadEvents, []);
-  const [histOpen, setHistOpen] = useState(false);
 
   const themes = (strategy?.themes ?? []).filter((t) => t.active);
   const initiatives = (strategy?.initiatives ?? []).filter((i) => i.active);
@@ -373,26 +370,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && shared && <Ties ctx={away} rec={shared} />}
-      {!isNew && shared && (
-        <RecordParts ctx={away} rec={shared} reload={reloadShared} history={
-          <>
-            {events?.length > 0 && (() => {
-              // The latest change shows; the rest open on request.
-              const newest = [...events].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-              return (
-                <div className="history">
-                  <div className="fl">History</div>
-                  {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} onGone={() => { onSaved?.(null); onClose(); }} />)}
-                  {newest.length > 1 && (
-                    <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
-                      {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-          </>} />
-      )}
+      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} />}
+      {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} />}
     </Modal>
   );
 }
@@ -462,6 +441,11 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     title: `renamed it from "${e.from_val}"`,
     body: e.from_val != null ? <>edited the details · <button className="xlink" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} the earlier version</button></> : 'edited the details',
     archived: e.to_val === 'true' ? 'archived it' : 'unarchived it',
+    type: `changed the type from ${e.from_val || 'none'} to ${e.to_val || 'none'}`,
+    level: `changed who sees it from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
+    team: e.to_val ? `moved it to ${(ctx.teams ?? []).find((t) => t.id === e.to_val)?.name ?? 'another team'}` : 'took it off its team',
+    parent: e.to_val ? `tied it to ${(ctx.items ?? []).find((i) => i.id === e.to_val)?.title ?? 'another record'}` : 'untied it from what it sat under',
+    behaviors: 'changed the behaviors practiced',
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;

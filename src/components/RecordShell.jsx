@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { getRecord, recordsTied, addComment, editComment, deleteComment } from '../lib/api.js';
-import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
-import { HistoryLine, labelsFor, personName } from './items.jsx';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { getRecord, recordsTied } from '../lib/api.js';
+import { Tag, Avatar, findPerson, ItemHead, BNum } from './ui.jsx';
+import { labelsFor, personName } from './items.jsx';
+import { Activity, SocialBar, STATUS } from './Activity.jsx';
+import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 
 /**
@@ -14,17 +15,15 @@ import { setOnScreen } from '../lib/sessionScope.js';
  *   Ties     values, behaviors, theme, rock, team: each opens everything tied to it
  *   Body     the kind's own content
  *   Related  what led to it and what came from it
- *   Comments one thread, answerable by email reply
- *   History  who changed what, and through which channel
+ *   Activity one feed: comments, replies and history (who changed what, and
+ *            through which channel), composer on top; reactions and Follow above
  *   Ask Miles with this record in context
  *
  * The shared parts come from one get_record(kind, id), the same shape the
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award' };
-const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
-export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -33,7 +32,8 @@ const ASKS = {
   iteration: () => ['Draft the recap of this session.', 'What should we follow up on from this session?'],
   recognition: () => ['Turn this recognition into a story.', 'Which value does this show?'],
   award: () => ['Help me write the citation for this award.'],
-  story: () => ['Which behavior does this story show?', 'Who else should hear this story?']
+  story: () => ['Which behavior does this story show?', 'Who else should hear this story?'],
+  behavior: (r) => [`How could "${r.title}" be clearer?`, 'Where have we seen this in action?']
 };
 
 /** The record's shared parts, loaded once; reload after any change. */
@@ -72,13 +72,13 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         actions={actions} />
       {rec && people && <People ctx={ctx} rec={rec} />}
       {rec && <Ties ctx={ctx} rec={rec} />}
+      {rec && <SocialBar rec={rec} reload={reload} />}
       <div className="shellbody">{children}</div>
       {rec && <RecordParts ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated} />}
     </article>
   );
 }
 
-const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 function StatusChip({ rec, kind }) {
   if (!rec) return null;
   return (
@@ -137,13 +137,12 @@ export function Ties({ ctx, rec, only = null }) {
   );
 }
 
-/** Related, Comments, History and Ask Miles: below every record's body, page or dialog. */
-export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, history = null }) {
+/** Related, Activity and Ask Miles: below every record's body, page or dialog. */
+export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, onGone = null }) {
   return (
     <>
       <Related ctx={ctx} rec={rec} extra={extraRelated} />
-      <Comments ctx={ctx} rec={rec} reload={reload} />
-      {history ?? <History ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} />}
+      <Activity ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} onGone={onGone} />
       <AskMiles ctx={ctx} rec={rec} />
     </>
   );
@@ -171,100 +170,6 @@ function Related({ ctx, rec, extra }) {
       {from.length > 0 && <><div className="shelllabel">Led to it</div><div className="shellrels">{from.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {to.length > 0 && <><div className="shelllabel">Came from it</div><div className="shellrels">{to.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {extra}
-    </section>
-  );
-}
-
-/** One thread per record. Everyone on it hears by email and can answer by replying. */
-function Comments({ ctx, rec, reload }) {
-  const toast = useToast();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const list = rec.comments ?? [];
-  async function post() {
-    if (!text.trim()) return;
-    setBusy(true);
-    try { await addComment(ctx.org.id, rec.kind, rec.id, text); setText(''); reload(); } catch (e) { toast(e.message); }
-    setBusy(false);
-  }
-  async function save() {
-    try { await editComment(editing.id, editing.body); setEditing(null); reload(); } catch (e) { toast(e.message); }
-  }
-  async function drop(c) {
-    if (!window.confirm('Delete this comment?')) return;
-    try { await deleteComment(c.id); reload(); } catch (e) { toast(e.message); }
-  }
-  return (
-    <section className="shellpart">
-      <h4 className="recaphead">Comments{list.length ? ` (${list.length})` : ''}</h4>
-      {list.map((c) => (
-        <div key={c.id} className="shellcomment">
-          <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={24} />
-          <div className="grow">
-            <div className="meta">
-              <b>{c.name ?? personName(ctx, c.user_id) ?? 'Someone'}</b> · {fmtDayTime(c.at)}{c.via !== 'portal' ? ` · ${viaWord(c.via)}` : ''}{c.edited_at ? ' · edited' : ''}
-              {c.user_id === ctx.userId && editing?.id !== c.id && <> · <button type="button" className="xlink" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button></>}
-              {(c.user_id === ctx.userId || ctx.canEdit) && editing?.id !== c.id && <> · <button type="button" className="xlink" onClick={() => drop(c)}>Delete</button></>}
-            </div>
-            {editing?.id === c.id ? (
-              <>
-                <textarea rows={3} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} aria-label="Edit comment" />
-                <div className="btnrow"><button className="btn small" onClick={save}>Save</button><button className="btn ghost small" onClick={() => setEditing(null)}>Cancel</button></div>
-              </>
-            ) : <div className="shellcommentbody">{c.body}</div>}
-          </div>
-        </div>
-      ))}
-      <div className="shellcompose">
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" aria-label="Add a comment"
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
-        <div className="btnrow">
-          <button className="btn small" disabled={busy || !text.trim()} onClick={post}>{busy ? 'Posting…' : 'Comment'}</button>
-          <span className="meta">Its people hear by email and can reply to answer.</span>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const FIELD = {
-  created: () => 'created it',
-  body: () => 'edited the text', notes: () => 'edited the notes', citation: () => 'edited the citation',
-  title: (e) => `renamed it from "${e.from_val ?? ''}"`,
-  recipient: (e) => `changed who it recognizes from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
-  behavior_id: () => 'changed the behavior', tie: () => "changed what it's about", value_id: () => 'changed the value', theme_id: () => 'changed the theme',
-  is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'made it a draft'),
-  archived: (e) => (e.to_val === 'true' ? 'archived it' : 'unarchived it'),
-  status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
-  held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
-  award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'
-};
-
-/** Who changed what, and through which channel. Items keep Undo on Miles's changes. */
-function History({ ctx, rec, reload, onItemChanged }) {
-  const [all, setAll] = useState(false);
-  const [earlier, setEarlier] = useState(null);
-  const list = rec.history ?? [];
-  if (!list.length) return null;
-  const shown = all ? list : list.slice(0, 3);
-  return (
-    <section className="shellpart">
-      <h4 className="recaphead">History</h4>
-      {shown.map((e) => (rec.kind === 'item'
-        ? <HistoryLine key={e.id} ctx={ctx} e={{ ...e, kind: e.field, item_id: rec.id }} onUndone={() => { reload(); onItemChanged?.(); }} onGone={() => onItemChanged?.(null)} />
-        : (
-          <div key={e.id} className="meta histline">
-            {fmtDayTime(e.at)} · {e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e)} {viaWord(e.via)}
-            {e.from_val != null && ['body', 'notes', 'citation'].includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(earlier === e.id ? null : e.id)}>{earlier === e.id ? 'Hide' : 'See'} the earlier version</button></>}
-            {earlier === e.id && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
-          </div>
-        )))}
-      {list.length > 3 && (
-        <button type="button" className="xlink" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show only the latest ▴' : `Show ${list.length - 3} earlier ${list.length === 4 ? 'change' : 'changes'} ▾`}
-        </button>
-      )}
     </section>
   );
 }

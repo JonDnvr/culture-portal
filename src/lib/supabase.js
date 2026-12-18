@@ -2068,9 +2068,20 @@ export async function recordsTied(kind, id) {
   return data ?? [];
 }
 
-export async function addComment(orgId, kind, recordId, body) {
-  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim() });
+export async function addComment(orgId, kind, recordId, body, parentId = null) {
+  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), ...(parentId ? { parent_id: parentId } : {}) });
   if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? "You can't comment on that." : error.message);
+}
+
+/** Agree, Thanks or Insightful on a record, or on one comment of it. The same one again takes it back; null clears it. */
+export async function react(kind, id, commentId, reaction) {
+  const { error } = await supabase.rpc('react', { p_kind: kind, p_id: id, p_comment: commentId ?? null, p_reaction: reaction ?? null });
+  if (error) throw new Error(/cannot|policy|permission/i.test(error.message) ? "You can't react to that." : error.message);
+}
+
+export async function setFollow(kind, id, on) {
+  const { error } = await supabase.rpc('set_follow', { p_kind: kind, p_id: id, p_on: !!on });
+  if (error) throw new Error(/cannot|policy|permission/i.test(error.message) ? "You can't follow that." : error.message);
 }
 
 export async function editComment(id, body) {

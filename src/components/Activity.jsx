@@ -1,0 +1,253 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { addComment, editComment, deleteComment, react, setFollow } from '../lib/api.js';
+import { Avatar, findPerson, useToast } from './ui.jsx';
+import { HistoryLine, personName } from './items.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
+
+/**
+ * One Activity feed on every record (R10.7): comments, replies and history
+ * events together, newest first, with the composer on top. Reactions and Follow
+ * sit above it, in the social bar and the action bar.
+ */
+
+export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior' };
+const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
+export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
+export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
+
+const REACTIONS = [
+  { k: 'agree', label: 'Agree', color: '#3F6E8C', path: 'M5 12.5l4.5 4.5L19 7.5' },
+  { k: 'thanks', label: 'Thanks', color: '#C2412F', path: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' },
+  { k: 'insightful', label: 'Insightful', color: '#A87A16', path: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1' }
+];
+const RX = Object.fromEntries(REACTIONS.map((r) => [r.k, r]));
+
+function RxIcon({ r, size = 15 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={r.path} />
+    </svg>
+  );
+}
+
+/** The kinds of reaction a record has, as small coloured dots, and how many. */
+function RxStack({ sum }) {
+  const used = REACTIONS.filter((r) => sum?.[r.k] > 0);
+  return <span className="threadrx" aria-hidden="true">{used.map((r) => <i key={r.k} style={{ background: r.color }}><RxIcon r={r} size={10} /></i>)}</span>;
+}
+
+/** React: one click is Agree (or takes yours back); hover for Thanks and Insightful. */
+function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
+  const toast = useToast();
+  const mine = sum?.mine ?? null;
+  const go = async (k) => {
+    try { await react(rec.kind, rec.id, comment?.id ?? null, k); reload(); } catch (e) { toast(e.message); }
+  };
+  const r = mine ? RX[mine] : REACTIONS[0];
+  return (
+    <span className="threadrw">
+      <button type="button" className={bar ? 'threadact' : 'threadib'} aria-pressed={!!mine} onClick={() => go(mine ?? 'agree')}>
+        <RxIcon r={r} size={bar ? 18 : 15} /> {mine ? r.label : 'React'}
+      </button>
+      <span className="threadpick" role="group" aria-label="Pick a reaction">
+        {REACTIONS.map((x) => (
+          <button key={x.k} type="button" style={{ background: x.color }} aria-label={x.label} title={x.label} onClick={() => go(x.k)}><RxIcon r={x} size={16} /></button>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Counts, then React, Comment and Follow. Sits under the title of every record. */
+export function SocialBar({ rec, reload }) {
+  const toast = useToast();
+  const [who, setWho] = useState(false);
+  const sum = rec.rx ?? {};
+  const n = (rec.comments ?? []).length;
+  const followers = rec.followers ?? [];
+  const tell = (action) => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind: rec.kind, id: rec.id, action } }));
+  async function follow() {
+    try { await setFollow(rec.kind, rec.id, !rec.following); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <div className="threadtop">
+      {(sum.total > 0 || n > 0 || followers.length > 0) && (
+        <div className="threadsocial">
+          {sum.total > 0 && (
+            <span className="threadwhowrap">
+              <button type="button" className="threadlink" aria-expanded={who} onClick={() => setWho(!who)} title="Who reacted">
+                <RxStack sum={sum} /> {sum.total}
+              </button>
+              {who && (
+                <div className="threadwho" role="group" aria-label="Who reacted">
+                  {REACTIONS.filter((r) => sum[r.k] > 0).map((r) => (
+                    <div key={r.k}><b>{r.label}</b> · {(sum.who ?? []).filter((w) => w.reaction === r.k).map((w) => w.name ?? 'Someone').join(', ')}</div>
+                  ))}
+                </div>
+              )}
+            </span>
+          )}
+          {n > 0 && <button type="button" className="threadlink" onClick={() => tell('comments')}>{n} {n === 1 ? 'comment' : 'comments'}</button>}
+          {followers.length > 0 && <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}>{followers.length} following</span>}
+        </div>
+      )}
+      <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
+        <ReactButton rec={rec} sum={sum} reload={reload} bar />
+        <button type="button" className="threadact" onClick={() => tell('compose')}>Comment</button>
+        <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}>{rec.following ? 'Following' : 'Follow'}</button>
+      </div>
+    </div>
+  );
+}
+
+const FIELD = {
+  created: () => 'created it',
+  body: () => 'edited the text', notes: () => 'edited the notes', citation: () => 'edited the citation', description: () => 'reworded it',
+  title: (e) => `renamed it from "${e.from_val ?? ''}"`,
+  category: () => 'moved it to another category',
+  recipient: (e) => `changed who it recognizes from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
+  behavior_id: () => 'changed the behavior', tie: () => "changed what it's about", value_id: () => 'changed the value', theme_id: () => 'changed the theme',
+  is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'made it a draft'),
+  archived: (e) => (e.to_val === 'true' ? 'archived it' : 'unarchived it'),
+  status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
+  held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
+  award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'
+};
+const LONG = ['body', 'notes', 'citation', 'description'];
+
+function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
+  const [earlier, setEarlier] = useState(false);
+  if (rec.kind === 'item') {
+    return <HistoryLine ctx={ctx} e={{ ...e, kind: e.field, item_id: rec.id }} onUndone={() => { reload(); onItemChanged?.(); }} onGone={() => onGone?.()} />;
+  }
+  return (
+    <div className="meta histline">
+      {fmtDayTime(e.at)} · {e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e)} {viaWord(e.via)}
+      {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
+      {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
+    </div>
+  );
+}
+
+/** Comments, replies and history on one record, with the composer on top. */
+export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null }) {
+  const toast = useToast();
+  const [filter, setFilter] = useState('all');
+  const [order, setOrder] = useState('new');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [reply, setReply] = useState(null);
+  const box = useRef(null);
+
+  useEffect(() => {
+    const on = (ev) => {
+      if (ev.detail?.kind !== rec.kind || ev.detail?.id !== rec.id) return;
+      if (ev.detail.action === 'comments') setFilter('comments');
+      if (ev.detail.action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
+    };
+    window.addEventListener('cp-thread', on);
+    return () => window.removeEventListener('cp-thread', on);
+  }, [rec.kind, rec.id]);
+
+  const all = rec.comments ?? [];
+  const tops = all.filter((c) => !c.parent_id);
+  const repliesOf = (id) => all.filter((c) => c.parent_id === id);
+  const hist = rec.history ?? [];
+  const entries = [
+    ...(filter === 'history' ? [] : tops.map((c) => ({ t: 'c', c, at: c.at, id: c.id }))),
+    ...(filter === 'comments' ? [] : hist.map((e) => ({ t: 'h', e, at: e.at, id: e.id })))
+  ].sort((a, b) => (order === 'new' ? -1 : 1) * String(a.at).localeCompare(String(b.at)));
+
+  async function post(parentId = null, body = text) {
+    if (!body.trim()) return;
+    setBusy(true);
+    try {
+      await addComment(ctx.org.id, rec.kind, rec.id, body, parentId);
+      if (parentId) setReply(null); else setText('');
+      reload();
+    } catch (e) { toast(e.message); }
+    setBusy(false);
+  }
+  async function save() {
+    try { await editComment(editing.id, editing.body); setEditing(null); reload(); } catch (e) { toast(e.message); }
+  }
+  async function drop(c) {
+    if (!window.confirm('Delete this comment?')) return;
+    try { await deleteComment(c.id); reload(); } catch (e) { toast(e.message); }
+  }
+
+  const me = findPerson(ctx.people, { id: ctx.userId });
+  const word = KIND_WORD[rec.kind] ?? 'record';
+
+  const renderComment = (c, nested = false) => (
+    <div key={c.id} className={nested ? 'threadc nested' : 'threadc'}>
+      <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={nested ? 24 : 32} />
+      <div className="threadcbox">
+        <div className="meta">
+          <b>{c.name ?? personName(ctx, c.user_id) ?? 'Someone'}</b> · {fmtDayTime(c.at)}{c.via !== 'portal' ? ` · ${viaWord(c.via)}` : ''}{c.edited_at ? ' · edited' : ''}
+        </div>
+        {editing?.id === c.id ? (
+          <>
+            <textarea rows={3} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} aria-label="Edit comment" />
+            <div className="btnrow"><button className="btn small" onClick={save}>Save</button><button className="btn ghost small" onClick={() => setEditing(null)}>Cancel</button></div>
+          </>
+        ) : <div className="shellcommentbody">{c.body}</div>}
+        {editing?.id !== c.id && (
+          <div className="threadrow">
+            <ReactButton rec={rec} comment={c} sum={c.rx} reload={reload} />
+            {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })}>Reply{repliesOf(c.id).length ? ` (${repliesOf(c.id).length})` : ''}</button>}
+            {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button>}
+            {(c.user_id === ctx.userId || ctx.canEdit) && <button type="button" className="threadib" onClick={() => drop(c)}>Delete</button>}
+            {c.rx?.total > 0 && <span className="threadlink threadcount" title={(c.rx.who ?? []).map((w) => `${w.name ?? 'Someone'}: ${RX[w.reaction]?.label}`).join(', ')}><RxStack sum={c.rx} /> {c.rx.total}</span>}
+          </div>
+        )}
+        {!nested && repliesOf(c.id).map((r) => renderComment(r, true))}
+        {!nested && reply?.id === c.id && (
+          <div className="threadreply">
+            <textarea rows={2} autoFocus value={reply.text} onChange={(e) => setReply({ ...reply, text: e.target.value })} placeholder={`Reply to ${c.name ?? 'them'}`} aria-label="Reply"
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(c.id, reply.text); }} />
+            <div className="btnrow">
+              <button className="btn small" disabled={busy || !reply.text.trim()} onClick={() => post(c.id, reply.text)}>Reply</button>
+              <button className="btn ghost small" onClick={() => setReply(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <section className="shellpart threadactivity">
+      <div className="threadhead">
+        <h4 className="recaphead">Activity</h4>
+        <div className="seg small" role="group" aria-label="Show">
+          {[['all', 'All'], ['comments', 'Comments'], ['history', 'History']].map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+          ))}
+        </div>
+        <select className="field inline" value={order} onChange={(e) => setOrder(e.target.value)} aria-label="Order">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+        </select>
+      </div>
+      <div className="threadc compose">
+        <Avatar person={me} name={me?.display_name ?? personName(ctx, ctx.userId)} size={32} />
+        <div className="threadcompose">
+          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" aria-label="Add a comment"
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
+          <div className="btnrow">
+            <span className="meta">Everyone following this {word} hears by email, and can reply to answer.</span>
+            <button className="btn small" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : 'Comment'}</button>
+          </div>
+        </div>
+      </div>
+      <div className="threadfeed">
+        {entries.map((x) => (x.t === 'c'
+          ? renderComment(x.c)
+          : <div key={x.id} className="threadev"><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
+        {!entries.length && <p className="quiet">{filter === 'history' ? 'No changes yet.' : filter === 'comments' ? 'No comments yet.' : 'Nothing yet. Start the conversation.'}</p>}
+      </div>
+    </section>
+  );
+}

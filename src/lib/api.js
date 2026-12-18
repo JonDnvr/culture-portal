@@ -138,6 +138,8 @@ export const recordsTied = (...a) => impl.recordsTied(...a);
 export const addComment = (...a) => impl.addComment(...a);
 export const editComment = (...a) => impl.editComment(...a);
 export const deleteComment = (...a) => impl.deleteComment(...a);
+export const react = (...a) => impl.react(...a);
+export const setFollow = (...a) => impl.setFollow(...a);
 export const getAwardGrant = (...a) => impl.getAwardGrant(...a);
 export const listSessionDrafts = (...a) => impl.listSessionDrafts(...a);
 export const addTranscript = (...a) => impl.addTranscript(...a);

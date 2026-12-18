@@ -1608,3 +1608,49 @@ body.in-session .milespanel{top:0;z-index:53}
 .tag.tg-theme,.tag.tg-rock,.tag.tg-measure{color:var(--t-system);border-color:var(--t-system)}
 .tag.tg-team{color:var(--t-ritual);border-color:var(--t-ritual)}
 .teamcard > .tag{align-self:flex-start}
+
+/* R10.7 Threads: social bar, action bar and the Activity feed */
+.threadtop{margin:2px 0 14px}
+.threadsocial{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-family:"Archivo";font-size:13px;color:var(--muted);padding:2px 0 8px}
+.threadlink{background:none;border:0;padding:2px 0;font:inherit;color:inherit;display:inline-flex;align-items:center;gap:6px}
+button.threadlink{cursor:pointer}
+button.threadlink:hover{color:var(--ink);text-decoration:underline}
+.threadwhowrap{position:relative}
+.threadwho{position:absolute;z-index:6;left:0;top:100%;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:8px 12px;font-size:13px;line-height:1.6;color:var(--ink-soft)}
+.threadrx{display:inline-flex}
+.threadrx i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid var(--card);margin-left:-5px}
+.threadrx i:first-child{margin-left:0}
+.threadactbar{display:flex;gap:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0;flex-wrap:wrap}
+.threadact{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;border-radius:4px;padding:9px 10px;font-family:"Archivo";font-size:13.5px;font-weight:600;color:var(--ink-soft);cursor:pointer}
+.threadact:hover{background:var(--paper);color:var(--ink)}
+.threadact[aria-pressed="true"]{color:var(--accent)}
+.threadrw{position:relative;display:inline-flex}
+.threadactbar .threadrw{flex:1 1 0}
+.threadactbar .threadrw>.threadact{flex:1 1 auto}
+.threadpick{display:none;position:absolute;bottom:calc(100% - 2px);left:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:4px;gap:2px}
+.threadrw:hover .threadpick,.threadrw:focus-within .threadpick{display:flex}
+.threadpick button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:0;cursor:pointer;color:#fff}
+.threadpick button:hover{transform:scale(1.12)}
+.threadib{height:30px;display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;font-family:"Archivo";font-size:12.5px}
+.threadib:hover{background:var(--paper);color:var(--ink)}
+.threadib[aria-pressed="true"]{color:var(--accent)}
+.threadactivity{margin-top:26px}
+.threadhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.threadhead .recaphead{margin:0;font-size:19px}
+.threadhead .field.inline{margin-left:auto}
+.threadc{display:flex;gap:10px;padding:8px 0}
+.threadc.compose{margin:6px 0 16px}
+.threadc.nested{padding:6px 0 0}
+.threadcbox{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px 4px}
+.threadc.nested .threadcbox{background:var(--paper)}
+.threadcbox textarea,.threadcompose textarea{width:100%;margin:6px 0}
+.threadcompose{flex:1;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:6px 10px 6px}
+.threadcompose:focus-within{border-color:var(--accent)}
+.threadcompose textarea{border:0;background:transparent;resize:none;margin:0;padding:6px 2px}
+.threadcompose textarea:focus-visible{outline:0}
+.threadcompose .btnrow{align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+.threadrow{display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin-top:4px}
+.threadcount{margin-left:auto;font-family:"Archivo";font-size:12.5px;color:var(--muted)}
+.threadreply{border-top:1px solid var(--line);padding-top:8px;margin:4px 0}
+.threadfeed{position:relative}
+.threadev{padding:5px 0 5px 4px;line-height:1.45}

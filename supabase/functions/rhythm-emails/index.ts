@@ -1108,7 +1108,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {
@@ -1138,6 +1138,7 @@ async function commentNotice(id: string, preview = false) {
   const ids = new Set<string>();
   for (const p of [...rec.by, ...rec.for]) if (p.id && (p.kind ?? 'person') === 'person') ids.add(p.id);
   for (const x of rec.comments) ids.add(x.user_id);
+  for (const f of rec.followers ?? []) ids.add(f.user_id);
   ids.delete(c.user_id);
   const { data: ppl } = ids.size ? await admin.from('memberships').select('user_id, display_name, email, email_opt_out, email_replies, inactive').eq('org_id', org.id).in('user_id', [...ids]) : { data: [] };
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out);
