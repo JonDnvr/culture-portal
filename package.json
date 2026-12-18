@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "smoke": "node scripts/smoke.mjs",
     "seed": "node scripts/seed.mjs",
     "purge-org": "node scripts/purge-org.mjs",
     "deploy": "npm run build && npx wrangler deploy",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
     "dotenv": "^16.4.5",
+    "puppeteer-core": "^26.3.0",
     "vite": "^6.4.3"
   }
 }
