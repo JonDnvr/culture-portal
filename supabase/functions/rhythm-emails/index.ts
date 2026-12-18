@@ -1169,6 +1169,9 @@ async function commentNotice(id: string, preview = false) {
  * pending rows are cleared so a backlog never builds.
  */
 async function digest(org: Row, now: string, preview: boolean) {
+  // Held back: nothing is sent, and nothing is cleared, until DIGEST_ENABLED=true is set for the project.
+  // A preview still shows what would go.
+  if (!preview && Deno.env.get('DIGEST_ENABLED') !== 'true') return [];
   if (Number(now.slice(11, 13)) < 7) return [];
   const since = new Date(Date.now() - 3 * 86400000).toISOString();
   const { data: rows } = await admin.from('notifications').select('*').eq('org_id', org.id).is('digested_at', null).is('read_at', null).gte('created_at', since).order('created_at');
