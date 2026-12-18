@@ -230,7 +230,7 @@ export function AskMiles({ ctx, rec, extra = null }) {
   return (
     <section className="threadbox shellmiles">
       <h4 className="recaphead">Miles</h4>
-      {extra}
+      {extra && <div className="threadmilesx">{extra}</div>}
       <button type="button" className="btn ghost small" onClick={() => ask(`About this ${KIND[rec.kind].toLowerCase()}, "${String(rec.title ?? '').slice(0, 80)}": `)}>
         <img className="milesmini" src="/miles.webp" alt="" /> Ask Miles about this
       </button>

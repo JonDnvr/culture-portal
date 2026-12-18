@@ -1739,3 +1739,7 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .rowqb{display:inline-grid;place-items:center;width:28px;height:26px;padding:0;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);cursor:pointer}
 .rowqb:hover{background:var(--paper);color:var(--ink)}.rowqb[aria-pressed="true"]{color:var(--accent)}
 .goldbanner{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:10px 0 14px;padding:10px 14px;border:1px solid var(--gold-bright,#C9A227);border-radius:8px;background:rgba(168,122,22,.12)}
+.rowsocial{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
+tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
+.rowsocial .rowmore{flex-basis:100%}
+.threadmilesx{margin:0 0 8px}
