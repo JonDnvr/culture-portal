@@ -13,7 +13,7 @@ import {
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
-  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts,
+  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
@@ -357,7 +357,7 @@ function App() {
       // Tier 1: what Home and the top bar show. Behaviors and iterations load
       // together (the runs reuse the behaviors instead of asking again).
       const bp = listBehaviors(org.id);
-      const [values, systems, behaviors, rituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
+      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
         listValues(org.id), listSystemCategories(org.id), bp,
         listRituals(org.id), listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
@@ -365,6 +365,7 @@ function App() {
         soft(listIterations(org.id, { ...WITH_DRAFTS, behaviors: bp.catch(() => null) }), []),
         soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), [])
       ]);
+      const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
       setData((d) => {
         const keep = first || !d ? null : d;
         return {

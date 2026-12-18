@@ -149,6 +149,7 @@ export const getMyDigestEmails = (...a) => impl.getMyDigestEmails(...a);
 export const setDigestEmails = (...a) => impl.setDigestEmails(...a);
 export const getInbox = (...a) => impl.getInbox(...a);
 export const inboxRead = (...a) => impl.inboxRead(...a);
+export const shapeLibrary = (...a) => impl.shapeLibrary(...a);
 export const listRecordCounts = (...a) => impl.listRecordCounts(...a);
 export const listAdoptedProposals = (...a) => impl.listAdoptedProposals(...a);
 export const addProposal = (...a) => impl.addProposal(...a);

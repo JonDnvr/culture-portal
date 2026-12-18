@@ -692,37 +692,21 @@ export async function listBehaviors(orgId) {
   // R4: the database moves the featured behavior on the organization's cadence.
   // Not awaited: it changes the organization's row, not the behaviors read below.
   Promise.resolve(supabase.rpc('maybe_advance_weekly', { p_org: orgId })).catch(() => { /* not migrated yet */ });
+  // Links only: the value, system and ritual names come from the lists the
+  // portal loads anyway (see shapeLibrary), so nothing is read twice.
   const { data, error } = await supabase
     .from('behaviors')
     .select(`
       *,
-      behavior_values ( values_ ( id, name ) ),
+      behavior_values ( value_id ),
       behavior_categories ( category ),
-      placements ( id, owner, cadence, artifact, template,
-                   system_categories ( id, name ) ),
-      behavior_rituals ( rituals ( id, name, cadence, owner, description, practice ) )
+      placements ( id, owner, cadence, artifact, template, system_category_id )
     `)
     .eq('org_id', orgId)
     .eq('archived', false)
     .order('number');
   if (error) throw error;
-
-  return data.map((b) => ({
-    ...b,
-    values: b.behavior_values.map((v) => v.values_).filter(Boolean),
-    // R7: the 6Cs this behavior carries. Values carry none.
-    categories: (b.behavior_categories ?? []).map((c) => c.category),
-    placements: b.placements.map((p) => ({
-      id: p.id,
-      owner: p.owner,
-      cadence: p.cadence,
-      artifact: p.artifact,
-      template: p.template,
-      systemId: p.system_categories?.id,
-      system: p.system_categories?.name
-    })),
-    rituals: b.behavior_rituals.map((r) => r.rituals).filter(Boolean)
-  }));
+  return data;
 }
 
 export async function setBehaviorValues(behaviorId, valueIds) {
@@ -777,16 +761,50 @@ export async function removePlacement(placementId) {
 
 /* ------------------------------------------------------------------ rituals */
 
+/**
+ * Gives the behaviors and rituals their full shape from the lists loaded with
+ * them: `values`, `placements[].system` and `rituals` on a behavior, and
+ * `behaviors` on a ritual. The same shape the screens always had.
+ */
+export function shapeLibrary({ behaviors, values, systems, rituals }) {
+  const valueBy = Object.fromEntries(values.map((v) => [v.id, { id: v.id, name: v.name }]));
+  const systemBy = Object.fromEntries(systems.map((x) => [x.id, x]));
+  const ritualsOf = new Map();
+  const behaviorsOf = new Map();
+  const behaviorBy = Object.fromEntries(behaviors.map((b) => [b.id, { id: b.id, number: b.number, title: b.title }]));
+  for (const r of rituals) {
+    for (const link of r.behavior_rituals ?? []) {
+      ritualsOf.set(link.behavior_id, [...(ritualsOf.get(link.behavior_id) ?? []), r]);
+      if (behaviorBy[link.behavior_id]) behaviorsOf.set(r.id, [...(behaviorsOf.get(r.id) ?? []), behaviorBy[link.behavior_id]]);
+    }
+  }
+  return {
+    behaviors: behaviors.map((b) => ({
+      ...b,
+      values: (b.behavior_values ?? []).map((v) => valueBy[v.value_id]).filter(Boolean),
+      // R7: the 6Cs this behavior carries. Values carry none.
+      categories: (b.behavior_categories ?? []).map((c) => c.category),
+      placements: (b.placements ?? []).map((p) => ({
+        id: p.id, owner: p.owner, cadence: p.cadence, artifact: p.artifact, template: p.template,
+        systemId: systemBy[p.system_category_id]?.id, system: systemBy[p.system_category_id]?.name
+      })),
+      rituals: ritualsOf.get(b.id) ?? []
+    })),
+    rituals: rituals.map((r) => ({ ...r, behaviors: behaviorsOf.get(r.id) ?? [] }))
+  };
+}
+
 export async function listRituals(orgId) {
   const { data, error } = await supabase
     .from('rituals')
-    .select('*, behavior_rituals ( behaviors ( id, number, title ) ), ritual_systems ( id, system_category_id, part, position, delay_minutes, minutes )')
+    .select('*, behavior_rituals ( behavior_id ), ritual_systems ( id, system_category_id, part, position, delay_minutes, minutes )')
     .eq('org_id', orgId)
     .order('created_at');
   if (error) throw error;
   return data.map((r) => ({
     ...r,
-    behaviors: r.behavior_rituals.map((b) => b.behaviors).filter(Boolean),
+    // `behaviors` is filled in by shapeLibrary, from the behaviors list.
+    behaviors: [],
     // The systems this ritual can be included in (R6).
     systemIds: [...new Set((r.ritual_systems ?? []).map((s) => s.system_category_id))],
     slots: r.ritual_systems ?? []
