@@ -49,8 +49,8 @@ export function InboxButton({ ctx }) {
   return (
     <div className="memenu inboxwrap" ref={box}>
       <button className="topbtn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} title="Mentions of you and replies to you">
-        <span className="navicon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l2-7h12l2 7v5H4z" /><path d="M4 13h4l1 2h6l1-2h4" /></svg>
+        <span className="navicon" aria-hidden="true" style={{ color: ctx.org?.accent || 'var(--accent)' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l2-7h12l2 7v5H4z" /><path d="M4 13h4l1 2h6l1-2h4" /></svg>
         </span>
         <span className="tlabel">Inbox</span>
         {data.unread > 0 && <span className="countchip" aria-label={`${data.unread} unread`}>{data.unread}</span>}
