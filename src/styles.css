@@ -1803,3 +1803,12 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .crumbs button{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
 .crumbs button:hover{color:var(--ink);text-decoration:underline}
 .threadempty{border:1px dashed var(--line);border-radius:8px;padding:10px 14px;margin:18px 0 0;font-size:14px;color:var(--ink-soft)}
+/* Phones (R10.8): the side boxes fall below; a record's actions ride a bar at the bottom of the screen. */
+@media (max-width:760px){
+  .itempage .threadactbar,.recordshell .threadactbar{position:sticky;bottom:0;z-index:5;background:var(--card);margin:0 -16px;padding:6px 10px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.12);flex-wrap:nowrap;overflow-x:auto}
+  .threadactbar .threadact{white-space:nowrap}
+  .threadside{order:2}
+  .railjump{display:none}
+  .crumbs{font-size:12px}
+}
+.undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}

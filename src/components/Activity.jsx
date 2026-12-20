@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { addComment, addProposal, editComment, deleteComment, react, setFollow } from '../lib/api.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { tellStory, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
-import { Avatar, findPerson, useToast } from './ui.jsx';
+import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
@@ -57,7 +57,7 @@ function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
   const r = mine ? RX[mine] : REACTIONS[0];
   return (
     <span className="threadrw">
-      <button type="button" className={bar ? 'threadact' : 'threadib'} aria-pressed={!!mine} onClick={() => go(mine ?? 'agree')}>
+      <button type="button" className={bar ? 'threadact' : 'threadib'} aria-pressed={!!mine} onClick={() => go(mine ?? 'agree')} title="React: Agree, Thanks or Insightful. Reactions are for people; they never count toward scores.">
         <RxIcon r={r} size={bar ? 18 : 15} /> {mine ? r.label : 'React'}
       </button>
       <span className="threadpick" role="group" aria-label="Pick a reaction">
@@ -268,15 +268,18 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   async function save() {
     try { await editComment(editing.id, editing.body); setEditing(null); reload(); } catch (e) { toast(e.message); }
   }
-  async function drop(c) {
-    if (!window.confirm('Delete this comment?')) return;
-    try { await deleteComment(c.id); reload(); } catch (e) { toast(e.message); }
+  // Delete hides it at once, with Undo for a few seconds, instead of asking first.
+  const [gone, setGone] = useState(() => new Set());
+  function drop(c) {
+    setGone((g) => new Set(g).add(c.id));
+    undoToast('Comment deleted.', () => deleteComment(c.id).then(reload).catch((e) => { toast(e.message); setGone((g) => { const x = new Set(g); x.delete(c.id); return x; }); }),
+      () => setGone((g) => { const x = new Set(g); x.delete(c.id); return x; }));
   }
 
   const me = findPerson(ctx.people, { id: ctx.userId });
   const word = KIND_WORD[rec.kind] ?? 'record';
 
-  const renderComment = (c, nested = false) => (
+  const renderComment = (c, nested = false) => gone.has(c.id) ? null : (
     <div key={c.id} className={nested ? 'threadc nested' : 'threadc'}>
       <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={nested ? 24 : 32} />
       <div className="threadcbox">

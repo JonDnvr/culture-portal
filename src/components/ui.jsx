@@ -373,6 +373,21 @@ export function showToast(message, ms = 3500) {
   setTimeout(() => el.remove(), ms);
 }
 
+/** A toast with Undo (R10.8): `run` happens after `ms` unless Undo is pressed, which calls `undo`. */
+export function undoToast(message, run, undo, ms = 6000) {
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast undotoast';
+  el.textContent = message + ' ';
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Undo';
+  let done = false;
+  const t = setTimeout(() => { done = true; el.remove(); run(); }, ms);
+  b.onclick = () => { if (done) return; done = true; clearTimeout(t); el.remove(); undo?.(); };
+  el.appendChild(b);
+  document.body.appendChild(el);
+}
+
 export function useToast() {
   return useCallback((message, ms = 3500) => {
     const top = footNotes[footNotes.length - 1];
