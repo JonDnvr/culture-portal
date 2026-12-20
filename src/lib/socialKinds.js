@@ -16,7 +16,7 @@ export function socialFor(kind, sub = null) {
     if (sub === 'commitment') return { counts: ['comments', 'following'], actions: ['comment', 'done', 'follow', 'send'] };
     return { counts: ['reactions', 'comments', 'proposals', 'following', 'round'], actions: ['react', 'comment', 'propose', 'follow', 'send'] };
   }
-  if (kind === 'behavior') return { counts: ['reactions', 'comments', 'proposals', 'seen'], actions: ['react', 'comment', 'propose', 'story', 'recognize', 'follow', 'send'] };
+  if (kind === 'behavior') return { counts: ['reactions', 'comments', 'proposals', 'seen'], actions: ['react', 'comment', 'propose', 'practice', 'story', 'recognize', 'follow', 'send'] };
   if (kind === 'ritual') return { counts: ['reactions', 'comments', 'proposals', 'following'], actions: ['react', 'comment', 'propose', 'follow', 'send'] };
   if (kind === 'iteration') return { counts: ['reactions', 'comments', 'following', 'issues'], actions: ['react', 'comment', 'raise', 'follow', 'send'] };
   if (kind === 'recognition') return { counts: BASE.counts, actions: ['react', 'comment', 'tostory', 'follow', 'send'] };

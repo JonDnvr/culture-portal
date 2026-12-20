@@ -7,6 +7,8 @@
 const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
 export const tellStory = (behaviorId, from = null, body = '') => fire('cp-post', { kind: 'story', seed: { behaviorId, from, body } });
+// Practice it: a run of the weekly practice ritual, here, credited to this behavior.
+export const practiceIt = (behaviorId) => fire('cp-practice', { behaviorId });
 export const recognizeFor = (behaviorId) => fire('cp-recognize', { seed: { behaviorId } });
 // An issue raised from a session, a measure or a rock starts linked to it.
 export const raiseIssue = (id, kind = 'iteration') => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', ...(kind === 'measure' ? { measure_id: id } : kind === 'item' ? { parent_id: id } : { source_iteration_id: id }) } });

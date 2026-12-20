@@ -1,9 +1,9 @@
-import React, { memo, useSyncExternalStore } from 'react';
-import { react, setFollow } from '../lib/api.js';
+import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
 import { useToast } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
-import { tellStory, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 
 /**
  * What lists show of the thread (R10.7 phase 5): counts on each row, a dot for
@@ -83,10 +83,12 @@ export const BookIcon = svg(<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 
 export const FlagIcon = svg(<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
 export const CheckIcon = svg(<path d="m6 12 4 4 8-8" />);
 export const RefreshIcon = svg(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
+export const PlayIcon = svg(<path d="M8 5.5v13l10.5-6.5z" />);
 export const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z" />);
 
 /** Counts as icons with numbers, each opening the record at the right place. */
-export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null }) {
+export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = null }) {
+  const [seenOpen, setSeenOpen] = useState(false);
   if (!c) return null;
   const want = socialFor(kind, sub).counts;
   const chip = (n, label, action, icon, hot = false, title = null) => n > 0 && (
@@ -103,11 +105,45 @@ export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null }) 
       )}
       {want.includes('comments') && chip(c.comments, c.comments === 1 ? 'comment' : 'comments', 'comments', <CommentIcon size={14} />)}
       {want.includes('proposals') && chip(c.proposals, c.proposals === 1 ? 'proposal' : 'proposals', 'proposals', <BulbIcon size={14} />, true)}
-      {want.includes('seen') && chip(seen, 'seen in action', 'seen', <EyeIcon size={14} />, false, `Seen in action: ${split}`)}
+      {want.includes('seen') && seen > 0 && (
+        <span className="threadrw">
+          {ctx && kind === 'behavior'
+            ? <button type="button" className="rowcount" aria-expanded={seenOpen} onClick={(e) => { e.stopPropagation(); setSeenOpen(!seenOpen); }} title={`Seen in action: ${split}`} aria-label={`${seen} seen in action`}><EyeIcon size={14} /> {seen}</button>
+            : chip(seen, 'seen in action', 'seen', <EyeIcon size={14} />, false, `Seen in action: ${split}`)}
+          {seenOpen && <SeenList ctx={ctx} behaviorId={id} onOpenAll={() => { setSeenOpen(false); onOpen(id, 'seen'); }} onClose={() => setSeenOpen(false)} />}
+        </span>
+      )}
       {want.includes('issues') && chip(c.issues, c.issues === 1 ? 'issue raised' : 'issues raised', null, <FlagIcon size={14} />)}
       {want.includes('following') && chip(c.followers, 'following', null, <BellIcon size={14} />)}
       {want.includes('round') && c.round && <button type="button" className="rowcount hot" onClick={(e) => { e.stopPropagation(); onOpen(id, null); }} title={`Input round: ${c.round.in} of ${c.round.of} in`} aria-label={`${c.round.in} of ${c.round.of} in`}><ClockIcon size={14} /> {c.round.in} of {c.round.of}</button>}
     </span>
+  );
+}
+
+/** The stories and recognition a behavior's seen-in-action count is made of, newest first. */
+function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([listStories(ctx.org.id, { behaviorId }).catch(() => []), listRecognitions(ctx.org.id, { behaviorId }).catch(() => [])])
+      .then(([s, r]) => live && setRows([
+        ...s.map((x) => ({ kind: 'story', id: x.id, who: x.author_name, text: x.title || x.body, at: x.created_at })),
+        ...r.map((x) => ({ kind: 'recognition', id: x.id, who: `${x.author_name ?? 'Someone'} â†’ ${x.recipient ?? ''}`, text: x.title || x.body, at: x.created_at }))
+      ].sort((a, b) => String(b.at).localeCompare(String(a.at)))));
+    return () => { live = false; };
+  }, [behaviorId]);
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+  return (
+    <div className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
+      {rows === null ? <p className="meta">Loadingâ€¦</p> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
+        <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
+          <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
+          <span className="seenlinet">{plain(x.text)}</span>
+        </button>
+      ))}
+      <button type="button" className="mi xlink" onClick={onOpenAll}>Open the {ctx.term?.one ?? 'behavior'}'s page</button>
+    </div>
   );
 }
 
@@ -136,6 +172,7 @@ export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = n
       {acts.includes('react') && <IconBtn label="React" onClick={() => quick(() => react(kind, id, null, 'agree'))}><ThumbIcon /></IconBtn>}
       {acts.includes('comment') && <IconBtn label="Comment" onClick={() => open(id, 'compose')}><CommentIcon /></IconBtn>}
       {acts.includes('propose') && canPropose && <IconBtn label="Propose" onClick={() => open(id, 'propose')}><BulbIcon /></IconBtn>}
+      {acts.includes('practice') && <IconBtn label="Practice it: run the weekly practice for this" onClick={() => practiceIt(id)}><PlayIcon /></IconBtn>}
       {acts.includes('story') && <IconBtn label="Tell a story" onClick={() => tellStory(id)}><BookIcon /></IconBtn>}
       {acts.includes('recognize') && <IconBtn label="Recognize someone for this" onClick={() => recognizeFor(id)}><RecognizeIcon /></IconBtn>}
       {acts.includes('raise') && <IconBtn label="Raise an issue" onClick={() => raiseIssue(id, kind, sub)}><FlagIcon /></IconBtn>}
@@ -161,7 +198,7 @@ export const ListSocial = memo(function ListSocial({ ctx, kind, sub = null, id, 
   return (
     <span className="rowsocial hasquick">
       {isNew(id, c) && <span className="newdot" role="img" aria-label="New activity" title="New activity since you last opened it" />}
-      <Counts id={id} c={c} onOpen={open} kind={kind} sub={sub} />
+      <Counts id={id} c={c} onOpen={open} kind={kind} sub={sub} ctx={ctx} />
       <QuickActions ctx={ctx} kind={kind} sub={sub} id={id} title={title} onOpen={open} extra={extra} />
       {(c?.latest || more) && (
         <span className="rowmore">

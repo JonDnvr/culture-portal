@@ -91,7 +91,7 @@ export default function Cadence({ ctx }) {
           <>
             <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
             <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
-            <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Playbook</button>
+            <button className="tab" aria-pressed={shown === 'playbook'} onClick={() => setTab('playbook')}>Systems</button>
             <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
           </>
         )}

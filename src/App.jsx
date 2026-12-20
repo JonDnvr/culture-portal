@@ -86,15 +86,17 @@ function prefetchScreens() {
 function ShareHost({ ctx }) {
   const [open, setOpen] = useState(null);
   const toast = useToast();
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   useEffect(() => {
     const on = (e) => setOpen(e.detail);
-    const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
-    const item = (e) => setOpen({ kind: 'item', ...e.detail });
-    const decide = (e) => setOpen({ kind: 'decide-async', ...e.detail });
-    const write = (e) => setOpen({ kind: 'decide-write', ...e.detail });
+    const close = (e) => setOpen({ ...e.detail, kind: 'issue-close' });
+    const item = (e) => setOpen({ ...e.detail, kind: 'item' });
+    const decide = (e) => setOpen({ ...e.detail, kind: 'decide-async' });
+    const write = (e) => setOpen({ ...e.detail, kind: 'decide-write' });
     window.addEventListener('cp-decide-write', write);
     window.addEventListener('cp-decide-async', decide);
-    const recognize = (e) => setOpen({ kind: 'recognize', ...e.detail });
+    const recognize = (e) => setOpen({ ...e.detail, kind: 'recognize' });
     window.addEventListener('cp-recognize', recognize);
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
@@ -102,13 +104,23 @@ function ShareHost({ ctx }) {
     // The top nav and the rail go to a page: an item open over the page closes.
     const nav = () => setOpen((o) => (o?.kind === 'item' ? null : o));
     window.addEventListener('cp-nav', nav);
-    const done = (e) => setOpen({ kind: 'done', ...e.detail });
+    const done = (e) => setOpen({ ...e.detail, kind: 'done' });
     window.addEventListener('cp-done', done);
-    const post = (e) => setOpen({ kind: 'post', ...e.detail, postKind: e.detail.kind });
-    const newItem = (e) => setOpen({ kind: 'new-item', ...e.detail });
+    // Practice it: the ritual that practices the behavior of the week, run here, credited to this behavior.
+    const practice = async (e) => {
+      const c = ctxRef.current;
+      const all = (c.rituals ?? []).filter((r) => !r.archived);
+      const b = (c.behaviors ?? []).find((x) => x.id === e.detail.behaviorId);
+      const ritual = all.find((r) => r.applies_to_all && /week/i.test(r.name)) ?? all.find((r) => r.applies_to_all) ?? all.find((r) => (b?.rituals ?? []).some((y) => y.id === r.id));
+      if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
+      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: true, behaviorIds: [e.detail.behaviorId] }); } catch (err) { toast(err.message); }
+    };
+    window.addEventListener('cp-practice', practice);
+    const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
+    const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -579,9 +591,14 @@ function App() {
     ? { ...r, people: (data.teamMembers ?? []).filter((m) => m.team_id === r.team_id && !m.left_on).map((m, i) => ({ user_id: m.user_id, position: i })) }
     : r.audience === 'org' ? { ...r, people: inOrg.map((p, i) => ({ user_id: p.user_id, position: i })) } : r));
 
+  // Where you are now, for Back: Execute also remembers its tab (Themes, Measures...).
+  const here = () => ({ view, behaviorId, detail, execTab: view === 'execute' ? window.__cpExecTab ?? null : null });
+  const execL = labelsFor(org);
+  const EXEC_TAB_NAME = { themes: execL.theme?.many, measures: execL.measure?.many, rocks: execL.rock?.many, issue: execL.issue?.many, decision: execL.decision?.many, commitment: execL.commitment?.many };
   // Where Back goes, in words: "Back to Recognize", "Back to the story".
   const prevPage = history[history.length - 1];
   const backLabel = !prevPage ? 'Back to Home'
+    : prevPage.view === 'execute' && EXEC_TAB_NAME[prevPage.execTab] ? `Back to Execute â€º ${EXEC_TAB_NAME[prevPage.execTab]}`
     : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
       : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
         : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
@@ -608,7 +625,7 @@ function App() {
     myTeamId: viewTeamId,
     setViewTeam: (id) => { setViewTeam(id); try { localStorage.setItem(`cp.viewTeam.${org.id}`, id ?? ''); } catch { /* private window */ } },
     openBehavior: (id) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       setDetail(null); setBehaviorId(id); setView('behavior'); window.scrollTo(0, 0);
     },
     openRecord: (kind, id) => {
@@ -616,17 +633,17 @@ function App() {
       const about = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
       if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
       if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
     },
     // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
     openTied: (tie) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
     },
     // A behavior's Rituals or Systems tag: that list, filtered, with Back to here.
     openList: (tab, behavior) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab, behavior, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
@@ -643,6 +660,7 @@ function App() {
       setHistory((h) => {
         const prev = h[h.length - 1];
         if (!prev) { setView('home'); setBehaviorId(null); setDetail(null); return []; }
+        if (prev.view === 'execute' && prev.execTab) window.__cpExecute = { tab: prev.execTab };
         setView(prev.view); setBehaviorId(prev.behaviorId); setDetail(prev.detail);
         window.scrollTo(0, 0);
         return h.slice(0, -1);
@@ -662,7 +680,7 @@ function App() {
     },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
     openRhythm: (id, run = null) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab: 'rhythms', rhythmId: id, run, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
@@ -670,7 +688,7 @@ function App() {
     // A team's own page, under Practice, Teams.
     openTeam: (id) => {
       setTeamsOpen(false);
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab: 'teams', teamId: id, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },

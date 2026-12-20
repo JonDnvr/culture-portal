@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { systemsHolding } from '../lib/agenda.js';
-import { Tag, BNum, Empty } from '../components/ui.jsx';
+import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
@@ -129,10 +129,8 @@ export default function Clarity({ ctx }) {
                 <div className="tagrow">
                   {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
                   {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-                  <Tag type="ritual" behaviorId={b.id}>Rituals ({b.rituals.filter((r) => !r.applies_to_all).length + rituals.filter((r) => r.applies_to_all).length})</Tag>
-                  {held[b.id].length
-                    ? <Tag type="system" behaviorId={b.id}>{held[b.id].join(', ')}</Tag>
-                    : <Tag type="warn">No system</Tag>}
+                  <NamesTag type="system" names={held[b.id]} noun="Systems" behaviorId={b.id} none={<Tag type="warn">No system</Tag>} />
+                  <NamesTag type="ritual" names={[...rituals.filter((r) => r.applies_to_all), ...b.rituals.filter((r) => !r.applies_to_all)].map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
                   {held[b.id].length === 1 && <Tag type="warn">Thin support</Tag>}
                   {org.weekly_behavior_id === b.id && <Tag type="live">This week</Tag>}
                   {b.is_example && <Tag type="warn">Example</Tag>}

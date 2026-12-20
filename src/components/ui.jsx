@@ -102,6 +102,15 @@ export function Tag({ type = 'plain', onClick, title, children, behaviorId }) {
   );
 }
 
+/**
+ * Systems or rituals as one pill: their names when there are one or two, the
+ * count past that. Clicking opens that list, filtered to the behavior.
+ */
+export function NamesTag({ type, names, noun, behaviorId, none = null }) {
+  if (!names.length) return none;
+  return <Tag type={type} behaviorId={behaviorId} title={names.join(', ')}>{names.length > 2 ? `${noun} (${names.length})` : names.join(', ')}</Tag>;
+}
+
 let tagActions = null;
 
 /**

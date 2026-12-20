@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ListSocial } from '../components/ListSocial.jsx';
+import { ListSocial, RowViewSwitch } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
   updateStory, updateRecognition, listTeamEmails
@@ -53,6 +53,7 @@ export default function Connection({ ctx }) {
         <button className="tab" aria-pressed={tab === 'recognition'} onClick={() => setTab('recognition')}>Recognition</button>
         <button className="tab" aria-pressed={tab === 'stories'} onClick={() => setTab('stories')}>Stories</button>
         <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>Seen in Action</button>
+        <span className="tabsright"><RowViewSwitch /></span>
       </div>
       {tab === 'recognition' && <Recognition ctx={ctx} />}
       {tab === 'stories' && <Stories ctx={ctx} />}

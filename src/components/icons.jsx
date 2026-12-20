@@ -28,6 +28,7 @@ const P = {
   refresh: ['M20 11a8 8 0 1 0-2.3 5.7', 'M20 4v7h-7'],
   search: ['m20 20-4.5-4.5'],
   undo: ['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 0 12h-3'],
+  play: ['M8 5.5v13l10.5-6.5z'],
   // The portal's recognition star (GoldStar), as a line icon.
   star: ['M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z']
 };

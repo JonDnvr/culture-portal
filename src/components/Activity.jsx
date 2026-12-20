@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, addProposal, editComment, deleteComment, react, setFollow } from '../lib/api.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
-import { tellStory, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
+import { pickablePeople } from './PersonPicker.jsx';
 
 /**
  * One Activity feed on every record (R10.7): comments, replies and history
@@ -120,6 +121,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
         {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
+        {on('practice') && <button type="button" className="threadact" onClick={() => practiceIt(rec.id)}><Icon name="play" />Practice it</button>}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
         {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="star" />Recognize</button>}
         {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id, rec.kind)}><Icon name="flag" />Raise an issue</button>}
@@ -262,7 +264,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   // @ suggests names as you type them; Enter, Tab or a click puts the full name in.
   const [caret, setCaret] = useState(-1);
   const atQ = (() => { if (caret < 0) return null; const m = /(^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret)); return m ? m[2] : null; })();
-  const picks = atQ === null ? [] : (ctx.people ?? []).filter((p) => p.display_name && p.in_org !== false && p.display_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(atQ.toLowerCase()))).slice(0, 6);
+  // The same people and matching as the person picker (name or email).
+  const picks = atQ === null ? [] : pickablePeople(ctx).filter((p) => p.display_name && `${p.display_name} ${p.email ?? ''}`.toLowerCase().includes(atQ.toLowerCase())).slice(0, 8);
   function pickName(p) {
     const start = text.slice(0, caret).lastIndexOf('@');
     const next = `${text.slice(0, start)}@${p.display_name} ${text.slice(caret)}`;
@@ -375,8 +378,12 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post();
             }} />
           {picks.length > 0 && (
-            <div className="menupop threadmention" role="listbox" aria-label="People">
-              {picks.map((p) => <button key={p.user_id} type="button" className="mi" role="option" onMouseDown={(e) => { e.preventDefault(); pickName(p); }}>{p.display_name}</button>)}
+            <div className="pickerlist threadmention" role="listbox" aria-label="People">
+              {picks.map((p) => (
+                <button key={p.user_id} type="button" className="pickeropt" role="option" aria-selected="false" onMouseDown={(e) => { e.preventDefault(); pickName(p); }}>
+                  <span className="who2"><Avatar person={p} name={p.display_name} size={18} />{p.display_name}</span>
+                </button>
+              ))}
             </div>
           )}
           <div className="threadtools">

@@ -356,7 +356,7 @@ export function TiedPage({ ctx, tie }) {
     );
     return (
       <article className="record recordshell">
-        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
+        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('â€º') ? null : word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
           pills={rec && <StatusChip rec={rec} kind={tie.kind} />}
           actions={m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>} />
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} />}
