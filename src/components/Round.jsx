@@ -33,7 +33,7 @@ export function RoundStrip({ ctx, rec }) {
     <div className="threadround">
       {r.note && <div className="threadroundq"><b>The question:</b> {String(r.note).replace(/<[^>]+>/g, ' ').slice(0, 400)}</div>}
       {ready && <div className="threadroundready"><span>{due ? 'The date has come.' : 'Everyone has weighed in.'} Choose a proposal to close the round.</span><button type="button" className="btn small" onClick={chooseNow}>Choose now</button></div>}
-      <span><b>Decide Async</b> · input by {fmtDay(r.until)} · {done} of {asked.length} in · {r.chooser_name ?? 'The owner'} chooses after</span>
+      <span><b>Asked for proposals</b> · by {fmtDay(r.until)} · {done} of {asked.length} in · {r.chooser_name ?? 'The owner'} chooses after</span>
       <span className="threadavatars">
         {asked.map((i) => (
           <span key={i.user_id} className={i.in ? 'in' : 'out'} title={`${i.name ?? 'Someone'}${i.in ? ' has weighed in' : ' has not yet'}`}>

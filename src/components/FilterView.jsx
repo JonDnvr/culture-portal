@@ -79,15 +79,15 @@ function AboutItem({ ctx, it }) {
   const labels = labelsFor(ctx.org);
   const id = it?.about_item_id ?? it?.about_measure_id ?? it?.about_theme_id;
   const item = aboutOfRun(ctx, it);
-  if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Run from an item: Decide Async on an issue, or Ask for input on anything else."}</p>;
+  if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Start one from a record: Ask for proposals."}</p>;
   return (
     <div className="aboutitem">
       <div className="meta">{labels[item.kind]?.one ?? 'Item'} · {personName(ctx, item.owner_id) || 'No owner'}{item.kind === 'issue' ? ' decides' : ' owns it'}{isOpen(item) ? '' : ' · closed'}</div>
       <h3>{item.title}</h3>
       {item.body ? <Rich text={item.body} /> : <p className="quiet">No description yet.</p>}
-      {it.about_item_id && (
+      {id && (
         <div className="btnrow" style={{ marginTop: 8 }}>
-          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } }))}>Open it</button>
+          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', id, action: 'proposals' } }))}>Open its proposals</button>
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
 import Jump from './components/Jump.jsx';
+import { openThread } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 
 // Screens most people open rarely, or only editors open, load when first
@@ -96,6 +97,16 @@ function ShareHost({ ctx }) {
     const write = (e) => setOpen({ ...e.detail, kind: 'decide-write' });
     window.addEventListener('cp-decide-write', write);
     window.addEventListener('cp-decide-async', decide);
+    // Open any record at an Activity action (R10.9): items as their page, themes and measures as theirs.
+    const openAt = (e) => {
+      const { kind, id, action } = e.detail ?? {};
+      if (!kind || !id) return;
+      if (action) window.__cpPending = { kind, id, action };
+      if (kind === 'item') window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
+      else ctxRef.current.openRecord(kind, id);
+      if (action) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind, id, action } })), 500);
+    };
+    window.addEventListener('cp-open', openAt);
     const recognize = (e) => setOpen({ ...e.detail, kind: 'recognize' });
     window.addEventListener('cp-recognize', recognize);
     window.addEventListener('cp-share', on);
@@ -289,7 +300,7 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (['ritual', 'theme', 'measure'].includes(kind) && id) ctx.openRecord(kind, id);
+    else if (['ritual', 'theme', 'measure'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
@@ -630,8 +641,10 @@ function App() {
     },
     openRecord: (kind, id) => {
       // A Decide Async on an item lives on the item (R10.7): opening the run opens it.
-      const about = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
-      if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
+      const run = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id);
+      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
+      if (run?.about_theme_id) { ctx.openTied({ kind: 'theme', id: run.about_theme_id, name: null }); return; }
+      if (run?.about_measure_id) { ctx.openTied({ kind: 'measure', id: run.about_measure_id, name: null }); return; }
       if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
@@ -674,8 +687,10 @@ function App() {
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
     openLive: (id, at = null) => {
-      const about = (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
-      if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
+      // A round on a record lives on the record (R10.9): opening the run opens it.
+      const run = (ctx.activity?.iterations ?? []).find((x) => x.id === id);
+      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
+      if (run?.about_theme_id || run?.about_measure_id) { ctx.openTied({ kind: run.about_theme_id ? 'theme' : 'measure', id: run.about_theme_id ?? run.about_measure_id, name: null }); return; }
       setLiveId(id); setLiveAt(at);
     },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
@@ -834,10 +849,10 @@ function LiveNow({ ctx, onJoin }) {
           <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
           <b>{nameOf(it)}{aboutOf(it) && <span className="aboutname">: {aboutOf(it)}</span>}</b>
           <span className="meta">{it.status === 'open'
-            ? `${it.about_item_id ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
+            ? `${it.about_item_id || it.about_theme_id || it.about_measure_id ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
-          {it.status === 'open' && it.about_item_id
-            ? <button className="btn small" onClick={() => { window.__cpPending = { kind: 'item', id: it.about_item_id, action: 'proposals' }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: it.about_item_id } })); }}>Weigh in</button>
+          {it.status === 'open' && (it.about_item_id || it.about_theme_id || it.about_measure_id)
+            ? <button className="btn small" onClick={() => openThread(it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals')}>Weigh in</button>
             : <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>}
         </div>
       ))}

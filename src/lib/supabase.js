@@ -2148,6 +2148,13 @@ export async function setFollow(kind, id, on) {
 const friendly = (error, no) => new Error(/cannot|policy|permission|row-level/i.test(error.message) ? no : error.message);
 
 /** A proposal on a record: a way to solve an issue. Anyone in the org, any time. */
+/** A comment becomes a proposal under its author's name: its author, or whoever can choose (R10.9). */
+export async function promoteComment(commentId) {
+  const { data, error } = await supabase.rpc('promote_comment', { p_comment: commentId });
+  if (error) throw friendly(error, "You can't make that a proposal.");
+  return data;
+}
+
 export async function addProposal(orgId, kind, recordId, body, type = 'solution') {
   const { error } = await supabase.from('proposals').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), type });
   if (error) throw friendly(error, "You can't propose on that.");

@@ -897,13 +897,15 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
   const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
   const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
   const decider = (await names(org.id, [item.owner_id].filter(Boolean)))[item.owner_id] ?? 'its owner';
-  const issue = item.kind === 'issue';
+  const issue = item.kind === 'issue' || !!(it.about_item_id || it.about_theme_id || it.about_measure_id);
   const kind = kindWord(org, item.kind).toLowerCase();
   const name = aboutName(org, item);
   const when = deadline(it.async_until);
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   // On an item the round lives on the item itself: its Proposals and Activity.
-  const open = it.about_item_id ? link(`item:${item.id}:proposals`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
+  // A round lives on the record itself (R10.9): an item's, theme's or measure's Proposals.
+  const threadKind = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+  const open = threadKind ? link(`${threadKind}:${item.id}:proposals`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
   const mails = await Promise.all(people.map(async (p) => {
     const mine = p.user_id === item.owner_id;
     const replyTo = mine ? null : await replyAddress(it, org, p);
@@ -957,13 +959,14 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
   const who = await names(org.id, [...from] as string[]);
   const summary = (preview && it.ai_summary) || await commentSummary(org, item, answers ?? [], who).catch(() => null);
   if (summary && !preview) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
-  const issue = item.kind === 'issue';
+  const tk = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+  const issue = item.kind === 'issue' || tk === 'theme' || tk === 'measure';
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   const n = asked.filter((u) => from.has(u)).length;
   // On an item the input is its proposals (R10.8): list them, most supported first.
   let props = '';
-  if (it.about_item_id) {
-    const { data: ps } = await admin.from('proposals').select('id, short, user_id').eq('kind', 'item').eq('record_id', it.about_item_id).eq('state', 'open');
+  if (tk) {
+    const { data: ps } = await admin.from('proposals').select('id, short, user_id').eq('kind', tk).eq('record_id', item.id).eq('state', 'open');
     const { data: vs } = await admin.from('proposal_votes').select('proposal_id, vote').in('proposal_id', (ps ?? []).map((x: Row) => x.id).concat(['00000000-0000-0000-0000-000000000000']));
     const tally = (id: string, v: string) => (vs ?? []).filter((x: Row) => x.proposal_id === id && x.vote === v).length;
     const pw = await names(org.id, (ps ?? []).map((x: Row) => x.user_id));
@@ -974,10 +977,10 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
   }
   const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
     (summary ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Miles:</b> ${esc(summary)}</p>` : '') +
-    props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : it.about_item_id ? '' : '<p>No comments came in.</p>') +
+    props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : tk ? '' : '<p>No comments came in.</p>') +
     (issue
-      ? it.about_item_id
-        ? `<p>Choose a proposal: the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`item:${item.id}:choose`))}</p>`
+      ? tk
+        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
         : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
       : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);

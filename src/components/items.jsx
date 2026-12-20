@@ -368,10 +368,10 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
             onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
         )}
-        {!isNew && !shared?.round && !item.archived && isOpen(item) && item.kind !== 'measure' && (
-          <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
+        {!isNew && !shared?.round && !item.archived && isOpen(item) && ['issue', 'goal', 'rock'].includes(item.kind) && (
+          <button className="btn ghost" title="Ask people to propose, support or comment by a date; the owner then chooses"
             onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-            {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
+            Ask for proposals
           </button>
         )}
         {!isNew && (item.archived
@@ -507,10 +507,10 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                 <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
                   onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
               )}
-              {!shared?.round && !item.archived && open && f.kind !== 'measure' && (
-                <button type="button" className="btn ghost small" title={f.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
+              {!shared?.round && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
+                <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date; the owner then chooses"
                   onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-                  {f.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
+                  Ask for proposals
                 </button>
               )}
               <button type="button" className="btn ghost small" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu(!menu)}>

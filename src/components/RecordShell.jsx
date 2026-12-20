@@ -8,6 +8,8 @@ import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
+import { RoundMenu } from './Round.jsx';
+import { measureAsItem, themeAsItem } from './DecideAsync.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 
@@ -358,12 +360,22 @@ export function TiedPage({ ctx, tie }) {
       <article className="record recordshell">
         <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('›') ? null : word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
           pills={rec && <StatusChip rec={rec} kind={tie.kind} />}
-          actions={m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>} />
+          actions={<>
+            {m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+            {rec?.round && <RoundMenu ctx={ctx} rec={rec} reload={reload} onWrite={null} />}
+            {rec && !rec.round && (m ? m.active !== false : true) && (
+              <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date"
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item: m ? measureAsItem(m) : themeAsItem((ctx.strategy?.themes ?? []).find((t) => t.id === tie.id) ?? { id: tie.id, title: tie.name }) } }))}>
+                Ask for proposals
+              </button>
+            )}
+          </>} />
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} />}
         <div className="threadcols">
           <div className="threadmain">
-            {rec && <Activity ctx={ctx} rec={rec} reload={reload} />}
             {(rec?.body || m?.note) && <div className="shellbody"><p>{rec?.body || m.note}</p></div>}
+            {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
+            {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
             {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
             <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
           </div>

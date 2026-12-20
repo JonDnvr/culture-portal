@@ -153,6 +153,7 @@ export const shapeLibrary = (...a) => impl.shapeLibrary(...a);
 export const listRecordCounts = (...a) => impl.listRecordCounts(...a);
 export const listAdoptedProposals = (...a) => impl.listAdoptedProposals(...a);
 export const addProposal = (...a) => impl.addProposal(...a);
+export const promoteComment = (...a) => impl.promoteComment(...a);
 export const voteProposal = (...a) => impl.voteProposal(...a);
 export const withdrawProposal = (...a) => impl.withdrawProposal(...a);
 export const chooseProposal = (...a) => impl.chooseProposal(...a);

@@ -24,8 +24,10 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [past, setPast] = useState(false);
   const isB = rec.kind === 'behavior';
   const isR = rec.kind === 'ritual';
-  const ik = (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
-  const forced = ik === 'goal' || ik === 'rock';
+  const tm = rec.kind === 'theme' || rec.kind === 'measure';
+  const ik = tm ? (labelsFor(ctx.org)[rec.kind]?.one ?? rec.kind).toLowerCase() : (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
+  // Goals, rocks, themes and measures are taken on with an action item; only an issue gets a decision.
+  const forced = tm || ik === 'goal' || ik === 'rock';
   const canAct = isB || isR ? !!ctx.canEdit : !!rec.can_choose;
   const issue = (ctx.items ?? []).find((x) => x.id === rec.id);
   const bnum = (ctx.behaviors ?? []).find((b) => b.id === rec.id)?.number;

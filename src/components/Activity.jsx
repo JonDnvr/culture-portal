@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addComment, addProposal, editComment, deleteComment, react, setFollow } from '../lib/api.js';
+import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment } from '../lib/api.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
@@ -22,6 +22,8 @@ export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: '
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
   if (rec.kind === 'behavior' || rec.kind === 'ritual') return true;
+  if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
+  if (rec.kind === 'measure') return (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';
@@ -255,11 +257,11 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     setBusy(false);
   }
   // A comment that deserves a vote: makes a proposal from it and leaves a reply linking to it.
+  // Make it a proposal (R10.9): the comment becomes a proposal under its author's name.
   async function promote(c) {
     try {
-      await addProposal(ctx.org.id, rec.kind, rec.id, c.body, proposeAs);
-      await addComment(ctx.org.id, rec.kind, rec.id, 'Turned into a proposal. People can now support it or raise a concern.', c.id, null);
-      toast('Turned into a proposal.');
+      await promoteComment(c.id);
+      toast('Made it a proposal. People can now support it or raise a concern.');
       reload();
     } catch (e) { toast(e.message); }
   }
@@ -317,7 +319,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })} title="Reply"><Icon name="reply" size={15} />{repliesOf(c.id).length || 'Reply'}</button>}
             {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })} title="Edit" aria-label="Edit"><Icon name="pencil" size={15} /></button>}
             {canPropose && !c.parent_id && editing?.id !== c.id && (isB || isR || (rec.proposals ?? []).every((x) => x.body !== c.body)) && (
-              <button type="button" className="threadib" title="Make it a proposal people can vote on" aria-label="Turn into a proposal" onClick={() => promote(c)}><Icon name="bulb" size={15} /></button>
+              (c.user_id === ctx.userId || rec.can_choose) && <button type="button" className="threadib" title="Make it a proposal people can support or raise a concern on" onClick={() => promote(c)}><Icon name="bulb" size={15} />Make it a proposal</button>
             )}
             {(c.behavior_ids ?? []).length > 0 && c.user_id !== ctx.userId && (
               <button type="button" className="threadib" title="Recognize them for it"
