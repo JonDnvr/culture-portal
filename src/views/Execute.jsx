@@ -48,6 +48,7 @@ export default function Execute({ ctx }) {
   const [filters, setFilters] = useState({});    // { measures: {...}, rocks: {...} } from a theme card's pills
   const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
   const goTab = (t) => { setTab(t); setFocus({}); setFilters({}); setOnly(null); };
+  useEffect(() => { window.__cpExecTab = tab; window.dispatchEvent(new Event('cp-path')); }, [tab]);
   useEffect(() => { reload(); }, [ctx.org.id]);
   // Miles saved bands: show them.
   useEffect(() => { const f = () => reload(); window.addEventListener('cp:periods-changed', f); return () => window.removeEventListener('cp:periods-changed', f); }, [ctx.org.id]);
@@ -102,11 +103,10 @@ export default function Execute({ ctx }) {
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
-        {LIST_KINDS.map((k) => (
-          <button key={k} className="tab" aria-pressed={tab === k} onClick={() => goTab(k)}>
-            {labels[k].many} ({mineOrAll.filter((i) => i.kind === k && isOpen(i)).length})
-          </button>
-        ))}
+        {/* Decisions sit with Issues, as a switch (R10.8); action items are in the top bar and the Inbox. */}
+        <button className="tab" aria-pressed={LIST_KINDS.includes(tab)} onClick={() => goTab('issue')}>
+          {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length})
+        </button>
       </div>}
       {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
       {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}<RowViewSwitch /></div>}
@@ -138,6 +138,11 @@ export default function Execute({ ctx }) {
           ? [{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]
           : [{ label: 'Closed', on: showClosed, set: setShowClosed }];
         return <>
+          <div className="seg small" role="group" aria-label="Show" style={{ marginBottom: 8 }}>
+            <button type="button" aria-pressed={tab === 'issue'} onClick={() => goTab('issue')}>{labels.issue.many}</button>
+            <button type="button" aria-pressed={tab === 'decision'} onClick={() => goTab('decision')}>{labels.decision.many} ({mineOrAll.filter((i) => i.kind === 'decision' && isOpen(i)).length})</button>
+            {tab === 'commitment' && <button type="button" aria-pressed>{labels.commitment.many}</button>}
+          </div>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
           <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink}
             onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />

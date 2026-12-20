@@ -71,6 +71,8 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
   const [answers, setAnswers] = useState({});
   const [guide, setGuide] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A one-line card until you choose to rate (R10.8); "Run a Pulse" opens it in full.
+  const [folded, setFolded] = useState(true);
   const [dismissed, setDismissed] = useState(() => {
     try { return sessionStorage.getItem(`pulse-skip-${org.id}`) === '1'; } catch { return false; }
   });
@@ -94,6 +96,7 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
         return;
       }
       setDismissed(false);
+      setFolded(false);
       try { sessionStorage.removeItem(`pulse-skip-${org.id}`); } catch { /* fine */ }
     }).catch((e) => toast(e.message));
   }, [ask.n]);
@@ -128,6 +131,18 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
       setDismissed(true);
       reload();
     } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+
+  if (folded) {
+    return (
+      <div className="pulsecard" role="region" aria-label="Quick pulse">
+        <span><b>Quick pulse</b> · {term.count(shown)}, {howLong}{moreLeft ? ` · ${assignment.mine_left} left for you this round` : ''}</span>
+        <span className="btnrow">
+          <button type="button" className="btn small" onClick={() => setFolded(false)}>Rate now</button>
+          <button type="button" className="btn ghost small" onClick={skip}>Not now</button>
+        </span>
+      </div>
+    );
   }
 
   return (

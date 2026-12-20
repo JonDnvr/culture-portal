@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
+import Jump from './components/Jump.jsx';
+import { Icon } from './components/icons.jsx';
 
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
@@ -146,6 +148,24 @@ const NAV = [
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
 const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system' };
 
+// Each page has its own address (R10.8), so refresh, Back and shared links
+// keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
+const SLUG = { clarity: 'name', cadence: 'practice', connection: 'recognize', conviction: 'survey' };
+const UNSLUG = Object.fromEntries(Object.entries(SLUG).map(([a, b]) => [b, a]));
+const EXEC_SLUG = { issue: 'issues', decision: 'decisions', commitment: 'action-items', themes: 'themes', measures: 'measures', rocks: 'rocks' };
+const EXEC_UNSLUG = Object.fromEntries(Object.entries(EXEC_SLUG).map(([a, b]) => [b, a]));
+function pathOf(view, behaviorId, detail) {
+  if (view === 'behavior' && behaviorId) return `/behavior/${behaviorId}`;
+  if (view === 'record' && detail?.kind === 'tied' && detail.tie) return `/tied/${detail.tie.kind}/${detail.tie.id}`;
+  if (view === 'record' && detail?.id) return `/record/${detail.kind}/${detail.id}`;
+  if (view === 'execute' && window.__cpExecTab && EXEC_SLUG[window.__cpExecTab]) return `/execute/${EXEC_SLUG[window.__cpExecTab]}`;
+  if (!view || view === 'home') return '/';
+  return `/${SLUG[view] ?? view}`;
+}
+// Read once, before anything rewrites the address.
+const START_PATH = typeof window !== 'undefined' ? window.location.pathname : '/';
+const UUID = /^[0-9a-f-]{36}$/i;
+
 // In the header, beside your name: Awards, then Admin.
 const FOOT = [
   { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
@@ -226,7 +246,19 @@ function UndoPage({ id }) {
 
 function OpenLink({ ctx }) {
   useEffect(() => {
-    if (!PENDING_OPEN || openHandled) return;
+    if (openHandled) return;
+    if (!PENDING_OPEN) {
+      openHandled = true;
+      const [seg, a, b] = START_PATH.split('/').filter(Boolean);
+      if (!seg) return;
+      if (seg === 'behavior' && UUID.test(a ?? '')) ctx.openBehavior(a);
+      else if (seg === 'record' && a && UUID.test(b ?? '')) ctx.openRecord(a, b);
+      else if (seg === 'tied' && a && UUID.test(b ?? '')) ctx.openTied({ kind: a, id: b, name: null });
+      else if (seg === 'item' && UUID.test(a ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: a } })), 0);
+      else if (seg === 'execute') ctx.goto('execute', a && EXEC_UNSLUG[a] ? { execute: { tab: EXEC_UNSLUG[a] } } : undefined);
+      else if (VIEW_NAME[UNSLUG[seg] ?? seg]) ctx.goto(UNSLUG[seg] ?? seg);
+      return;
+    }
     openHandled = true;
     try {
       const u = new URL(window.location.href);
@@ -291,12 +323,24 @@ function App() {
   // Once someone is signed in to an organization, fetch the other screens while idle.
   useEffect(() => { if (session && org) prefetchScreens(); }, [!!session, !!org]);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  // The Inbox's Drafts tab opens them all (R10.8).
+  useEffect(() => { const o = (e) => setDraftsOpen(e.detail ?? true); window.addEventListener('cp-drafts', o); return () => window.removeEventListener('cp-drafts', o); }, []);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   // What the browser's Back button should do, read fresh on every press.
   const navRef = useRef(null);
   // On every screen, signed in or not: Back never leaves the portal without asking.
   useBackGuard(true, navRef);
+  // Keep the address in step with the page; no new history entries (the back guard owns those).
+  useEffect(() => {
+    const sync = () => {
+      const p = pathOf(view, behaviorId, detail);
+      if (window.location.pathname !== p) { try { window.history.replaceState(window.history.state, '', p + window.location.search + window.location.hash); } catch { /* cosmetic */ } }
+    };
+    sync();
+    window.addEventListener('cp-path', sync);
+    return () => window.removeEventListener('cp-path', sync);
+  }, [view, behaviorId, detail]);
   // Bumped by "Run a Pulse" to bring the pulse back even after it was dismissed;
   // `all` asks for every behavior the person has left this round.
   const [pulseAsk, setPulseAsk] = useState({ n: 0, all: false });
@@ -673,6 +717,7 @@ function App() {
           <nav className="mainnav" aria-label="Sections">
             {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={view === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
+          <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><Icon name="search" size={15} /> Jump to… <kbd>Ctrl K</kbd></button>
         </aside>
         <main>
           {!isSuper && <PulseCheck ctx={ctx} ask={pulseAsk} />}
@@ -707,7 +752,7 @@ function App() {
         </Suspense>
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
-      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
+      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} open={draftsOpen === true ? null : draftsOpen} onClose={() => setDraftsOpen(false)} /></Suspense>}
       <Suspense fallback={null}>
         {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
         {(liveId || liveAt?.draft) && <LiveSession key={liveId ?? liveAt.draft.started_at} ctx={ctx} iterationId={liveId} draftRun={liveId ? null : liveAt?.draft} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
@@ -718,6 +763,7 @@ function App() {
       <TagActionsHost ctx={ctx} />
       <ShareHost ctx={ctx} />
       <OpenLink ctx={ctx} />
+      <Jump ctx={ctx} />
     </div>
   );
 }
@@ -800,12 +846,12 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
   return (
     <div className="memenu" ref={box}>
       <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        title="Your picture, password, drafts and sign out">
+        title="Your picture, password and sign out">
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
-        {draftCount + newTeams > 0 && (
-          <span className="countchip" aria-label={[draftCount && `${draftCount} drafts`, newTeams && `${newTeams} new on your teams`].filter(Boolean).join(', ')}>
-            {draftCount + newTeams}
+        {newTeams > 0 && (
+          <span className="countchip" aria-label={`${newTeams} new on your teams`}>
+            {newTeams}
           </span>
         )}
       </button>
@@ -820,9 +866,6 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>
-          <button className="mi" role="menuitem" onClick={act(onDrafts)}>
-            Your drafts{draftCount ? ` (${draftCount})` : ''}
-          </button>
           {isSuper && orgs.length > 1 && (
             <label className="mi misel">
               <span>Organization</span>

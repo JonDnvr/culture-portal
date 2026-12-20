@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag, Crumbs } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -474,10 +474,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       <div className="itempagein">
         <div className="itemhead" style={{ marginTop: 0 }}>
           <div className="itemnav">
-            <span className="itemnavl">
-              <BackLink onClick={onClose}>{KIND_WHERE[f.kind] ?? L.many}</BackLink>
-              <span className="itemmarker">Execute · {L.one}{team ? ` · ${team}` : ''}</span>
-            </span>
+            <Crumbs back={onClose} backLabel={`Back to Execute › ${KIND_WHERE[f.kind] ?? L.many}`} marker={`${L.one}${team ? ` · ${team}` : ''}`} title={f.title} />
             <span className="btnrow itemacts" style={{ position: 'relative' }}>
               {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>}
               {shared?.round && (

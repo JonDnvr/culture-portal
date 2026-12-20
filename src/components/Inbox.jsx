@@ -35,7 +35,14 @@ export function InboxButton({ ctx }) {
 
   const mine = data.items.filter((i) => i.kind !== 'activity');
   const rest = data.items.filter((i) => i.kind === 'activity');
-  const shown = tab === 'you' ? mine : rest;
+  const shown = tab === 'you' ? mine : tab === 'following' ? rest : [];
+  // Your drafts live here too (R10.8): stories, recognitions, session notes and awards you have not posted.
+  const DRAFT_KIND = { stories: ['story', 'Story'], recognitions: ['recognition', 'Recognition'], iterations: ['iteration', 'Session'], grants: ['award', 'Award'] };
+  const drafts = Object.entries(DRAFT_KIND).flatMap(([k, [kind, word]]) => (ctx.drafts?.[k] ?? []).map((r) => ({
+    kind, word, id: r.id, at: r.updated_at ?? r.created_at,
+    title: r.title || r.recipient || r.award?.name || r.ritual?.name || String(r.body ?? r.notes ?? '').replace(/<[^>]+>/g, ' ').trim().slice(0, 70) || 'Untitled'
+  })));
+  function openDraft(d) { setOpen(false); window.dispatchEvent(new CustomEvent('cp-drafts', { detail: { kind: d.kind, id: d.id } })); }
 
   function go(i) {
     setOpen(false);
@@ -61,10 +68,23 @@ export function InboxButton({ ctx }) {
             <div className="seg small" role="group" aria-label="Inbox view">
               <button type="button" aria-pressed={tab === 'you'} onClick={() => setTab('you')}>For you ({mine.filter((i) => !i.read).length})</button>
               <button type="button" aria-pressed={tab === 'following'} onClick={() => setTab('following')}>Following</button>
+              <button type="button" aria-pressed={tab === 'drafts'} onClick={() => setTab('drafts')}>Drafts{drafts.length ? ` (${drafts.length})` : ''}</button>
             </div>
             {data.unread > 0 && <button type="button" className="xlink" onClick={all}>Mark all read</button>}
           </div>
-          {!shown.length && <p className="quiet inboxempty">{tab === 'you' ? 'Nothing for you. Mentions and replies show up here.' : 'No activity on what you follow yet.'}</p>}
+          {tab === 'drafts' && (
+            <div className="inboxlist">
+              {!drafts.length && <p className="quiet inboxempty">No drafts. Anything you save as a draft waits here until you post it.</p>}
+              {drafts.map((d) => (
+                <button key={`${d.kind}-${d.id}`} type="button" className="inboxrow" onClick={() => openDraft(d)}>
+                  <span className="t"><b>{d.word}</b> · {d.title}</span>
+                  {d.at && <span className="meta">{fmtDayTime(d.at)}</span>}
+                </button>
+              ))}
+              {drafts.length > 0 && <button type="button" className="xlink" style={{ margin: '8px 10px' }} onClick={() => { setOpen(false); window.dispatchEvent(new Event('cp-drafts')); }}>Open all drafts</button>}
+            </div>
+          )}
+          {tab !== 'drafts' && !shown.length && <p className="quiet inboxempty">{tab === 'you' ? 'Nothing for you. Mentions and replies show up here.' : 'No activity on what you follow yet.'}</p>}
           <div className="inboxlist">
             {shown.map((i) => (
               <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>

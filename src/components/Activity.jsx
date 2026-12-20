@@ -378,7 +378,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
           ? renderComment(x.c)
           : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}</div></div>
           : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
-        {!entries.length && <p className="quiet">{filter === 'history' ? 'No changes yet.' : filter === 'comments' ? 'No comments yet.' : filter === 'proposals' ? 'No proposals yet.' : 'Nothing yet. Start the conversation.'}</p>}
+        {!entries.length && <p className="threadempty">{filter === 'history' ? 'No changes yet. Edits, status moves and closes show here.' : filter === 'comments' ? 'No comments yet. Comment to ask a question or add context; type @ to bring someone in.' : filter === 'proposals' ? 'No proposals yet. Propose a change and others can support it or raise a concern; the owner chooses one to close it.' : 'Nothing yet. Comment, react, or propose a change. Follow it to hear when something happens.'}</p>}
       </div>
     </section>
   );

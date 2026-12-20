@@ -522,14 +522,24 @@ export function ItemHead({ back, backLabel, marker, actions = null, title, pills
   return (
     <div className="itemhead">
       <div className="itemnav">
-        <span className="itemnavl">
-          <BackLink onClick={back}>{backLabel}</BackLink>
-          {marker && <span className="itemmarker">{marker}</span>}
-        </span>
+        <Crumbs back={back} backLabel={backLabel} marker={marker} title={title} />
         {actions && <span className="btnrow itemacts">{actions}</span>}
       </div>
       <h2 className="itemtitle">{title}{pills && <span className="tagrow itempills">{pills}</span>}</h2>
     </div>
+  );
+}
+
+/** Where you are, as a trail (R10.8): "← Execute › Issue › Issue 2". The first step goes back. */
+export function Crumbs({ back, backLabel, marker, title }) {
+  const where = String(backLabel ?? 'Back').replace(/^Back to (the )?/i, '');
+  const t = typeof title === 'string' ? (title.length > 48 ? `${title.slice(0, 48).trimEnd()}…` : title) : null;
+  return (
+    <nav className="crumbs itemnavl" aria-label="Where you are">
+      <button type="button" className="backlink" onClick={back} title={backLabel}><span aria-hidden="true">←</span> {where.charAt(0).toUpperCase() + where.slice(1)}</button>
+      {marker && <><span aria-hidden="true"> › </span><span className="itemmarker">{marker}</span></>}
+      {t && <><span aria-hidden="true"> › </span><span aria-current="page">{t}</span></>}
+    </nav>
   );
 }
 
