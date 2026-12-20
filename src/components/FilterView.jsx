@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { BNum, useToast } from './ui.jsx';
+import { BNum, Tag, useToast } from './ui.jsx';
+import { categoriesOf } from '../lib/categories.js';
 import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
@@ -157,6 +158,12 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
         </select>
       </div>
       <h3><BNum n={b.number} /> {b.title}</h3>
+      {/* Its values and 6C, and what it means, always in view while it is practiced. */}
+      <div className="tagrow" style={{ margin: '6px 0' }}>
+        {(b.values ?? []).map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+        {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
+      </div>
+      {b.description && <p className="bweekdesc">{b.description}</p>}
       {b.quick_tip && <div className="rulebox"><div className="lbl">Try this</div><div className="val">{b.quick_tip}</div></div>}
       {b.hard_rule && <div className="rulebox"><div className="lbl">The rule that makes it real</div><div className="val">{b.hard_rule}</div></div>}
       {b.questions?.[0] && <p className="bigq">{b.questions[0]}</p>}
@@ -165,7 +172,6 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
       </button>
       {full && (
         <div className="bfull">
-          {b.description && <p>{b.description}</p>}
           {[['Coaching tips', b.coaching_tips], ['Teaching points', b.teaching_points], ['Questions for discussion', b.questions]]
             .filter(([, xs]) => (xs ?? []).length).map(([t, xs]) => (
               <div key={t}><div className="partlabel">{t}</div><ul>{xs.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
