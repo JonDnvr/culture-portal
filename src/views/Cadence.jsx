@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
@@ -504,6 +505,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   </div>
                   {it.notes && <p className="quiet" style={{ margin: '6px 0 0' }}>{plainText(it.notes).slice(0, 220)}</p>}
                   {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
+                  {it.status !== 'open' && <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="iteration" id={it.id} title={it.ritual?.name ?? 'Session'} /></div>}
                 </div>
                 <div className="rowactions">
                   {it.status === 'open'
@@ -640,6 +642,7 @@ function ThisWeek({ ctx }) {
                           name={r.recorded_by_name} size={18} />
                         {r.recorded_by_name}
                       </div>
+                      <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="iteration" id={r.id} title={r.ritual?.name ?? r.name ?? 'Session'} /></div>
                     </div>
                     <button className="btn small" onClick={() => openRecord('iteration', r.id)}>Open</button>
                   </div>
@@ -863,6 +866,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {fmtDay(last.held_at)}</Tag>
                 : <Tag type="warn">Never run</Tag>}
             </div>
+            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="ritual" id={r.id} title={r.name} onOpen={(id, a) => { openIt(id); if (a) sendThread('ritual', id, a); }} /></div>
             {/* As on a system's card: run it live, here, or async, and Open. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
               <button className="btn small" onClick={() => openIt(r.id)}>Open</button>

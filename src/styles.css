@@ -1769,3 +1769,10 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .threadkv>.meta{font-family:"Archivo";font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .threadchoose .decidesum{background:var(--card);margin:6px 0 4px}
 .threadchoose .closeoptions .checkoption:first-child{margin-top:6px}
+/* R10.8: the same social row everywhere; actions show on hover, always on touch screens. */
+.hasquick:hover .rowquick,.hasquick:focus-within .rowquick,.showquick .rowquick,.themecard:hover .rowquick,.bigcard:hover .rowquick,.card:hover .rowquick{display:inline-flex}
+.fcardsocial.hasquick{min-height:28px}
+.rowsocial.hasquick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.xlink.themetitle{font:inherit;color:inherit;text-decoration:none;text-align:left}
+.xlink.themetitle:hover{text-decoration:underline}
+@media (hover:none){.rowquick{display:inline-flex}}

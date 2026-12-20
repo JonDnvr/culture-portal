@@ -3,6 +3,7 @@ import { useToast } from '../components/ui.jsx';
 import { setItemWeek, saveItem } from '../lib/api.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
+import { RowSocial } from '../components/ListSocial.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
@@ -139,6 +140,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       show: (r) => {
         const issue = issueFor(r);
         return <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}
+          {r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
           {issue
             ? <button className="xlink rowlink issue" onClick={() => onOpen(issue)}>{labels.issue.one}: {issue.title} ↗</button>
             : now && ['Y', 'R'].includes(r.status_code) && <button className="rowlink raise" onClick={() => onOpen({ seed: { kind: 'issue', level: 'org', parent_id: r.id, theme_id: r.theme_id, initiative_id: r.initiative_id, title: '' } })}>+ Raise an {labels.issue.one.toLowerCase()}</button>}</>;

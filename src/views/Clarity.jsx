@@ -6,7 +6,7 @@ import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../compo
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
 import { react } from '../lib/api.js';
-import { Counts, CardActions, EyeIcon, sendThread } from '../components/ListSocial.jsx';
+import { ListSocial, RowViewSwitch, sendThread } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
@@ -75,6 +75,7 @@ export default function Clarity({ ctx }) {
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
         shown={list.length} total={behaviors.length} />
+      <div className="execfilter"><RowViewSwitch /></div>
 
       {openProps > 0 && (
         <div className="goldbanner" role="status">
@@ -123,9 +124,7 @@ export default function Clarity({ ctx }) {
                   </button>
                 </div>
                 <div className="fcardsocial">
-                  <Counts id={b.id} c={cnt(b.id) && { ...cnt(b.id), round: null }} onOpen={openBeh} />
-                  {(cnt(b.id)?.seen30 ?? 0) > 0 && <button type="button" className="rowcount" onClick={() => openBeh(b.id, 'seen')} title={`${cnt(b.id).seen30} seen in action, last 30 days`} aria-label={`${cnt(b.id).seen30} seen in action`}><EyeIcon size={14} /> {cnt(b.id).seen30}</button>}
-                  <CardActions ctx={ctx} id={b.id} onOpen={openBeh} />
+                  <ListSocial ctx={ctx} kind="behavior" id={b.id} title={b.title} onOpen={openBeh} more={cnt(b.id)?.newest_proposal ? <span><b>Open proposal:</b> {cnt(b.id).newest_proposal}</span> : null} />
                 </div>
                 <div className="tagrow">
                   {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}

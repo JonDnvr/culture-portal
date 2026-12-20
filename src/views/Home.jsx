@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { N, Tag } from '../components/ui.jsx';
 import HomeBadges from './HomeBadges.jsx';
+import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
 import { categoriesOf, inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
@@ -31,8 +32,9 @@ export default function Home({ ctx }) {
           <div className="sectionhead"><h2>{UNIT[cadenceOf(org).kind].this.replace(/^./, (c) => c.toUpperCase())}</h2><span className="note">{rotationNote(cadenceOf(org))}</span></div>
           <div className="bigcard">
             <div className="kicker"><N n={week.number} dot={false} />{showCats && categoriesOf(week).length ? ` / ${categoriesOf(week).join(', ')}` : ''} / {week.values.map((v) => v.name).join(', ')}</div>
-            <h2>{week.title}</h2>
+            <h2><button type="button" className="xlink themetitle" onClick={() => openBehavior(week.id)}>{week.title}</button></h2>
             <p className="desc">{week.description}</p>
+            <div className="fcardsocial hasquick showquick"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
               <button className="btn" onClick={() => goto('cadence')}>Practice it</button>
               <button className="btn ghost" onClick={() => openBehavior(week.id)}>Full {term.one}</button>

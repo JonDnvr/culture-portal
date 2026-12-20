@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ListSocial } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
   updateStory, updateRecognition, listTeamEmails
@@ -129,6 +130,7 @@ export function Stories({ ctx }) {
                 {s.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
+              <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
@@ -280,6 +282,7 @@ function Recognition({ ctx }) {
                 {r.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
+              <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
@@ -717,6 +720,7 @@ function WhatsGood({ ctx }) {
                   {(x.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}
                 </div>
                 {p.text && <p className="quiet" style={{ margin: '6px 0 0' }}>{p.text}</p>}
+                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind={x.kind} id={x.id} title={x.title ?? ''} extra={{ behaviorId: x.row?.behavior_id, body: x.row?.body }} /></div>
                 {(x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments ?? []).length > 0 && (
                   <Attachments files={x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments} compact />
                 )}

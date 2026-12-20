@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { listPeriodData } from '../lib/api.js';
-import { RowViewSwitch, WaitingOnYou } from '../components/ListSocial.jsx';
+import { RowViewSwitch, WaitingOnYou, ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
@@ -126,8 +126,8 @@ export default function Execute({ ctx }) {
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} right={ritualLink} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} right={ritualLink} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
         // Issues: Solved and Dropped are their own checkboxes in the filter line.
@@ -234,7 +234,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
         return (
           <section key={t.id} className="themecard">
             <div className="sectionhead">
-              <h2>{t.title}{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
+              <h2><button type="button" className="xlink themetitle" onClick={() => ctx.openTied?.({ kind: 'theme', id: t.id, name: t.title })}>{t.title}</button>{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
               {canStrategy && (
                 <span className="note">
                   <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
@@ -244,6 +244,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
             <p className="meta themedesc">
               {labels.theme.one} owner: {t.owner_id ? personName(ctx, t.owner_id) : 'none yet'}{t.description ? ` · ${t.description}` : ''}
             </p>
+            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="theme" id={t.id} title={t.title} onOpen={(id, a) => { ctx.openTied?.({ kind: 'theme', id, name: t.title }); if (a) sendThread('theme', id, a); }} /></div>
             {t.success_outcome && <p className="themeoutcome"><span className="kindtag k-outcome">3-year outcome</span> {t.success_outcome}</p>}
             <div className="rollup">
               <span className="statechip">{quarter.label}</span>

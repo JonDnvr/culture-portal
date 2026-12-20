@@ -3,6 +3,7 @@ import { useToast } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js';
 import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
+import { ListSocial } from '../components/ListSocial.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
@@ -141,7 +142,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
 
   const rawCols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
-      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="rowsocial"><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></span><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, mine: (r) => r.owner_id === ctx.userId, show: ownerCell },
     { key: 'this', label: head(roll.thisV, `This ${subWord}`), th: 'nowcol', td: 'nowcol', value: (r) => sumUp(r, roll.thisV) ?? '',
@@ -167,7 +168,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     }))
   ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
-      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
+      show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="rowsocial"><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
     { key: 'theme', label: labels.theme.one, value: themeTitle, filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, mine: (r) => r.owner_id === ctx.userId, show: ownerCell },
     { key: 'latest', label: v?.status === 'closed' ? 'Final' : 'Latest', value: (r) => (r._.latest ? Number(r._.latest.value) : ''),
