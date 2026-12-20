@@ -403,6 +403,12 @@ const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
  * dialog.
  */
 function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, onClose, onSaved, save, busy, err, archive, remove, formBody, items }) {
+  // The item has its own address while open (R10.8); closing puts the page's address back.
+  useEffect(() => {
+    if (!item?.id) return undefined;
+    window.__cpItemId = item.id; window.dispatchEvent(new Event('cp-path'));
+    return () => { if (window.__cpItemId === item.id) window.__cpItemId = null; window.dispatchEvent(new Event('cp-path')); };
+  }, [item?.id]);
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [ed, setEd] = useState(null);

@@ -155,6 +155,7 @@ const UNSLUG = Object.fromEntries(Object.entries(SLUG).map(([a, b]) => [b, a]));
 const EXEC_SLUG = { issue: 'issues', decision: 'decisions', commitment: 'action-items', themes: 'themes', measures: 'measures', rocks: 'rocks' };
 const EXEC_UNSLUG = Object.fromEntries(Object.entries(EXEC_SLUG).map(([a, b]) => [b, a]));
 function pathOf(view, behaviorId, detail) {
+  if (window.__cpItemId) return `/item/${window.__cpItemId}`;
   if (view === 'behavior' && behaviorId) return `/behavior/${behaviorId}`;
   if (view === 'record' && detail?.kind === 'tied' && detail.tie) return `/tied/${detail.tie.kind}/${detail.tie.id}`;
   if (view === 'record' && detail?.id) return `/record/${detail.kind}/${detail.id}`;
