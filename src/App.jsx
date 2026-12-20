@@ -598,7 +598,7 @@ function App() {
   // Where Back goes, in words: "Back to Recognize", "Back to the story".
   const prevPage = history[history.length - 1];
   const backLabel = !prevPage ? 'Back to Home'
-    : prevPage.view === 'execute' && EXEC_TAB_NAME[prevPage.execTab] ? `Back to Execute â€º ${EXEC_TAB_NAME[prevPage.execTab]}`
+    : prevPage.view === 'execute' && EXEC_TAB_NAME[prevPage.execTab] ? `Back to Execute › ${EXEC_TAB_NAME[prevPage.execTab]}`
     : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
       : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
         : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;

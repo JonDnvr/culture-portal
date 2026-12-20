@@ -934,7 +934,7 @@ export function DoneDialog({ ctx, item: given, onDone }) {
       footer={<>
         {err && <span className="err">{err}</span>}
         <button className="btn ghost" onClick={() => onDone(false)}>Cancel</button>
-        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Savingâ€¦' : 'Mark done'}</button>
+        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Saving…' : 'Mark done'}</button>
       </>}>
       <BehaviorPick ctx={ctx} value={bs} onChange={setBs} label={`${ctx.term?.Many ?? 'Behaviors'} used doing this ${labels.commitment.one.toLowerCase()}, optional`} />
     </Modal>

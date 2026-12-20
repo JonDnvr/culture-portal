@@ -962,7 +962,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
     if (only?.ids && !only.ids.includes(s.id)) return false;
     if (system !== ALL && s.id !== system) return false;
     const bs = (value !== ALL || category !== ALL || behavior !== ALL) ? carried(s) : null;
-    if (behavior !== ALL && !bs.some((b) => b.id === behavior)) return false;
+    // The same systems a behavior's Systems pill names (the weekly practice included), so the pill and the list agree.
+    if (behavior !== ALL && !bs.some((b) => b.id === behavior) && !systemsHolding(ctx, behaviors.find((b) => b.id === behavior)).some((g) => g.system.id === s.id)) return false;
     if (category !== ALL && !bs.some((b) => inCategory(b, category))) return false;
     if (value !== ALL && !bs.some((b) => b.values.some((v) => v.name === value))) return false;
     if (q && !matches(q, [s.name, s.description, agendaOf(ctx, s.id).map((x) => x.ritual.name).join(' ')].join(' '))) return false;

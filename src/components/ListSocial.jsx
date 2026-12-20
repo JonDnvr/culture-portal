@@ -128,7 +128,7 @@ function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
     Promise.all([listStories(ctx.org.id, { behaviorId }).catch(() => []), listRecognitions(ctx.org.id, { behaviorId }).catch(() => [])])
       .then(([s, r]) => live && setRows([
         ...s.map((x) => ({ kind: 'story', id: x.id, who: x.author_name, text: x.title || x.body, at: x.created_at })),
-        ...r.map((x) => ({ kind: 'recognition', id: x.id, who: `${x.author_name ?? 'Someone'} â†’ ${x.recipient ?? ''}`, text: x.title || x.body, at: x.created_at }))
+        ...r.map((x) => ({ kind: 'recognition', id: x.id, who: `${x.author_name ?? 'Someone'} → ${x.recipient ?? ''}`, text: x.title || x.body, at: x.created_at }))
       ].sort((a, b) => String(b.at).localeCompare(String(a.at)))));
     return () => { live = false; };
   }, [behaviorId]);
@@ -136,7 +136,7 @@ function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
   const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
   return (
     <div className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
-      {rows === null ? <p className="meta">Loadingâ€¦</p> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
+      {rows === null ? <p className="meta">Loading…</p> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
         <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
           <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
           <span className="seenlinet">{plain(x.text)}</span>
