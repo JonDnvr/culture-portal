@@ -500,7 +500,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       <div className="itempagein">
         <div className="itemhead" style={{ marginTop: 0 }}>
           <div className="itemnav">
-            <Crumbs back={onClose} backLabel={`Back to Execute › ${KIND_WHERE[f.kind] ?? L.many}`} marker={`${L.one}${team ? ` · ${team}` : ''}`} title={f.title} />
+            <Crumbs back={onClose} backLabel={`Back to Execute › ${labels[f.kind]?.many ?? KIND_WHERE[f.kind] ?? L.many}`} marker={team || null} title={f.title} />
             <span className="btnrow itemacts" style={{ position: 'relative' }}>
               {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
               {shared?.round && (

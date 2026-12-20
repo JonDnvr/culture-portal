@@ -143,7 +143,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
           {r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
           {issue
             ? <button className="xlink rowlink issue" onClick={() => onOpen(issue)}>{labels.issue.one}: {issue.title} ↗</button>
-            : now && ['Y', 'R'].includes(r.status_code) && <button className="rowlink raise" onClick={() => onOpen({ seed: { kind: 'issue', level: 'org', parent_id: r.id, theme_id: r.theme_id, initiative_id: r.initiative_id, title: '' } })}>+ Raise an {labels.issue.one.toLowerCase()}</button>}</>;
+            : null}</>;
       } },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },

@@ -111,7 +111,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
             </span>
           )}
           <button type="button" className="threadlink" onClick={() => tell('comments')}><Icon name="comment" size={15} />{n} {n === 1 ? 'comment' : 'comments'}</button>
-          {(canPropose || props > 0) && <button type="button" className="threadlink" onClick={() => document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}><Icon name="bulb" size={15} />{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
+          {(canPropose || props > 0) && <button type="button" className="threadlink" onClick={() => tell('proposals')}><Icon name="bulb" size={15} />{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
           {cfg.counts.includes('seen') && seen > 0 && <button type="button" className="threadlink" onClick={() => tell('seen')}><Icon name="eye" size={15} />{seen} seen in action</button>}
           {cfg.counts.includes('issues') && raised > 0 && <span className="threadlink"><Icon name="flag" size={15} />{raised} {raised === 1 ? 'issue' : 'issues'} raised</span>}
           <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}><Icon name="bell" size={15} />{followers.length} following</span>
@@ -203,11 +203,14 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
 
   useEffect(() => {
     const run = (action) => {
-      if (action === 'comments') setFilter('comments');
+      // A count opens Activity filtered to it.
+      const toFeed = () => setTimeout(() => document.getElementById(`activity-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
+      if (action === 'comments') { setFilter('comments'); toFeed(); }
       if (action === 'propose') setAs((cur) => (cur === 'comment' ? proposeAs : cur));
       if (action === 'compose') setAs('comment');
-      if (action === 'proposals') document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-      if (action === 'seen') setFilter('seen');
+      if (action === 'proposals') { setFilter('proposals'); toFeed(); }
+      if (action === 'seen') { setFilter('seen'); toFeed(); }
+      if (action === 'history') { setFilter('history'); toFeed(); }
       if (action === 'reload') reload?.();
       if (action === 'choose') {
         const top = (rec.proposals ?? []).filter((p) => p.state === 'open').sort((a, b) => (b.totals?.support ?? 0) - (a.totals?.support ?? 0))[0];
@@ -340,7 +343,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   );
 
   return (
-    <section className="shellpart threadactivity">
+    <section className="shellpart threadactivity" id={`activity-${rec.id}`}>
       <div className="threadhead">
         <h4 className="recaphead">Activity</h4>
         <div className="seg small" role="group" aria-label="Show">

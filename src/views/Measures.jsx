@@ -207,7 +207,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       return <>{c.show(r)}
         {issue
           ? <button className="xlink rowlink issue" onClick={() => setOpenItem(issue)}>{labels.issue.one}: {issue.title} ↗</button>
-          : !roll && open && r._.z === 'unacceptable' && <button className="rowlink raise" onClick={() => setOpenItem({ seed: { kind: 'issue', level: 'org', measure_id: r.id, theme_id: r.theme_id, title: '' } })}>+ Raise an {labels.issue.one.toLowerCase()}</button>}</>;
+            : null}</>;
     } };
   });
 

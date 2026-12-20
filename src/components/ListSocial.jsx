@@ -224,16 +224,14 @@ export const RowSocial = memo(function RowSocial({ ctx, item }) {
   const c = ctx.counts?.[item.id];
   const canPropose = item.kind === 'issue' && item.state === 'open' || (['goal', 'rock'].includes(item.kind) && item.state === 'open');
   const next = nextStep(ctx, item, c);
-  const props = c?.decided ? <><b>Decision:</b> {c.decided}</> : c?.lead ? <><b>Leading proposal:</b> {c.lead}</> : c?.newest_proposal ? <><b>Proposal:</b> {c.newest_proposal}</> : null;
   return (
     <>
       {isNew(item.id, c) && <span className="newdot" role="img" aria-label="New activity" title="New activity since you last opened it" />}
       <Counts id={item.id} c={c} kind="item" sub={item.kind} />
       <QuickActions ctx={ctx} kind="item" sub={item.kind} id={item.id} title={item.title} onOpen={openItem} canPropose={canPropose} extra={{ state: item.state, behavior_ids: item.behavior_ids }} />
-      {(props || c?.latest || next) && (
+      {/* Expanded item rows: the next step only; the latest comment and proposal stay on the item. */}
+      {next && (
         <span className="rowmore">
-          {props && <span>{props}</span>}
-          {c?.latest && <span><b>Latest comment, {c.latest.name ?? 'someone'}:</b> {c.latest.body}</span>}
           {next && <span><b>Next step:</b> {next}</span>}
           <button type="button" className="xlink" onClick={() => openItem(item.id)}>Open full page</button>
         </span>

@@ -36,7 +36,7 @@ export default function Home({ ctx }) {
             <div className="kicker"><N n={week.number} dot={false} />{showCats && categoriesOf(week).length ? ` / ${categoriesOf(week).join(', ')}` : ''} / {week.values.map((v) => v.name).join(', ')}</div>
             <h2><button type="button" className="xlink themetitle" onClick={() => openBehavior(week.id)}>{week.title}</button></h2>
             <p className="desc">{week.description}</p>
-            <div className="fcardsocial hasquick showquick"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
+            <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
               <button className="btn" onClick={() => goto('cadence')}>Practice it</button>
               <button className="btn ghost" onClick={() => openBehavior(week.id)}>Full {term.one}</button>
