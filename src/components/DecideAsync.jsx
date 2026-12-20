@@ -91,7 +91,7 @@ function StartForm({ ctx, item, onClose }) {
   const labels = labelsFor(ctx.org);
   const issue = item.kind === 'issue';
   const word = (labels[item.kind]?.one ?? item.kind ?? 'item').toLowerCase();
-  const chooser = item.kind === 'theme' ? 'an admin or champion' : `${personName(ctx, item.owner_id) || 'its owner'}, who owns it,`;
+  const chooser = item.owner_id ? `${personName(ctx, item.owner_id)}, who owns it,` : 'an admin or champion';
   const aWord = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
   const [ids, setIds] = useState([]);
   const [date, setDate] = useState(isoDate(atFive(3)));

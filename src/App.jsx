@@ -839,7 +839,7 @@ function LiveNow({ ctx, onJoin }) {
     const max = it.status === 'open' ? 40 : 30;
     return t ? (t.length > max ? `${t.slice(0, max).trimEnd()}…` : t) : null;
   };
-  const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
+  const nameOf = (it) => (it.about_item_id || it.about_theme_id || it.about_measure_id ? 'Asked for proposals' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
   return (

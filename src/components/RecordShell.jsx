@@ -370,7 +370,7 @@ export function TiedPage({ ctx, tie }) {
               </button>
             )}
           </>} />
-        {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} />}
+        {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">
             {(rec?.body || m?.note) && <div className="shellbody"><p>{rec?.body || m.note}</p></div>}

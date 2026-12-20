@@ -76,7 +76,7 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
   return (
     <span className="threadmenuwrap">
       <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} title="This round is open for input">
-        Decide Async · Open ▾
+        Asked for proposals ▾
       </button>
       {open && (
         <div className="threadmenu" role="menu">

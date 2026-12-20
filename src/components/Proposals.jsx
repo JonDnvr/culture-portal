@@ -197,7 +197,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
         <span className="meta threadboxnote">{chosen ? (isB || isR ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
       </div>
       <RoundStrip ctx={ctx} rec={rec} />
-      {rec.round && rec.can_choose && (
+      {rec.round && rec.can_choose && !tm && (
         <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, without a proposal. It closes the round too.</p>
       )}
       {chosen && !isB && !isR && (
@@ -275,7 +275,7 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
         ? <p className="meta">This adds {choosing.a.on ? `${aWord(cw)} for ${owner}${choosing.a.due ? ` due ${fmtDay(choosing.a.due)}` : ''}` : 'nothing yet'}, under this {ik}.</p>
         : (
           <p className="meta"><b>This creates</b> {aWord(dw.toLowerCase())} that solves this issue and marks it Solved{choosing.a.on ? `, and ${aWord(cw)} for ${owner}${choosing.a.due ? ` due ${fmtDay(choosing.a.due)}` : ''}` : ''}.
-            {rec.round ? ` It closes the Decide Async round, keeps the other proposals as Not chosen, and tells the ${asked} ${asked === 1 ? 'person' : 'people'} asked.` : ' The other proposals become Not chosen.'}
+            {rec.round ? ` It closes the round, keeps the other proposals as Not chosen, and tells the ${asked} ${asked === 1 ? 'person' : 'people'} asked.` : ' The other proposals become Not chosen.'}
             {behaviorNums.length > 0 && ` The ${dw} keeps the issue’s ${behaviorNums.length === 1 ? 'behavior' : 'behaviors'}, ${behaviorNums.map((n) => String(n).padStart(2, '0')).join(', ')}, so it counts toward Practiced.`}</p>
         )}
       <div className="btnrow">

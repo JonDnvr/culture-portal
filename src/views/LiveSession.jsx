@@ -380,7 +380,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   }
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
 
-  const title = about ? `${about.kind === 'issue' ? 'Decide Async' : 'Input'}: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
+  const title = about ? `Proposals: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">

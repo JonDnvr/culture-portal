@@ -17,13 +17,14 @@ begin
   return new;
 end $$;
 
--- Who chooses: an item's or measure's owner, or an admin or champion.
+-- Who chooses: an item's, theme's or measure's owner, or an admin or champion.
 create or replace function can_choose(p_kind text, p_id uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(
     (p_kind = 'item' and exists (select 1 from items i where i.id = p_id and (i.owner_id = auth.uid() or can_edit(i.org_id))))
     or (p_kind = 'measure' and exists (select 1 from measures m where m.id = p_id and (m.owner_id = auth.uid() or can_edit(m.org_id))))
-    or (p_kind not in ('item', 'measure') and can_edit(record_org(p_kind, p_id))), false) $$;
+    or (p_kind = 'theme' and exists (select 1 from themes t where t.id = p_id and (t.owner_id = auth.uid() or can_edit(t.org_id))))
+    or (p_kind not in ('item', 'measure', 'theme') and can_edit(record_org(p_kind, p_id))), false) $$;
 grant execute on function can_choose(text, uuid) to authenticated;
 
 -- The open round on a record, whatever it is about.
@@ -64,7 +65,7 @@ begin
   select * into i from round_of(p_item);
   if i.id is null or not is_member(i.org_id) then return null; end if;
   org := i.org_id;
-  chooser := coalesce((select owner_id from items where id = i.about_item_id), (select owner_id from measures where id = i.about_measure_id));
+  chooser := coalesce((select owner_id from items where id = i.about_item_id), (select owner_id from measures where id = i.about_measure_id), (select owner_id from themes where id = i.about_theme_id));
   return jsonb_build_object('id', i.id, 'until', i.async_until, 'started', i.started_at, 'note', i.async_note,
     'by', i.recorded_by, 'by_name', member_name(org, i.recorded_by),
     'chooser', chooser, 'chooser_name', coalesce(member_name(org, chooser), case when i.about_theme_id is not null then 'An admin or champion' end),
