@@ -96,7 +96,11 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
-    return () => { window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    const post = (e) => setOpen({ kind: 'post', ...e.detail, postKind: e.detail.kind });
+    const newItem = (e) => setOpen({ kind: 'new-item', ...e.detail });
+    window.addEventListener('cp-post', post);
+    window.addEventListener('cp-new-item', newItem);
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -105,6 +109,11 @@ function ShareHost({ ctx }) {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
   }
+  if (open.kind === 'new-item') {
+    return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={null} seed={open.seed} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
+      onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
+  }
+  if (open.kind === 'post') return <Suspense fallback={null}><PostForm ctx={ctx} kind={open.postKind} seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); ctx.refreshCounts?.(); }} /></Suspense>;
   // A recognition Miles suggested from a transcript: the form, filled in, for you to finish and post.
   if (open.kind === 'recognize') return <Suspense fallback={null}><PostForm ctx={ctx} kind="recognition" seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} /></Suspense>;
   if (open.kind === 'decide-write') {
@@ -226,7 +235,8 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (kind === 'ritual' && id) ctx.openRecord('ritual', id);
+    else if (['ritual', 'theme', 'measure'].includes(kind) && id) ctx.openRecord(kind, id);
+    else if (kind === 'item' && id) window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
     else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
@@ -547,6 +557,7 @@ function App() {
       // A Decide Async on an item lives on the item (R10.7): opening the run opens it.
       const about = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id)?.about_item_id;
       if (about) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about } })); return; }
+      if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
       setHistory((h) => [...h, { view, behaviorId, detail }]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
     },

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, addProposal, editComment, deleteComment, react, setFollow } from '../lib/api.js';
+import { socialFor, recordLink } from '../lib/socialKinds.js';
+import { tellStory, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
@@ -11,7 +13,7 @@ import { Icon } from './icons.jsx';
  * sit above it, in the social bar and the action bar.
  */
 
-export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual' };
+export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure' };
 const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
@@ -68,15 +70,19 @@ function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
-export function SocialBar({ rec, reload, canPropose = false }) {
+export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
+  const cfg = socialFor(rec.kind, sub);
+  const on = (a) => cfg.actions.includes(a);
   const toast = useToast();
   const [who, setWho] = useState(false);
   const [send, setSend] = useState(false);
-  const link = `${window.location.origin}/?open=${rec.kind}:${rec.id}`;
-  const copy = async () => {
-    setSend(false);
-    try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast(link); }
-  };
+  const link = recordLink(rec.kind, rec.id);
+  const copy = () => { setSend(false); sendLink(link, rec.title, toast); };
+  async function done() {
+    try { await markDone(rec.org_id, rec.id); toast('Marked done.'); reload(); } catch (e) { toast(e.message); }
+  }
+  const raised = (rec.led_to ?? []).filter((l) => l.kind === 'item' && l.sub === 'issue').length;
+  const seen = (rec.seen ?? []).length;
   const sum = rec.rx ?? {};
   const n = (rec.comments ?? []).length;
   const followers = rec.followers ?? [];
@@ -89,7 +95,7 @@ export function SocialBar({ rec, reload, canPropose = false }) {
     <div className="threadtop">
       {(
         <div className="threadsocial">
-          {sum.total > 0 && (
+          {sum.total > 0 && cfg.counts.includes('reactions') && (
             <span className="threadwhowrap">
               <button type="button" className="threadlink" aria-expanded={who} onClick={() => setWho(!who)} title="Who reacted">
                 <RxStack sum={sum} /> {sum.total}
@@ -105,13 +111,21 @@ export function SocialBar({ rec, reload, canPropose = false }) {
           )}
           <button type="button" className="threadlink" onClick={() => tell('comments')}><Icon name="comment" size={15} />{n} {n === 1 ? 'comment' : 'comments'}</button>
           {(canPropose || props > 0) && <button type="button" className="threadlink" onClick={() => document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}><Icon name="bulb" size={15} />{props} {props === 1 ? 'proposal' : 'proposals'}</button>}
+          {cfg.counts.includes('seen') && seen > 0 && <button type="button" className="threadlink" onClick={() => tell('seen')}><Icon name="eye" size={15} />{seen} seen in action</button>}
+          {cfg.counts.includes('issues') && raised > 0 && <span className="threadlink"><Icon name="flag" size={15} />{raised} {raised === 1 ? 'issue' : 'issues'} raised</span>}
           <span className="threadlink" title={followers.map((f) => f.name).filter(Boolean).join(', ')}><Icon name="bell" size={15} />{followers.length} following</span>
         </div>
       )}
       <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
-        <ReactButton rec={rec} sum={sum} reload={reload} bar />
+        {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
-        {canPropose && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
+        {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />{rec.kind === 'behavior' || rec.kind === 'ritual' ? 'Propose a change' : 'Propose'}</button>}
+        {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
+        {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="medal" />Recognize</button>}
+        {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id)}><Icon name="flag" />Raise an issue</button>}
+        {on('revisit') && <button type="button" className="threadact" onClick={() => revisitDecision({ title: rec.title })}><Icon name="refresh" />Revisit</button>}
+        {on('done') && rec.status !== 'done' && <button type="button" className="threadact" onClick={done}><Icon name="check" />Done</button>}
+        {on('tostory') && <button type="button" className="threadact" onClick={() => tellStory((rec.ties ?? []).find((t) => t.kind === 'behavior')?.id ?? null, { kind: 'recognition', id: rec.id }, rec.body ?? '')}><Icon name="book" />Turn into a story</button>}
         <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}><Icon name="bell" />{rec.following ? 'Following' : 'Follow'}</button>
         <span className="threadrw">
           <button type="button" className="threadact" aria-expanded={send} onClick={() => setSend(!send)}><Icon name="send" />Send</button>

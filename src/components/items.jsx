@@ -387,7 +387,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && shared && <Ties ctx={away} rec={shared} />}
-      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} />}
+      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
       {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} onChosen={() => { onSaved?.(); onClose(); }} />}
     </Modal>
   );
@@ -509,7 +509,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </h2>
         </div>
         {shared && <Ties ctx={away} rec={shared} />}
-        {shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} />}
+        {shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
         <div className="threadcols">
           <div className="threadmain">

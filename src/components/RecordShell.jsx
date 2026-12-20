@@ -24,7 +24,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior', ritual: 'Ritual' };
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -35,7 +35,9 @@ const ASKS = {
   award: () => ['Help me write the citation for this award.'],
   story: () => ['Which behavior does this story show?', 'Who else should hear this story?'],
   ritual: (r) => [`How could "${r.title}" run better?`, 'What do we usually skip in this ritual?'],
-  behavior: (r) => [`How could "${r.title}" be clearer?`, 'Where have we seen this in action?']
+  behavior: (r) => [`How could "${r.title}" be clearer?`, 'Where have we seen this in action?'],
+  theme: (r) => [`Are we on track with "${r.title}"?`, 'Which rocks and measures carry this theme?'],
+  measure: (r) => [`Why is "${r.title}" moving the way it is?`, 'What would move this measure?']
 };
 
 /** The record's shared parts, loaded once; reload after any change. */
@@ -241,6 +243,9 @@ export function AskMiles({ ctx, rec, extra = null }) {
 
 /** Everything tied to one behavior, value, theme, team, rock or measure: what a tie chip opens. */
 export function TiedPage({ ctx, tie }) {
+  // Themes and measures are records of their own (R10.8): the same social parts as any page.
+  const own = tie.kind === 'theme' || tie.kind === 'measure';
+  const [rec, reload] = useSharedRecord(own ? tie.kind : null, own ? tie.id : null);
   const [rows, setRows] = useState(null);
   const [kind, setKind] = useState('all');
   useEffect(() => { recordsTied(tie.kind, tie.id).then(setRows).catch(() => setRows([])); }, [tie.kind, tie.id]);
@@ -248,19 +253,37 @@ export function TiedPage({ ctx, tie }) {
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
   const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
+  const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet.</div> : (
+    <>
+      <div className="tagrow" style={{ margin: '8px 0 12px' }}>
+        <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
+        {kinds.map((k) => <button key={k} type="button" className="pill" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k]} ({rows.filter((r) => r.kind === k).length})</button>)}
+      </div>
+      <div className="shellrels">{shown.map((l) => <Label key={`${l.kind}-${l.id}`} ctx={ctx} l={l} />)}</div>
+    </>
+  );
+  if (own) {
+    return (
+      <article className="record recordshell">
+        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={word} title={tie.name ?? rec?.title ?? ''}
+          pills={rec && <StatusChip rec={rec} kind={tie.kind} />} />
+        {rec && <SocialBar rec={rec} reload={reload} />}
+        <div className="threadcols">
+          <div className="threadmain">
+            {rec?.body && <div className="shellbody"><p>{rec.body}</p></div>}
+            <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
+            {rec && <Activity ctx={ctx} rec={rec} reload={reload} />}
+          </div>
+          {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={<div className="threadbox"><h4 className="recaphead">Details</h4><People ctx={ctx} rec={rec} /><Ties ctx={ctx} rec={rec} /></div>} />}
+        </div>
+      </article>
+    );
+  }
   return (
     <article className="record recordshell">
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={`Tied to this ${word.toLowerCase()}`} title={tie.name}
         actions={open && <button className="btn ghost small" onClick={open}>Open the {word.toLowerCase()}</button>} />
-      {rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet.</div> : (
-        <>
-          <div className="tagrow" style={{ margin: '8px 0 12px' }}>
-            <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
-            {kinds.map((k) => <button key={k} type="button" className="pill" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k]} ({rows.filter((r) => r.kind === k).length})</button>)}
-          </div>
-          <div className="shellrels">{shown.map((l) => <Label key={`${l.kind}-${l.id}`} ctx={ctx} l={l} />)}</div>
-        </>
-      )}
+      {list}
     </article>
   );
 }
