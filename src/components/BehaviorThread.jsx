@@ -63,22 +63,24 @@ export function SeenInAction({ ctx, rec }) {
 }
 
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
-export function BehaviorThread({ ctx, b, children = null }) {
+export function BehaviorThread({ ctx, b, top = null, after = null, recent = null, tags = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return children;
+  if (!rec) return <>{top}{recent}{after}</>;
   return (
     <div className="recordshell">
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
       <div className="threadcols">
         <div className="threadmain">
           <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
-          {children}
+          {top}
           <Proposals ctx={ctx} rec={rec} reload={reload} />
           <SeenInAction ctx={ctx} rec={rec} />
           <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
+          {recent}
+          {after}
         </div>
         <RecordSide ctx={ctx} rec={rec} reload={reload}
-          details={(rec.ties ?? []).length > 0 && <div className="threadbox"><h4 className="recaphead">Details</h4><Ties ctx={ctx} rec={rec} /></div>} />
+          details={<div className="threadbox"><h4 className="recaphead">Tied to</h4>{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></div>} />
       </div>
     </div>
   );

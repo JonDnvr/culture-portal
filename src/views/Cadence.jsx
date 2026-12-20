@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
@@ -602,7 +603,7 @@ function ThisWeek({ ctx }) {
               <h2 className="small">Practice It</h2>
               <span className="note">
                 {canEdit && session && (
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'editSession' })}>Edit the ritual</button>
+                  <button className="btn ghost small" onClick={() => setModal({ kind: 'editSession' })}><Icon name="pencil" size={14} /> Edit the ritual</button>
                 )}
               </span>
             </div>
@@ -1087,7 +1088,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                     {ctx.canLead && <button className="btn ghost small" title="Make it a rhythm: pick the day and time; the rest comes from the system" onClick={() => setModal({ kind: 'schedule', system: s })}>Schedule Rhythm</button>}
                   </>}
                   {canEditSys(s) && <>
-                    {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
+                    {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                     <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
                     <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
                   </>}
@@ -1155,7 +1156,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                     <div className="btnrow">
                       <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p, b })}>Run It Here</button>
                       <button className="btn ghost small" onClick={() => ctx.openRecord('placement', p.id)}>Details</button>
-                      {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', s, p, b })}>Edit</button>}
+                      {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', s, p, b })}><Icon name="pencil" size={14} /> Edit</button>}
                       {canEdit && <button className="btn ghost small danger" onClick={() => dropPlacement(ctx, b, s, p, toast)}>Delete</button>}
                     </div>
                   </div>
@@ -1164,7 +1165,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             )}
             {canEditSys(s) && !single && (
               <div className="btnrow">
-                {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}>Edit</button>}
+                {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                 <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
@@ -1532,7 +1533,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           )}
         </div>
         <p className="meta">
-          {chosenCustom ? <>{chosenCustom.purpose || `Based on ${filterName(chosenCustom.base, labelsFor(ctx.org))}.`} {(ctx.canEdit || chosenCustom.created_by === ctx.userId) && <button type="button" className="xlink" onClick={() => setFilterEdit(chosenCustom)}>Edit this filter</button>}</> : filterAbout(f.filter, labelsFor(ctx.org))}
+          {chosenCustom ? <>{chosenCustom.purpose || `Based on ${filterName(chosenCustom.base, labelsFor(ctx.org))}.`} {(ctx.canEdit || chosenCustom.created_by === ctx.userId) && <button type="button" className="xlink" onClick={() => setFilterEdit(chosenCustom)}><Icon name="pencil" size={14} /> Edit this filter</button>}</> : filterAbout(f.filter, labelsFor(ctx.org))}
         </p>
         {st.view && (
           <p className="meta savedview">Shows the list as it was set in Execute{st.view.q ? `, searching "${st.view.q}"` : ''}{Object.keys(st.view.filters ?? {}).length ? `, with ${Object.entries(st.view.filters).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}.{' '}

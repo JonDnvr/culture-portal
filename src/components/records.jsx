@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from './icons.jsx';
 import { confirmAction, confirmDelete, Tag, celebrate } from './ui.jsx';
 import { plainText } from '../lib/format.js';
 import {
@@ -92,7 +93,7 @@ export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDele
   if (!canModify(ctx, kind, row)) return null;
   return (
     <>
-      {onEdit && <button className="btn ghost small" onClick={() => onEdit(row)}>Edit</button>}
+      {onEdit && <button className="btn ghost small" onClick={() => onEdit(row)}><Icon name="pencil" size={14} /> Edit</button>}
       {row.is_draft && (
         <button className="btn small" onClick={async () => {
           if (await publishRecord(ctx, kind, row, toast)) onChanged?.();

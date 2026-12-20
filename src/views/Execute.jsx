@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { listPeriodData } from '../lib/api.js';
 import { RowViewSwitch, WaitingOnYou, ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
@@ -43,6 +44,8 @@ export default function Execute({ ctx }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
+  // An existing measure opens as its own page; a new one still starts in the dialog.
+  const openMeasure = (m) => (m?.id ? ctx.openTied?.({ kind: 'measure', id: m.id, name: m.name }) : setMeasureEdit(m));
   const [data, setData] = useState(EMPTY_DATA);
   const [focus, setFocus] = useState({});        // { measure } or { rock } opened from a theme card
   const [filters, setFilters] = useState({});    // { measures: {...}, rocks: {...} } from a theme card's pills
@@ -121,12 +124,12 @@ export default function Execute({ ctx }) {
 
       {tab === 'themes' && (
         <Themes ctx={ctx} whose={whose} match={themeMatch} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
-          onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
+          onMeasure={openMeasure} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={openMeasure} focus={focus.measure} filters={filters.measures} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
       {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
@@ -242,7 +245,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
               <h2><button type="button" className="xlink themetitle" onClick={() => ctx.openTied?.({ kind: 'theme', id: t.id, name: t.title })}>{t.title}</button>{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
               {canStrategy && (
                 <span className="note">
-                  <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
+                  <button className="btn ghost small" onClick={() => onEdit('themes', t)}><Icon name="pencil" size={14} /> Edit</button>
                 </span>
               )}
             </div>
@@ -267,7 +270,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                 {outs.map((o) => (
                   <li key={o.id}>
                     <span className="kindtag k-outcome">{labels.outcome.one}</span> {o.title}
-                    {canStrategy && <button className="xlink" onClick={() => onEdit('outcomes', o)}>Edit</button>}
+                    {canStrategy && <button className="xlink" onClick={() => onEdit('outcomes', o)}><Icon name="pencil" size={14} /> Edit</button>}
                   </li>
                 ))}
               </ul>
@@ -300,7 +303,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                       ? <span className="meta">{realInits.length ? `Straight under the ${labels.theme.one.toLowerCase()}` : `No ${labels.initiative.many.toLowerCase()} yet; ${labels.rock.many.toLowerCase()} link to the ${labels.theme.one.toLowerCase()}`}</span>
                       : <><b>{ini.title}</b>
                         <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'no owner yet'}</span>
-                        {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}>Edit</button>}</>}
+                        {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}><Icon name="pencil" size={14} /> Edit</button>}</>}
                     <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, version_id: qv?.id, due_on: quarter.end })}>+ {labels.rock.one}</button>
                   </div>
                   {!ini.is_default && ini.done_means && <p className="meta" style={{ margin: '2px 0 0' }}>Done looks like: {ini.done_means}</p>}

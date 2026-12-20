@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails,
   getNotesAddress, listScribeImports, listRhythmAnswers, parseRhythm, setCapture, listMembers } from '../lib/api.js';
 import { rhythmFromIcs } from '../lib/ics.js';
@@ -234,7 +235,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Run Async</button>
           </>}
           {canRun && <>
-            <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
+            <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>
             <button className="btn ghost small" onClick={pause}>{r.paused_at ? 'Resume' : 'Pause'}</button>
             <button className="btn ghost small" onClick={archive}>{r.archived ? 'Restore' : 'Archive'}</button>
             <button className="btn ghost small danger" onClick={remove}>Delete</button>

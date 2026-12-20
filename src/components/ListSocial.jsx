@@ -34,15 +34,17 @@ function seenAt(id) {
 }
 const isNew = (id, c) => !!c?.last && (!seenAt(id) || c.last > seenAt(id));
 
+// The page knows the row size too, so CSS can hide the social parts on compact rows.
+const markRoot = (v) => { if (typeof document !== 'undefined') { document.documentElement.classList.toggle('rv-compact', v !== 'expanded'); document.documentElement.classList.toggle('rv-expanded', v === 'expanded'); } };
 function currentView() {
-  if (view === null) { try { view = localStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } }
+  if (view === null) { try { view = localStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } markRoot(view); }
   return view;
 }
 const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
 
 export function useRowView() {
   const v = useSyncExternalStore(subscribe, currentView, () => 'compact');
-  const set = (x) => { view = x; try { localStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
+  const set = (x) => { view = x; markRoot(x); try { localStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
   return [v, set];
 }
 
@@ -81,7 +83,7 @@ export const BookIcon = svg(<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 
 export const FlagIcon = svg(<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
 export const CheckIcon = svg(<path d="m6 12 4 4 8-8" />);
 export const RefreshIcon = svg(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
-export const RecognizeIcon = svg(<><circle cx="7.2" cy="7.4" r="3.6" /><circle cx="16.8" cy="16.6" r="3.6" /><path d="M9.7 9.9C11.3 11.2 12.8 12.7 14.3 14.1" /></>);
+export const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z" />);
 
 /** Counts as icons with numbers, each opening the record at the right place. */
 export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null }) {
@@ -129,17 +131,16 @@ export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = n
   const c = ctx.counts?.[id];
   const acts = socialFor(kind, sub).actions;
   async function quick(fn, said = null) { try { await fn(); await ctx.refreshCounts?.(); if (said) toast(said); } catch (e) { toast(e.message); } }
-  const proposeLabel = kind === 'behavior' || kind === 'ritual' ? 'Propose a change' : 'Propose';
   return (
     <span className="rowquick" aria-label="Quick actions">
       {acts.includes('react') && <IconBtn label="React" onClick={() => quick(() => react(kind, id, null, 'agree'))}><ThumbIcon /></IconBtn>}
       {acts.includes('comment') && <IconBtn label="Comment" onClick={() => open(id, 'compose')}><CommentIcon /></IconBtn>}
-      {acts.includes('propose') && canPropose && <IconBtn label={proposeLabel} onClick={() => open(id, 'propose')}><BulbIcon /></IconBtn>}
+      {acts.includes('propose') && canPropose && <IconBtn label="Propose" onClick={() => open(id, 'propose')}><BulbIcon /></IconBtn>}
       {acts.includes('story') && <IconBtn label="Tell a story" onClick={() => tellStory(id)}><BookIcon /></IconBtn>}
       {acts.includes('recognize') && <IconBtn label="Recognize someone for this" onClick={() => recognizeFor(id)}><RecognizeIcon /></IconBtn>}
-      {acts.includes('raise') && <IconBtn label="Raise an issue" onClick={() => raiseIssue(id)}><FlagIcon /></IconBtn>}
+      {acts.includes('raise') && <IconBtn label="Raise an issue" onClick={() => raiseIssue(id, kind, sub)}><FlagIcon /></IconBtn>}
       {acts.includes('revisit') && <IconBtn label="Revisit" onClick={() => revisitDecision({ title, behavior_ids: extra.behavior_ids })}><RefreshIcon /></IconBtn>}
-      {acts.includes('done') && extra.state !== 'done' && <IconBtn label="Mark done" onClick={() => quick(async () => { await markDone(ctx.org.id, id); await ctx.refreshItems?.(); }, 'Marked done.')}><CheckIcon /></IconBtn>}
+      {acts.includes('done') && extra.state !== 'done' && <IconBtn label="Mark done" onClick={() => markDone({ id, title, behavior_ids: extra.behavior_ids })}><CheckIcon /></IconBtn>}
       {acts.includes('tostory') && <IconBtn label="Turn into a story" onClick={() => tellStory(extra.behaviorId ?? null, { kind, id }, extra.body ?? '')}><BookIcon /></IconBtn>}
       {acts.includes('follow') && <IconBtn label={c?.following ? 'Unfollow' : 'Follow'} on={!!c?.following} onClick={() => quick(() => setFollow(kind, id, !c?.following))}><BellIcon /></IconBtn>}
       {acts.includes('send') && <IconBtn label="Send: copy the link" onClick={() => sendLink(recordLink(kind, id), title, toast)}><SendIcon /></IconBtn>}
@@ -154,7 +155,7 @@ export function CardActions({ ctx, id, kind = 'behavior', onOpen, title = '' }) 
 
 /** Dot, counts, hover actions and (expanded) the latest comment, for any row or card that is not an item. */
 export const ListSocial = memo(function ListSocial({ ctx, kind, sub = null, id, title = '', onOpen = null, extra = {}, more = null }) {
-  const [view] = useRowView();
+  useRowView(); // re-render when the row size changes
   const c = ctx.counts?.[id];
   const open = onOpen ?? opener(ctx, kind);
   return (
@@ -162,7 +163,7 @@ export const ListSocial = memo(function ListSocial({ ctx, kind, sub = null, id, 
       {isNew(id, c) && <span className="newdot" role="img" aria-label="New activity" title="New activity since you last opened it" />}
       <Counts id={id} c={c} onOpen={open} kind={kind} sub={sub} />
       <QuickActions ctx={ctx} kind={kind} sub={sub} id={id} title={title} onOpen={open} extra={extra} />
-      {view === 'expanded' && (c?.latest || more) && (
+      {(c?.latest || more) && (
         <span className="rowmore">
           {more}
           {c?.latest && <span><b>Latest comment, {c.latest.name ?? 'someone'}:</b> {c.latest.body}</span>}
@@ -182,17 +183,17 @@ function nextStep(ctx, item, c) {
 
 /** Dot, counts, hover actions and (expanded) the proposals, the latest comment and the next step, for an item row. */
 export const RowSocial = memo(function RowSocial({ ctx, item }) {
-  const [view] = useRowView();
+  useRowView(); // re-render when the row size changes
   const c = ctx.counts?.[item.id];
   const canPropose = item.kind === 'issue' && item.state === 'open' || (['goal', 'rock'].includes(item.kind) && item.state === 'open');
-  const next = view === 'expanded' ? nextStep(ctx, item, c) : null;
+  const next = nextStep(ctx, item, c);
   const props = c?.decided ? <><b>Decision:</b> {c.decided}</> : c?.lead ? <><b>Leading proposal:</b> {c.lead}</> : c?.newest_proposal ? <><b>Proposal:</b> {c.newest_proposal}</> : null;
   return (
     <>
       {isNew(item.id, c) && <span className="newdot" role="img" aria-label="New activity" title="New activity since you last opened it" />}
       <Counts id={item.id} c={c} kind="item" sub={item.kind} />
       <QuickActions ctx={ctx} kind="item" sub={item.kind} id={item.id} title={item.title} onOpen={openItem} canPropose={canPropose} extra={{ state: item.state, behavior_ids: item.behavior_ids }} />
-      {view === 'expanded' && (props || c?.latest || next) && (
+      {(props || c?.latest || next) && (
         <span className="rowmore">
           {props && <span>{props}</span>}
           {c?.latest && <span><b>Latest comment, {c.latest.name ?? 'someone'}:</b> {c.latest.body}</span>}

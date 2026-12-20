@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { Icon } from './icons.jsx';
 import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag, Crumbs } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
-import { CloseOptions, closeOptionsError, ownerChoices } from './CloseOptions.jsx';
+import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
@@ -14,6 +15,7 @@ import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
+import { categoriesOf } from '../lib/categories.js';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -434,6 +436,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   const persist = async (patch) => {
     setEd(null);
     try {
+      if (patch.state === 'done' && f.kind === 'commitment' && f.state !== 'done') { if (await askDone({ ...item, ...f })) { setF((x) => ({ ...x, state: 'done' })); onSaved?.(); reloadShared(); } return; }
       if (patch.state && !(await askIssueClose(ctx, item, patch.state))) return;
       const saved = await saveItem(ctx.org.id, { id: item.id, ...patch });
       setF((x) => ({ ...x, ...patch }));
@@ -466,10 +469,27 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     row('level', 'Who sees it', (LEVELS.find(([v]) => v === f.level)?.[1] ?? f.level) + (team ? `: ${team}` : ''),
       sel('d-level', f.level, LEVELS.filter(([v]) => v !== 'private' || f.level === 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId)).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ level: v }))),
     parent && row('parent', f.kind === 'decision' ? 'Solves' : 'Under', <span className="xlink" role="link" onClick={(e) => { e.stopPropagation(); openThat(parent.id); }}>{parent.title}</span>, null),
-    ['decision', 'commitment'].includes(f.kind) && (f.behavior_ids ?? []).length > 0 && row('practices', ctx.term.Many, (f.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)).filter(Boolean).map((b) => `${String(b.number).padStart(2, '0')} ${b.title}`).join(', '), null),
     row('created', 'Created', <>{fmtDay(f.created_at)} by {personName(ctx, f.created_by) || 'someone'}{f.source === 'coach' ? ', with Miles' : ''}</>, null)
   ].filter(Boolean);
 
+  // Related: what the parent is under, the behaviors practiced with their values and 6C, and the session it came from.
+  const grand = parent?.parent_id ? (ctx.items ?? []).find((x) => x.id === parent.parent_id) : null;
+  const practiced = [...new Set([...(f.behavior_ids ?? []), ...kids.flatMap((k) => k.behavior_ids ?? [])])].map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)).filter(Boolean);
+  const pVals = [...new Map(practiced.flatMap((b) => b.values ?? []).map((v) => [v.id, v])).values()];
+  const pCats = [...new Set(practiced.flatMap((b) => categoriesOf(b)))];
+  const session = f.source_iteration_id ? (ctx.activity?.iterations ?? []).find((x) => x.id === f.source_iteration_id) : null;
+  const relatedExtra = (grand || practiced.length || session) ? (
+    <>
+      {grand && <><div className="shelllabel">{parent.title} is under</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => openThat(grand.id)}><span className="kindword">{labels[grand.kind]?.one ?? 'Item'}</span><span className="t">{grand.title}</span></button></div></>}
+      {practiced.length > 0 && <><div className="shelllabel">{ctx.term.Many} practiced</div>
+        <div className="tagrow">
+          {practiced.map((b) => <Tag key={b.id} type="behavior" onClick={() => { onClose(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</Tag>)}
+          {pVals.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+          {pCats.map((c) => <Tag key={c} type="category">{c}</Tag>)}
+        </div></>}
+      {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindword">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
+    </>
+  ) : null;
   const askRecord = (q) => { onClose(); ctx.openMilesAsk?.(q); };
   const milesBox = ctx.openMilesAsk && f.kind === 'issue' && open && (
     <button type="button" className="btn small" onClick={() => askRecord(`Draft the decision for "${f.title}": `)}>Draft the decision</button>
@@ -482,7 +502,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           <div className="itemnav">
             <Crumbs back={onClose} backLabel={`Back to Execute › ${KIND_WHERE[f.kind] ?? L.many}`} marker={`${L.one}${team ? ` · ${team}` : ''}`} title={f.title} />
             <span className="btnrow itemacts" style={{ position: 'relative' }}>
-              {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>}
+              {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
               {shared?.round && (
                 <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
                   onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
@@ -516,6 +536,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
 
         <div className="threadcols">
           <div className="threadmain">
+            {shared && !editing && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
             {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
               <div className="threadsolved" role="status">
                 <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
@@ -536,17 +557,12 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
               f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
                 : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>
             )}
-            {shared && !editing && (
-              <>
-                <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />
-                <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />
-              </>
-            )}
+            {shared && !editing && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
             {!editing && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
             {!editing && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
           </div>
           {shared ? (
-            <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox}
+            <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
               details={<div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>} />
           ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div></aside>}
         </div>
@@ -804,7 +820,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
                 <tbody>
                   {rows.map((i) => (
                     <tr key={i.id}>
-                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button></td>
+                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></td>
                       {kind === 'issue' && <>
                         <td>{i.priority ? <span className={`prio p-${PRIO_NAME[i.priority]}`}>{PRIO_NAME[i.priority]}</span> : <span className="gap">&mdash;</span>}</td>
                         <td className="nowrap">{personName(ctx, i.owner_id)}</td>
@@ -894,6 +910,37 @@ export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && C
  * chance to add a decision, an action item, or both, tied to it. Resolves
  * true to go ahead and close it, false to leave it open.
  */
+/**
+ * Marking an action item done asks which behaviors were used (none, one or
+ * more); they count as practiced for its owner. Resolves true once saved.
+ */
+export function askDone(item) {
+  return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-done', { detail: { item, resolve } })));
+}
+
+export function DoneDialog({ ctx, item: given, onDone }) {
+  const labels = labelsFor(ctx.org);
+  const item = { ...((ctx.items ?? []).find((x) => x.id === given.id) ?? {}), ...given };
+  const [bs, setBs] = useState(item.behavior_ids ?? []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    try { await saveItem(ctx.org.id, { id: item.id, state: 'done', behavior_ids: bs }); await ctx.refreshItems?.(); onDone(true); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title={`Mark "${item.title}" done?`} onClose={() => onDone(false)}
+      footer={<>
+        {err && <span className="err">{err}</span>}
+        <button className="btn ghost" onClick={() => onDone(false)}>Cancel</button>
+        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Savingâ€¦' : 'Mark done'}</button>
+      </>}>
+      <BehaviorPick ctx={ctx} value={bs} onChange={setBs} label={`${ctx.term?.Many ?? 'Behaviors'} used doing this ${labels.commitment.one.toLowerCase()}, optional`} />
+    </Modal>
+  );
+}
+
 export function askIssueClose(ctx, item, state) {
   if (!needsCloseCheck(ctx, item, state)) return Promise.resolve(true);
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-issue-close', { detail: { item, state, resolve } })));
@@ -903,9 +950,10 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
   const labels = labelsFor(ctx.org);
   const [d, setD] = useState({ on: false, title: '' });
   const [a, setA] = useState({ on: false, title: '', owner: item.owner_id ?? ctx.userId, due: '' });
+  const [bs, setBs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: [] };
+  const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: bs };
   const go = async () => {
     setErr('');
     const miss = closeOptionsError(ctx, d, a);
@@ -927,7 +975,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
         <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
       </>}>
       {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
-      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} />
+      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} />
     </Modal>
   );
 }

@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { Icon } from './icons.jsx';
+
+const MeasureDialog = lazy(() => import('./StrategyForms.jsx').then((m) => ({ default: m.MeasureDialog })));
 import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal } from '../lib/api.js';
 import { Rich } from './RichText.jsx';
 import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
-import { labelsFor, personName } from './items.jsx';
+import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { fmtDay } from '../lib/dates.js';
@@ -176,12 +179,12 @@ function Label({ ctx, l }) {
 }
 
 /** The right-hand column: Details (the kind's own), Miles, Related and who is following. */
-export function RecordSide({ ctx, rec, reload, details = null, extraRelated = null, milesExtra = null }) {
+export function RecordSide({ ctx, rec, reload, details = null, extraRelated = null, milesExtra = null, skip = [] }) {
   return (
     <aside className="threadside">
       {details}
       <AskMiles ctx={ctx} rec={rec} extra={milesExtra} />
-      <Related ctx={ctx} rec={rec} extra={extraRelated} box />
+      <Related ctx={ctx} rec={rec} extra={extraRelated} skip={skip} box />
       <Following ctx={ctx} rec={rec} reload={reload} />
     </aside>
   );
@@ -208,9 +211,10 @@ export function Following({ ctx, rec, reload }) {
   );
 }
 
-export function Related({ ctx, rec, extra, box = false }) {
-  const from = rec.led_from ?? [];
-  const to = rec.led_to ?? [];
+export function Related({ ctx, rec, extra, box = false, skip = [] }) {
+  // What Details already shows (the item it is under) is not repeated here.
+  const from = (rec.led_from ?? []).filter((l) => !skip.includes(l.id));
+  const to = (rec.led_to ?? []).filter((l) => !skip.includes(l.id));
   if (!from.length && !to.length && !extra) return null;
   return (
     <section className={box ? 'threadbox' : 'shellpart'}>
@@ -318,6 +322,7 @@ export function TiedPage({ ctx, tie }) {
   const [rec, reload] = useSharedRecord(own ? tie.kind : null, own ? tie.id : null);
   const [rows, setRows] = useState(null);
   const [kind, setKind] = useState('all');
+  const [editing, setEditing] = useState(false);
   useEffect(() => { recordsTied(tie.kind, tie.id).then(setRows).catch(() => setRows([])); }, [tie.kind, tie.id]);
   const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
@@ -333,19 +338,43 @@ export function TiedPage({ ctx, tie }) {
     </>
   );
   if (own) {
+    const m = tie.kind === 'measure' ? (ctx.measures ?? []).find((x) => x.id === tie.id) : null;
+    const L = labelsFor(ctx.org);
+    const theme = m?.theme_id ? (ctx.strategy?.themes ?? []).find((s) => s.id === m.theme_id) : null;
+    const kv = (k, v) => <React.Fragment key={k}><span className="meta">{k}</span><span>{v}</span></React.Fragment>;
+    const details = (
+      <div className="threadbox"><h4 className="recaphead">Details</h4>
+        {m && <div className="threadkv">{[
+          kv('Owner', personName(ctx, m.owner_id) || 'Nobody'),
+          m.unit && kv('Unit', m.unit),
+          kv('Better', m.direction === 'down' ? 'Lower' : 'Higher'),
+          kv('Sums by', { avg: 'Average', sum: 'Sum', last: 'Last' }[m.rollup] ?? 'Last'),
+          theme && kv(L.theme?.one ?? 'Theme', <button type="button" className="xlink" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}>{theme.title}</button>)
+        ].filter(Boolean)}</div>}
+        {!m && <People ctx={ctx} rec={rec} />}
+      </div>
+    );
     return (
       <article className="record recordshell">
-        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={word} title={tie.name ?? rec?.title ?? ''}
-          pills={rec && <StatusChip rec={rec} kind={tie.kind} />} />
-        {rec && <SocialBar rec={rec} reload={reload} />}
+        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
+          pills={rec && <StatusChip rec={rec} kind={tie.kind} />}
+          actions={m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>} />
+        {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} />}
         <div className="threadcols">
           <div className="threadmain">
-            {rec?.body && <div className="shellbody"><p>{rec.body}</p></div>}
-            <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} />}
+            {(rec?.body || m?.note) && <div className="shellbody"><p>{rec?.body || m.note}</p></div>}
+            {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
+            <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
           </div>
-          {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={<div className="threadbox"><h4 className="recaphead">Details</h4><People ctx={ctx} rec={rec} /><Ties ctx={ctx} rec={rec} /></div>} />}
+          {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
         </div>
+        {editing && m && (
+          <Suspense fallback={null}>
+            <MeasureDialog ctx={ctx} labels={L} strategy={ctx.strategy} measure={m} canEdit={ctx.canEdit}
+              onClose={() => setEditing(false)} onSaved={() => { ctx.refreshItems?.(); reload(); }} />
+          </Suspense>
+        )}
       </article>
     );
   }

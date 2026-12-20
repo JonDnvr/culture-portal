@@ -12,6 +12,7 @@ const BASE = { counts: ['reactions', 'comments', 'following'], actions: ['react'
 export function socialFor(kind, sub = null) {
   if (kind === 'item') {
     if (sub === 'decision') return { counts: BASE.counts, actions: ['react', 'comment', 'revisit', 'follow', 'send'] };
+    if (sub === 'rock') return { counts: ['reactions', 'comments', 'following'], actions: ['react', 'comment', 'raise', 'follow', 'send'] };
     if (sub === 'commitment') return { counts: ['comments', 'following'], actions: ['comment', 'done', 'follow', 'send'] };
     return { counts: ['reactions', 'comments', 'proposals', 'following', 'round'], actions: ['react', 'comment', 'propose', 'follow', 'send'] };
   }
@@ -20,7 +21,8 @@ export function socialFor(kind, sub = null) {
   if (kind === 'iteration') return { counts: ['reactions', 'comments', 'following', 'issues'], actions: ['react', 'comment', 'raise', 'follow', 'send'] };
   if (kind === 'recognition') return { counts: BASE.counts, actions: ['react', 'comment', 'tostory', 'follow', 'send'] };
   if (kind === 'award') return { counts: ['reactions', 'comments'], actions: ['react', 'comment', 'follow', 'send'] };
-  return BASE; // theme, measure, story
+  if (kind === 'measure') return { counts: BASE.counts, actions: ['react', 'comment', 'raise', 'follow', 'send'] };
+  return BASE; // theme, story
 }
 
 export const has = (kind, sub, what) => {

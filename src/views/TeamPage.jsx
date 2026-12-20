@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
@@ -214,7 +215,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
                   <button className="btn ghost small" onClick={async () => {
                     try { await pinNotice(n.id, !n.pinned_at); await refreshNotices(); toast(n.pinned_at ? 'Unpinned.' : 'Pinned above the rest.'); } catch (e) { toast(e.message); }
                   }}>{n.pinned_at ? 'Unpin' : 'Pin'}</button>
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'notice', notice: n, files: nFiles })}>Edit</button>
+                  <button className="btn ghost small" onClick={() => setModal({ kind: 'notice', notice: n, files: nFiles })}><Icon name="pencil" size={14} /> Edit</button>
                   <button className="btn ghost small danger" onClick={async () => {
                     if (!(await confirmAction({ title: `Delete "${n.title}"?`, body: 'It comes off the team page, with its files. This cannot be undone.' }))) return;
                     try { await deleteItem(n.id); await refreshNotices(); toast('Deleted.'); } catch (e) { toast(e.message); }

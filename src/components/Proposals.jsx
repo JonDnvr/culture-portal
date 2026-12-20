@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary } from '../lib/api.js';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, listItems, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
@@ -32,7 +32,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const behaviorNums = (issue?.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)?.number).filter((n) => n != null);
   const startChoose = (p) => (isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
     : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true }
-      : { id: p.id, comment: '', d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
+      : { id: p.id, comment: '', b: [], d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
   useEffect(() => {
     const on = (ev) => {
       if (ev.detail?.recId !== rec.id) return;
@@ -246,6 +246,12 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
       });
       // Everyone asked hears what was chosen, with the comment.
       if (res?.run_id) await sendDecided(res.run_id).catch(() => null);
+      // The behaviors used while solving it go on what was just made: they count as practiced.
+      if ((choosing.b ?? []).length) {
+        const before = new Set((ctx.items ?? []).map((x) => x.id));
+        const made = (await listItems(ctx.org.id)).filter((x) => x.parent_id === rec.id && !before.has(x.id) && ['decision', 'commitment'].includes(x.kind));
+        await Promise.all(made.map((x) => saveItem(ctx.org.id, { id: x.id, behavior_ids: choosing.b })));
+      }
       toast(forced ? 'Taken on.' : `Chosen. The ${dw} is added.`);
       await ctx.refreshItems?.();
       reload();
@@ -261,7 +267,7 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
           <span>{summary === undefined ? 'Miles is reading the thread…' : summary ?? 'No summary: Miles has nothing to read yet, or is not available.'}</span>
         </div>
       )}
-      <CloseOptions ctx={ctx} d={choosing.d} setD={(d) => set({ d })} a={choosing.a} setA={(a) => set({ a })} lockDecision={!forced} noDecision={forced} idPrefix={`ch-${p.id}`} />
+      <CloseOptions ctx={ctx} d={choosing.d} setD={(d) => set({ d })} a={choosing.a} setA={(a) => set({ a })} lockDecision={!forced} noDecision={forced} idPrefix={`ch-${p.id}`} b={choosing.b} setB={(b) => set({ b })} />
       <label className="fl" htmlFor={`why-${p.id}`}>{top ? 'A comment, optional' : 'Why this one? Required: it is not the most supported'}</label>
       <textarea id={`why-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was chosen, with this." />
       {forced

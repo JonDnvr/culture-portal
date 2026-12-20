@@ -79,7 +79,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
   const link = recordLink(rec.kind, rec.id);
   const copy = () => { setSend(false); sendLink(link, rec.title, toast); };
   async function done() {
-    try { await markDone(rec.org_id, rec.id); toast('Marked done.'); reload(); } catch (e) { toast(e.message); }
+    try { if (await markDone({ id: rec.id, title: rec.title })) { toast('Marked done.'); reload(); } } catch (e) { toast(e.message); }
   }
   const raised = (rec.led_to ?? []).filter((l) => l.kind === 'item' && l.sub === 'issue').length;
   const seen = (rec.seen ?? []).length;
@@ -119,10 +119,10 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
       <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
-        {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />{rec.kind === 'behavior' || rec.kind === 'ritual' ? 'Propose a change' : 'Propose'}</button>}
+        {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
-        {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="medal" />Recognize</button>}
-        {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id)}><Icon name="flag" />Raise an issue</button>}
+        {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="star" />Recognize</button>}
+        {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id, rec.kind)}><Icon name="flag" />Raise an issue</button>}
         {on('revisit') && <button type="button" className="threadact" onClick={() => revisitDecision({ title: rec.title })}><Icon name="refresh" />Revisit</button>}
         {on('done') && rec.status !== 'done' && <button type="button" className="threadact" onClick={done}><Icon name="check" />Done</button>}
         {on('tostory') && <button type="button" className="threadact" onClick={() => tellStory((rec.ties ?? []).find((t) => t.kind === 'behavior')?.id ?? null, { kind: 'recognition', id: rec.id }, rec.body ?? '')}><Icon name="book" />Turn into a story</button>}
@@ -259,11 +259,24 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     } catch (e) { toast(e.message); }
   }
   const tagged = (ctx.behaviors ?? []).find((b) => b.id === seen);
+  // @ suggests names as you type them; Enter, Tab or a click puts the full name in.
+  const [caret, setCaret] = useState(-1);
+  const atQ = (() => { if (caret < 0) return null; const m = /(^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret)); return m ? m[2] : null; })();
+  const picks = atQ === null ? [] : (ctx.people ?? []).filter((p) => p.display_name && p.in_org !== false && p.display_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(atQ.toLowerCase()))).slice(0, 6);
+  function pickName(p) {
+    const start = text.slice(0, caret).lastIndexOf('@');
+    const next = `${text.slice(0, start)}@${p.display_name} ${text.slice(caret)}`;
+    const pos = start + p.display_name.length + 2;
+    setText(next); setCaret(-1);
+    setTimeout(() => { box.current?.focus(); box.current?.setSelectionRange(pos, pos); }, 0);
+  }
   function mention() {
     const el = box.current;
     const at = el?.selectionStart ?? text.length;
-    setText(text.slice(0, at) + (at && !/\s/.test(text[at - 1]) ? ' @' : '@') + text.slice(at));
-    setTimeout(() => el?.focus(), 0);
+    const ins = at && !/\s/.test(text[at - 1]) ? ' @' : '@';
+    setText(text.slice(0, at) + ins + text.slice(at));
+    setCaret(at + ins.length);
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(at + ins.length, at + ins.length); }, 0);
   }
   async function save() {
     try { await editComment(editing.id, editing.body); setEditing(null); reload(); } catch (e) { toast(e.message); }
@@ -296,13 +309,13 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
           <div className="threadrow">
             <ReactButton rec={rec} comment={c} sum={c.rx} reload={reload} />
             {!nested && <button type="button" className="threadib" onClick={() => setReply(reply?.id === c.id ? null : { id: c.id, text: '' })} title="Reply"><Icon name="reply" size={15} />{repliesOf(c.id).length || 'Reply'}</button>}
-            {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })} title="Edit" aria-label="Edit"><Icon name="edit" size={15} /></button>}
+            {c.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => setEditing({ id: c.id, body: c.body })} title="Edit" aria-label="Edit"><Icon name="pencil" size={15} /></button>}
             {canPropose && !c.parent_id && editing?.id !== c.id && (isB || isR || (rec.proposals ?? []).every((x) => x.body !== c.body)) && (
               <button type="button" className="threadib" title="Make it a proposal people can vote on" aria-label="Turn into a proposal" onClick={() => promote(c)}><Icon name="bulb" size={15} /></button>
             )}
             {(c.behavior_ids ?? []).length > 0 && c.user_id !== ctx.userId && (
               <button type="button" className="threadib" title="Recognize them for it"
-                onClick={() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: { recipientId: c.user_id, body: c.body, behaviorId: c.behavior_ids[0] } } }))}><Icon name="medal" size={15} />Recognize</button>
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: { recipientId: c.user_id, body: c.body, behaviorId: c.behavior_ids[0] } } }))}><Icon name="star" size={15} />Recognize</button>
             )}
             {(c.user_id === ctx.userId || ctx.canEdit) && <button type="button" className="threadib" title="Delete" aria-label="Delete" onClick={() => drop(c)}><Icon name="trash" size={15} /></button>}
             {c.rx?.total > 0 && <span className="threadlink threadcount" title={(c.rx.who ?? []).map((w) => `${w.name ?? 'Someone'}: ${RX[w.reaction]?.label}`).join(', ')}><RxStack sum={c.rx} /> {c.rx.total}</span>}
@@ -346,17 +359,26 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
                 <button type="button" aria-pressed={as === 'comment'} onClick={() => setAs('comment')}>Comment</button>
                 {isB ? (
                   <>
-                    <button type="button" aria-pressed={as === 'new_behavior'} onClick={() => setAs('new_behavior')}>Propose a new behavior</button>
-                    <button type="button" aria-pressed={as === 'change'} onClick={() => setAs('change')}>Propose a change</button>
+                    <button type="button" aria-pressed={as === 'change'} onClick={() => setAs('change')}>Propose change</button>
+                    <button type="button" aria-pressed={as === 'new_behavior'} onClick={() => setAs('new_behavior')}>Propose new</button>
                   </>
-                ) : <button type="button" aria-pressed={as !== 'comment'} onClick={() => setAs(proposeAs)}>{isR ? 'Propose a change' : 'Propose a solution'}</button>}
+                ) : <button type="button" aria-pressed={as !== 'comment'} onClick={() => setAs(proposeAs)}>{isR ? 'Propose change' : 'Propose a solution'}</button>}
               </div>
             )}
             <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email.`}</span>
           </div>
-          <textarea ref={box} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
+          <textarea ref={box} rows={2} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
             placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
+            onKeyDown={(e) => {
+              if (picks.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickName(picks[0]); return; }
+              if (e.key === 'Escape' && atQ !== null) { setCaret(-1); return; }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post();
+            }} />
+          {picks.length > 0 && (
+            <div className="menupop threadmention" role="listbox" aria-label="People">
+              {picks.map((p) => <button key={p.user_id} type="button" className="mi" role="option" onMouseDown={(e) => { e.preventDefault(); pickName(p); }}>{p.display_name}</button>)}
+            </div>
+          )}
           <div className="threadtools">
             <button type="button" className="threadib" aria-label="Mention someone" title="Mention someone: type @ and a name" onClick={mention}><Icon name="at" size={17} /></button>
             {mode === 'comment' && !isR && (ctx.behaviors ?? []).length > 0 && (

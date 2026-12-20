@@ -1,4 +1,3 @@
-import { saveItem } from './api.js';
 
 /**
  * The actions beyond React, Comment and Follow, shared by rows, cards and
@@ -9,9 +8,11 @@ const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { deta
 
 export const tellStory = (behaviorId, from = null, body = '') => fire('cp-post', { kind: 'story', seed: { behaviorId, from, body } });
 export const recognizeFor = (behaviorId) => fire('cp-recognize', { seed: { behaviorId } });
-export const raiseIssue = (iterationId) => fire('cp-new-item', { seed: { kind: 'issue', source_iteration_id: iterationId } });
+// An issue raised from a session, a measure or a rock starts linked to it.
+export const raiseIssue = (id, kind = 'iteration') => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', ...(kind === 'measure' ? { measure_id: id } : kind === 'item' ? { parent_id: id } : { source_iteration_id: id }) } });
 export const revisitDecision = (d) => fire('cp-new-item', { seed: { kind: 'issue', title: `Revisit: ${d.title ?? ''}`.slice(0, 200), body: `Revisits the decision "${d.title ?? ''}".`, behavior_ids: d.behavior_ids ?? [] } });
-export const markDone = (orgId, id) => saveItem(orgId, { id, state: 'done' });
+// Done asks which behaviors were used first; resolves true once it is saved.
+export const markDone = (item) => new Promise((resolve) => fire('cp-done', { item, resolve }));
 
 export async function sendLink(link, title, toast) {
   try {

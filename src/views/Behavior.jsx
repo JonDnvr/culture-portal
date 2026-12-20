@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Icon } from '../components/icons.jsx';
 import {
   applySystem, savePlacementTemplate, removePlacement,
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
@@ -78,17 +79,9 @@ export default function Behavior({ ctx, id }) {
     <>
       <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}`}
         title={<><BNum n={b.number} /> {b.title}</>}
-        pills={<>
-          {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
-          {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-          {held.length
-            ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
-            : <Tag type="warn">No system</Tag>}
-          {held.length === 1 && <Tag type="warn">Thin support</Tag>}
-          {b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
-        </>}
+        pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
         actions={canEdit && <>
-          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}>Edit</button>
+          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>
           <button className="btn ghost small danger" onClick={drop}>Delete</button>
         </>} />
       <p className="lede">{b.description}</p>
@@ -111,7 +104,14 @@ export default function Behavior({ ctx, id }) {
         </div>
       </div>
 
-      <BehaviorThread ctx={ctx} b={b}>
+      <BehaviorThread ctx={ctx} b={b} tags={<>
+        {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+        {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
+        {held.length
+          ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
+          : <Tag type="warn">No system</Tag>}
+        {held.length === 1 && <Tag type="warn">Thin support</Tag>}
+      </>} top={<>
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
       <List title="Coaching tips" items={b.coaching_tips} />
       <List title="Teaching points" items={b.teaching_points} />
@@ -121,6 +121,7 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
+      </>} after={<>
 
       <section>
         <div className="sectionhead">
@@ -218,7 +219,7 @@ export default function Behavior({ ctx, id }) {
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Record a run</button>
               )}
               {canEdit && (
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', p })}>Edit</button>
+                <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', p })}><Icon name="pencil" size={14} /> Edit</button>
               )}
               {canEdit && (
                 <button className="btn ghost small" onClick={async () => {
@@ -231,6 +232,7 @@ export default function Behavior({ ctx, id }) {
         )) : <div className="empty">No older placements.</div>)}
       </section>
 
+      </>} recent={
       <section>
         <div className="sectionhead">
           <h2>Recent</h2>
@@ -258,7 +260,7 @@ export default function Behavior({ ctx, id }) {
           ]}
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
       </section>
-      </BehaviorThread>
+      } />
 
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (

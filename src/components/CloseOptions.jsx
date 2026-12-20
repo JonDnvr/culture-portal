@@ -1,6 +1,6 @@
 import React from 'react';
 import PersonPicker from './PersonPicker.jsx';
-import { CheckOption } from './ui.jsx';
+import { CheckOption, N } from './ui.jsx';
 import { labelsFor, aAn } from '../lib/itemCore.js';
 
 /** Everyone who can own something, by name. */
@@ -10,12 +10,39 @@ export function ownerChoices(ctx) {
 }
 
 /**
+ * The behaviors used while solving it: none, one or more. They count as
+ * practiced for whoever owns what they are on (person, team or organization).
+ */
+export function BehaviorPick({ ctx, value = [], onChange, label = null, note = null }) {
+  const list = (ctx.behaviors ?? []).filter((b) => !b.archived);
+  if (!list.length) return null;
+  const term = ctx.term ?? { Many: 'Behaviors' };
+  return (
+    <div className="behaviorpick">
+      <div className="fl">{label ?? `${term.Many} used while solving it, optional`}</div>
+      <div className="tagrow">
+        {list.map((b) => {
+          const on = value.includes(b.id);
+          return (
+            <button key={b.id} type="button" className="pill" aria-pressed={on}
+              onClick={() => onChange(on ? value.filter((x) => x !== b.id) : [...value, b.id])}>
+              <N n={b.number} /> {b.title}
+            </button>
+          );
+        })}
+      </div>
+      <p className="meta">{note ?? 'Pick none, one or more. Each counts as practiced.'}</p>
+    </div>
+  );
+}
+
+/**
  * The two prompts every way of closing an issue shows: closing it, closing a
  * Decide Async round, and choosing a proposal. `d` is the decision
  * { on, title }, `a` the accountability { on, title, owner, due }.
  * `lockDecision` keeps the decision on: choosing a proposal is the decision.
  */
-export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close' }) {
+export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close', b = null, setB = null }) {
   const labels = labelsFor(ctx.org);
   return (
     <div className="closeoptions">
@@ -30,6 +57,7 @@ export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDe
           <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
         </div>
       )}
+      {setB && (d.on || a.on || lockDecision) && <BehaviorPick ctx={ctx} value={b ?? []} onChange={setB} />}
     </div>
   );
 }

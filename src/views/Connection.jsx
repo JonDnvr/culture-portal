@@ -52,7 +52,7 @@ export default function Connection({ ctx }) {
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'recognition'} onClick={() => setTab('recognition')}>Recognition</button>
         <button className="tab" aria-pressed={tab === 'stories'} onClick={() => setTab('stories')}>Stories</button>
-        <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>What's Good</button>
+        <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>Seen in Action</button>
       </div>
       {tab === 'recognition' && <Recognition ctx={ctx} />}
       {tab === 'stories' && <Stories ctx={ctx} />}
@@ -684,7 +684,7 @@ function WhatsGood({ ctx }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>What's Good</h2>
+        <h2>Seen in Action</h2>
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
       <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}

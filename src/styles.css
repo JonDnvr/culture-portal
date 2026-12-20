@@ -1813,3 +1813,30 @@ nav.crumbs .itemmarker{font-size:11.5px}
   .crumbs{font-size:12px}
 }
 .undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}
+/* Row size (compact / expanded). Compact hides the social parts until you point at the title column; expanded shows the counts and icons, then the latest proposal and comment, one line each, across the whole row. */
+.rv-compact .rowsocial .rowcounts,.rv-compact .rowsocial .rowquick,.rv-compact .rowmore,.rv-compact .itemrow .rowcounts,.rv-compact .itemrow .rowquick{display:none}
+.rv-compact td:hover .rowcounts,.rv-compact td:focus-within .rowcounts,.rv-compact .itemrow:hover .rowcounts,.rv-compact .itemrow:focus-within .rowcounts,.rv-compact .fcard:hover .rowcounts{display:inline-flex}
+.rv-compact td:hover .rowquick,.rv-compact td:focus-within .rowquick,.rv-compact .itemrow:hover .rowquick,.rv-compact .itemrow:focus-within .rowquick,.rv-compact .fcard:hover .rowquick{display:inline-flex}
+.rv-compact td:hover .rowmore,.rv-compact .itemrow:hover .rowmore,.rv-compact .fcard:hover .rowmore{display:flex}
+.rv-expanded .rowquick{display:inline-flex}
+.rowmore>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rowmore .xlink{align-self:flex-start}
+.rv-expanded tr:has(.rowmore){position:relative}
+.rv-expanded tr:has(.rowmore)>td{padding-bottom:calc(var(--rm-lines,2) * 19px + 10px)}
+.rv-expanded td .rowmore{position:absolute;left:10px;right:10px;bottom:6px;padding:0}
+/* Name cards: compact keeps the title, badge and practice chips; social parts and pills show when you point at the card. */
+.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:none}
+.rv-compact .fcard:hover .fcardsocial,.rv-compact .fcard:focus-within .fcardsocial,.rv-compact .fcard:hover>.tagrow,.rv-compact .fcard:focus-within>.tagrow{display:flex}
+@media (hover:none){.rv-compact .rowsocial .rowcounts,.rv-compact .itemrow .rowcounts{display:inline-flex}.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:flex}}
+/* Desktop: the side boxes stay at the side, with room for them. */
+@media (min-width:900px){
+  .threadcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex-wrap:nowrap}
+  .threadside{max-width:none}
+  .view:has(.threadcols){max-width:1240px}
+}
+/* Page titles a size smaller, with the subtitle beside them. */
+.pagetitle{font-size:30px;display:inline-block;margin-right:14px;vertical-align:baseline}
+.pagetitle+.lede{display:inline;font-size:16.5px;margin:0}
+.pagetitle+.lede+*{margin-top:14px}
+.threadcompose{position:relative}
+.threadmention{left:44px;right:auto;top:auto;min-width:220px;z-index:20}

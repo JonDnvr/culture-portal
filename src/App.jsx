@@ -71,6 +71,7 @@ const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ defa
 const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
 const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
+const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.DoneDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
@@ -98,11 +99,16 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
+    // The top nav and the rail go to a page: an item open over the page closes.
+    const nav = () => setOpen((o) => (o?.kind === 'item' ? null : o));
+    window.addEventListener('cp-nav', nav);
+    const done = (e) => setOpen({ kind: 'done', ...e.detail });
+    window.addEventListener('cp-done', done);
     const post = (e) => setOpen({ kind: 'post', ...e.detail, postKind: e.detail.kind });
     const newItem = (e) => setOpen({ kind: 'new-item', ...e.detail });
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -110,6 +116,9 @@ function ShareHost({ ctx }) {
     if (!it) { setTimeout(() => { setOpen(null); toast("That item isn't there any more, or isn't one you can see."); }, 0); return null; }
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
+  }
+  if (open.kind === 'done') {
+    return <Suspense fallback={null}><DoneDialogLazy ctx={ctx} item={open.item} onDone={(ok) => { setOpen(null); open.resolve?.(ok); }} /></Suspense>;
   }
   if (open.kind === 'new-item') {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={null} seed={open.seed} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
@@ -623,6 +632,7 @@ function App() {
     },
     goto: (v, hint) => {
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
+      window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
       window.__cpCadenceTab = null;   // the rail opens Practice on its first tab; Back keeps the tab you were on
       window.__cpExecute = hint?.execute ?? null;   // { tab, only: { ids, label } } from a Miles link
@@ -726,16 +736,16 @@ function App() {
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
           <div className="view">
             <Suspense fallback={<p className="empty">Loading…</p>}>
-            {view === 'home' && <Home ctx={ctx} />}
-            {view === 'clarity' && <Clarity ctx={ctx} />}
+            {view === 'home' && <Home key={navN} ctx={ctx} />}
+            {view === 'clarity' && <Clarity key={navN} ctx={ctx} />}
             {view === 'behavior' && <Behavior ctx={ctx} id={behaviorId} />}
             {view === 'cadence' && <Cadence key={navN} ctx={ctx} />}
-            {view === 'connection' && <Connection ctx={ctx} />}
+            {view === 'connection' && <Connection key={navN} ctx={ctx} />}
             {view === 'conviction' && <Conviction ctx={ctx} />}
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
-            {view === 'wall' && <TrophyWall ctx={ctx} />}
+            {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
             {view === 'execute' && <Execute key={navN} ctx={ctx} />}
-            {view === 'mine' && <MyCommitments ctx={ctx} />}
+            {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Icon } from '../components/icons.jsx';
 import {
   createSystemCategory, deleteSystemCategory, listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
@@ -210,7 +211,7 @@ export default function Admin({ ctx }) {
       <section>
         <div className="sectionhead">
           <h2>Purpose and identity</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'purpose' })}>Edit</button></span>
+          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'purpose' })}><Icon name="pencil" size={14} /> Edit</button></span>
         </div>
         <div className="rowlist">
           <div className="row"><div><div className="t">Name</div><div className="s">{org.name}{org.subtitle ? ` / ${org.subtitle}` : ''}</div></div></div>
@@ -236,7 +237,7 @@ export default function Admin({ ctx }) {
                 </div>
                 <div className="rowactions">
                   <span className={carried ? 'tag' : 'tag warn'}>{term.count(carried)}</span>
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'value', v })}>Edit</button>
+                  <button className="btn ghost small" onClick={() => setModal({ kind: 'value', v })}><Icon name="pencil" size={14} /> Edit</button>
                   <button className="btn ghost small" onClick={async () => {
                     if (!(await confirmAction({ title: `Delete the value "${v.name}"?`, body: `${term.Many} keep their other values. This cannot be undone.` }))) return;
                     try { await deleteValue(v.id); toast('Value deleted.'); reload(); } catch (e) { toast(e.message); }
@@ -274,7 +275,7 @@ export default function Admin({ ctx }) {
                   </div>
                 </div>
                 <div className="rowactions">
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'award', a })}>Edit</button>
+                  <button className="btn ghost small" onClick={() => setModal({ kind: 'award', a })}><Icon name="pencil" size={14} /> Edit</button>
                 </div>
               </div>
             );
