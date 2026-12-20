@@ -1767,3 +1767,5 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .threadc>.avatar,.threadc>span:first-child{position:relative;z-index:1}
 .threadside>*{margin-top:0;margin-bottom:0}
 .threadkv>.meta{font-family:"Archivo";font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.threadchoose .decidesum{background:var(--card);margin:6px 0 4px}
+.threadchoose .closeoptions .checkoption:first-child{margin-top:6px}

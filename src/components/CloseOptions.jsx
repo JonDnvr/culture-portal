@@ -1,0 +1,43 @@
+import React from 'react';
+import PersonPicker from './PersonPicker.jsx';
+import { CheckOption } from './ui.jsx';
+import { labelsFor, aAn } from '../lib/itemCore.js';
+
+/** Everyone who can own something, by name. */
+export function ownerChoices(ctx) {
+  return [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
+    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
+}
+
+/**
+ * The two prompts every way of closing an issue shows: closing it, closing a
+ * Decide Async round, and choosing a proposal. `d` is the decision
+ * { on, title }, `a` the accountability { on, title, owner, due }.
+ * `lockDecision` keeps the decision on: choosing a proposal is the decision.
+ */
+export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close' }) {
+  const labels = labelsFor(ctx.org);
+  return (
+    <div className="closeoptions">
+      {!noDecision && <CheckOption on={d.on} set={(v) => setD({ ...d, on: lockDecision || v })} disabled={lockDecision}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>}
+      {!noDecision && d.on && <input id={`${idPrefix}-d`} type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" aria-label={labels.decision.one}
+        value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus={!lockDecision} />}
+      <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
+      {a.on && (
+        <div className="tworow" style={{ marginTop: 6 }}>
+          <input type="text" className="field" placeholder="Who does what" aria-label={labels.commitment.one} value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
+          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={a.owner} onChange={(v) => v && setA({ ...a, owner: v })} placeholder="Owner…" label="Owner" />
+          <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What is missing before the options can be saved, or ''. */
+export function closeOptionsError(ctx, d, a) {
+  const labels = labelsFor(ctx.org);
+  if (d.on && !d.title.trim()) return `Say what the ${labels.decision.one.toLowerCase()} is.`;
+  if (a.on && (!a.title.trim() || !a.due)) return `Give the ${labels.commitment.one.toLowerCase()} a title and a date.`;
+  return '';
+}

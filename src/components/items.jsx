@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
+import { CloseOptions, closeOptionsError, ownerChoices } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
@@ -31,11 +32,7 @@ export const quarterLabel = (d) => {
   return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
 };
 
-/** Everyone who can own something, by name. */
-export function ownerChoices(ctx) {
-  return [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
-}
+export { ownerChoices };
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
@@ -908,8 +905,8 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
   const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: [] };
   const go = async () => {
     setErr('');
-    if (d.on && !d.title.trim()) return setErr(`Say what the ${labels.decision.one.toLowerCase()} is.`);
-    if (a.on && (!a.title.trim() || !a.due)) return setErr(`Give the ${labels.commitment.one.toLowerCase()} a title and a date.`);
+    const miss = closeOptionsError(ctx, d, a);
+    if (miss) return setErr(miss);
     setBusy(true);
     try {
       if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId });
@@ -927,16 +924,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
         <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
       </>}>
       {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
-      <CheckOption on={d.on} set={(v) => setD({ ...d, on: v })}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>
-      {d.on && <input type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus />}
-      <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
-      {a.on && (
-        <div className="tworow" style={{ marginTop: 6 }}>
-          <input type="text" className="field" placeholder="Who does what" value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
-          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={a.owner} onChange={(v) => v && setA({ ...a, owner: v })} placeholder="Owner…" label="Owner" />
-          <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
-        </div>
-      )}
+      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} />
     </Modal>
   );
 }
