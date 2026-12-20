@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getRecord, recordsTied, setFollow } from '../lib/api.js';
+import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal } from '../lib/api.js';
+import { Rich } from './RichText.jsx';
 import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
@@ -221,22 +222,91 @@ export function Related({ ctx, rec, extra, box = false }) {
   );
 }
 
-/** Miles, with this record already in context, and questions to start from. */
+/**
+ * Up to three questions that fit the record as it stands (R10.8): picked by
+ * rules from its state, so they show at once, with no call to Miles.
+ */
+export function suggestAsks(ctx, rec) {
+  const it = rec.kind === 'item' ? (ctx.items ?? []).find((x) => x.id === rec.id) : null;
+  const open = (rec.proposals ?? []).filter((p) => p.state === 'open');
+  const t = String(rec.title ?? '').slice(0, 60);
+  const out = [];
+  if (rec.kind === 'item' && it) {
+    const late = it.due_on && it.due_on < new Date().toISOString().slice(0, 10);
+    const old = (Date.now() - new Date(it.created_at).getTime()) / 864e5 > 14;
+    if (it.kind === 'decision') out.push('Who needs to hear this decision, and how?', 'What could make us revisit this?');
+    else if (it.kind === 'commitment') out.push('Break this into first steps.', late ? 'What would get this back on track?' : 'What could get in the way?');
+    else if (it.state === 'solved') out.push('Draft the commitment and who tells whom.');
+    else {
+      if (rec.round) out.push('Summarize where people lean so far.', "Who hasn't weighed in yet?");
+      if (!open.length) out.push(`Draft three options for "${t}".`);
+      if (open.length >= 2) out.push('Compare the top two proposals.');
+      if (late || old) out.push("What's blocking this?");
+      if (!rec.round && open.length === 1) out.push('What are the risks in the proposal?');
+    }
+  } else if (rec.kind === 'behavior') {
+    if (!(rec.seen ?? []).length) out.push(`Find stories that show "${t}".`);
+    if (open.length) out.push('Compare the open proposals.');
+    out.push('Suggest a clearer wording.', 'Why might this score low on the pulse?');
+  } else {
+    out.push(...(ASKS[rec.kind] ?? (() => []))(rec));
+  }
+  return [...new Set(out)].slice(0, 3);
+}
+
+/** Miles in the sidebar: an ask box, suggestions for this record, and the answer in place. */
 export function AskMiles({ ctx, rec, extra = null }) {
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [ans, setAns] = useState(null); // { q, text, thread }
   if (!ctx.openMilesAsk) return null;
-  const asks = (ASKS[rec.kind] ?? (() => []))(rec);
-  const ask = (q) => {
+  const asks = suggestAsks(ctx, rec);
+  const word = KIND[rec.kind]?.toLowerCase() ?? 'record';
+  async function ask(question) {
+    const message = String(question ?? q).trim();
+    if (!message || busy) return;
+    setBusy(true); setAns(null);
     setOnScreen({ record: { kind: rec.kind, id: rec.id } });
-    ctx.openMilesAsk(q);
-  };
+    try {
+      const r = await askMiles({ thread_id: null, message: `About this ${word}, "${String(rec.title ?? '').slice(0, 80)}": ${message}`, page: { view: 'record', record: { kind: rec.kind, id: rec.id } }, org_id: ctx.org.id });
+      setAns({ q: message, text: r?.message?.content ?? '', thread: r?.thread_id ?? null });
+      setQ('');
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+  async function post(asProposal) {
+    try {
+      if (asProposal) await addProposal(ctx.org.id, rec.kind, rec.id, ans.text, rec.kind === 'item' ? 'solution' : 'change');
+      else await addComment(ctx.org.id, rec.kind, rec.id, ans.text);
+      toast(asProposal ? 'Proposed.' : 'Posted.');
+      setAns(null);
+      window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind: rec.kind, id: rec.id, action: 'reload' } }));
+      ctx.refreshCounts?.();
+    } catch (e) { toast(e.message); }
+  }
   return (
     <section className="threadbox shellmiles">
-      <h4 className="recaphead">Miles</h4>
+      <h4 className="recaphead"><img className="milesmini" src="/miles.webp" alt="" /> Miles</h4>
       {extra && <div className="threadmilesx">{extra}</div>}
-      <button type="button" className="btn ghost small" onClick={() => ask(`About this ${KIND[rec.kind].toLowerCase()}, "${String(rec.title ?? '').slice(0, 80)}": `)}>
-        <img className="milesmini" src="/miles.webp" alt="" /> Ask Miles about this
-      </button>
-      {asks.map((q) => <button key={q} type="button" className="pill" onClick={() => ask(q)}>{q}</button>)}
+      <form className="milesask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+        <input type="text" className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
+        <button type="submit" className="btn small" disabled={busy || !q.trim()}>{busy ? '…' : 'Ask'}</button>
+      </form>
+      {!ans && !busy && asks.length > 0 && (
+        <div className="milessuggest">{asks.map((x) => <button key={x} type="button" className="pill" onClick={() => ask(x)}>{x}</button>)}</div>
+      )}
+      {busy && <p className="meta">Miles is thinking…</p>}
+      {ans && (
+        <div className="milesanswer">
+          <div className="meta"><b>You asked:</b> {ans.q}</div>
+          <Rich text={ans.text} />
+          <div className="btnrow">
+            <button type="button" className="btn ghost small" onClick={() => post(false)}>Post as comment</button>
+            {canProposeOn(ctx, rec) && <button type="button" className="btn ghost small" onClick={() => post(true)}>Post as proposal</button>}
+            <button type="button" className="btn ghost small" onClick={() => ctx.openMilesThread ? ctx.openMilesThread(ans.thread) : ctx.openMilesAsk('')}>Continue in Miles</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

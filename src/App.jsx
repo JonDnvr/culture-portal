@@ -543,6 +543,7 @@ function App() {
     openMiles: () => setMilesOpen(true),
     // Miles opened with a question started for you to finish.
     openMilesAsk: (ask) => { setMilesDraft({ ask, n: Date.now() }); setMilesOpen(true); },
+    openMilesThread: (thread) => { setMilesDraft(thread ? { thread, n: Date.now() } : null); setMilesOpen(true); },
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamIds, myTeams, rhythms,

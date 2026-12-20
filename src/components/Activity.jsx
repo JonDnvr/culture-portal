@@ -206,6 +206,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       if (action === 'compose') setAs('comment');
       if (action === 'proposals') document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       if (action === 'seen') setFilter('seen');
+      if (action === 'reload') reload?.();
       if (action === 'propose_new') setAs('new_behavior');
       if (action === 'compose' || action === 'propose' || action === 'propose_new') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };

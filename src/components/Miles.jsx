@@ -330,6 +330,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
   // Draft with Miles, from a New form: a fresh conversation, started for you to finish.
   useEffect(() => {
     if (!draft) return;
+    if (draft.thread) { setShowPast(false); setErr(''); setThreadId(draft.thread); getMilesThread(draft.thread).then(setMessages).catch(() => {}); return; }
     setThreadId(null); setMessages([]); setErr(''); setShowPast(false);
     const t = draft.form?.title || draft.form?.name;
     // An email link's question (draft.ask), or a New form's draft.
