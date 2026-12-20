@@ -734,7 +734,7 @@ function App() {
           {!isSuper && <PulseCheck ctx={ctx} ask={pulseAsk} />}
           <LiveNow ctx={ctx} onJoin={setLiveId} />
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
-          <div className="view">
+          <div className={view === 'behavior' || view === 'record' ? 'view wide' : 'view'}>
             <Suspense fallback={<p className="empty">Loading…</p>}>
             {view === 'home' && <Home key={navN} ctx={ctx} />}
             {view === 'clarity' && <Clarity key={navN} ctx={ctx} />}

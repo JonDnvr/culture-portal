@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, listItems, saveItem } from '../lib/api.js';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
@@ -248,9 +248,8 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
       if (res?.run_id) await sendDecided(res.run_id).catch(() => null);
       // The behaviors used while solving it go on what was just made: they count as practiced.
       if ((choosing.b ?? []).length) {
-        const before = new Set((ctx.items ?? []).map((x) => x.id));
-        const made = (await listItems(ctx.org.id)).filter((x) => x.parent_id === rec.id && !before.has(x.id) && ['decision', 'commitment'].includes(x.kind));
-        await Promise.all(made.map((x) => saveItem(ctx.org.id, { id: x.id, behavior_ids: choosing.b })));
+        const made = [res?.decision_id, res?.commitment_id].filter(Boolean);
+        await Promise.all(made.map((id) => saveItem(ctx.org.id, { id, behavior_ids: choosing.b })));
       }
       toast(forced ? 'Taken on.' : `Chosen. The ${dw} is added.`);
       await ctx.refreshItems?.();

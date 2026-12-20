@@ -1832,7 +1832,7 @@ nav.crumbs .itemmarker{font-size:11.5px}
 @media (min-width:900px){
   .threadcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex-wrap:nowrap}
   .threadside{max-width:none}
-  .view:has(.threadcols){max-width:1240px}
+  .view.wide{max-width:1240px}
 }
 /* Page titles a size smaller, with the subtitle beside them. */
 .pagetitle{font-size:30px;display:inline-block;margin-right:14px;vertical-align:baseline}
