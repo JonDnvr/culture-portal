@@ -236,13 +236,16 @@ function OpenLink({ ctx }) {
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (kind === 'item' && id) window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
     else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
-    else if (kind === 'item' && id) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
+    else if (kind === 'item' && id) {
+      setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
+      // A round's email lands on the item's Proposals.
+      if (a) window.__cpPending = { kind: 'item', id, action: a };
+    }
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
     else if (kind === 'async' && id) ctx.openLive(id, a || b ? { ritualId: a || null, miles: b === 'miles', decide: b === 'decide' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
@@ -756,9 +759,11 @@ function LiveNow({ ctx, onJoin }) {
           <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
           <b>{nameOf(it)}{aboutOf(it) && <span className="aboutname">: {aboutOf(it)}</span>}</b>
           <span className="meta">{it.status === 'open'
-            ? `answer by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
+            ? `${it.about_item_id ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
-          <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>
+          {it.status === 'open' && it.about_item_id
+            ? <button className="btn small" onClick={() => { window.__cpPending = { kind: 'item', id: it.about_item_id, action: 'proposals' }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: it.about_item_id } })); }}>Weigh in</button>
+            : <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>}
         </div>
       ))}
     </div>

@@ -65,6 +65,9 @@ async function emailIt(ctx, it, item, ids) {
 export const openDecideOn = (ctx, item) => (ctx.activity?.iterations ?? [])
   .find((it) => it[aboutCol(item.kind)] === item.id && it.status === 'open' && (!it.async_until || new Date(it.async_until) > new Date()));
 
+/** Items (not measures or themes) carry the round on their own page. */
+const onItem = (item) => !['measure', 'theme'].includes(item?.kind);
+
 export function StartDecideAsync({ ctx, item, onClose }) {
   const running = openDecideOn(ctx, item);
   if (running) {
@@ -72,7 +75,7 @@ export function StartDecideAsync({ ctx, item, onClose }) {
       <Modal title={`${decideWord(item)}: ${item.title}`} onClose={onClose}
         footer={<>
           <button className="btn ghost" onClick={onClose}>Close</button>
-          <button className="btn" onClick={() => { onClose(); ctx.openLive?.(running.id); }}>Open it</button>
+          <button className="btn" onClick={() => { onClose(); if (onItem(item)) { window.__cpPending = { kind: 'item', id: item.id, action: 'proposals' }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } })); } else ctx.openLive?.(running.id); }}>Open it</button>
         </>}>
         <p className="confirmbody">One is already open on this, from {running.recorded_by_name ?? 'someone'}, with comments due {new Date(running.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Only one runs at a time: add to that one, or wait until it closes.</p>
       </Modal>
@@ -134,7 +137,9 @@ function StartForm({ ctx, item, onClose }) {
       const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
       toast(sent ? `Sent to ${sent}. ${issue ? `${owner} hears when all the input is in.` : ''}` : 'Started. Nobody could be emailed; share the link.');
       onClose();
-      ctx.openLive?.(run.id);
+      // On an item the round lives on the item: its Proposals and Activity (R10.8).
+      if (onItem(item)) { window.__cpPending = { kind: 'item', id: item.id, action: 'proposals' }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } })); }
+      else ctx.openLive?.(run.id);
     } catch (e) { setErr(e.message); setBusy(false); }
   }
 
@@ -144,11 +149,11 @@ function StartForm({ ctx, item, onClose }) {
       footer={<>
         {err && <span className="err">{err}</span>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={start} disabled={busy}>{busy ? 'Starting…' : `Ask ${ids.length || ''} for input`.replace('  ', ' ')}</button>
+        <button className="btn" onClick={start} disabled={busy}>{busy ? 'Starting…' : `Ask ${ids.length || ''} for ${onItem(item) && issue ? 'proposals' : 'input'}`.replace('  ', ' ')}</button>
       </>}>
       <p className="meta">
         {issue
-          ? <>The people you ask comment in writing, by replying to the email or here. When all the input is in, <b>{owner}</b>, who owns this {labels.issue.one.toLowerCase()}, gets an email to decide: the decision and action items, and it closes.</>
+          ? <>The people you ask weigh in on the {labels.issue.one.toLowerCase()} itself: they propose a solution, support one or raise a concern, or comment, here or by replying to the email. It reaches their Inbox too. When the date comes, <b>{owner}</b>, who owns it, chooses a proposal: the {labels.decision.one.toLowerCase()} and {labels.commitment.one.toLowerCase()} follow, and it closes.</>
           : <>The people you ask comment in writing, by replying to the email or here. <b>{owner}</b>, who owns it, gets an email when all the input is in.</>}
       </p>
 
@@ -181,7 +186,7 @@ function StartForm({ ctx, item, onClose }) {
 
       <div className="tworow" style={{ marginTop: 10 }}>
         <div>
-          <label className="fl" htmlFor="da-date">Comments by</label>
+          <label className="fl" htmlFor="da-date">{issue ? 'Weigh in by' : 'Comments by'}</label>
           <input id="da-date" type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div>

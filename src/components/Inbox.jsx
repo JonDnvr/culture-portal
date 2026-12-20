@@ -7,7 +7,7 @@ import { fmtDayTime } from '../lib/dates.js';
  * bar. "Following" holds the rest of the activity on records you follow.
  */
 
-const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wrote' };
+const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wrote', asked: 'asked for your view' };
 
 export function InboxButton({ ctx }) {
   const [data, setData] = useState({ unread: 0, items: [] });

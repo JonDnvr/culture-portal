@@ -903,21 +903,21 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
   const when = deadline(it.async_until);
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   // On an item the round lives on the item itself: its Proposals and Activity.
-  const open = it.about_item_id ? link(`item:${item.id}`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
+  const open = it.about_item_id ? link(`item:${item.id}:proposals`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
   const mails = await Promise.all(people.map(async (p) => {
     const mine = p.user_id === item.owner_id;
     const replyTo = mine ? null : await replyAddress(it, org, p);
     const intro = mine && !reminder
       ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : "You see everyone's comments as they come in"}: you'll get an email when it's all in, or at the deadline, ${esc(when)}.`
-      : reminder ? `Your comments on <b>${esc(item.title)}</b> are still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
-        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Comments by ${esc(when)}.`;
+      : reminder ? `Your view on <b>${esc(item.title)}</b> is still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
+        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Propose a solution, support one, or comment, by ${esc(when)}.`;
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${intro}</p>` +
       `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : '<p><i>No description yet.</i></p>'}</div>` +
-      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a solution.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
-      `<p>${button(mine && !reminder ? 'Open it' : 'Add my comments', open)}</p>`;
-    const subject = mine && !reminder ? name : reminder ? `Still wanted: your comments on ${item.title}` : `Your comments by ${when}: ${item.title}`;
+      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a solution, or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
+      `<p>${button(mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
+    const subject = mine && !reminder ? name : reminder ? `Still wanted: your view on ${item.title}` : `Weigh in by ${when}: ${item.title}`;
     return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
@@ -960,11 +960,25 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
   const issue = item.kind === 'issue';
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   const n = asked.filter((u) => from.has(u)).length;
+  // On an item the input is its proposals (R10.8): list them, most supported first.
+  let props = '';
+  if (it.about_item_id) {
+    const { data: ps } = await admin.from('proposals').select('id, short, user_id').eq('kind', 'item').eq('record_id', it.about_item_id).eq('state', 'open');
+    const { data: vs } = await admin.from('proposal_votes').select('proposal_id, vote').in('proposal_id', (ps ?? []).map((x: Row) => x.id).concat(['00000000-0000-0000-0000-000000000000']));
+    const tally = (id: string, v: string) => (vs ?? []).filter((x: Row) => x.proposal_id === id && x.vote === v).length;
+    const pw = await names(org.id, (ps ?? []).map((x: Row) => x.user_id));
+    const rows = (ps ?? []).map((x: Row) => ({ ...x, s: tally(x.id, 'support'), c: tally(x.id, 'concern') })).sort((a: Row, b: Row) => b.s - a.s);
+    props = rows.length
+      ? `<p><b>Proposals</b></p><ul>${rows.map((x: Row) => `<li>${esc(x.short ?? '')} <span style="color:#6B7570">· ${esc(pw[x.user_id] ?? 'someone')} · ${x.s} support${x.c ? `, ${x.c} concern${x.c === 1 ? '' : 's'}` : ''}</span></li>`).join('')}</ul>`
+      : '<p>No proposals came in. You can write the decision yourself.</p>';
+  }
   const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
     (summary ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Miles:</b> ${esc(summary)}</p>` : '') +
-    ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : '<p>No comments came in.</p>') +
+    props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : it.about_item_id ? '' : '<p>No comments came in.</p>') +
     (issue
-      ? `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
+      ? it.about_item_id
+        ? `<p>Choose a proposal: the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`item:${item.id}:choose`))}</p>`
+        : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
       : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);
   const mail = itemMail(org, owner, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, `you own ${item.title}`);

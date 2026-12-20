@@ -207,6 +207,11 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       if (action === 'proposals') document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       if (action === 'seen') setFilter('seen');
       if (action === 'reload') reload?.();
+      if (action === 'choose') {
+        const top = (rec.proposals ?? []).filter((p) => p.state === 'open').sort((a, b) => (b.totals?.support ?? 0) - (a.totals?.support ?? 0))[0];
+        if (top) window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
+        else document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      }
       if (action === 'propose_new') setAs('new_behavior');
       if (action === 'compose' || action === 'propose' || action === 'propose_new') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };

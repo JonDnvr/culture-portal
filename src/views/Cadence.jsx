@@ -509,7 +509,9 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                 </div>
                 <div className="rowactions">
                   {it.status === 'open'
-                    ? <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
+                    ? it.about_item_id
+                      ? <button className="btn small" onClick={() => { window.__cpPending = { kind: 'item', id: it.about_item_id, action: 'proposals' }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: it.about_item_id } })); }}>Weigh in</button>
+                      : <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
                     : <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>}
                 </div>
               </div>

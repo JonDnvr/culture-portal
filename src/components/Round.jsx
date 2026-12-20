@@ -21,8 +21,18 @@ export function RoundStrip({ ctx, rec }) {
   if (!r) return null;
   const asked = r.invited ?? [];
   const done = asked.filter((i) => i.in).length;
+  const due = r.until && new Date(r.until).getTime() <= Date.now();
+  const open = (rec.proposals ?? []).filter((p) => p.state === 'open');
+  // The date has come, or everyone is in: the owner chooses now (R10.8).
+  const ready = rec.can_choose && open.length > 0 && (due || (asked.length > 0 && done === asked.length));
+  function chooseNow() {
+    const top = [...open].sort((a, b) => (b.totals?.support ?? 0) - (a.totals?.support ?? 0))[0];
+    window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
+  }
   return (
     <div className="threadround">
+      {r.note && <div className="threadroundq"><b>The question:</b> {String(r.note).replace(/<[^>]+>/g, ' ').slice(0, 400)}</div>}
+      {ready && <div className="threadroundready"><span>{due ? 'The date has come.' : 'Everyone has weighed in.'} Choose a proposal to close the round.</span><button type="button" className="btn small" onClick={chooseNow}>Choose now</button></div>}
       <span><b>Decide Async</b> · input by {fmtDay(r.until)} · {done} of {asked.length} in · {r.chooser_name ?? 'The owner'} chooses after</span>
       <span className="threadavatars">
         {asked.map((i) => (
@@ -31,7 +41,7 @@ export function RoundStrip({ ctx, rec }) {
           </span>
         ))}
       </span>
-      <span className="meta">Proposals, support, concerns and comments here all count as input.</span>
+      <span className="meta">Propose a solution, support one, raise a concern or comment: each counts as weighing in.</span>
     </div>
   );
 }

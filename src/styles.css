@@ -1783,3 +1783,5 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .milesanswer{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:14px}
 .milesanswer .btnrow{margin-top:8px;flex-wrap:wrap}
 .shellmiles .recaphead .milesmini{vertical-align:-4px;margin-right:4px}
+.threadroundq{flex-basis:100%;font-size:14px;color:var(--ink);padding:2px 0 4px}
+.threadroundready{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(168,122,22,.12);border-radius:6px;padding:6px 10px;margin:2px 0 4px}

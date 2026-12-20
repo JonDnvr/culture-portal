@@ -892,26 +892,23 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
 
   if (tok.kind === 'comment') {
     const a = tok.about[0];
-    if (preview) return { status: 'applied', comment: body, on: a };
-    const { error } = await admin.from('record_comments').insert({ org_id: tok.org_id, kind: a.kind, record_id: a.id, user_id: tok.user_id, body: body.slice(0, 8000), via: 'email' });
-    if (error) { await inbound(error.message, 'error'); throw error; }
-    await inbound(null, 'applied');
-    return { status: 'applied', comment: body };
+    try {
+      const said = await threadReply(tok.org_id, tok.user_id, a.kind, a.id, body, !!preview);
+      if (preview) return { status: 'applied', ...said, on: a };
+      await inbound(null, 'applied');
+      return { status: 'applied', ...said };
+    } catch (error) { await inbound((error as Error).message, 'error'); throw error; }
   }
   // Input on an item's Decide Async lands on the item itself (R10.7): a comment,
   // or, on an issue, a reply that starts "Propose:" is a proposal.
   if (w.kind === 'async' && w.it?.about_item_id) {
     const itemId = w.it.about_item_id;
-    const { data: about } = await admin.from('items').select('kind').eq('id', itemId).maybeSingle();
-    const pm = about?.kind === 'issue' ? body.match(/^\s*propos(?:e|al)\s*:\s*([\s\S]+)/i) : null;
-    const said = pm ? { proposal: pm[1].trim().slice(0, 8000) } : { comment: body.slice(0, 8000) };
-    if (preview) return { status: 'applied', ...said, on: { kind: 'item', id: itemId } };
-    const { error } = pm
-      ? await admin.from('proposals').insert({ org_id: tok.org_id, kind: 'item', record_id: itemId, user_id: tok.user_id, body: said.proposal, via: 'email' })
-      : await admin.from('record_comments').insert({ org_id: tok.org_id, kind: 'item', record_id: itemId, user_id: tok.user_id, body: said.comment, via: 'email' });
-    if (error) { await inbound(error.message, 'error'); throw error; }
-    await inbound(null, 'applied');
-    return { status: 'applied', ...said };
+    try {
+      const said = await threadReply(tok.org_id, tok.user_id, 'item', itemId, body, !!preview);
+      if (preview) return { status: 'applied', ...said, on: { kind: 'item', id: itemId } };
+      await inbound(null, 'applied');
+      return { status: 'applied', ...said };
+    } catch (error) { await inbound((error as Error).message, 'error'); throw error; }
   }
   const items = await myItems(tok.org_id, tok.user_id);
   const measures = await myMeasures(tok.org_id, tok.user_id);
@@ -948,6 +945,48 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
     after: `${made.length > 1 ? `<p style="font-family:Arial,sans-serif;font-size:13px">${small(`Undo all ${made.length}`, undoLink(`all.${undoKey}`), '#8E3B2F')}</p>` : ''}` +
       `${left.length && !read!.done ? `<p style="font-size:14px;color:#3E4A46">Still to answer: ${left.map((r) => `${r.n}. ${esc(r.name)}`).join(', ')}. Reply again any time before it closes ${esc(when(w.it.async_until))}.</p>` : ''}<p>${btn('Open it in the portal', w.open)}</p>` });
   return { status: made.length ? 'applied' : 'nothing', read, changes: made, skipped, mail: await out(m) };
+}
+
+/**
+ * A reply on a record's thread (R10.8). "Propose: ..." is a proposal where the
+ * record takes them; "+1" or "Support" backs a proposal (the only open one, or
+ * the one whose words the reply repeats); anything else is a comment, word for word.
+ */
+async function threadReply(orgId: string, userId: string, kind: string, id: string, body: string, dry: boolean): Promise<Row> {
+  let canPropose = kind === 'behavior' || kind === 'ritual';
+  if (kind === 'item') {
+    const { data } = await admin.from('items').select('kind, state').eq('id', id).maybeSingle();
+    canPropose = !!data && ['issue', 'goal', 'rock'].includes(data.kind) && data.state === 'open';
+  }
+  const pm = canPropose ? body.match(/^\s*propos(?:e|al)\s*:\s*([\s\S]+)/i) : null;
+  if (pm) {
+    const proposal = pm[1].trim().slice(0, 8000);
+    if (!dry) {
+      const { error } = await admin.from('proposals').insert({ org_id: orgId, kind, record_id: id, user_id: userId, body: proposal, type: kind === 'item' ? 'solution' : 'change', via: 'email' });
+      if (error) throw error;
+    }
+    return { proposal };
+  }
+  const sm = body.match(/^\s*(?:\+1|support(?:ed)?)\b\s*:?\s*([\s\S]*)/i);
+  if (sm) {
+    const { data: open } = await admin.from('proposals').select('id, short, body').eq('kind', kind).eq('record_id', id).eq('state', 'open');
+    const said = sm[1].trim().toLowerCase();
+    const list = open ?? [];
+    const pick = list.length === 1 ? list[0]
+      : said ? list.find((p: Row) => { const t = String(p.short ?? p.body ?? '').toLowerCase(); return t && (said.includes(t.slice(0, 40)) || t.includes(said.slice(0, 40))); }) : null;
+    if (pick) {
+      if (!dry) {
+        const { error } = await admin.from('proposal_votes').upsert({ proposal_id: pick.id, user_id: userId, vote: 'support' }, { onConflict: 'proposal_id,user_id' });
+        if (error) throw error;
+      }
+      return { support: pick.short ?? pick.body };
+    }
+  }
+  if (!dry) {
+    const { error } = await admin.from('record_comments').insert({ org_id: orgId, kind, record_id: id, user_id: userId, body: body.slice(0, 8000), via: 'email' });
+    if (error) throw error;
+  }
+  return { comment: body };
 }
 
 Deno.serve(async (req) => {
