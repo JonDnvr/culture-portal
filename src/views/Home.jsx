@@ -38,7 +38,7 @@ export default function Home({ ctx }) {
             <p className="desc">{week.description}</p>
             <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
-              <button className="btn" onClick={() => goto('cadence')}>Practice it</button>
+              <button className="btn" onClick={() => goto('cadence')}>Practice It</button>
               <button className="btn ghost" onClick={() => openBehavior(week.id)}>Full {term.one}</button>
             </div>
           </div>

@@ -9,7 +9,7 @@ import {
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { agendaOf, systemsHolding, PART_ORDER } from '../lib/agenda.js';
+import { agendaOf, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage, { TeamEdit } from './TeamPage.jsx';
 import { unreadNotices } from '../lib/teams.js';
@@ -707,7 +707,7 @@ export function Rotation({ ctx }) {
               </>
             : <>
                 <button className="btn ghost small" onClick={() => setEditing(true)}>Reorder</button>{' '}
-                <button className="btn small" onClick={() => setAdding(true)}>Add a {term.one}</button>
+                <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>
               </>)}
         </span>
       </div>
@@ -1230,7 +1230,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   );
 }
 
-const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 /** A slot's suggested run time, as words. */
 const minWords = (m) => (m ? `${m} min` : '');
 /** The six seeded systems, from the Rhythm Meeting Cheat Sheets. */

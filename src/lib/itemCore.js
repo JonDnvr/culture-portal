@@ -57,6 +57,8 @@ export const STATES = {
 };
 // Issue priority, stored 1 to 3.
 export const PRIORITY = { 1: 'H', 2: 'M', 3: 'L' };
+// What sort of issue it is.
+export const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
 export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 export const isOpen = (i) => !CLOSED.has(i.state) && !i.archived;
 

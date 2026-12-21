@@ -84,7 +84,7 @@ export default function Behavior({ ctx, id }) {
 
   return (
     <>
-      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}`}
+      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={term.One}
         title={<><BNum n={b.number} /> {b.title}</>}
         pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
         actions={<>
@@ -262,7 +262,7 @@ export default function Behavior({ ctx, id }) {
               extra: (x.attachments ?? []).length
             })),
             ...recent.iterations.map((x) => ({
-              kind: x.system ? 'System run' : 'Iteration', id: x.id, open: 'iteration', when: x.held_at,
+              kind: x.system ? 'Session' : 'Ritual run', id: x.id, open: 'iteration', when: x.held_at,
               who: findPerson(ctx.people, { id: x.recorded_by, name: x.recorded_by_name }), whoName: x.recorded_by_name,
               lead: x.ritual?.name ?? x.system?.name ?? 'Run',
               text: x.notes || `Run by ${x.recorded_by_name}`, extra: (x.attachments ?? []).length

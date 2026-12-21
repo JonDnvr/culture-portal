@@ -5,7 +5,7 @@ import { pickablePeople } from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
 import { liveCredit } from '../views/LiveSession.jsx';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 /**
  * Capture (R10.5): a transcript or meeting summary becomes a draft of the
@@ -16,7 +16,7 @@ import { fmtDay } from '../lib/dates.js';
  * suggested: Recognize opens the form for you to finish and post.
  */
 
-const fmtDate = (d) => (d ? fmtDay(`${d}T12:00:00`) : '');
+const fmtDate = fmtDay;
 const Quote = ({ x }) => (x?.quote ? <span className="capquote">“{x.quote}”{x.at ? <span className="meta"> · {x.at}</span> : null}</span> : null);
 
 export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDone }) {
@@ -67,7 +67,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
     <div className="scribedraft capdraft">
       <div className="fl">
         {d.subject || (fromTranscript ? 'Transcript' : 'Notes')} · {d.source === 'summary' ? 'meeting summary' : d.source === 'email' ? `from ${d.from_addr ?? 'email'}` : d.source === 'transcript' ? `transcript from ${d.from_addr ?? 'email'}` : `added by ${personName(ctx, d.from_user) || 'someone'}`}
-        {' · '}{new Date(d.received_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+        {' · '}{fmtDayTime(d.received_at)}
       </div>
       {d.summary && <p className="milessum">{d.summary}</p>}
 

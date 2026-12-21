@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
-  createSystemCategory, deleteSystemCategory, listMembers,
+  createSystemCategory, listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
   createOrganization, listAllOrganizations, getAiUsage,
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount, updateSystemCategory,
@@ -211,7 +211,7 @@ export default function Admin({ ctx }) {
       <section>
         <div className="sectionhead">
           <h2>Purpose and identity</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'purpose' })}><Icon name="pencil" size={14} /> Edit</button></span>
+          <span className="note"><button className="btn ghost small" onClick={() => setModal({ kind: 'purpose' })}><Icon name="pencil" size={14} /> Edit</button></span>
         </div>
         <div className="rowlist">
           <div className="row"><div><div className="t">Name</div><div className="s">{org.name}{org.subtitle ? ` / ${org.subtitle}` : ''}</div></div></div>
@@ -253,7 +253,7 @@ export default function Admin({ ctx }) {
       <section>
         <div className="sectionhead">
           <h2>Value awards</h2>
-          <span className="note"><button className="btn small" onClick={() => setModal({ kind: 'award' })}>New Value award</button></span>
+          <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'award' })}>+ Value award</button></span>
         </div>
         <p className="meta" style={{ marginTop: -6, marginBottom: 12 }}>
           Named awards a leader gives a person or a team for living one or more Values. Keep them
@@ -661,7 +661,7 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
       <section>
         <div className="sectionhead">
           <h2>All organizations</h2>
-          <span className="note"><button className="btn small" onClick={() => setNewOrg(true)}>New organization</button></span>
+          <span className="note"><button type="button" className="capadd" onClick={() => setNewOrg(true)}>+ Organization</button></span>
         </div>
         <p className="meta">Miles spending is counted from every reply at the model's price per token. Allowances reset on the 1st.</p>
         <div className="rowlist">

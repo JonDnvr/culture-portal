@@ -3,7 +3,7 @@ import { Icon } from '../components/icons.jsx';
 import { systemsHolding } from '../lib/agenda.js';
 import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
-import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
+import { FluencyBadge, fluencyName, Metronome, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
 import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';

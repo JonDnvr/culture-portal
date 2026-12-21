@@ -28,7 +28,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyDigestEmails, setDigestEmails, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyBriefEmails, setBriefEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyEmailPrefs, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -180,7 +180,7 @@ const NAV = [
 
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
-const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
 // keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
@@ -390,10 +390,7 @@ function App() {
   useEffect(() => {
     getSession().then(setSession);
     const { data: sub } = onAuthChange(setSession);
-    // Local mode has no auth provider, so sign in and out raise a window event.
-    const refresh = () => getSession().then(setSession);
-    window.addEventListener('local-auth', refresh);
-    return () => { sub.subscription.unsubscribe(); window.removeEventListener('local-auth', refresh); };
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -443,11 +440,15 @@ function App() {
     return p;
   }, [org]);
 
+  // The behaviors last loaded, so sessions fetched later need no second lookup for their titles.
+  const behaviorsRef = useRef(null);
   const load = useCallback(async () => {
     if (!org) return;
     try {
       const g = groupsRef.current;
       const first = g.org !== org.id;
+      // Everything refreshActivity would fetch is on its way, so a screen opening in the next minute need not ask again.
+      lastActivity.current = Date.now();
       if (first) { g.org = org.id; g.loaded = new Set(); g.pending = new Map(); }
       // Tier 1: what Home and the top bar show. Behaviors and iterations load
       // together (the runs reuse the behaviors instead of asking again).
@@ -460,6 +461,7 @@ function App() {
         soft(listIterations(org.id, { ...WITH_DRAFTS, behaviors: bp.catch(() => null) }), []),
         soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), [])
       ]);
+      behaviorsRef.current = rawBehaviors;
       const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
       setData((d) => {
         const keep = first || !d ? null : d;
@@ -528,7 +530,7 @@ function App() {
     const soft2 = (p, fallback) => p.catch(() => fallback);
     const g = groupsRef.current;
     const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants, adopted] = await Promise.all([
-      soft2(listIterations(org.id, WITH_DRAFTS), null), soft2(listRecognitions(org.id, WITH_DRAFTS), null),
+      soft2(listIterations(org.id, { ...WITH_DRAFTS, behaviors: behaviorsRef.current }), null), soft2(listRecognitions(org.id, WITH_DRAFTS), null),
       soft2(listStories(org.id, WITH_DRAFTS), null),
       soft2(listMyFluencyMarks(org.id), null), soft2(getPulseStatus(org.id), null),
       g.loaded.has('spread') ? soft2(getPulseSpreadByRound(org.id), null) : null, soft2(listAwardGrants(org.id, WITH_DRAFTS), null),
@@ -616,8 +618,10 @@ function App() {
   const backLabel = !prevPage ? 'Back to Home'
     : prevPage.view === 'execute' && EXEC_TAB_NAME[prevPage.execTab] ? `Back to Execute › ${EXEC_TAB_NAME[prevPage.execTab]}`
     : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
-      : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
-        : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
+      : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? execL[prevPage.detail?.tie?.kind]?.one.toLowerCase() ?? 'record'}`
+        : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
+          : prevPage.view === 'execute' && !r8 ? `Back to ${execL.measure.many}`
+            : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
     org, role, isSuper, ...data, reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
@@ -1064,13 +1068,9 @@ function EmailPrefs({ onClose }) {
   const [digest, setDigest] = useState(null);
   const toast = useToast();
   useEffect(() => {
-    getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
-    getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
-    getMyBriefEmails().then(setBriefs).catch(() => setBriefs(true));
-    getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
-    getMyEmailReplies().then(setReply).catch(() => setReply(true));
-    getMyReminders().then(setRemind).catch(() => setRemind(false));
-    getMyDigestEmails().then(setDigest).catch(() => setDigest(true));
+    getMyEmailPrefs().catch(() => ({ shares: true, meetings: true, briefs: true, async: true, replies: true, reminders: false, digest: true })).then((p) => {
+      setOn(p.shares); setMeet(p.meetings); setBriefs(p.briefs); setOwn(p.async); setReply(p.replies); setRemind(p.reminders); setDigest(p.digest);
+    });
   }, []);
   async function save() {
     try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }

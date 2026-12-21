@@ -2,6 +2,7 @@
  * A system's agenda and the systems that hold a behavior, worked out from the
  * rituals already loaded. Shared by Practice, Name, behavior and record pages.
  */
+export const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 export const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
 // Every system's agenda, built once per list of rituals (a new list arrives

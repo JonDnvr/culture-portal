@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
 import { setItemWeek, saveItem } from '../lib/api.js';
+import { CLOSED } from '../lib/itemCore.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { RowSocial } from '../components/ListSocial.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
-
-const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 
 /**
  * Rocks are the unit of work under themes and initiatives. One horizon and

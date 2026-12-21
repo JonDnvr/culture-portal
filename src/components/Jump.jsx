@@ -5,7 +5,12 @@ import { labelsFor } from '../lib/itemCore.js';
  * Ctrl+K (Cmd+K on a Mac): jump to any page, behavior, item, ritual, rhythm,
  * theme or measure by name (R10.8). Arrow keys move, Enter opens, Esc closes.
  */
-const PAGES = [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', 'Execute'], ['connection', 'Recognize'], ['conviction', 'Survey'], ['mine', 'Commitments'], ['wall', 'Awards']];
+// The pages in this person's own menu, under the names the menu gives them.
+const pagesFor = (ctx, labels) => {
+  const on = !!ctx.org?.execute_enabled;
+  return [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'], ['connection', 'Recognize'],
+    ctx.canLead && ['conviction', 'Survey'], on && ['mine', labels.commitment.many], ['wall', 'Awards'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
+};
 
 export default function Jump({ ctx }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +35,7 @@ export default function Jump({ ctx }) {
     const labels = labelsFor(ctx.org);
     const term = ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior';
     return [
-      ...PAGES.map(([v, name]) => ({ kind: 'Page', name, go: () => ctx.goto(v) })),
+      ...pagesFor(ctx, labels).map(([v, name]) => ({ kind: 'Page', name, go: () => ctx.goto(v) })),
       ...(ctx.behaviors ?? []).map((b) => ({ kind: term, name: `${String(b.number).padStart(2, '0')} ${b.title}`, go: () => ctx.openBehavior(b.id) })),
       ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
       ...(ctx.rituals ?? []).map((r) => ({ kind: 'Ritual', name: r.name, go: () => ctx.openRecord('ritual', r.id) })),

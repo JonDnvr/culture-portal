@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { listPeriodData, planAhead } from '../lib/api.js';
-import { versionsOf, versionName, latestIn, windowOf } from '../lib/versions.js';
+import { versionsOf, versionName, latestIn, windowOf, EMPTY_DATA } from '../lib/versions.js';
 import { zone, score, fmtNum, todayISO, CODES } from '../lib/periods.js';
 import { ZoneChip } from './PeriodBar.jsx';
 import { personName } from './items.jsx';
@@ -9,7 +9,6 @@ import { MeasureDialog, StrategyDialog } from './StrategyForms.jsx';
 import MeasuresView from '../views/Measures.jsx';
 import RocksView from '../views/Rocks.jsx';
 
-const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
 // Several rituals in one session can each show measures or rocks; they share
 // one fetch of the org's period data for half a minute. A save refetches.

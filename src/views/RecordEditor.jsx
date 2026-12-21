@@ -67,9 +67,6 @@ function DraftRows({ ctx, kind, rows, toast, onEdit }) {
   );
 }
 
-export const draftCount = (ctx) =>
-  Object.values(DRAFT_KEY).reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
-
 /** Every draft you have, from the Inbox's Drafts tab; `open` starts on one draft's editor. */
 export function DraftsDialog({ ctx, onClose, open = null }) {
   const toast = useToast();

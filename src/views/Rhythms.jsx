@@ -15,17 +15,16 @@ import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
-import { agendaOf } from '../lib/agenda.js';
+import { agendaOf, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
-const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
-const fmtDate = (d) => (d ? fmtDay(`${d}T12:00:00`) : '');
+const fmtDate = fmtDay;
 const time = (r) => (r.starts_at ? ` · ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '');
 
 /** Days before or after, as words. Null on an invite means "when the rhythm is saved". */
@@ -410,7 +409,7 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
           <div className="fl">{nameOf(rid)}</div>
           {rows.filter((x) => x.ritual_id === rid).map((x) => (
             <div key={x.user_id} className="checkin">
-              <div className="meta histline">{personName(ctx, x.user_id)} · {new Date(x.answered_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{x.via === 'email' ? ' · by email' : ''}</div>
+              <div className="meta histline">{personName(ctx, x.user_id)} · {fmtDayTime(x.answered_at)}{x.via === 'email' ? ' · by email' : ''}</div>
               <div className="emailbody">{x.answer}</div>
             </div>
           ))}

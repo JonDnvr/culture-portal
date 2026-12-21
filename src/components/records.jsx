@@ -1,6 +1,6 @@
 import React from 'react';
 import { Icon } from './icons.jsx';
-import { confirmAction, confirmDelete, Tag, celebrate, MoreMenu, copyLink } from './ui.jsx';
+import { confirmAction, confirmDelete, celebrate, MoreMenu, copyLink } from './ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
 import { plainText } from '../lib/format.js';
 import {
@@ -109,10 +109,6 @@ export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDele
       ]} />
     </>
   );
-}
-
-export function DraftTag() {
-  return <Tag type="draft">Draft · only you see it</Tag>;
 }
 
 /**

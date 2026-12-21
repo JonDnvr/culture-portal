@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { RowSocial, clickOpen } from './ListSocial.jsx';
+import { ISSUE_TYPE } from '../lib/itemCore.js';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
@@ -105,7 +106,6 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
 /* ------------------------------------------------------------ issues, commitments, decisions */
 
 const CLOSED_STATES = new Set(['done', 'cancelled', 'dropped', 'solved']);
-const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
 const day = (s) => (s ? String(s).slice(0, 10) : '');
 
 // A commitment's Status is what its owner sets: Open, Working, Done or

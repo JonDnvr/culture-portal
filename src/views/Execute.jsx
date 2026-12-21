@@ -10,7 +10,7 @@ import MeasuresView from './Measures.jsx';
 import RocksView from './Rocks.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
-import { currentOf, fiscalOf, versionName, latestIn, trendPair } from '../lib/versions.js';
+import { currentOf, fiscalOf, versionName, latestIn, trendPair, EMPTY_DATA } from '../lib/versions.js';
 // The ritual form lives with Practice; it loads when + Create ritual is used.
 const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RitualForm })));
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
@@ -18,7 +18,6 @@ import { useToast } from '../components/ui.jsx';
 import { ListBar } from '../components/listTools.jsx';
 
 const LIST_KINDS = ['issue', 'decision', 'commitment'];
-const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
 /**
  * Execute: work organized by theme. Themes (3 years) hold initiatives (a year)

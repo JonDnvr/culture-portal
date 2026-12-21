@@ -1,16 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
-import { useToast } from '../components/ui.jsx';
+import { Modal, useToast } from '../components/ui.jsx';
 import { Check } from '../components/listTools.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
+import { EMPTY_DATA } from '../lib/versions.js';
 import { PickBox } from '../components/PeriodBar.jsx';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { Cairn, Converge } from '../components/badges.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import RocksView from './Rocks.jsx';
 
-const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
 /**
  * Yours, across everything: what you owe (with your record as badges), what
@@ -193,20 +193,15 @@ function recordRows(key, items, me, record) {
 function MoveDate({ item, onClose, onMove }) {
   const [d, setD] = useState(item.due_on ?? today());
   return (
-    <div className="scrim">
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Move date">
-        <div className="form">
-          <h3>Move the date</h3>
-          <p className="meta">{item.title} · now due {fmtDay(item.due_on)}</p>
-          <label className="fl" htmlFor="mv-d">New date</label>
-          <input id="mv-d" type="date" className="field" value={d} min={today()} onChange={(e) => setD(e.target.value)} autoFocus />
-          {item.due_on && item.due_on < today() && <p className="err">Its date has passed, so moving it now still counts as missed.</p>}
-        </div>
-        <div className="modalfoot">
-          <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn" onClick={() => onMove(d)} disabled={!d || d === item.due_on}>Move</button>
-        </div>
-      </div>
-    </div>
+    <Modal title="Move the date" onClose={onClose} asksOnLeave={false}
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={() => onMove(d)} disabled={!d || d === item.due_on}>Move</button>
+      </>}>
+      <p className="meta">{item.title} · now due {fmtDay(item.due_on)}</p>
+      <label className="fl" htmlFor="mv-d">New date</label>
+      <input id="mv-d" type="date" className="field" value={d} min={today()} onChange={(e) => setD(e.target.value)} autoFocus />
+      {item.due_on && item.due_on < today() && <p className="err">Its date has passed, so moving it now still counts as missed.</p>}
+    </Modal>
   );
 }

@@ -55,6 +55,9 @@ export function versionWeeks(v, org) {
 }
 
 /** The planned end has passed: suggest a close, don't require one. */
+/** What a screen holds before its period data loads. */
+export const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
+
 export const overdue = (v, org) => v?.status === 'current' && fiscalOf(v, org).end < todayISO();
 
 /** The version closed just before this one, for the prior column and the trend. Archived ones are skipped. */

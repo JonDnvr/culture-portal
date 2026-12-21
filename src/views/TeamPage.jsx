@@ -162,7 +162,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
 
   return (
     <section className="teampage">
-      <ItemHead back={onBack} backLabel="Back to all teams" marker="Teams · Team"
+      <ItemHead back={onBack} backLabel="Back to all teams" marker={null}
         title={<>{team.name}{canManage && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label="Edit the team's name and description" onClick={() => setModal({ kind: 'edit' })}><Pencil /></button>}</>}
         pills={<>
           {team.private && <Tag type="plain">Private</Tag>}

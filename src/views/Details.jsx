@@ -4,7 +4,7 @@ import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';

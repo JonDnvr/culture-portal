@@ -34,12 +34,6 @@ function startOf(kind, date, org) {
   return addMonths(anchor, Math.floor(months / 36) * 36);
 }
 
-/** The period of this kind that holds the date. */
-export function periodOf(kind, date, org) {
-  const start = startOf(kind, date, org);
-  return describe(kind, start, org);
-}
-
 export function describe(kind, start, org) {
   const end = addDays(addMonths(start, MONTHS[kind]), -1);
   const fy = fyOf(org);

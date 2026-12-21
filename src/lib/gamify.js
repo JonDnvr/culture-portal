@@ -121,14 +121,6 @@ export function recentPeriods(org) {
   return Math.max(1, Math.round(days / 7));
 }
 
-/** Rotation steps owed between the last change and today. */
-export function periodsBetween(from, to = new Date(), cad = WEEKLY) {
-  const start = periodStart(from, cad).getTime();
-  let cursor = periodStart(to, cad), n = 0;
-  while (cursor.getTime() > start && n < 5000) { cursor = prevPeriod(cursor, cad); n++; }
-  return n;
-}
-
 /* ----------------------------------------------------------------- scopes */
 
 /**
@@ -155,9 +147,6 @@ export function onTeamAt(person, teamId, when = new Date()) {
   const day = dayOf(when);
   return (person.teams ?? []).some((t) => t.team_id === teamId && t.from <= day && (!t.to || day < t.to));
 }
-
-/** The teams someone is on now. */
-export const currentTeamIds = (person) => (person?.teams ?? []).filter((t) => !t.to).map((t) => t.team_id);
 
 /** Was this person there for the run: by name, with the whole org, or on a team it names, that day? */
 export function wasThere(it, person) {

@@ -208,11 +208,6 @@ export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = n
   );
 }
 
-/** Name cards keep their name; the actions come from the shared table. */
-export function CardActions({ ctx, id, kind = 'behavior', onOpen, title = '' }) {
-  return <QuickActions ctx={ctx} kind={kind} id={id} onOpen={onOpen} title={title} />;
-}
-
 /** Dot, counts, hover actions and (expanded) the latest comment, for any row or card that is not an item. */
 export const ListSocial = memo(function ListSocial({ ctx, kind, sub = null, id, title = '', onOpen = null, extra = {}, more = null }) {
   useRowView(); // re-render when the row size changes

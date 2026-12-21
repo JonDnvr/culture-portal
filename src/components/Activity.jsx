@@ -123,7 +123,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
         {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
-        {on('practice') && <button type="button" className="threadact" onClick={() => practiceIt(rec.id)}><Icon name="play" />Practice it</button>}
+        {on('practice') && <button type="button" className="threadact" onClick={() => practiceIt(rec.id)}><Icon name="play" />Practice It</button>}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
         {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="star" />Recognize</button>}
         {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id, rec.kind)}><Icon name="flag" />Raise an issue</button>}

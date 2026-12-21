@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag, Crumbs } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, showToast, Tag, Crumbs } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -11,7 +11,7 @@ import { Proposals } from './Proposals.jsx';
 import { RoundMenu } from './Round.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
+import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -396,7 +396,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 }
 
 const KIND_WHERE = { issue: 'Issues', commitment: 'Commitments', rock: 'Rocks', goal: 'Goals', decision: 'Decisions' };
-const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
 
 /**
  * An item as a full page (R10.7): the title, who is talking about it and the

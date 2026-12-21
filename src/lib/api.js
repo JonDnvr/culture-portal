@@ -36,13 +36,11 @@ export const clearExampleContent = (...a) => impl.clearExampleContent(...a);
 
 /* organizations and content */
 export const listMyOrganizations = (...a) => impl.listMyOrganizations(...a);
-export const getOrganization = (...a) => impl.getOrganization(...a);
 export const listMembers = (...a) => impl.listMembers(...a);
 export const listCategories = (...a) => impl.listCategories(...a);
 export const listValues = (...a) => impl.listValues(...a);
 export const listSystemCategories = (...a) => impl.listSystemCategories(...a);
 export const createSystemCategory = (...a) => impl.createSystemCategory(...a);
-export const deleteSystemCategory = (...a) => impl.deleteSystemCategory(...a);
 export const listBehaviors = (...a) => impl.listBehaviors(...a);
 
 /* content editing: a culture champion can change anything in their organization */
@@ -53,8 +51,7 @@ export const setPulseCount = (...a) => impl.setPulseCount(...a);
 export const setAutoAdvance = (...a) => impl.setAutoAdvance(...a);
 export const setBotwCadence = (...a) => impl.setBotwCadence(...a);
 export const setEmailOptOut = (...a) => impl.setEmailOptOut(...a);
-export const getMyEmailOptOut = (...a) => impl.getMyEmailOptOut(...a);
-export const listMemberEmails = (...a) => impl.listMemberEmails(...a);
+export const getMyEmailPrefs = (...a) => impl.getMyEmailPrefs(...a);
 export const listTeamEmails = (...a) => impl.listTeamEmails(...a);
 
 /* billing */
@@ -74,7 +71,6 @@ export const getPlatformPricing = (...a) => impl.getPlatformPricing(...a);
 export const setPlatformPricing = (...a) => impl.setPlatformPricing(...a);
 export const setMemberActive = (...a) => impl.setMemberActive(...a);
 export const billingToday = () => new Date().toISOString().slice(0, 10);
-export const applySystemToBehaviors = (...a) => impl.applySystemToBehaviors(...a);
 export const setRitualBehaviors = (...a) => impl.setRitualBehaviors(...a);
 // R6, hosted only: local mode (legacy) has no rituals in systems and skips these.
 export const setRitualSystems = (...a) => impl.setRitualSystems?.(...a);
@@ -105,8 +101,6 @@ export const listMeasures = (...a) => impl.listMeasures(...a);
 export const createMeasure = (...a) => impl.createMeasure(...a);
 export const updateMeasure = (...a) => impl.updateMeasure(...a);
 export const deleteMeasure = (...a) => impl.deleteMeasure(...a);
-export const listMeasureEntries = (...a) => impl.listMeasureEntries(...a);
-export const recordMeasureEntry = (...a) => impl.recordMeasureEntry(...a);
 
 /* iterations: one recorded run of a ritual */
 export const recordIteration = (...a) => impl.recordIteration(...a);
@@ -124,7 +118,6 @@ export const deleteStory = (...a) => impl.deleteStory(...a);
 export const updateStory = (...a) => impl.updateStory(...a);
 export const updateRecognition = (...a) => impl.updateRecognition(...a);
 export const updateIteration = (...a) => impl.updateIteration(...a);
-export const archiveIteration = (...a) => impl.archiveIteration(...a);
 export const liveInvite = (...a) => impl.liveInvite(...a);
 export const startAsync = (...a) => impl.startAsync(...a);
 export const listAnswers = (...a) => impl.listAnswers(...a);
@@ -145,7 +138,6 @@ export const adoptRitualProposal = (...a) => impl.adoptRitualProposal(...a);
 export const publishRitualChange = (...a) => impl.publishRitualChange(...a);
 export const publishBehavior = (...a) => impl.publishBehavior(...a);
 export const publishBehaviorChange = (...a) => impl.publishBehaviorChange(...a);
-export const getMyDigestEmails = (...a) => impl.getMyDigestEmails(...a);
 export const setDigestEmails = (...a) => impl.setDigestEmails(...a);
 export const getInbox = (...a) => impl.getInbox(...a);
 export const inboxRead = (...a) => impl.inboxRead(...a);
@@ -166,9 +158,7 @@ export const setCapture = (...a) => impl.setCapture(...a);
 export const decideSummary = (...a) => impl.decideSummary(...a);
 export const sendDecided = (...a) => impl.sendDecided(...a);
 export const reopenDecide = (...a) => impl.reopenDecide(...a);
-export const getMyMeetingEmails = (...a) => impl.getMyMeetingEmails(...a);
 export const setMeetingEmails = (...a) => impl.setMeetingEmails(...a);
-export const getMyBriefEmails = (...a) => impl.getMyBriefEmails(...a);
 export const setBriefEmails = (...a) => impl.setBriefEmails(...a);
 export const sendRhythmEmail = (...a) => impl.sendRhythmEmail(...a);
 export const archiveRecord = (...a) => impl.archiveRecord(...a);
@@ -177,15 +167,12 @@ export const deleteTeam = (...a) => impl.deleteTeam(...a);
 export const listJoinRequests = (...a) => impl.listJoinRequests(...a);
 export const askToJoin = (...a) => impl.askToJoin(...a);
 export const dropJoinRequest = (...a) => impl.dropJoinRequest(...a);
-export const getMyAsyncEmails = (...a) => impl.getMyAsyncEmails(...a);
-export const getMyEmailReplies = (...a) => impl.getMyEmailReplies(...a);
 export const setEmailReplies = (...a) => impl.setEmailReplies(...a);
 export const undoEmailChange = (...a) => impl.undoEmailChange(...a);
 export const listMyEmailChanges = (...a) => impl.listMyEmailChanges(...a);
 export const setAsyncEmails = (...a) => impl.setAsyncEmails(...a);
 export const listAsyncEmails = (...a) => impl.listAsyncEmails(...a);
 export const listRhythmSends = (...a) => impl.listRhythmSends(...a);
-export const getMyReminders = (...a) => impl.getMyReminders(...a);
 export const listTeamCards = (...a) => impl.listTeamCards(...a);
 export const makeTeamCard = (...a) => impl.makeTeamCard(...a);
 export const setReminders = (...a) => impl.setReminders(...a);
@@ -215,7 +202,6 @@ export const createBehavior = (...a) => impl.createBehavior(...a);
 export const updateBehavior = (...a) => impl.updateBehavior(...a);
 export const listArchivedBehaviors = (...a) => impl.listArchivedBehaviors(...a);
 export const deleteBehavior = (...a) => impl.deleteBehavior(...a);
-export const setBehaviorValues = (...a) => impl.setBehaviorValues(...a);
 
 /* systems */
 export const applySystem = (...a) => impl.applySystem(...a);
@@ -256,7 +242,6 @@ export const removeMyAvatar = (...a) => impl.removeMyAvatar(...a);
 /* teams: every member belongs to one */
 export const listTeams = (...a) => impl.listTeams(...a);
 export const createTeam = (...a) => impl.createTeam(...a);
-export const renameTeam = (...a) => impl.renameTeam(...a);
 export const updateTeam = (...a) => impl.updateTeam(...a);
 export const listTeamMembers = (...a) => impl.listTeamMembers(...a);
 export const addToTeam = (...a) => impl.addToTeam(...a);

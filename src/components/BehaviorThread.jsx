@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
-import { RecordParts, RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
+import { RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, deleteBehavior } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
 
@@ -99,7 +99,7 @@ export function DraftBehavior({ ctx, b }) {
   }
   return (
     <>
-      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}, draft`}
+      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`${term.One}, draft`}
         title={<><BNum n={b.number} /> {b.title}</>}
         pills={<Tag type="warn">Draft, from a proposal</Tag>}
         actions={ctx.canEdit && <>
@@ -137,18 +137,5 @@ export function RitualChanges({ ctx, rec, reload, onPublished }) {
         </div>
       ))}
     </>
-  );
-}
-
-/** The thread under a ritual's page. */
-export function RitualThread({ ctx, ritual, onPublished = null }) {
-  const [rec, reload] = useSharedRecord('ritual', ritual.id);
-  if (!rec) return null;
-  return (
-    <div className="recordshell">
-      <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
-      <RitualChanges ctx={ctx} rec={rec} reload={reload} onPublished={onPublished} />
-      <RecordParts ctx={ctx} rec={rec} reload={reload} />
-    </div>
   );
 }

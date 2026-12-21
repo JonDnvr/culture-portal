@@ -7,7 +7,7 @@ import { AddPeople, TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, newTeamRows } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
 
-const fmt = (d) => (d ? fmtDay(`${d}T12:00:00`) : '');
+const fmt = fmtDay;
 
 /**
  * Your teams, from the name badge: new notices to read, teams you were just

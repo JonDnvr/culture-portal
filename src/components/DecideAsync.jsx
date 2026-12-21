@@ -4,6 +4,7 @@ import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx'
 import { RichTextArea } from './RichText.jsx';
 import { IssueCloseDialog, labelsFor, personName } from './items.jsx';
 import { saveItem } from '../lib/execute.js';
+import { fmtDayTime } from '../lib/dates.js';
 import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDecide, sendRhythmEmail, closeAsync, updateMeasure, saveStrategy } from '../lib/api.js';
 
 /**
@@ -79,7 +80,7 @@ export function StartDecideAsync({ ctx, item, onClose }) {
           <button className="btn ghost" onClick={onClose}>Close</button>
           <button className="btn" onClick={() => { onClose(); if (onItem(item)) { openRound(item); } else ctx.openLive?.(running.id); }}>Open it</button>
         </>}>
-        <p className="confirmbody">One is already open on this, from {running.recorded_by_name ?? 'someone'}, with comments due {new Date(running.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Only one runs at a time: add to that one, or wait until it closes.</p>
+        <p className="confirmbody">One is already open on this, from {running.recorded_by_name ?? 'someone'}, with comments due {fmtDayTime(running.async_until)}. Only one runs at a time: add to that one, or wait until it closes.</p>
       </Modal>
     );
   }
