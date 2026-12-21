@@ -47,9 +47,10 @@ export function InboxButton({ ctx }) {
   function go(i) {
     setOpen(false);
     if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
-    if (i.record_kind === 'item') window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.record_id } }));
-    else if (i.record_kind === 'behavior') ctx.openBehavior?.(i.record_id);
-    else ctx.openRecord?.(i.record_kind, i.record_id);
+    // Opens the record at the comment it is about (R10.10).
+    const action = i.comment_id ? `comment:${i.comment_id}` : i.kind === 'asked' ? 'proposals' : null;
+    if (i.record_kind === 'behavior') { if (action) window.__cpPending = { kind: 'behavior', id: i.record_id, action }; ctx.openBehavior?.(i.record_id); }
+    else window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: i.record_kind, id: i.record_id, action } }));
   }
   async function all() { await inboxRead(ctx.org.id, null).catch(() => {}); load(); }
 
@@ -88,7 +89,7 @@ export function InboxButton({ ctx }) {
           <div className="inboxlist">
             {shown.map((i) => (
               <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
-                <span className="t"><b>{i.name ?? 'Someone'}</b> {WORD[i.kind]} on {i.title || 'a record'}</span>
+                <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {WORD[i.kind]} on {i.title || 'a record'}</span>
                 {i.text && <span className="meta inboxtext">{i.text}</span>}
                 <span className="meta">{fmtDayTime(i.at)}</span>
               </button>

@@ -1869,4 +1869,5 @@ nav.crumbs .itemmarker{font-size:11.5px}
 @media (max-width:540px){.recentrow{flex-wrap:nowrap;gap:10px;padding:10px}.recentrow .rr-main{min-width:0}}
 /* In a live session or a run as filters, an item opened from a row, a count or an icon sits over the session. */
 body.in-session .itempage{z-index:48;left:0!important;top:0!important}
-.donemeans{margin:8px 0 0;color:var(--ink-soft)}
+.donemeans{margin:8px 0 0;color:var(--ink-soft)}
+.threadc.lit{background:rgba(168,122,22,.14);border-radius:8px;transition:background .6s}

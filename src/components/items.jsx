@@ -569,6 +569,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                 {follow && <div><span className="kindtag k-commitment">Commitment</span> <button type="button" className="xlink" onClick={() => openThat(follow.id)}>{follow.title}</button> <span className="meta">{personName(ctx, follow.owner_id)} · due {fmtDay(follow.due_on)}</span></div>}
               </div>
             )}
+            <span id={`tied-${f.id}`} />
             {f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
             {f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
             {f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}

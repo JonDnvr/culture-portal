@@ -90,16 +90,28 @@ export const BellIcon = svg(<><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 2.2H4.4z" /
 export const ClockIcon = svg(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>);
 export const SendIcon = svg(<><path d="M21 3 10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>);
 export const BookIcon = svg(<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /></>);
-export const FlagIcon = svg(<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
+export const LinkIcon = ({ size = 14 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
+const FlagIcon = svg(<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
 export const CheckIcon = svg(<path d="m6 12 4 4 8-8" />);
 export const RefreshIcon = svg(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
 export const PlayIcon = svg(<path d="M8 5.5v13l10.5-6.5z" />);
 export const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z" />);
 
 /** Counts as icons with numbers, each opening the record at the right place. */
+/** What hangs off a record (R10.10): a rock's or issue's own items, a theme's or measure's tied items. */
+export function tiedTo(ctx, kind, sub, id) {
+  const items = (ctx?.items ?? []).filter((i) => !i.archived);
+  if (kind === 'item' && ['rock', 'goal', 'issue', 'decision'].includes(sub)) return items.filter((i) => i.parent_id === id).length;
+  if (kind === 'theme') return items.filter((i) => i.theme_id === id).length + (ctx.measures ?? []).filter((m) => m.theme_id === id && m.active !== false).length;
+  if (kind === 'measure') return items.filter((i) => i.measure_id === id).length;
+  return 0;
+}
+
 export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = null }) {
   const [seenOpen, setSeenOpen] = useState(false);
-  if (!c) return null;
+  const tied = ctx ? tiedTo(ctx, kind, sub, id) : 0;
+  if (!c && !tied) return null;
+  c = c ?? {};
   const want = socialFor(kind, sub).counts;
   const chip = (n, label, action, icon, hot = false, title = null) => n > 0 && (
     <button type="button" className={`rowcount${hot ? ' hot' : ''}`} onClick={(e) => { e.stopPropagation(); onOpen(id, action); }} title={title ?? `${n} ${label}`} aria-label={`${n} ${label}`}>{icon} {n}</button>
@@ -124,6 +136,7 @@ export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ct
         </span>
       )}
       {want.includes('issues') && chip(c.issues, c.issues === 1 ? 'issue raised' : 'issues raised', null, <FlagIcon size={14} />)}
+      {tied > 0 && chip(tied, tied === 1 ? 'item tied to it' : 'items tied to it', 'tied', <LinkIcon size={14} />)}
       {want.includes('following') && chip(c.followers, 'following', null, <BellIcon size={14} />)}
       {want.includes('round') && c.round && <button type="button" className="rowcount hot" onClick={(e) => { e.stopPropagation(); onOpen(id, null); }} title={`Input round: ${c.round.in} of ${c.round.of} in`} aria-label={`${c.round.in} of ${c.round.of} in`}><ClockIcon size={14} /> {c.round.in} of {c.round.of}</button>}
     </span>
@@ -237,7 +250,7 @@ export const RowSocial = memo(function RowSocial({ ctx, item }) {
   return (
     <>
       {isNew(item.id, c) && <span className="newdot" role="img" aria-label="New activity" title="New activity since you last opened it" />}
-      <Counts id={item.id} c={c} kind="item" sub={item.kind} />
+      <Counts id={item.id} c={c} kind="item" sub={item.kind} ctx={ctx} />
       <QuickActions ctx={ctx} kind="item" sub={item.kind} id={item.id} title={item.title} onOpen={openItem} canPropose={canPropose} extra={{ state: item.state, behavior_ids: item.behavior_ids }} />
       {/* Expanded item rows: the next step only; the latest comment and proposal stay on the item. */}
       {next && (

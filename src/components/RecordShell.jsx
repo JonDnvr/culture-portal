@@ -377,7 +377,7 @@ export function TiedPage({ ctx, tie }) {
             {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
             {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
-            <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
+            <section className="shellpart" id={`tied-${rec?.id ?? tie.id}`}><h4 className="recaphead">Tied to it</h4>{list}</section>
           </div>
           {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
         </div>

@@ -214,6 +214,18 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       if (action === 'seen') { setFilter('seen'); toFeed(); }
       if (action === 'history') { setFilter('history'); toFeed(); }
       if (action === 'reload') reload?.();
+      if (action === 'tied') setTimeout(() => document.getElementById(`tied-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 120);
+      // An Inbox row: the comment itself, shown and lit for a moment.
+      if (String(action).startsWith('comment:')) {
+        setFilter('all');
+        const cid = String(action).slice(8);
+        setTimeout(() => {
+          const el = document.getElementById(`comment-${cid}`);
+          if (!el) return;
+          el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+          el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 2500);
+        }, 300);
+      }
       if (action === 'choose') {
         const top = (rec.proposals ?? []).filter((p) => p.state === 'open').sort((a, b) => (b.totals?.support ?? 0) - (a.totals?.support ?? 0))[0];
         if (top) window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
@@ -301,7 +313,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const word = KIND_WORD[rec.kind] ?? 'record';
 
   const renderComment = (c, nested = false) => gone.has(c.id) ? null : (
-    <div key={c.id} className={nested ? 'threadc nested' : 'threadc'}>
+    <div key={c.id} id={`comment-${c.id}`} className={nested ? 'threadc nested' : 'threadc'}>
       <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={nested ? 24 : 32} />
       <div className="threadcbox">
         <div className="meta">

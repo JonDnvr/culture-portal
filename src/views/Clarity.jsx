@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { systemsHolding } from '../lib/agenda.js';
 import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
 import { inCategory, categoriesOf } from '../lib/categories.js';
@@ -114,9 +115,15 @@ export default function Clarity({ ctx }) {
                   </button>
                 </div>
                 <div className="chips">
-                  {badges.connection[b.id] && (
-                    <button className="chip gold" onClick={() => setDetail({ kind: 'connection', b })}>
-                      <Nodes size={13} /> Connection
+                  {/* Stories and recognition for it, each opening the list it counts (R10.10). */}
+                  {(cnt(b.id)?.stories ?? 0) > 0 && (
+                    <button className="chip gold" title="Stories about it" onClick={() => { window.__cpPending = { kind: 'behavior', id: b.id, action: 'seen' }; openBehavior(b.id); }}>
+                      <Icon name="book" size={13} /> {cnt(b.id).stories} {cnt(b.id).stories === 1 ? 'story' : 'stories'}
+                    </button>
+                  )}
+                  {(cnt(b.id)?.recognitions ?? 0) > 0 && (
+                    <button className="chip gold" title="Recognition for it" onClick={() => { window.__cpPending = { kind: 'behavior', id: b.id, action: 'seen' }; openBehavior(b.id); }}>
+                      <Icon name="star" size={13} /> {cnt(b.id).recognitions} recognized
                     </button>
                   )}
                   <button className="chip gold" onClick={() => setDetail({ kind: 'practice', b })}>
