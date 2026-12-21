@@ -4,7 +4,8 @@ import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed, ItemHead } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, BackLink, Emailed, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
+import { recordLink } from '../lib/socialKinds.js';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog, PostForm } from './Connection.jsx';
@@ -113,10 +114,10 @@ function RecordTools({ ctx, kind, row, reload, extra }) {
     <>
       <div className="btnrow recordtools">
         {emailed && <Emailed at={emailed.sent_at} n={emailed.recipients} />}
-        {mailable && <button className="btn ghost small" onClick={() => setSharing(true)}>Email it</button>}
         {extra}
         <RecordActions ctx={ctx} kind={kind} row={row} toast={toast}
-          onEdit={() => setEditing(true)} onChanged={reload} onDeleted={ctx.back} />
+          onEdit={() => setEditing(true)} onChanged={reload} onDeleted={ctx.back}
+          more={[mailable && { label: 'Email it', onClick: () => setSharing(true) }]} />
       </div>
       {editing && (
         <RecordEditor ctx={ctx} kind={kind} row={row} toast={toast}
@@ -571,7 +572,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
 
   return (
     <article className="record">
-      <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook · Ritual"
+      <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook"
         title={ritual.name}
         pills={<>
           <Tag type="system">{filterOf(ctx, ritual).name}</Tag>
@@ -582,22 +583,17 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
           {ctx.canLead && !ritual.archived && <>
             <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
             <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
-            <button className="btn ghost small" onClick={() => setAsyncing(true)}>Run Async</button>
           </>}
-          {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && <>
-            <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>
-            {!ritual.applies_to_all && (
-              <button className="btn ghost small" onClick={async () => {
-                try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
-                catch (e) { toast(e.message); }
-              }}>{ritual.archived ? 'Restore' : 'Archive'}</button>
-            )}
-            {ctx.canEdit && !ritual.applies_to_all && (
-              <button className="btn ghost small danger" onClick={async () => {
-                if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)();
-              }}>Delete</button>
-            )}
-          </>}
+          {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+          <MoreMenu items={[
+            ctx.canLead && !ritual.archived && { label: 'Run Async', onClick: () => setAsyncing(true) },
+            { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },
+            (ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && !ritual.applies_to_all && { label: ritual.archived ? 'Restore' : 'Archive', onClick: async () => {
+              try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
+              catch (e) { toast(e.message); }
+            } },
+            ctx.canEdit && !ritual.applies_to_all && { label: 'Delete', danger: true, onClick: async () => { if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)(); } }
+          ]} />
         </>} />
       {asyncing && <AsyncStart ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual} onClose={() => setAsyncing(false)} />}
 
@@ -658,22 +654,14 @@ export function PlacementPage({ ctx, id }) {
 
   return (
     <article className="record">
-      <div className="dateline"><BackLink onClick={ctx.back}>{ctx.backLabel}</BackLink></div>
-      <div className="detailhead">
-        <div className="kicker">System</div>
-        <div className="btnrow recordtools">
+      <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker="System" title={sys?.name ?? p.system}
+        actions={<>
           <button className="btn small" onClick={() => setModal('run')}>Run It Here</button>
           {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}><Icon name="pencil" size={14} /> Edit</button>}
-          {ctx.canEdit && (
-            <button className="btn ghost small danger" onClick={async () => {
-              if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back();
-            }}>Delete</button>
-          )}
-        </div>
-      </div>
-      <h2 className="recordbehavior">{sys?.name ?? p.system}</h2>
-      <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>
+          <MoreMenu items={[ctx.canEdit && { label: 'Delete', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
+        </>} />
       <p className="recordbody">{p.artifact}</p>
+      <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>
       <div className="tagrow"><BehaviorTag behavior={b} onClick={() => ctx.openBehavior(b.id)} /></div>
 
       <div className="block">

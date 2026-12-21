@@ -554,6 +554,43 @@ export function ItemHead({ back, backLabel, marker, actions = null, title, pills
   );
 }
 
+/**
+ * The "..." button on every record's header (R10.10): the actions you need less
+ * often (copy link, email, archive, delete). `items` are { label, onClick, href, danger }; falsy ones are skipped.
+ */
+export function MoreMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
+  }, [open]);
+  const list = (items ?? []).filter(Boolean);
+  if (!list.length) return null;
+  return (
+    <span className="moremenu" ref={box}>
+      <button type="button" className="btn ghost small" aria-expanded={open} aria-haspopup="menu" aria-label="More actions" title="More actions" onClick={() => setOpen(!open)}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+      </button>
+      {open && (
+        <div className="menupop" role="menu" onClick={() => setOpen(false)}>
+          {list.map((it, i) => (it.href
+            ? <a key={i} className="mi" role="menuitem" href={it.href}>{it.label}</a>
+            : <button key={i} type="button" className="mi" role="menuitem" style={it.danger ? { color: 'var(--flag)' } : undefined} onClick={it.onClick}>{it.label}</button>))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Copies a link, saying so. */
+export async function copyLink(url) {
+  try { await navigator.clipboard.writeText(url); showToast('Link copied.'); } catch { showToast(url); }
+}
+
 /** Where you are, as a trail (R10.8): "← Execute › Issue › Issue 2". The first step goes back. */
 export function Crumbs({ back, backLabel, marker, title }) {
   const where = String(backLabel ?? 'Back').replace(/^Back to (the )?/i, '');

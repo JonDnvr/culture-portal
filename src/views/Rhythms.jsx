@@ -6,7 +6,8 @@ import { rhythmFromIcs } from '../lib/ics.js';
 import { CaptureDraft } from '../components/Capture.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
-import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead } from '../components/ui.jsx';
+import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
+import { clickOpen, RowViewSwitch } from '../components/ListSocial.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
@@ -43,6 +44,13 @@ export const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.create
 const sessionsOf = (ctx, r) => (ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id === r.id && !it.parent_id && it.system_category_id);
 
 /** The Rhythms tab: every rhythm you can see, with search and filters, and one opened as its own page. */
+/** A rhythm as its own page (R10.10), at /record/rhythm/<id>. */
+export function RhythmRecord({ ctx, id }) {
+  const r = (ctx.rhythms ?? []).find((x) => x.id === id);
+  if (!r) return <div className="empty">{ctx.rhythms ? 'That rhythm is no longer here.' : 'Loading…'}</div>;
+  return <RhythmPage ctx={ctx} r={r} backLabel={ctx.backLabel} onBack={ctx.back} />;
+}
+
 export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all rhythms' }) {
   const rhythms = ctx.rhythms ?? [];
   const [openId, setOpenId] = useState(only?.rhythmId ?? null);
@@ -53,7 +61,7 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
   return (
     <section>
       {ctx.canLead && <div className="tabactions"><button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button></div>}
-      <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => { setOpenId(id); window.scrollTo(0, 0); }}
+      <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => ctx.openRecord('rhythm', id)}
         empty={`No rhythms yet.${ctx.canLead ? ' + Rhythm sets one up from any system.' : ''}`} />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
     </section>
@@ -107,12 +115,13 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
           { label: 'Archived', on: archived, set: setArchived }
         ]}
         shown={shown.length} total={live.length} />
+      <div className="execfilter"><RowViewSwitch /></div>
       {!shown.length && <Empty match onClear={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(false); setArchived(false); }} />}
       {shown.map((r) => {
         const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
         const held = heldOf(r, ctx.activity?.iterations ?? []);
         return (
-          <div key={r.id} className="placement sys">
+          <div key={r.id} className="placement sys" {...clickOpen(() => onOpen(r.id))}>
             <div className="ph">
               <button type="button" className="psys linkbtn" onClick={() => onOpen(r.id)}>{r.name}</button>
               {r.paused_at && <Tag type="warn">Paused</Tag>}
@@ -222,7 +231,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
 
   return (
     <section>
-      <ItemHead back={onBack} backLabel={backLabel} marker="Rhythms · Rhythm" title={r.name}
+      <ItemHead back={onBack} backLabel={backLabel} marker="Rhythms" title={r.name}
         pills={<>
           <Tag type="system">{sys?.name ?? 'A system'}</Tag>
           {r.paused_at && <Tag type="warn">Paused</Tag>}
@@ -232,14 +241,15 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {ctx.canLead && sys && !r.archived && <>
             <button className="btn small" onClick={goLive}>Start Live</button>
             <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here</button>
-            <button className="btn ghost small" onClick={() => setAsyncOpen(true)}>Run Async</button>
           </>}
-          {canRun && <>
-            <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>
-            <button className="btn ghost small" onClick={pause}>{r.paused_at ? 'Resume' : 'Pause'}</button>
-            <button className="btn ghost small" onClick={archive}>{r.archived ? 'Restore' : 'Archive'}</button>
-            <button className="btn ghost small danger" onClick={remove}>Delete</button>
-          </>}
+          {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+          <MoreMenu items={[
+            ctx.canLead && sys && !r.archived && { label: 'Run Async', onClick: () => setAsyncOpen(true) },
+            { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/record/rhythm/${r.id}`) },
+            canRun && { label: r.paused_at ? 'Resume' : 'Pause', onClick: pause },
+            canRun && { label: r.archived ? 'Restore' : 'Archive', onClick: archive },
+            canRun && { label: 'Delete', danger: true, onClick: remove }
+          ]} />
         </>} />
       <div className="kvrow">
         <span><b>{scheduleWords(r)}</b></span>

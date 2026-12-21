@@ -5,7 +5,7 @@ import {
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
 } from '../lib/api.js';
-import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead } from '../components/ui.jsx';
+import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
@@ -69,6 +69,13 @@ export default function Behavior({ ctx, id }) {
     catch (e) { toast(e.message); }
   }
 
+  // Archive takes it off Name and its lists; its stories, recognition and history stay (R10.10).
+  async function archive() {
+    if (!(await confirmAction({ title: `Archive ${pad(b.number)}. ${b.title}?`, body: 'It leaves Name and the lists. Its stories, recognition and history stay, and Name\'s Archived list can restore it.', action: 'Archive' }))) return;
+    try { await updateBehavior(b.id, { archived: true }); toast('Archived. Name\'s Archived list can restore it.'); await reload(); goto('clarity'); }
+    catch (e) { toast(e.message); }
+  }
+
   async function detachRitual(ritualId, name) {
     if (!(await confirmAction({ title: `Remove "${name}" from this ${term.one}?`, body: 'The ritual stays available to others.', action: 'Remove' }))) return;
     try { await unapplyRitual(b.id, ritualId); toast(`Ritual removed from this ${term.one}.`); reload(); }
@@ -80,9 +87,13 @@ export default function Behavior({ ctx, id }) {
       <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}`}
         title={<><BNum n={b.number} /> {b.title}</>}
         pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
-        actions={canEdit && <>
-          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>
-          <button className="btn ghost small danger" onClick={drop}>Delete</button>
+        actions={<>
+          {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>}
+          <MoreMenu items={[
+            { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/behavior/${b.id}`) },
+            canEdit && { label: 'Archive', onClick: archive },
+            canEdit && { label: 'Delete', danger: true, onClick: drop }
+          ]} />
         </>} />
       <p className="lede">{b.description}</p>
 

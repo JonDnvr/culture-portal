@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, saveItem } from '../lib/api.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
-import { viaWord } from './Activity.jsx';
+import { viaWord, canProposeOn } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
 import { Icon } from './icons.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
@@ -46,9 +46,33 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     window.addEventListener('cp-choose', on);
     return () => window.removeEventListener('cp-choose', on);
   });
+  // The Propose box (R10.10): opened by Ask for proposals (a round) or the lightbulb, with its own text box.
+  const [composing, setComposing] = useState(null);
+  const [ptext, setPtext] = useState('');
+  const [pbusy, setPbusy] = useState(false);
+  const pbox = useRef(null);
+  const canPropose = canProposeOn(ctx, rec);
+  const proposeAs = isB || isR ? 'change' : 'solution';
+  useEffect(() => {
+    const on = (ev) => {
+      if (ev.detail?.kind !== rec.kind || ev.detail?.id !== rec.id) return;
+      setComposing(ev.detail.as ?? proposeAs);
+      setTimeout(() => { const el = document.getElementById(`proposals-${rec.id}`); el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); pbox.current?.focus(); }, 60);
+    };
+    window.addEventListener('cp-propose-open', on);
+    return () => window.removeEventListener('cp-propose-open', on);
+  }, [rec.kind, rec.id]);
+  async function propose() {
+    if (!ptext.trim()) return;
+    setPbusy(true);
+    try { await addProposal(ctx.org.id, rec.kind, rec.id, ptext, composing ?? proposeAs); setPtext(''); setComposing(null); reload(); }
+    catch (e) { toast(e.message); }
+    setPbusy(false);
+  }
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
-  if (!list.length && !rec.round) return null;
   const live = list.filter((p) => p.state === 'open');
+  // Closed proposals live in Activity, in line with comments and history; the box is for open ones.
+  if (!rec.round && !live.length && !composing) return null;
   // A chosen or adopted proposal pins first; only Not chosen and Withdrawn sit behind the toggle.
   const chosen = list.find((p) => p.state === 'chosen');
   const closed = list.filter((p) => p.state !== 'open' && p.state !== 'chosen');
@@ -214,6 +238,26 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
           {past && closed.map(card)}
         </>
       )}
+      {canPropose && (composing ? (
+        <div className="threadcompose proposecompose">
+          {isB && (
+            <div className="seg small" role="group" aria-label="Propose">
+              <button type="button" aria-pressed={composing === 'change'} onClick={() => setComposing('change')}>A change</button>
+              <button type="button" aria-pressed={composing === 'new_behavior'} onClick={() => setComposing('new_behavior')}>A new one</button>
+            </div>
+          )}
+          <textarea ref={pbox} rows={1} value={ptext} onChange={(e) => setPtext(e.target.value)} aria-label="Your proposal"
+            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?'}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) propose(); if (e.key === 'Escape') setComposing(null); }} />
+          <div className="threadtools">
+            <span className="meta">People can support it or raise a concern. Everyone following hears.</span>
+            <button type="button" className="btn ghost small" onClick={() => { setComposing(null); setPtext(''); }}>Cancel</button>
+            <button type="button" className="btn small threadpost" disabled={pbusy || !ptext.trim()} onClick={propose}>{pbusy ? 'Posting…' : 'Propose'}</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="capadd" onClick={() => { setComposing(proposeAs); setTimeout(() => pbox.current?.focus(), 30); }}>+ Propose</button>
+      ))}
     </section>
   );
 }

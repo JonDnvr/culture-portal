@@ -67,6 +67,8 @@ const AwardPage = detailPage('AwardPage');
 const TiedPage = detailPage('TiedPage');
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
+const RhythmRecord = lazy(() => import('./views/Rhythms.jsx').then((m) => ({ default: m.RhythmRecord })));
+const SystemPage = lazy(() => SCREENS.cadence().then((m) => ({ default: m.SystemPage })));
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
 const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
@@ -178,7 +180,7 @@ const NAV = [
 
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
-const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
 // keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
@@ -792,6 +794,8 @@ function App() {
             {view === 'record' && detail?.kind === 'tied' && <TiedPage key={detail.id} ctx={ctx} tie={detail.tie} />}
             {view === 'record' && detail?.kind === 'ritual' && <RitualPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'placement' && <PlacementPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'rhythm' && <RhythmRecord key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'system' && <SystemPage key={detail.id} ctx={ctx} id={detail.id} />}
             </Suspense>
           </div>
         </main>

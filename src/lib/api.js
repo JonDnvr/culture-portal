@@ -211,6 +211,7 @@ export const updateValue = (...a) => impl.updateValue(...a);
 export const deleteValue = (...a) => impl.deleteValue(...a);
 export const createBehavior = (...a) => impl.createBehavior(...a);
 export const updateBehavior = (...a) => impl.updateBehavior(...a);
+export const listArchivedBehaviors = (...a) => impl.listArchivedBehaviors(...a);
 export const deleteBehavior = (...a) => impl.deleteBehavior(...a);
 export const setBehaviorValues = (...a) => impl.setBehaviorValues(...a);
 

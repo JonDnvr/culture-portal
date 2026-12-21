@@ -554,14 +554,19 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
             </div>
           </div>
         )}
+        {!editing && (
+          <div className="recorddesc">
+            {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
+              : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
+            {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
+          </div>
+        )}
         {!editing && shared && <Ties ctx={away} rec={shared} />}
         {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
         {!editing && <div className="threadcols">
           <div className="threadmain">
-            {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
-              : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
-            {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
+            {shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
             {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
               <div className="threadsolved" role="status">
                 <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
@@ -573,7 +578,6 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
             {f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
             {f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
             {f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
-            {shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
             {shared && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
           </div>
           {shared ? (

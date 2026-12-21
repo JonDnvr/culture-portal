@@ -2,9 +2,11 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const MeasureDialog = lazy(() => import('./StrategyForms.jsx').then((m) => ({ default: m.MeasureDialog })));
-import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal } from '../lib/api.js';
+import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal, listPeriodData } from '../lib/api.js';
+import { zone, ZONES } from '../lib/periods.js';
+import { currentOf, latestIn } from '../lib/versions.js';
 import { Rich } from './RichText.jsx';
-import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
+import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
@@ -80,10 +82,10 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
           {pills}
         </>}
         actions={actions} />
+      <div className="shellbody recorddesc">{children}</div>
       {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
-          <div className="shellbody">{children}</div>
           {rec && <><Proposals ctx={ctx} rec={rec} reload={reload} />
             <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} /></>}
         </div>
@@ -326,6 +328,19 @@ export function TiedPage({ ctx, tie }) {
   const [kind, setKind] = useState('all');
   const [editing, setEditing] = useState(false);
   useEffect(() => { recordsTied(tie.kind, tie.id).then(setRows).catch(() => setRows([])); }, [tie.kind, tie.id]);
+  // A measure's zone this quarter, as on the Measures tab.
+  const [zoneNow, setZoneNow] = useState(null);
+  useEffect(() => {
+    if (tie.kind !== 'measure') return;
+    const m = (ctx.measures ?? []).find((x) => x.id === tie.id);
+    if (!m) return;
+    listPeriodData(ctx.org.id).then((data) => {
+      const mv = currentOf(data, 'measures', 'quarter');
+      const g = (data.goals ?? []).find((x) => x.measure_id === m.id && x.version_id === mv?.id);
+      const v = latestIn(mv, m.id, (data.values ?? []).filter((x) => x.measure_id === m.id), ctx.org);
+      setZoneNow(g && v ? zone(v.value, g, m.direction) : null);
+    }).catch(() => {});
+  }, [tie.kind, tie.id]);
   const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
@@ -344,22 +359,40 @@ export function TiedPage({ ctx, tie }) {
     const L = labelsFor(ctx.org);
     const theme = m?.theme_id ? (ctx.strategy?.themes ?? []).find((s) => s.id === m.theme_id) : null;
     const kv = (k, v) => <React.Fragment key={k}><span className="meta">{k}</span><span>{v}</span></React.Fragment>;
+    const t = tie.kind === 'theme' ? (ctx.strategy?.themes ?? []).find((x) => x.id === tie.id) : null;
+    // The sidebar: who owns it, then what it is tied to, the same boxes as an item's page.
     const details = (
-      <div className="threadbox"><h4 className="recaphead">Details</h4>
-        {m && <div className="threadkv">{[
-          kv('Owner', personName(ctx, m.owner_id) || 'Nobody'),
-          m.unit && kv('Unit', m.unit),
-          kv('Better', m.direction === 'down' ? 'Lower' : 'Higher'),
-          kv('Sums by', { avg: 'Average', sum: 'Sum', last: 'Last' }[m.rollup] ?? 'Last'),
-          theme && kv(L.theme?.one ?? 'Theme', <button type="button" className="xlink" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}>{theme.title}</button>)
-        ].filter(Boolean)}</div>}
-        {!m && <People ctx={ctx} rec={rec} />}
-      </div>
+      <>
+        <div className="threadbox"><h4 className="recaphead">Details</h4>
+          <div className="threadkv">{[
+            (m || t) && kv('Owner', personName(ctx, (m ?? t).owner_id) || 'Nobody'),
+            m && kv('Status', m.active === false ? 'Archived' : 'Active')
+          ].filter(Boolean)}</div>
+          {!m && <People ctx={ctx} rec={rec} />}
+        </div>
+        {theme && (
+          <div className="threadbox"><h4 className="recaphead">Tied to</h4>
+            <div className="shellrels"><button type="button" className="shellrel" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}><span className="kindword">{L.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button></div>
+          </div>
+        )}
+      </>
+    );
+    const zoneTag = zoneNow && ZONES[zoneNow] && <span className={`statechip tone-${ZONES[zoneNow].tone}`}>{ZONES[zoneNow].label}</span>;
+    const desc = m ? (
+      <>
+        {m.note && <p><b>How it is counted:</b> {m.note}</p>}
+        <p className="meta">{[m.unit && `Unit: ${m.unit}`, `${m.direction === 'down' ? 'Lower' : 'Higher'} is better`, `Sums by ${({ avg: 'average', sum: 'sum', last: 'last value' }[m.rollup] ?? 'last value')}`].filter(Boolean).join(' · ')}</p>
+      </>
+    ) : (
+      <>
+        {(rec?.body || t?.description) && <p>{rec?.body || t.description}</p>}
+        {t?.success_outcome && <p><b>3-year outcome:</b> {t.success_outcome}</p>}
+      </>
     );
     return (
       <article className="record recordshell">
         <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('›') ? null : word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
-          pills={rec && <StatusChip rec={rec} kind={tie.kind} />}
+          pills={<>{rec && <StatusChip rec={rec} kind={tie.kind} />}{zoneTag}{theme && <Tag type="plain">{theme.title}</Tag>}</>}
           actions={<>
             {m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
             {rec?.round && <RoundMenu ctx={ctx} rec={rec} reload={reload} onWrite={null} />}
@@ -369,15 +402,16 @@ export function TiedPage({ ctx, tie }) {
                 Ask for proposals
               </button>
             )}
+            <MoreMenu items={[{ label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/tied/${tie.kind}/${tie.id}`) }]} />
           </>} />
+        <div className="shellbody recorddesc">{desc}</div>
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">
-            {(rec?.body || m?.note) && <div className="shellbody"><p>{rec?.body || m.note}</p></div>}
             {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
-            {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
             {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
             <section className="shellpart" id={`tied-${rec?.id ?? tie.id}`}><h4 className="recaphead">Tied to it</h4>{list}</section>
+            {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
           </div>
           {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
         </div>

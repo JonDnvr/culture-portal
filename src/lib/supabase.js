@@ -179,6 +179,13 @@ export async function createBehavior(orgId, fields) {
   return data;
 }
 
+/** Archived behaviors, newest number first, for Name's Archived list (R10.10). */
+export async function listArchivedBehaviors(orgId) {
+  const { data, error } = await supabase.from('behaviors').select('id, number, title, description').eq('org_id', orgId).eq('archived', true).order('number');
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function updateBehavior(behaviorId, fields) {
   const { valueIds, categories, category: _old, ...rest } = fields;
   const { data, error } = await supabase

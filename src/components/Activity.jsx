@@ -196,9 +196,10 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const isR = rec.kind === 'ritual';
   // One switch: Comment, or what to propose. A behavior has two kinds of proposal.
   const proposeAs = isB ? 'change' : isR ? 'change' : 'solution';
-  const [as, setAs] = useState('comment');
-  const mode = as === 'comment' ? 'comment' : 'propose';
-  const ptype = as;
+  // Proposing has its own box above (R10.10, Proposals); this one is for comments.
+  const mode = 'comment';
+  const ptype = null;
+  const openPropose = (as) => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: rec.kind, id: rec.id, as } }));
   const [seen, setSeen] = useState('');
   const [tagOpen, setTagOpen] = useState(false);
   const box = useRef(null);
@@ -208,8 +209,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       // A count opens Activity filtered to it.
       const toFeed = () => setTimeout(() => document.getElementById(`activity-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
       if (action === 'comments') { setFilter('comments'); toFeed(); }
-      if (action === 'propose') setAs((cur) => (cur === 'comment' ? proposeAs : cur));
-      if (action === 'compose') setAs('comment');
+      if (action === 'propose') openPropose(proposeAs);
       if (action === 'proposals') { setFilter('proposals'); toFeed(); }
       if (action === 'seen') { setFilter('seen'); toFeed(); }
       if (action === 'history') { setFilter('history'); toFeed(); }
@@ -231,8 +231,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         if (top) window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
         else document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       }
-      if (action === 'propose_new') setAs('new_behavior');
-      if (action === 'compose' || action === 'propose' || action === 'propose_new') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
+      if (action === 'propose_new') openPropose('new_behavior');
+      if (action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };
     const pending = window.__cpPending;
     if (pending && pending.kind === rec.kind && pending.id === rec.id) { window.__cpPending = null; run(pending.action); }
@@ -374,20 +374,9 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         <Avatar person={me} name={me?.display_name ?? personName(ctx, ctx.userId)} size={32} />
         <div className="threadcompose">
           <div className="threadmode">
-            {canPropose && (
-              <div className="seg small" role="group" aria-label="Post as">
-                <button type="button" aria-pressed={as === 'comment'} onClick={() => setAs('comment')}>Comment</button>
-                {isB ? (
-                  <>
-                    <button type="button" aria-pressed={as === 'change'} onClick={() => setAs('change')}>Propose change</button>
-                    <button type="button" aria-pressed={as === 'new_behavior'} onClick={() => setAs('new_behavior')}>Propose new</button>
-                  </>
-                ) : <button type="button" aria-pressed={as !== 'comment'} onClick={() => setAs(proposeAs)}>{isR ? 'Propose change' : 'Propose a solution'}</button>}
-              </div>
-            )}
             <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email.`}</span>
           </div>
-          <textarea ref={box} rows={2} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
+          <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
             placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => {
               if (picks.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickName(picks[0]); return; }

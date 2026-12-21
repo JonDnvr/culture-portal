@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from './icons.jsx';
-import { confirmAction, confirmDelete, Tag, celebrate } from './ui.jsx';
+import { confirmAction, confirmDelete, Tag, celebrate, MoreMenu, copyLink } from './ui.jsx';
+import { recordLink } from '../lib/socialKinds.js';
 import { plainText } from '../lib/format.js';
 import {
   deleteStory, deleteRecognition, deleteIteration, deleteAwardGrant,
@@ -89,24 +90,23 @@ export async function archiveToggle(ctx, kind, row, toast) {
  * Edit, Publish (drafts only), Archive and Delete, for whoever is allowed.
  * These sit on a record's own page (and in your drafts), not on the lists.
  */
-export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDeleted }) {
-  if (!canModify(ctx, kind, row)) return null;
+export function RecordActions({ ctx, kind, row, toast, onEdit, onChanged, onDeleted, more = [] }) {
+  const mine = canModify(ctx, kind, row);
+  // Every record page: Edit (and Publish for a draft) show; the rest wait under "..." (R10.10).
   return (
     <>
-      {onEdit && <button className="btn ghost small" onClick={() => onEdit(row)}><Icon name="pencil" size={14} /> Edit</button>}
-      {row.is_draft && (
+      {mine && onEdit && <button className="btn ghost small" onClick={() => onEdit(row)}><Icon name="pencil" size={14} /> Edit</button>}
+      {mine && row.is_draft && (
         <button className="btn small" onClick={async () => {
           if (await publishRecord(ctx, kind, row, toast)) onChanged?.();
         }}>Publish</button>
       )}
-      {!row.is_draft && !['live', 'open'].includes(row.status) && (
-        <button className="btn ghost small" onClick={async () => {
-          if (await archiveToggle(ctx, kind, row, toast)) onChanged?.();
-        }}>{row.archived ? 'Restore' : 'Archive'}</button>
-      )}
-      <button className="btn ghost small danger" onClick={async () => {
-        if (await removeRecord(ctx, kind, row, toast)) onDeleted?.();
-      }}>Delete</button>
+      <MoreMenu items={[
+        !row.is_draft && { label: 'Copy link', onClick: () => copyLink(recordLink(kind, row.id)) },
+        ...more,
+        mine && !row.is_draft && !['live', 'open'].includes(row.status) && { label: row.archived ? 'Restore' : 'Archive', onClick: async () => { if (await archiveToggle(ctx, kind, row, toast)) onChanged?.(); } },
+        mine && { label: 'Delete', danger: true, onClick: async () => { if (await removeRecord(ctx, kind, row, toast)) onDeleted?.(); } }
+      ]} />
     </>
   );
 }

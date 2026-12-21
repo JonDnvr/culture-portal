@@ -6,8 +6,8 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
-import { react } from '../lib/api.js';
-import { ListSocial, RowViewSwitch, sendThread } from '../components/ListSocial.jsx';
+import { react, listArchivedBehaviors, updateBehavior } from '../lib/api.js';
+import { ListSocial, RowViewSwitch, sendThread, clickOpen } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
@@ -103,7 +103,7 @@ export default function Clarity({ ctx }) {
               const f = badges.fluency[b.id];
               const pr = badges.practiced[b.id];
               return (
-              <div key={b.id} className="fcard">
+              <div key={b.id} className="fcard" {...clickOpen(() => openBehavior(b.id))}>
                 <div className="fcardtop">
                   <button className="zone ztitle" onClick={() => openBehavior(b.id)}>
                     <h3><BNum n={b.number} /> {b.title}<span className="chev" aria-hidden="true">›</span></h3>
@@ -149,6 +149,7 @@ export default function Clarity({ ctx }) {
         ) : (
           <Empty match onClear={clear} />
         )}
+        {ctx.canEdit && <ArchivedBehaviors ctx={ctx} />}
       </section>
 
       {detail?.kind === 'fluency' && (
@@ -166,3 +167,22 @@ export default function Clarity({ ctx }) {
   );
 }
 
+/** Behaviors archived from their page, each with Restore (R10.10). */
+function ArchivedBehaviors({ ctx }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  const load = () => listArchivedBehaviors(ctx.org.id).then(setList).catch(() => setList([]));
+  useEffect(() => { load(); }, [ctx.behaviors.length]);
+  if (!list?.length) return null;
+  return (
+    <div className="archivedbox">
+      <button type="button" className="xlink" aria-expanded={open} onClick={() => setOpen(!open)}>Archived ({list.length}) {open ? '▴' : '▾'}</button>
+      {open && list.map((b) => (
+        <div key={b.id} className="row">
+          <span className="grow"><BNum n={b.number} /> {b.title}</span>
+          <button type="button" className="btn ghost small" onClick={async () => { await updateBehavior(b.id, { archived: false }); await ctx.reload(); load(); }}>Restore</button>
+        </div>
+      ))}
+    </div>
+  );
+}

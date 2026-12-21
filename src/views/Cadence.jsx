@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
-import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
+import { ListSocial, sendThread, clickOpen, RowViewSwitch } from '../components/ListSocial.jsx';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
@@ -21,12 +21,12 @@ export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor } from '../components/items.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
-import { Attachments, RitualPage } from './Details.jsx';
+import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, ListBar, Check, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
@@ -118,14 +118,7 @@ export default function Cadence({ ctx }) {
 function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow }) {
   const fl = usePlaybookFilters(initialBehavior);
   // A system or ritual opens as its own page here, with the way back to the list.
-  const [page, setPage] = useState(null);
-  const open = (kind, id) => { setPage({ kind, id }); window.scrollTo(0, 0); };
-  if (page) {
-    const back = () => { setPage(null); window.scrollTo(0, 0); };
-    return page.kind === 'ritual'
-      ? <RitualPage key={page.id} ctx={ctx} id={page.id} onBack={back} backLabel="Back to Playbook" />
-      : <section><Systems ctx={ctx} single={page.id} onOpen={open} onBack={back} /></section>;
-  }
+  const open = (kind, id) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', id);
   return (
     <section>
       <FilterBar term={ctx.term} values={ctx.values} behaviors={ctx.behaviors}
@@ -140,6 +133,7 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
             <Check on={fl.showArchived} set={fl.setShowArchived}>Archived</Check>
           </>
         } />
+      <div className="execfilter"><RowViewSwitch /></div>
       {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}
       {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} onOpen={open} />}
       {!mode.systems && !mode.rituals && <p className="empty">Tick Systems or Rituals to see them.</p>}
@@ -849,6 +843,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
               <span>{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
             </div>
             {r.practice && <div className="pact firstline"><Rich text={String(r.practice).split(/\n\s*\n/)[0]} /></div>}
+            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="ritual" id={r.id} title={r.name} onOpen={(id, a) => { openIt(id); if (a) sendThread('ritual', id, a); }} /></div>
             <div className="tagrow">
               <Tag type="system">{filterOf(ctx, r).name}</Tag>
               {r.minutes ? <Tag type="plain">{r.minutes} min</Tag> : null}
@@ -869,7 +864,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {fmtDay(last.held_at)}</Tag>
                 : <Tag type="warn">Never run</Tag>}
             </div>
-            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="ritual" id={r.id} title={r.name} onOpen={(id, a) => { openIt(id); if (a) sendThread('ritual', id, a); }} /></div>
             {/* As on a system's card: run it live, here, or async, and Open. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
               <button className="btn small" onClick={() => openIt(r.id)}>Open</button>
@@ -935,6 +929,11 @@ export async function dropRitual(ctx, r, toast) {
   }
   try { await deleteRitual(r.id); toast('Ritual deleted.'); await ctx.reload(); return true; }
   catch (e) { toast(e.message); return false; }
+}
+
+/** A system as its own page (R10.10), at /record/system/<id>, with Back to where you came from. */
+export function SystemPage({ ctx, id }) {
+  return <section className="record"><Systems ctx={ctx} single={id} onOpen={(kind, rid) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', rid)} /></section>;
 }
 
 /* ------------------------------------------------------------------ systems */
@@ -1076,7 +1075,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         return (
           <div key={s.id} className="sysgroup">
             {single ? (
-              <ItemHead back={onBack ?? ctx.back} backLabel="Back to Playbook" marker="Playbook · System" title={s.name}
+              <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? 'Back to Practice' : ctx.backLabel} marker="Playbook" title={s.name}
                 pills={<>
                   <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
                   {s.archived && <Tag type="warn">Archived</Tag>}
@@ -1085,14 +1084,15 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   {!s.archived && slots.some((x) => x.part === 'meeting') && <>
                     {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
                     <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
-                    {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
-                    {ctx.canLead && <button className="btn ghost small" title="Make it a rhythm: pick the day and time; the rest comes from the system" onClick={() => setModal({ kind: 'schedule', system: s })}>Schedule Rhythm</button>}
                   </>}
-                  {canEditSys(s) && <>
-                    {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
-                    <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
-                    <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
-                  </>}
+                  {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
+                  <MoreMenu items={[
+                    !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Run Async', onClick: () => setModal({ kind: 'async', system: s }) },
+                    !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
+                    { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/system/${s.id}`) },
+                    canEditSys(s) && { label: s.archived ? 'Restore' : 'Archive', onClick: () => archiveSys(s) },
+                    canEditSys(s) && { label: 'Delete', danger: true, onClick: () => deleteSys(s) }
+                  ]} />
                 </>} />
             ) : (
               <div className="sectionhead">
