@@ -480,14 +480,14 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   const session = f.source_iteration_id ? (ctx.activity?.iterations ?? []).find((x) => x.id === f.source_iteration_id) : null;
   const relatedExtra = (grand || practiced.length || session) ? (
     <>
-      {grand && <><div className="shelllabel">{parent.title} is under</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => openThat(grand.id)}><span className="kindword">{labels[grand.kind]?.one ?? 'Item'}</span><span className="t">{grand.title}</span></button></div></>}
+      {grand && <><div className="shelllabel">{parent.title} is under</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => openThat(grand.id)}><span className={`kindtag k-${grand.kind}`}>{labels[grand.kind]?.one ?? 'Item'}</span><span className="t">{grand.title}</span></button></div></>}
       {practiced.length > 0 && <><div className="shelllabel">{ctx.term.Many} practiced</div>
         <div className="tagrow">
           {practiced.map((b) => <Tag key={b.id} type="behavior" onClick={() => { onClose(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</Tag>)}
           {pVals.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
           {pCats.map((c) => <Tag key={c} type="category">{c}</Tag>)}
         </div></>}
-      {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindword">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
+      {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindtag k-iteration">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
     </>
   ) : null;
   const theme = (ctx.strategy?.themes ?? []).find((t) => t.id === f.theme_id);
@@ -497,9 +497,9 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     <div className="threadbox">
       <h4 className="recaphead">Tied to</h4>
       <div className="shellrels">
-        {theme && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openTied?.({ kind: 'theme', id: theme.id, name: theme.title }); }}><span className="kindword">{labels.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button>}
-        {init && <div className="shellrel"><span className="kindword">{labels.initiative?.one ?? 'Initiative'}</span><span className="t">{init.title}</span></div>}
-        {measure && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('measure', measure.id); }}><span className="kindword">{labels.measure?.one ?? 'Measure'}</span><span className="t">{measure.name}</span></button>}
+        {theme && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openTied?.({ kind: 'theme', id: theme.id, name: theme.title }); }}><span className="kindtag k-theme">{labels.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button>}
+        {init && <div className="shellrel"><span className="kindtag k-initiative">{labels.initiative?.one ?? 'Initiative'}</span><span className="t">{init.title}</span></div>}
+        {measure && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('measure', measure.id); }}><span className="kindtag k-measure">{labels.measure?.one ?? 'Measure'}</span><span className="t">{measure.name}</span></button>}
       </div>
     </div>
   ) : null;

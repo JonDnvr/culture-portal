@@ -46,8 +46,13 @@ export async function signIn(email, password) {
   // Supabase already returns one message for a wrong password and an unknown
   // address, which is what we want a sign-in form to say.
   if (error) throw new Error('That email and password do not match an account.');
+  forgetDismissed();
   return data.user;
 }
+
+// Reminders dismissed from the top of the page come back at the next sign-in (R10.11).
+export const DISMISS_KEY = 'cp.dismissed';
+function forgetDismissed() { try { localStorage.removeItem(DISMISS_KEY); } catch { /* ignore */ } }
 
 /**
  * Supabase would change the password on the session alone, so someone at an
@@ -72,6 +77,7 @@ export async function changeOwnPassword(current, next) {
 }
 
 export async function signOut() {
+  forgetDismissed();
   await supabase.auth.signOut();
 }
 

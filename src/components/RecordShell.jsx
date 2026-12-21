@@ -154,7 +154,7 @@ export function TiedBox({ links }) {
   return (
     <div className="threadbox"><h4 className="recaphead">Tied to</h4>
       <div className="shellrels">{list.map((l) => (
-        <button key={`${l.word}-${l.id ?? l.name}`} type="button" className="shellrel" onClick={l.open}><span className="kindword">{l.word}</span><span className="t">{l.name}</span></button>
+        <button key={`${l.word}-${l.id ?? l.name}`} type="button" className="shellrel" onClick={l.open}><span className={`kindtag k-${l.kind ?? String(l.word).toLowerCase()}`}>{l.word}</span><span className="t">{l.name}</span></button>
       ))}</div>
     </div>
   );
@@ -224,7 +224,7 @@ function Label({ ctx, l }) {
   const what = l.kind === 'item' ? labels[l.sub]?.one ?? 'Item' : KIND[l.kind];
   return (
     <button type="button" className="shellrel" onClick={() => openLabel(ctx, l)}>
-      <span className="kindword">{what}</span>
+      <span className={`kindtag k-${l.kind === 'item' ? l.sub : l.kind}`}>{what}</span>
       <span className="t">{l.title || (l.for ? `for ${l.for}` : KIND[l.kind])}</span>
       <span className="meta">{[l.for && l.kind !== 'recognition' ? l.for : null, l.state && !['open', 'closed'].includes(l.state) ? STATUS[l.state] ?? l.state : null, fmtDay(l.date)].filter(Boolean).join(' · ')}</span>
     </button>
@@ -421,7 +421,7 @@ export function TiedPage({ ctx, tie }) {
         </div>
         {theme && (
           <div className="threadbox"><h4 className="recaphead">Tied to</h4>
-            <div className="shellrels"><button type="button" className="shellrel" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}><span className="kindword">{L.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button></div>
+            <div className="shellrels"><button type="button" className="shellrel" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}><span className="kindtag k-theme">{L.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button></div>
           </div>
         )}
       </>

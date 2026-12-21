@@ -1887,3 +1887,12 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 /* Practice cards follow the row size too: compact keeps the name; pills and social show expanded (R10.10). */
 .rv-compact .placement .fcardsocial,.rv-compact .placement>.tagrow,.rv-compact .placement>.btnrow{display:none}
 .rv-compact .placement:hover .fcardsocial,.rv-compact .placement:focus-within .fcardsocial{display:flex}
+.livedismiss{margin-left:auto;background:none;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}
+.livedismiss:hover{color:var(--ink)}
+/* Sidebar Tied to and Related: the same kind pills as the lists (R10.11). */
+.shellrel .kindtag{flex:0 0 auto;align-self:center}
+.kindtag.k-theme,.kindtag.k-system{color:var(--t-system)}
+.kindtag.k-ritual,.kindtag.k-rhythm,.kindtag.k-team,.kindtag.k-iteration{color:var(--t-ritual)}
+.kindtag.k-behavior{color:var(--t-category)}
+.kindtag.k-value{color:var(--t-value)}
+.kindtag.k-story,.kindtag.k-recognition,.kindtag.k-award{color:var(--gold)}

@@ -1132,6 +1132,9 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           {part !== 'meeting' && !s.archived && (
                             <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min })}>Run It Here</button>
                           )}
+                          {part !== 'meeting' && !s.archived && ctx.canLead && (
+                            <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: x.ritual })}>Run Async</button>
+                          )}
                         </li>
                       ))}
                     </ol>
@@ -1188,7 +1191,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               ]} />
               <TiedBox links={[
                 ...sysRhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) })),
-                ...carriedBs.slice(0, 8).map((b) => ({ word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
+                ...carriedBs.slice(0, 8).map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
             <section className="shellpart"><div className="threadboxhead"><h4 className="recaphead">Agenda</h4></div>{body}</section>
@@ -1216,7 +1219,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         <RecordIteration ctx={ctx} system={modal.s} placement={modal.p} readFor={modal.b ? [modal.b.id] : []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
-      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system} onClose={() => setModal(null)} />}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'schedule' && <RhythmForm ctx={ctx} presetSystemId={modal.system.id} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
       {modal?.kind === 'editPlacement' && (

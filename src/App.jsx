@@ -839,7 +839,10 @@ function LiveNow({ ctx, onJoin }) {
   const live = (ctx.activity?.iterations ?? []).filter((it) => (it.status === 'live'
     && (it.live_here || Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000)) || (it.status === 'open' && new Date(it.async_until) > new Date()));
   // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
-  const mine = live.filter((it) => liveForMe(ctx, it));
+  // A reminder you dismiss stays away until you next sign in; Live now and an unfinished run always show.
+  const [gone, setGone] = useState(() => { try { return JSON.parse(localStorage.getItem('cp.dismissed') || '[]'); } catch { return []; } });
+  const dismiss = (id) => { const next = [...gone, id]; setGone(next); try { localStorage.setItem('cp.dismissed', JSON.stringify(next)); } catch { /* ignore */ } };
+  const mine = live.filter((it) => liveForMe(ctx, it) && !(it.status === 'open' && gone.includes(it.id)));
   if (!mine.length) return null;
   // A Decide Async names its item: "Decide Async: Portal colors for the…"
   const aboutOf = (it) => {
@@ -865,6 +868,7 @@ function LiveNow({ ctx, onJoin }) {
           {it.status === 'open' && (it.about_item_id || it.about_theme_id || it.about_measure_id)
             ? <button className="btn small" onClick={() => openThread(it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals')}>Weigh in</button>
             : <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>}
+          {it.status === 'open' && <button type="button" className="livedismiss" aria-label="Dismiss until you next sign in" title="Dismiss until you next sign in" onClick={() => dismiss(it.id)}>×</button>}
         </div>
       ))}
     </div>
