@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TeamScope, pad } from './ui.jsx';
+import { RowViewSwitch } from './ListSocial.jsx';
 
 export const ALL = 'All';
 
@@ -79,12 +80,14 @@ export const Check = ({ on, set, children }) => (
  * are { label, on, set, def } (def: on or off after Clear). `extra` sits
  * before Clear, `right` just before the count.
  */
-export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '' }) {
+export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '', rows = false }) {
   const allOf = (p) => p.all ?? ALL;
   const changed = !!q || picks.some((p) => p.value !== allOf(p)) || shows.some((s) => !!s.on !== !!s.def) || !!onClear?.extra;
   const clear = () => { setQ?.(''); picks.forEach((p) => p.set(allOf(p))); shows.forEach((s) => s.set(!!s.def)); onClear?.(); };
   const visible = shows.filter((s) => !s.hidden);
+  // `rows`: the row size switch sits under the filters, at the far left (R10.11).
   return (
+    <>
     <div className="tablefilters">
       {setQ && <input type="search" className="field inline" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />}
       {picks.filter((p) => p.options.length > 1 || p.value !== allOf(p) || p.always).map((p) => (
@@ -100,6 +103,8 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
       {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
       {total !== undefined && <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
     </div>
+    {rows && <div className="execfilter rowswitchrow"><RowViewSwitch /></div>}
+    </>
   );
 }
 

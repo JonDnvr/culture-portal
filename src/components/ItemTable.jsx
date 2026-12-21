@@ -12,7 +12,7 @@ import { Empty } from './ui.jsx';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null }) {
+  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -60,7 +60,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
 
   return (
     <div>
-      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})}
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})} rows={rowSwitch}
         picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter || (c.mine && rows.length))).map((c) => ({
           label: c.label, value: filters[c.key] ?? '', all: '', always: true,
           set: (v) => setFilters((f) => ({ ...f, [c.key]: v })),
