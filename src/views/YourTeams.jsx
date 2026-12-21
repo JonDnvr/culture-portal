@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { Modal, useToast, Tag, CheckOption } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
@@ -133,7 +134,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
                 <span className="teamacts">
                   <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
                   {addBtn(t)}
-                  {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}>Edit</button>}
+                  {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}><Icon name="pencil" size={14} /> Edit</button>}
                   <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
                 </span>
               </Row>

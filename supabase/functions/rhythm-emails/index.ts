@@ -897,26 +897,29 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
   const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
   const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
   const decider = (await names(org.id, [item.owner_id].filter(Boolean)))[item.owner_id] ?? 'its owner';
-  const issue = item.kind === 'issue';
+  const issue = item.kind === 'issue' || !!(it.about_item_id || it.about_theme_id || it.about_measure_id);
   const kind = kindWord(org, item.kind).toLowerCase();
   const name = aboutName(org, item);
   const when = deadline(it.async_until);
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
-  const open = link(`async:${it.id}${rid ? `:${rid}` : ''}`);
+  // On an item the round lives on the item itself: its Proposals and Activity.
+  // A round lives on the record itself (R10.9): an item's, theme's or measure's Proposals.
+  const threadKind = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+  const open = threadKind ? link(`${threadKind}:${item.id}:proposals`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
   const mails = await Promise.all(people.map(async (p) => {
     const mine = p.user_id === item.owner_id;
     const replyTo = mine ? null : await replyAddress(it, org, p);
     const intro = mine && !reminder
       ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : "You see everyone's comments as they come in"}: you'll get an email when it's all in, or at the deadline, ${esc(when)}.`
-      : reminder ? `Your comments on <b>${esc(item.title)}</b> are still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
-        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Comments by ${esc(when)}.`;
+      : reminder ? `Your view on <b>${esc(item.title)}</b> is still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
+        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Propose a solution, support one, or comment, by ${esc(when)}.`;
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${intro}</p>` +
       `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : '<p><i>No description yet.</i></p>'}</div>` +
-      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words. Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
-      `<p>${button(mine && !reminder ? 'Open it' : 'Add my comments', open)}</p>`;
-    const subject = mine && !reminder ? name : reminder ? `Still wanted: your comments on ${item.title}` : `Your comments by ${when}: ${item.title}`;
+      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a solution, or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
+      `<p>${button(mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
+    const subject = mine && !reminder ? name : reminder ? `Still wanted: your view on ${item.title}` : `Weigh in by ${when}: ${item.title}`;
     return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
@@ -956,14 +959,29 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
   const who = await names(org.id, [...from] as string[]);
   const summary = (preview && it.ai_summary) || await commentSummary(org, item, answers ?? [], who).catch(() => null);
   if (summary && !preview) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
-  const issue = item.kind === 'issue';
+  const tk = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+  const issue = item.kind === 'issue' || tk === 'theme' || tk === 'measure';
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   const n = asked.filter((u) => from.has(u)).length;
+  // On an item the input is its proposals (R10.8): list them, most supported first.
+  let props = '';
+  if (tk) {
+    const { data: ps } = await admin.from('proposals').select('id, short, user_id').eq('kind', tk).eq('record_id', item.id).eq('state', 'open');
+    const { data: vs } = await admin.from('proposal_votes').select('proposal_id, vote').in('proposal_id', (ps ?? []).map((x: Row) => x.id).concat(['00000000-0000-0000-0000-000000000000']));
+    const tally = (id: string, v: string) => (vs ?? []).filter((x: Row) => x.proposal_id === id && x.vote === v).length;
+    const pw = await names(org.id, (ps ?? []).map((x: Row) => x.user_id));
+    const rows = (ps ?? []).map((x: Row) => ({ ...x, s: tally(x.id, 'support'), c: tally(x.id, 'concern') })).sort((a: Row, b: Row) => b.s - a.s);
+    props = rows.length
+      ? `<p><b>Proposals</b></p><ul>${rows.map((x: Row) => `<li>${esc(x.short ?? '')} <span style="color:#6B7570">· ${esc(pw[x.user_id] ?? 'someone')} · ${x.s} support${x.c ? `, ${x.c} concern${x.c === 1 ? '' : 's'}` : ''}</span></li>`).join('')}</ul>`
+      : '<p>No proposals came in. You can write the decision yourself.</p>';
+  }
   const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
     (summary ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Miles:</b> ${esc(summary)}</p>` : '') +
-    ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : '<p>No comments came in.</p>') +
+    props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : tk ? '' : '<p>No comments came in.</p>') +
     (issue
-      ? `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
+      ? tk
+        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
+        : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
       : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);
   const mail = itemMail(org, owner, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, `you own ${item.title}`);
@@ -1108,7 +1126,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {
@@ -1138,6 +1156,7 @@ async function commentNotice(id: string, preview = false) {
   const ids = new Set<string>();
   for (const p of [...rec.by, ...rec.for]) if (p.id && (p.kind ?? 'person') === 'person') ids.add(p.id);
   for (const x of rec.comments) ids.add(x.user_id);
+  // Followers who are not in the conversation hear in the daily digest, not one email per comment.
   ids.delete(c.user_id);
   const { data: ppl } = ids.size ? await admin.from('memberships').select('user_id, display_name, email, email_opt_out, email_replies, inactive').eq('org_id', org.id).in('user_id', [...ids]) : { data: [] };
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out);
@@ -1159,6 +1178,59 @@ async function commentNotice(id: string, preview = false) {
   return { sent: mails.length };
 }
 
+/**
+ * The daily digest (R10.7): from 7 in the morning Mountain, one email to each
+ * person with something new on the records they follow, grouped by record, from
+ * the notifications table. Their own words and anything already read are left
+ * out. People who turned it off, or all portal email, get nothing, and their
+ * pending rows are cleared so a backlog never builds.
+ */
+async function digest(org: Row, now: string, preview: boolean) {
+  // Held back: nothing is sent, and nothing is cleared, until DIGEST_ENABLED=true is set for the project.
+  // A preview still shows what would go.
+  if (!preview && Deno.env.get('DIGEST_ENABLED') !== 'true') return [];
+  if (Number(now.slice(11, 13)) < 7) return [];
+  const since = new Date(Date.now() - 3 * 86400000).toISOString();
+  const { data: rows } = await admin.from('notifications').select('*').eq('org_id', org.id).is('digested_at', null).is('read_at', null).gte('created_at', since).order('created_at');
+  if (!rows?.length) return [];
+  const byUser = new Map<string, Row[]>();
+  for (const n of rows) byUser.set(n.user_id, [...(byUser.get(n.user_id) ?? []), n]);
+  const { data: ppl } = await admin.from('memberships').select('user_id, display_name, email, email_opt_out, digest_emails, email_replies, inactive').eq('org_id', org.id).in('user_id', [...byUser.keys()]);
+  const out: string[] = [];
+  for (const p of ppl ?? []) {
+    const mine = byUser.get(p.user_id) ?? [];
+    const ids = mine.map((n: Row) => n.id);
+    if (!p.email || p.inactive || p.email_opt_out || p.digest_emails === false) {
+      if (!preview) await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+      continue;
+    }
+    const who = await names(org.id, [...new Set(mine.map((n: Row) => n.actor_id).filter(Boolean))] as string[]);
+    const groups = new Map<string, Row[]>();
+    for (const n of mine) groups.set(`${n.record_kind}:${n.record_id}`, [...(groups.get(`${n.record_kind}:${n.record_id}`) ?? []), n]);
+    const blocks: string[] = [];
+    let first = '';
+    for (const [key, ns] of groups) {
+      const [kind, rid] = key.split(':');
+      const { data: lab } = await admin.rpc('record_label', { p_kind: kind, p_id: rid });
+      const title = String(lab?.title ?? KIND_WORD[kind] ?? 'a record').slice(0, 90);
+      if (!first) first = title;
+      const people = [...new Set(ns.map((n: Row) => who[n.actor_id] ?? 'Someone'))];
+      const said = ns.slice(-3).map((n: Row) => `<li>${esc(who[n.actor_id] ?? 'Someone')}: ${esc(String(n.text ?? '').slice(0, 160))}</li>`).join('');
+      blocks.push(`<p style="margin:16px 0 4px"><b>${esc(title)}</b> <span style="color:#5F6C67">· ${ns.length} new from ${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ' and others' : ''}</span></p><ul style="margin:4px 0">${said}</ul><p style="margin:4px 0">${button('Open it', link(`${kind}:${rid}`))}</p>`);
+    }
+    const subject = `${groups.size === 1 ? first : `${groups.size} records`}: ${mine.length} new on what you follow`;
+    const html = `<p>Here is what happened on the records you follow.</p>${blocks.join('')}`;
+    const m = itemMail(org, p, 'Your daily digest', subject, html, null, 'you follow these records');
+    m.html = m.html.replace('turns these emails off.', 'turns the daily digest off.');
+    if (!preview) {
+      await deliver([m]);
+      await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+    }
+    out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} the digest (${mine.length} on ${groups.size})`);
+  }
+  return out;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1172,6 +1244,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   for (const org of orgs ?? []) {
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
+    if (!event) done.push(...await digest(org, now, preview));
     if (!event) done.push(...await teamCards(org, now, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);
@@ -1246,7 +1319,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
   if (captureFor) {
     const { data: r } = await asUser.from('rhythms').select('*').eq('id', captureFor).maybeSingle();
     if (!r) return json({ error: "That rhythm isn't one you can see." }, 404);
@@ -1339,7 +1412,7 @@ Deno.serve(async (req) => {
     if (!list?.length) return json({ error: 'Add at least one email address.' }, 400);
     const { data: me } = await admin.from('memberships').select('display_name, email').eq('org_id', it.org_id).eq('user_id', user.id).maybeSingle();
     try {
-      const res = await asyncMails(it, org, { to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
+      const res = await asyncMails(it, org, { reminder: !!remind, to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
       if (preview) return json({ preview: true, mails: res.mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html })), optedOut: res.optedOut, missing: res.missing });
       await deliver(res.mails);
       await admin.from('iterations').update({ async_emailed_at: new Date().toISOString(), async_emailed: res.mails.length }).eq('id', it.id);

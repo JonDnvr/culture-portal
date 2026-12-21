@@ -1,0 +1,289 @@
+import React, { useEffect, useState } from 'react';
+import { voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, saveItem } from '../lib/api.js';
+import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
+import { labelsFor } from '../lib/itemCore.js';
+import { Tag, useToast } from './ui.jsx';
+import { viaWord } from './Activity.jsx';
+import { RoundStrip } from './Round.jsx';
+import { Icon } from './icons.jsx';
+import { fmtDay, fmtDayTime } from '../lib/dates.js';
+
+/**
+ * Proposals on an issue (R10.7 phase 2). Anyone can propose, any time. Votes are
+ * Support or Concern. Counts stay hidden until you vote (the owner always sees
+ * them), and who voted which way is never shown. The owner chooses one: that
+ * makes the Decision, an optional commitment, and solves the issue.
+ */
+
+const openItem = (id) => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
+
+export function Proposals({ ctx, rec, reload, onChosen = null }) {
+  const toast = useToast();
+  const [concern, setConcern] = useState(null);
+  const [choosing, setChoosing] = useState(null);
+  const [past, setPast] = useState(false);
+  const isB = rec.kind === 'behavior';
+  const isR = rec.kind === 'ritual';
+  const tm = rec.kind === 'theme' || rec.kind === 'measure';
+  const ik = tm ? (labelsFor(ctx.org)[rec.kind]?.one ?? rec.kind).toLowerCase() : (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
+  // Goals, rocks, themes and measures are taken on with an action item; only an issue gets a decision.
+  const forced = tm || ik === 'goal' || ik === 'rock';
+  const canAct = isB || isR ? !!ctx.canEdit : !!rec.can_choose;
+  const issue = (ctx.items ?? []).find((x) => x.id === rec.id);
+  const bnum = (ctx.behaviors ?? []).find((b) => b.id === rec.id)?.number;
+  const behaviorNums = (issue?.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)?.number).filter((n) => n != null);
+  const startChoose = (p) => (isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
+    : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true }
+      : { id: p.id, comment: '', b: [], d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
+  useEffect(() => {
+    const on = (ev) => {
+      if (ev.detail?.recId !== rec.id) return;
+      const p = (rec.proposals ?? []).find((x) => x.id === ev.detail.proposalId);
+      if (!p) return;
+      setChoosing(startChoose(p));
+      setTimeout(() => document.getElementById(`proposal-${p.id}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 50);
+    };
+    window.addEventListener('cp-choose', on);
+    return () => window.removeEventListener('cp-choose', on);
+  });
+  const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
+  if (!list.length && !rec.round) return null;
+  const live = list.filter((p) => p.state === 'open');
+  // A chosen or adopted proposal pins first; only Not chosen and Withdrawn sit behind the toggle.
+  const chosen = list.find((p) => p.state === 'chosen');
+  const closed = list.filter((p) => p.state !== 'open' && p.state !== 'chosen');
+  const topSupport = Math.max(0, ...live.map((p) => p.totals?.support ?? 0));
+
+  const write = () => { window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: rec.round.id, itemId: rec.id } })); onChosen?.(); };
+  async function vote(p, v, text = null) {
+    try { await voteProposal(p.id, p.mine === v ? null : v, text); setConcern(null); reload(); } catch (e) { toast(e.message); }
+  }
+  async function withdraw(p) {
+    if (!window.confirm('Withdraw this proposal?')) return;
+    try { await withdrawProposal(p.id); reload(); } catch (e) { toast(e.message); }
+  }
+
+  const card = (p) => {
+    const t = p.totals;
+    const isOpen = p.state === 'open';
+    return (
+      <div key={p.id} className={`threadprop ${p.state}`} id={`proposal-${p.id}`}>
+        <div className="threadvotes">
+          <button type="button" className="threadvote" aria-pressed={p.mine === 'support'} disabled={!isOpen} onClick={() => vote(p, 'support')} title="Support this proposal" aria-label="Support this proposal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+            {t ? <b>{t.support}</b> : <span>Support</span>}
+          </button>
+        </div>
+        <div className="threadpropbody">
+          <div className="meta threadpropmeta">
+            <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
+            {isR && <Tag type="plain">Change</Tag>}
+            {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
+            {p.state === 'chosen' && <Tag type="ritual">{isB || isR ? 'Adopted' : 'Chosen'}</Tag>}
+            {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
+            {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
+            {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
+          </div>
+          <div className="shellcommentbody">{p.body}</div>
+          {t && (t.support + t.concern > 0) && (
+            <div className="threadsplit" aria-hidden="true"><i style={{ width: `${(100 * t.support) / (t.support + t.concern)}%` }} /><s style={{ width: `${(100 * t.concern) / (t.support + t.concern)}%` }} /></div>
+          )}
+          {t && <div className="meta">{t.support} support · {t.concern} {t.concern === 1 ? 'concern' : 'concerns'}</div>}
+          {isOpen && !t && <div className="meta">Vote to see where it stands.</div>}
+          {p.state === 'chosen' && p.chosen_comment && <div className="meta">Why: {p.chosen_comment}</div>}
+          {concern?.id === p.id && (
+            <div className="threadreply">
+              <textarea rows={2} autoFocus value={concern.text} onChange={(e) => setConcern({ ...concern, text: e.target.value })} aria-label="What would change your mind?" placeholder="What would change your mind? (optional)" />
+              <div className="btnrow">
+                <button className="btn small" onClick={() => vote(p, 'concern', concern.text)}>Raise the concern</button>
+                <button className="btn ghost small" onClick={() => setConcern(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+          {p.mine === 'concern' && p.change_mind && concern?.id !== p.id && <div className="meta">Your concern: {p.change_mind}</div>}
+          {isOpen && (
+            <div className="threadrow">
+              <button type="button" className="threadib" aria-pressed={p.mine === 'concern'}
+                onClick={() => (p.mine === 'concern' ? vote(p, 'concern') : setConcern({ id: p.id, text: p.change_mind ?? '' }))} title="Raise a concern">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                {p.mine === 'concern' ? 'Your concern' : 'Concern'}
+              </button>
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{isB || isR ? 'Adopt' : 'Choose'}</button>}
+              {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
+            </div>
+          )}
+          {choosing?.id === p.id && (isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
+        </div>
+      </div>
+    );
+  };
+
+  function ritualForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    async function go() {
+      if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice or the description.');
+      try {
+        await adoptRitualProposal(p.id, choosing);
+        toast('Adopted. It waits for you to publish.');
+        setChoosing(null); reload(); await ctx.reload?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        <p className="meta">What the ritual becomes. Leave a field empty to keep it as it is.</p>
+        <label className="fl" htmlFor={`rc-${p.id}`}>Cadence</label>
+        <input id={`rc-${p.id}`} type="text" className="field" value={choosing.cadence} onChange={(e) => set({ cadence: e.target.value })} placeholder="For example, weekly" />
+        <label className="fl" htmlFor={`rp-${p.id}`}>The practice</label>
+        <textarea id={`rp-${p.id}`} rows={3} value={choosing.practice} onChange={(e) => set({ practice: e.target.value })} placeholder={p.body} />
+        <label className="fl" htmlFor={`rd-${p.id}`}>Description</label>
+        <textarea id={`rd-${p.id}`} rows={2} value={choosing.description} onChange={(e) => set({ description: e.target.value })} />
+        <label className="fl" htmlFor={`rm-${p.id}`}>A comment, optional</label>
+        <textarea id={`rm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        <p className="meta">This makes a draft change. Nobody sees it until you publish it.</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
+  function adoptForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    const isNew = p.type === 'new_behavior';
+    async function go() {
+      if (isNew && !choosing.title.trim()) return toast('Give the new behavior a title.');
+      try {
+        const res = await adoptProposal(p.id, { title: isNew ? choosing.title : null, body: choosing.body, comment: choosing.comment, award: choosing.award && p.user_id !== ctx.userId });
+        toast(res?.awarded ? 'Adopted. They get the Proposal Adopted award. It waits for you to publish.' : 'Adopted. It waits for you to publish.');
+        setChoosing(null);
+        reload();
+        await ctx.reload?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        {isNew && (<><label className="fl" htmlFor={`bt-${p.id}`}>Title of the new {ctx.term?.one ?? 'behavior'}</label>
+          <input id={`bt-${p.id}`} type="text" className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
+        <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
+        <textarea id={`bb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
+        <label className="fl" htmlFor={`bc-${p.id}`}>A comment, optional</label>
+        <textarea id={`bc-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {p.user_id !== ctx.userId && (
+          <label className="checkoption"><input type="checkbox" checked={choosing.award} onChange={(e) => set({ award: e.target.checked })} /><span>Give {p.name ?? 'them'} the Proposal Adopted award</span></label>
+        )}
+        <p className="meta">{isNew ? 'This makes a draft behavior under the same values.' : 'This makes a draft change to this behavior.'} Nobody sees it until you publish it.</p>
+        <p className="meta">{isNew
+          ? `Once it's published, ${p.name ?? 'they'} is Fully Fluent on it: an adopted proposal counts like a story.`
+          : `${p.name ?? 'They'} becomes Fully Fluent on ${bnum != null ? String(bnum).padStart(2, '0') : 'it'}: an adopted proposal counts like a story.`}</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
+  function chooseForm(p) {
+    return <ChooseForm ctx={ctx} rec={rec} p={p} choosing={choosing} setChoosing={setChoosing} forced={forced} ik={ik}
+      top={(p.totals?.support ?? 0) >= topSupport} behaviorNums={behaviorNums} reload={reload} onChosen={onChosen} />;
+  }
+
+  return (
+    <section className="shellpart threadprops" id={`proposals-${rec.id}`}>
+      <div className="threadboxhead">
+        <span className="threadboxic"><Icon name="bulb" /></span>
+        <h4 className="recaphead">Proposals <span className="meta">{list.filter((p) => p.state !== 'withdrawn').length}</span></h4>
+        <span className="meta threadboxnote">{chosen ? (isB || isR ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
+      </div>
+      <RoundStrip ctx={ctx} rec={rec} />
+      {rec.round && rec.can_choose && !tm && (
+        <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, without a proposal. It closes the round too.</p>
+      )}
+      {chosen && !isB && !isR && (
+        <div className="threaddecided" role="status">
+          <b>Decided:</b> {chosen.short}
+          {chosen.result_id && <> · <button type="button" className="xlink" onClick={() => openItem(chosen.result_id)}>Open the Decision</button></>}
+        </div>
+      )}
+      {list.filter((p) => p.state === 'chosen').map(card)}
+      {live.map(card)}
+      {closed.length > 0 && (
+        <>
+          <button type="button" className="xlink" aria-expanded={past} onClick={() => setPast(!past)}>{past ? 'Hide proposals not chosen ▴' : `Show ${closed.length} not chosen or withdrawn ▾`}</button>
+          {past && closed.map(card)}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Choosing a proposal: the same two prompts as closing an issue, plus why and what it creates. */
+function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behaviorNums, reload, onChosen }) {
+  const toast = useToast();
+  const labels = labelsFor(ctx.org);
+  const [summary, setSummary] = useState(rec.round ? undefined : null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!rec.round?.id) return undefined;
+    let live = true;
+    decideSummary(rec.round.id).then((r) => live && setSummary(r?.summary ?? null)).catch(() => live && setSummary(null));
+    return () => { live = false; };
+  }, [rec.round?.id]);
+  const set = (patch) => setChoosing({ ...choosing, ...patch });
+  const asked = rec.round?.invited?.length ?? 0;
+  const owner = (ctx.people ?? []).find((x) => x.user_id === choosing.a.owner)?.display_name ?? p.name ?? 'them';
+  const dw = labels.decision.one;
+  const cw = labels.commitment.one.toLowerCase();
+  async function go() {
+    if (!top && !choosing.comment.trim()) return toast('Say why you chose this one: it is not the most supported.');
+    const miss = closeOptionsError(ctx, choosing.d, choosing.a);
+    if (miss) return toast(miss);
+    if (forced && !choosing.a.on) return toast(`Add the ${cw} to take this on.`);
+    setBusy(true);
+    try {
+      const res = await chooseProposal(p.id, {
+        comment: choosing.comment, decisionTitle: forced ? null : choosing.d.title,
+        commitTitle: choosing.a.on ? choosing.a.title : null, commitOwner: choosing.a.on ? choosing.a.owner : null, commitDue: choosing.a.on ? choosing.a.due : null
+      });
+      // Everyone asked hears what was chosen, with the comment.
+      if (res?.run_id) await sendDecided(res.run_id).catch(() => null);
+      // The behaviors used while solving it go on what was just made: they count as practiced.
+      if ((choosing.b ?? []).length) {
+        const made = [res?.decision_id, res?.commitment_id].filter(Boolean);
+        await Promise.all(made.map((id) => saveItem(ctx.org.id, { id, behavior_ids: choosing.b })));
+      }
+      toast(forced ? 'Taken on.' : `Chosen. The ${dw} is added.`);
+      await ctx.refreshItems?.();
+      reload();
+      onChosen?.();
+    } catch (e) { toast(e.message); setBusy(false); }
+  }
+  return (
+    <div className="threadchoose">
+      <div className="hlabel">{forced ? 'Take this on' : 'Make this the decision'}</div>
+      {rec.round && (
+        <div className="decidesum">
+          <img className="milesmark" src="/miles.webp" alt="" />
+          <span>{summary === undefined ? 'Miles is reading the thread…' : summary ?? 'No summary: Miles has nothing to read yet, or is not available.'}</span>
+        </div>
+      )}
+      <CloseOptions ctx={ctx} d={choosing.d} setD={(d) => set({ d })} a={choosing.a} setA={(a) => set({ a })} lockDecision={!forced} noDecision={forced} idPrefix={`ch-${p.id}`} b={choosing.b} setB={(b) => set({ b })} />
+      <label className="fl" htmlFor={`why-${p.id}`}>{top ? 'A comment, optional' : 'Why this one? Required: it is not the most supported'}</label>
+      <textarea id={`why-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was chosen, with this." />
+      {forced
+        ? <p className="meta">This adds {choosing.a.on ? `${aWord(cw)} for ${owner}${choosing.a.due ? ` due ${fmtDay(choosing.a.due)}` : ''}` : 'nothing yet'}, under this {ik}.</p>
+        : (
+          <p className="meta"><b>This creates</b> {aWord(dw.toLowerCase())} that solves this issue and marks it Solved{choosing.a.on ? `, and ${aWord(cw)} for ${owner}${choosing.a.due ? ` due ${fmtDay(choosing.a.due)}` : ''}` : ''}.
+            {rec.round ? ` It closes the round, keeps the other proposals as Not chosen, and tells the ${asked} ${asked === 1 ? 'person' : 'people'} asked.` : ' The other proposals become Not chosen.'}
+            {behaviorNums.length > 0 && ` The ${dw} keeps the issue’s ${behaviorNums.length === 1 ? 'behavior' : 'behaviors'}, ${behaviorNums.map((n) => String(n).padStart(2, '0')).join(', ')}, so it counts toward Practiced.`}</p>
+        )}
+      <div className="btnrow">
+        <button className="btn small" onClick={go} disabled={busy}>{forced ? 'Take it on' : 'Add and close it'}</button>
+        <button className="btn ghost small" onClick={() => setChoosing(null)}>Not yet</button>
+      </div>
+    </div>
+  );
+}
+
+const aWord = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;

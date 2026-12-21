@@ -25,7 +25,7 @@ export function useBehaviorBadges(ctx) {
     const connection = connectionByBehavior(activity.recognitions, activity.stories, people, scope, recentDays);
     const fluency = Object.fromEntries(behaviors.map((b) => [b.id, fluencyFor(b, {
       marks: activity.fluencyMarks, iterations: activity.iterations,
-      recognitions: activity.recognitions, stories: activity.stories,
+      recognitions: activity.recognitions, stories: activity.stories, adopted: activity.adopted ?? [],
       userId, me: ctx.me, sessionId
     })]));
     return { sessionId, scope, scopeName, rw, recentDays, practiced, connection, fluency };
@@ -82,7 +82,7 @@ export function FluencyDetail({ ctx, behavior, f, onClose }) {
             <b>Fully Fluent.</b> A gold star for this {ctx.term.one}, or a story you wrote and shared.
             {f.full && (
               <> <button className="linkbtn2" onClick={() => open(f.fullRecord)}>
-                Earned by {f.fullBy === 'star' ? 'a gold star' : 'your story'}
+                Earned by {f.fullBy === 'star' ? 'a gold star' : f.fullBy === 'adopted' ? 'a proposal of yours that was adopted' : 'your story'}
               </button></>
             )}
           </span>

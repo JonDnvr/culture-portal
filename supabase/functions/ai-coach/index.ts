@@ -432,6 +432,12 @@ async function recordContext(db: any, ref: any) {
     `Its text: ${plain(r.body, 3000) || '(none)'}`];
   const cs = (r.comments ?? []).slice(-12);
   if (cs.length) L.push(`Comments (${(r.comments ?? []).length}): ${cs.map((c: any) => `${c.name ?? 'someone'}: ${plain(c.body, 300)}`).join(' | ')}`);
+  // Proposals as the person asking may see them: totals only where get_record shows them, never who voted.
+  const ps = (r.proposals ?? []).filter((p: any) => p.state !== 'withdrawn');
+  if (ps.length) L.push(`Proposals (${ps.length}): ${ps.map((p: any) => `"${plain(p.short ?? p.body, 90)}" by ${p.name ?? 'someone'}${p.type && p.type !== 'solution' ? ` (${p.type})` : ''}, ${p.state}${p.totals ? `, ${p.totals.support} support / ${p.totals.concern} concern` : ''}`).join(' | ')}`);
+  if (r.round) L.push(`A Decide Async round is open until ${String(r.round.until).slice(0, 10)}: ${(r.round.invited ?? []).filter((i: any) => i.in).length} of ${(r.round.invited ?? []).length} asked have weighed in. ${r.round.chooser_name ?? 'The owner'} chooses.`);
+  if (r.followers != null) L.push(`Followers: ${Array.isArray(r.followers) ? r.followers.length : r.followers}.`);
+  if ((r.seen ?? []).length) L.push(`Seen in action (${r.seen.length}): ${r.seen.slice(0, 5).map((c: any) => `${c.name ?? 'someone'}: ${plain(c.body, 120)}`).join(' | ')}`);
   const hs = (r.history ?? []).slice(0, 8);
   if (hs.length) L.push(`Recent changes: ${hs.map((h: any) => `${String(h.at).slice(0, 10)} ${h.name ?? 'someone'} ${h.field}${h.to_val && h.to_val.length < 40 ? ` to ${h.to_val}` : ''} (${h.via})`).join('; ')}`);
   return L.join('\n');

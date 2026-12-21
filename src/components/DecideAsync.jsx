@@ -12,7 +12,7 @@ import { startDecideAsync, decidePrompts, decideSummary, sendDecided, reopenDeci
  * its owner decides, with the close prompts an issue already has, once the
  * input is in; the issue then closes and everyone asked hears the decision.
  */
-export const decideWord = (item) => (item?.kind === 'issue' ? 'Decide Async' : 'Ask for input');
+export const decideWord = () => 'Ask for proposals';
 
 /** A measure or theme in an item's shape, for Ask for input. */
 export const measureAsItem = (m) => ({ id: m.id, kind: 'measure', title: m.name, body: m.note ?? '', owner_id: m.owner_id ?? null, state: m.active === false ? 'done' : 'open' });
@@ -32,9 +32,9 @@ export function aboutOfRun(ctx, it) {
 export function AskForInputButton({ item, onClose }) {
   if (!item?.id || item.state === 'done') return null;
   return (
-    <button className="btn ghost" title="Ask people for written input"
+    <button className="btn ghost" title="Ask people to propose, support or comment by a date"
       onClick={() => { onClose?.(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-      Ask for input
+      Ask for proposals
     </button>
   );
 }
@@ -65,6 +65,11 @@ async function emailIt(ctx, it, item, ids) {
 export const openDecideOn = (ctx, item) => (ctx.activity?.iterations ?? [])
   .find((it) => it[aboutCol(item.kind)] === item.id && it.status === 'open' && (!it.async_until || new Date(it.async_until) > new Date()));
 
+/** Items (not measures or themes) carry the round on their own page. */
+const onItem = (item) => !!item?.id;   // R10.9: themes and measures carry their round too
+const threadKind = (item) => (item?.kind === 'measure' || item?.kind === 'theme' ? item.kind : 'item');
+const openRound = (item) => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: threadKind(item), id: item.id, action: 'proposals' } }));
+
 export function StartDecideAsync({ ctx, item, onClose }) {
   const running = openDecideOn(ctx, item);
   if (running) {
@@ -72,7 +77,7 @@ export function StartDecideAsync({ ctx, item, onClose }) {
       <Modal title={`${decideWord(item)}: ${item.title}`} onClose={onClose}
         footer={<>
           <button className="btn ghost" onClick={onClose}>Close</button>
-          <button className="btn" onClick={() => { onClose(); ctx.openLive?.(running.id); }}>Open it</button>
+          <button className="btn" onClick={() => { onClose(); if (onItem(item)) { openRound(item); } else ctx.openLive?.(running.id); }}>Open it</button>
         </>}>
         <p className="confirmbody">One is already open on this, from {running.recorded_by_name ?? 'someone'}, with comments due {new Date(running.async_until).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Only one runs at a time: add to that one, or wait until it closes.</p>
       </Modal>
@@ -85,6 +90,9 @@ function StartForm({ ctx, item, onClose }) {
   const toast = useToast();
   const labels = labelsFor(ctx.org);
   const issue = item.kind === 'issue';
+  const word = (labels[item.kind]?.one ?? item.kind ?? 'item').toLowerCase();
+  const chooser = item.owner_id ? `${personName(ctx, item.owner_id)}, who owns it,` : 'an admin or champion';
+  const aWord = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
   const [ids, setIds] = useState([]);
   const [date, setDate] = useState(isoDate(atFive(3)));
   const [body, setBody] = useState(item.body ?? '');
@@ -132,9 +140,11 @@ function StartForm({ ctx, item, onClose }) {
       if (item.kind === 'measure' || item.kind === 'theme') { if ((body ?? '') !== (item.body ?? '')) await ctx.reload?.(); }
       else await ctx.refreshItems?.();
       const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
-      toast(sent ? `Sent to ${sent}. ${issue ? `${owner} hears when all the input is in.` : ''}` : 'Started. Nobody could be emailed; share the link.');
+      toast(sent ? `Asked ${sent}. It's in their Inbox and email.` : 'Started. It is in their Inbox; nobody could be emailed.');
       onClose();
-      ctx.openLive?.(run.id);
+      // On an item the round lives on the item: its Proposals and Activity (R10.8).
+      if (onItem(item)) openRound(item);
+      else ctx.openLive?.(run.id);
     } catch (e) { setErr(e.message); setBusy(false); }
   }
 
@@ -144,12 +154,10 @@ function StartForm({ ctx, item, onClose }) {
       footer={<>
         {err && <span className="err">{err}</span>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={start} disabled={busy}>{busy ? 'Starting…' : `Ask ${ids.length || ''} for input`.replace('  ', ' ')}</button>
+        <button className="btn" onClick={start} disabled={busy}>{busy ? 'Starting…' : `Ask ${ids.length || ''} for proposals`.replace('  ', ' ')}</button>
       </>}>
       <p className="meta">
-        {issue
-          ? <>The people you ask comment in writing, by replying to the email or here. When all the input is in, <b>{owner}</b>, who owns this {labels.issue.one.toLowerCase()}, gets an email to decide: the decision and action items, and it closes.</>
-          : <>The people you ask comment in writing, by replying to the email or here. <b>{owner}</b>, who owns it, gets an email when all the input is in.</>}
+        The people you ask weigh in on the {word} itself: they propose a solution, support one or raise a concern, or comment, here or by replying to the email. It reaches their Inbox too. When the date comes, <b>{chooser}</b> chooses a proposal: {issue ? <>the {labels.decision.one.toLowerCase()} and {labels.commitment.one.toLowerCase()} follow, and it closes.</> : <>{aWord(labels.commitment.one.toLowerCase())} follows to take it on.</>}
       </p>
 
       <div className="sectionhead" style={{ marginTop: 10 }}>
@@ -181,7 +189,7 @@ function StartForm({ ctx, item, onClose }) {
 
       <div className="tworow" style={{ marginTop: 10 }}>
         <div>
-          <label className="fl" htmlFor="da-date">Comments by</label>
+          <label className="fl" htmlFor="da-date">Weigh in by</label>
           <input id="da-date" type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div>

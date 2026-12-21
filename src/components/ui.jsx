@@ -102,6 +102,15 @@ export function Tag({ type = 'plain', onClick, title, children, behaviorId }) {
   );
 }
 
+/**
+ * Systems or rituals as one pill: their names when there are one or two, the
+ * count past that. Clicking opens that list, filtered to the behavior.
+ */
+export function NamesTag({ type, names, noun, behaviorId, none = null }) {
+  if (!names.length) return none;
+  return <Tag type={type} behaviorId={behaviorId} title={names.join(', ')}>{names.length > 2 ? `${noun} (${names.length})` : names.join(', ')}</Tag>;
+}
+
 let tagActions = null;
 
 /**
@@ -373,6 +382,21 @@ export function showToast(message, ms = 3500) {
   setTimeout(() => el.remove(), ms);
 }
 
+/** A toast with Undo (R10.8): `run` happens after `ms` unless Undo is pressed, which calls `undo`. */
+export function undoToast(message, run, undo, ms = 6000) {
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast undotoast';
+  el.textContent = message + ' ';
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Undo';
+  let done = false;
+  const t = setTimeout(() => { done = true; el.remove(); run(); }, ms);
+  b.onclick = () => { if (done) return; done = true; clearTimeout(t); el.remove(); undo?.(); };
+  el.appendChild(b);
+  document.body.appendChild(el);
+}
+
 export function useToast() {
   return useCallback((message, ms = 3500) => {
     const top = footNotes[footNotes.length - 1];
@@ -522,14 +546,24 @@ export function ItemHead({ back, backLabel, marker, actions = null, title, pills
   return (
     <div className="itemhead">
       <div className="itemnav">
-        <span className="itemnavl">
-          <BackLink onClick={back}>{backLabel}</BackLink>
-          {marker && <span className="itemmarker">{marker}</span>}
-        </span>
+        <Crumbs back={back} backLabel={backLabel} marker={marker} title={title} />
         {actions && <span className="btnrow itemacts">{actions}</span>}
       </div>
       <h2 className="itemtitle">{title}{pills && <span className="tagrow itempills">{pills}</span>}</h2>
     </div>
+  );
+}
+
+/** Where you are, as a trail (R10.8): "← Execute › Issue › Issue 2". The first step goes back. */
+export function Crumbs({ back, backLabel, marker, title }) {
+  const where = String(backLabel ?? 'Back').replace(/^Back to (the )?/i, '');
+  const t = typeof title === 'string' ? (title.length > 48 ? `${title.slice(0, 48).trimEnd()}…` : title) : null;
+  return (
+    <nav className="crumbs itemnavl" aria-label="Where you are">
+      <button type="button" className="backlink" onClick={back} title={backLabel}><span aria-hidden="true">←</span> {where.charAt(0).toUpperCase() + where.slice(1)}</button>
+      {marker && <><span aria-hidden="true"> › </span><span className="itemmarker">{marker}</span></>}
+      {t && <><span aria-hidden="true"> › </span><span aria-current="page">{t}</span></>}
+    </nav>
   );
 }
 

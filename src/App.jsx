@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
+import Jump from './components/Jump.jsx';
+import { openThread } from './lib/socialKinds.js';
+import { Icon } from './components/icons.jsx';
 
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
@@ -13,7 +16,7 @@ import {
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
-  listIterations, listRecognitions, listStories, listMyFluencyMarks,
+  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
@@ -25,7 +28,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyDigestEmails, setDigestEmails, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -36,6 +39,7 @@ import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
 import { fmtDayTime } from './lib/dates.js';
+import { InboxButton } from './components/Inbox.jsx';
 
 // Every other screen loads on first visit, and is fetched in the background
 // once the portal is idle, so moving between screens stays instant.
@@ -65,8 +69,10 @@ const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
+const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
 const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
+const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.DoneDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
@@ -81,18 +87,51 @@ function prefetchScreens() {
 function ShareHost({ ctx }) {
   const [open, setOpen] = useState(null);
   const toast = useToast();
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   useEffect(() => {
     const on = (e) => setOpen(e.detail);
-    const close = (e) => setOpen({ kind: 'issue-close', ...e.detail });
-    const item = (e) => setOpen({ kind: 'item', ...e.detail });
-    const decide = (e) => setOpen({ kind: 'decide-async', ...e.detail });
+    const close = (e) => setOpen({ ...e.detail, kind: 'issue-close' });
+    const item = (e) => setOpen({ ...e.detail, kind: 'item' });
+    const decide = (e) => setOpen({ ...e.detail, kind: 'decide-async' });
+    const write = (e) => setOpen({ ...e.detail, kind: 'decide-write' });
+    window.addEventListener('cp-decide-write', write);
     window.addEventListener('cp-decide-async', decide);
-    const recognize = (e) => setOpen({ kind: 'recognize', ...e.detail });
+    // Open any record at an Activity action (R10.9): items as their page, themes and measures as theirs.
+    const openAt = (e) => {
+      const { kind, id, action } = e.detail ?? {};
+      if (!kind || !id) return;
+      if (action) window.__cpPending = { kind, id, action };
+      if (kind === 'item') window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
+      else ctxRef.current.openRecord(kind, id);
+      if (action) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind, id, action } })), 500);
+    };
+    window.addEventListener('cp-open', openAt);
+    const recognize = (e) => setOpen({ ...e.detail, kind: 'recognize' });
     window.addEventListener('cp-recognize', recognize);
     window.addEventListener('cp-share', on);
     window.addEventListener('cp-issue-close', close);
     window.addEventListener('cp-item', item);
-    return () => { window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    // The top nav and the rail go to a page: an item open over the page closes.
+    const nav = () => setOpen((o) => (o?.kind === 'item' ? null : o));
+    window.addEventListener('cp-nav', nav);
+    const done = (e) => setOpen({ ...e.detail, kind: 'done' });
+    window.addEventListener('cp-done', done);
+    // Practice it: the ritual that practices the behavior of the week, run here, credited to this behavior.
+    const practice = async (e) => {
+      const c = ctxRef.current;
+      const all = (c.rituals ?? []).filter((r) => !r.archived);
+      const b = (c.behaviors ?? []).find((x) => x.id === e.detail.behaviorId);
+      const ritual = all.find((r) => r.applies_to_all && /week/i.test(r.name)) ?? all.find((r) => r.applies_to_all) ?? all.find((r) => (b?.rituals ?? []).some((y) => y.id === r.id));
+      if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
+      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: true, behaviorIds: [e.detail.behaviorId] }); } catch (err) { toast(err.message); }
+    };
+    window.addEventListener('cp-practice', practice);
+    const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
+    const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
+    window.addEventListener('cp-post', post);
+    window.addEventListener('cp-new-item', newItem);
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   if (!open) return null;
   if (open.kind === 'item') {
@@ -101,8 +140,22 @@ function ShareHost({ ctx }) {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
   }
+  if (open.kind === 'done') {
+    return <Suspense fallback={null}><DoneDialogLazy ctx={ctx} item={open.item} onDone={(ok) => { setOpen(null); open.resolve?.(ok); }} /></Suspense>;
+  }
+  if (open.kind === 'new-item') {
+    return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={null} seed={open.seed} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
+      onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
+  }
+  if (open.kind === 'post') return <Suspense fallback={null}><PostForm ctx={ctx} kind={open.postKind} seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); ctx.refreshCounts?.(); }} /></Suspense>;
   // A recognition Miles suggested from a transcript: the form, filled in, for you to finish and post.
   if (open.kind === 'recognize') return <Suspense fallback={null}><PostForm ctx={ctx} kind="recognition" seed={open.seed} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} /></Suspense>;
+  if (open.kind === 'decide-write') {
+    const it = (ctx.activity?.iterations ?? []).find((x) => x.id === open.runId);
+    const item = (ctx.items ?? []).find((x) => x.id === open.itemId);
+    if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
+    return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
+  }
   if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
@@ -126,6 +179,25 @@ const NAV = [
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
 const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', ritual: 'ritual', placement: 'system' };
+
+// Each page has its own address (R10.8), so refresh, Back and shared links
+// keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
+const SLUG = { clarity: 'name', cadence: 'practice', connection: 'recognize', conviction: 'survey' };
+const UNSLUG = Object.fromEntries(Object.entries(SLUG).map(([a, b]) => [b, a]));
+const EXEC_SLUG = { issue: 'issues', decision: 'decisions', commitment: 'action-items', themes: 'themes', measures: 'measures', rocks: 'rocks' };
+const EXEC_UNSLUG = Object.fromEntries(Object.entries(EXEC_SLUG).map(([a, b]) => [b, a]));
+function pathOf(view, behaviorId, detail) {
+  if (window.__cpItemId) return `/item/${window.__cpItemId}`;
+  if (view === 'behavior' && behaviorId) return `/behavior/${behaviorId}`;
+  if (view === 'record' && detail?.kind === 'tied' && detail.tie) return `/tied/${detail.tie.kind}/${detail.tie.id}`;
+  if (view === 'record' && detail?.id) return `/record/${detail.kind}/${detail.id}`;
+  if (view === 'execute' && window.__cpExecTab && EXEC_SLUG[window.__cpExecTab]) return `/execute/${EXEC_SLUG[window.__cpExecTab]}`;
+  if (!view || view === 'home') return '/';
+  return `/${SLUG[view] ?? view}`;
+}
+// Read once, before anything rewrites the address.
+const START_PATH = typeof window !== 'undefined' ? window.location.pathname : '/';
+const UUID = /^[0-9a-f-]{36}$/i;
 
 // In the header, beside your name: Awards, then Admin.
 const FOOT = [
@@ -207,7 +279,19 @@ function UndoPage({ id }) {
 
 function OpenLink({ ctx }) {
   useEffect(() => {
-    if (!PENDING_OPEN || openHandled) return;
+    if (openHandled) return;
+    if (!PENDING_OPEN) {
+      openHandled = true;
+      const [seg, a, b] = START_PATH.split('/').filter(Boolean);
+      if (!seg) return;
+      if (seg === 'behavior' && UUID.test(a ?? '')) ctx.openBehavior(a);
+      else if (seg === 'record' && a && UUID.test(b ?? '')) ctx.openRecord(a, b);
+      else if (seg === 'tied' && a && UUID.test(b ?? '')) ctx.openTied({ kind: a, id: b, name: null });
+      else if (seg === 'item' && UUID.test(a ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: a } })), 0);
+      else if (seg === 'execute') ctx.goto('execute', a && EXEC_UNSLUG[a] ? { execute: { tab: EXEC_UNSLUG[a] } } : undefined);
+      else if (VIEW_NAME[UNSLUG[seg] ?? seg]) ctx.goto(UNSLUG[seg] ?? seg);
+      return;
+    }
     openHandled = true;
     try {
       const u = new URL(window.location.href);
@@ -216,11 +300,17 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
+    else if (['ritual', 'theme', 'measure'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
+    else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
-    else if (kind === 'item' && id) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
+    else if (kind === 'item' && id) {
+      setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
+      // A round's email lands on the item's Proposals.
+      if (a) window.__cpPending = { kind: 'item', id, action: a };
+    }
     else if (kind === 'rhythm' && id) ctx.openRhythm(id);
     else if (kind === 'async' && id) ctx.openLive(id, a || b ? { ritualId: a || null, miles: b === 'miles', decide: b === 'decide' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
@@ -266,12 +356,24 @@ function App() {
   // Once someone is signed in to an organization, fetch the other screens while idle.
   useEffect(() => { if (session && org) prefetchScreens(); }, [!!session, !!org]);
   const [draftsOpen, setDraftsOpen] = useState(false);
+  // The Inbox's Drafts tab opens them all (R10.8).
+  useEffect(() => { const o = (e) => setDraftsOpen(e.detail ?? true); window.addEventListener('cp-drafts', o); return () => window.removeEventListener('cp-drafts', o); }, []);
   const [emailOpen, setEmailOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   // What the browser's Back button should do, read fresh on every press.
   const navRef = useRef(null);
   // On every screen, signed in or not: Back never leaves the portal without asking.
   useBackGuard(true, navRef);
+  // Keep the address in step with the page; no new history entries (the back guard owns those).
+  useEffect(() => {
+    const sync = () => {
+      const p = pathOf(view, behaviorId, detail);
+      if (window.location.pathname !== p) { try { window.history.replaceState(window.history.state, '', p + window.location.search + window.location.hash); } catch { /* cosmetic */ } }
+    };
+    sync();
+    window.addEventListener('cp-path', sync);
+    return () => window.removeEventListener('cp-path', sync);
+  }, [view, behaviorId, detail]);
   // Bumped by "Run a Pulse" to bring the pulse back even after it was dismissed;
   // `all` asks for every behavior the person has left this round.
   const [pulseAsk, setPulseAsk] = useState({ n: 0, all: false });
@@ -305,45 +407,78 @@ function App() {
       .catch((e) => setError(e.message));
   }, [session]);
 
+  // The first screen needs only what Home and the top bar show. Everything
+  // else loads right after it paints, in groups; a group is fetched once and
+  // kept, and screens that need one early call ctx.ensure(name).
+  const groupsRef = useRef({ org: null, loaded: new Set(), pending: new Map() });
+  const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
+  const GROUPS = {
+    // Awards: the types and what has been given.
+    awards: async (o) => { const [awardTypes, grants] = await Promise.all([soft(listAwardTypes(o.id), []), soft(listAwardGrants(o.id, WITH_DRAFTS), [])]); return (d) => ({ ...d, awardTypes, grants: published(grants), drafts: { ...d.drafts, grants: drafts(grants) } }); },
+    // What the badges and fluency rings are made of.
+    activity: async (o) => {
+      const [recognitions, stories, fluencyMarks, adopted] = await Promise.all([soft(listRecognitions(o.id, WITH_DRAFTS), []), soft(listStories(o.id, WITH_DRAFTS), []), soft(listMyFluencyMarks(o.id), []), soft(listAdoptedProposals(o.id), [])]);
+      return (d) => ({ ...d, activity: { ...d.activity, recognitions: published(recognitions), stories: published(stories), fluencyMarks, adopted }, drafts: { ...d.drafts, recognitions: drafts(recognitions), stories: drafts(stories) } });
+    },
+    // Execute: themes and rocks, measures, saved list filters.
+    strategy: async (o) => { const [strategy, measures, ritualFilters] = await Promise.all([soft(listStrategy(o.id), EMPTY_STRATEGY), soft(listMeasures(o.id), []), soft(listRitualFilters(o.id), [])]); return (d) => ({ ...d, strategy, measures, ritualFilters }); },
+    rhythms: async (o) => { const rhythms = o.rhythms_enabled ? await soft(listRhythms(o.id), []) : []; return (d) => ({ ...d, rhythms }); },
+    counts: async (o) => { const counts = await soft(listRecordCounts(o.id), {}); return (d) => ({ ...d, counts }); },
+    // Only the Awards wall draws on how spread out the pulse was.
+    spread: async (o) => { const pulseSpread = await soft(getPulseSpreadByRound(o.id), []); return (d) => ({ ...d, activity: { ...d.activity, pulseSpread } }); }
+  };
+  const ensure = useCallback((name, force = false) => {
+    const g = groupsRef.current;
+    if (!org || g.org !== org.id) return Promise.resolve();
+    if (!force && g.loaded.has(name)) return Promise.resolve();
+    if (g.pending.has(name)) return g.pending.get(name);
+    const p = GROUPS[name](org).then((apply) => { if (groupsRef.current.org === org.id) { g.loaded.add(name); setData((d) => d && apply(d)); } })
+      .finally(() => g.pending.delete(name));
+    g.pending.set(name, p);
+    return p;
+  }, [org]);
+
   const load = useCallback(async () => {
     if (!org) return;
     try {
-      // Anything added in R1 falls back to empty rather than failing the page,
-      // so the site still loads if it is deployed a moment before the database
-      // migration has run.
-      const soft = (p, fallback) => p.catch((e) => { console.warn(e); return fallback; });
-      const [values, systems, behaviors, rituals, categories,
-        people, teams, awardTypes, grants,
-        iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread,
-        items, strategy, measures, ritualFilters, rhythms, teamMembers, noticeReads] = await Promise.all([
-        listValues(org.id), listSystemCategories(org.id), listBehaviors(org.id),
+      const g = groupsRef.current;
+      const first = g.org !== org.id;
+      if (first) { g.org = org.id; g.loaded = new Set(); g.pending = new Map(); }
+      // Tier 1: what Home and the top bar show. Behaviors and iterations load
+      // together (the runs reuse the behaviors instead of asking again).
+      const bp = listBehaviors(org.id);
+      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
+        listValues(org.id), listSystemCategories(org.id), bp,
         listRituals(org.id), listCategories(),
-        soft(listPeople(org.id), []), soft(listTeams(org.id), []),
-        soft(listAwardTypes(org.id), []), soft(listAwardGrants(org.id, WITH_DRAFTS), []),
-        soft(listIterations(org.id, WITH_DRAFTS), []), soft(listRecognitions(org.id, WITH_DRAFTS), []),
-        soft(listStories(org.id, WITH_DRAFTS), []),
-        soft(listMyFluencyMarks(org.id), []),
-        soft(getPulseStatus(org.id), null), soft(getPulseSpreadByRound(org.id), []),
-        soft(listItems(org.id), []), soft(listStrategy(org.id), EMPTY_STRATEGY), soft(listMeasures(org.id), []),
-        soft(listRitualFilters(org.id), []),
-        org.rhythms_enabled ? soft(listRhythms(org.id), []) : [],
-        soft(listTeamMembers(org.id), []),
-        soft(listMyNoticeReads(), [])
+        soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
+        soft(listItems(org.id), []),
+        soft(listIterations(org.id, { ...WITH_DRAFTS, behaviors: bp.catch(() => null) }), []),
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), [])
       ]);
-      setData({
-        values, behaviors, categories, people, teamMembers, noticeReads, awardTypes, items, strategy, measures, ritualFilters, rhythms,
-        // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
-        teams: teams.filter((t) => !t.archived), allTeams: teams,
-        // Archived systems and rituals stay in the record; pickers and lists use the active ones.
-        allSystems: systems, systems: systems.filter((x) => !x.archived),
-        allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
-        grants: published(grants),
-        activity: { iterations: published(iterations), recognitions: published(recognitions), stories: published(stories),
-          fluencyMarks, pulseStatus, pulseSpread },
-        drafts: { iterations: drafts(iterations), recognitions: drafts(recognitions), stories: drafts(stories), grants: drafts(grants) }
+      const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
+      setData((d) => {
+        const keep = first || !d ? null : d;
+        return {
+          // The later groups start empty on a first load, and keep what they held on a reload.
+          counts: keep?.counts ?? {}, awardTypes: keep?.awardTypes ?? [], strategy: keep?.strategy ?? EMPTY_STRATEGY, measures: keep?.measures ?? [],
+          ritualFilters: keep?.ritualFilters ?? [], rhythms: keep?.rhythms ?? [],
+          values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, items,
+          // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
+          teams: teams.filter((t) => !t.archived), allTeams: teams,
+          // Archived systems and rituals stay in the record; pickers and lists use the active ones.
+          allSystems: systems, systems: systems.filter((x) => !x.archived),
+          allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
+          grants: keep?.grants ?? [],
+          activity: { iterations: published(iterations), recognitions: keep?.activity.recognitions ?? [], stories: keep?.activity.stories ?? [],
+            fluencyMarks: keep?.activity.fluencyMarks ?? [], pulseStatus, pulseSpread: keep?.activity.pulseSpread ?? [], adopted: keep?.activity.adopted ?? [] },
+          drafts: { iterations: drafts(iterations), recognitions: keep?.drafts.recognitions ?? [], stories: keep?.drafts.stories ?? [], grants: keep?.drafts.grants ?? [] }
+        };
       });
+      // Tier 2, once Home is up: the groups a reload already had are fetched again; a first load fetches all but the Awards wall's.
+      const names = first ? ['activity', 'strategy', 'awards', 'rhythms', 'counts'] : [...g.loaded];
+      names.forEach((n) => ensure(n, true));
     } catch (e) { setError(e.message); }
-  }, [org]);
+  }, [org, ensure]);
 
   useEffect(() => { load(); }, [load]);
   // A session going live, opening, ending or closing anywhere in the org shows
@@ -378,14 +513,21 @@ function App() {
    * content. Pages that show rings call it when they open, so a practice read
    * or recorded elsewhere shows up when you come back.
    */
-  const refreshActivity = useCallback(async () => {
+  const lastActivity = useRef(0);
+  const refreshActivity = useCallback(async (opts = {}) => {
     if (!org) return;
-    const soft = (p, fallback) => p.catch(() => fallback);
-    const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants] = await Promise.all([
-      soft(listIterations(org.id, WITH_DRAFTS), null), soft(listRecognitions(org.id, WITH_DRAFTS), null),
-      soft(listStories(org.id, WITH_DRAFTS), null),
-      soft(listMyFluencyMarks(org.id), null), soft(getPulseStatus(org.id), null),
-      soft(getPulseSpreadByRound(org.id), null), soft(listAwardGrants(org.id, WITH_DRAFTS), null)
+    // A screen just opening asks with ifStale and skips when the data is under a minute old.
+    // Anything that changed something asks with no argument and always refetches.
+    if (opts?.ifStale && Date.now() - lastActivity.current < 60000) return;
+    lastActivity.current = Date.now();
+    const soft2 = (p, fallback) => p.catch(() => fallback);
+    const g = groupsRef.current;
+    const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants, adopted] = await Promise.all([
+      soft2(listIterations(org.id, WITH_DRAFTS), null), soft2(listRecognitions(org.id, WITH_DRAFTS), null),
+      soft2(listStories(org.id, WITH_DRAFTS), null),
+      soft2(listMyFluencyMarks(org.id), null), soft2(getPulseStatus(org.id), null),
+      g.loaded.has('spread') ? soft2(getPulseSpreadByRound(org.id), null) : null, soft2(listAwardGrants(org.id, WITH_DRAFTS), null),
+      soft2(listAdoptedProposals(org.id), null)
     ]);
     // Anything that failed to load keeps what was there before.
     const pick = (rows, split, before) => (rows ? split(rows) : before);
@@ -398,7 +540,8 @@ function App() {
         stories: pick(stories, published, d.activity.stories),
         fluencyMarks: fluencyMarks ?? d.activity.fluencyMarks,
         pulseStatus: pulseStatus ?? d.activity.pulseStatus,
-        pulseSpread: pulseSpread ?? d.activity.pulseSpread
+        pulseSpread: pulseSpread ?? d.activity.pulseSpread,
+        adopted: adopted ?? d.activity.adopted
       },
       drafts: {
         iterations: pick(iterations, drafts, d.drafts.iterations),
@@ -459,23 +602,33 @@ function App() {
     ? { ...r, people: (data.teamMembers ?? []).filter((m) => m.team_id === r.team_id && !m.left_on).map((m, i) => ({ user_id: m.user_id, position: i })) }
     : r.audience === 'org' ? { ...r, people: inOrg.map((p, i) => ({ user_id: p.user_id, position: i })) } : r));
 
+  // Where you are now, for Back: Execute also remembers its tab (Themes, Measures...).
+  const here = () => ({ view, behaviorId, detail, execTab: view === 'execute' ? window.__cpExecTab ?? null : null });
+  const execL = labelsFor(org);
+  const EXEC_TAB_NAME = { themes: execL.theme?.many, measures: execL.measure?.many, rocks: execL.rock?.many, issue: execL.issue?.many, decision: execL.decision?.many, commitment: execL.commitment?.many };
   // Where Back goes, in words: "Back to Recognize", "Back to the story".
   const prevPage = history[history.length - 1];
   const backLabel = !prevPage ? 'Back to Home'
+    : prevPage.view === 'execute' && EXEC_TAB_NAME[prevPage.execTab] ? `Back to Execute › ${EXEC_TAB_NAME[prevPage.execTab]}`
     : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
       : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? 'record'}`
         : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, ...data, reload: load, refreshActivity, term, backLabel,
+    org, role, isSuper, ...data, reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
-      const [items, strategy, measures] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id)]);
-      setData((d) => ({ ...d, items, strategy, measures }));
+      const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
+      setData((d) => ({ ...d, items, strategy, measures, counts: counts ?? d.counts }));
+    },
+    refreshCounts: async () => {
+      const counts = await listRecordCounts(org.id).catch(() => null);
+      if (counts) setData((d) => ({ ...d, counts }));
     },
     openMilesDraft: (d) => { setMilesDraft({ ...d, n: Date.now() }); setMilesOpen(true); },
     openMiles: () => setMilesOpen(true),
     // Miles opened with a question started for you to finish.
     openMilesAsk: (ask) => { setMilesDraft({ ask, n: Date.now() }); setMilesOpen(true); },
+    openMilesThread: (thread) => { setMilesDraft(thread ? { thread, n: Date.now() } : null); setMilesOpen(true); },
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
     userId, me, myTeamIds, myTeams, rhythms,
@@ -483,26 +636,33 @@ function App() {
     myTeamId: viewTeamId,
     setViewTeam: (id) => { setViewTeam(id); try { localStorage.setItem(`cp.viewTeam.${org.id}`, id ?? ''); } catch { /* private window */ } },
     openBehavior: (id) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       setDetail(null); setBehaviorId(id); setView('behavior'); window.scrollTo(0, 0);
     },
     openRecord: (kind, id) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      // A Decide Async on an item lives on the item (R10.7): opening the run opens it.
+      const run = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id);
+      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
+      if (run?.about_theme_id) { ctx.openTied({ kind: 'theme', id: run.about_theme_id, name: null }); return; }
+      if (run?.about_measure_id) { ctx.openTied({ kind: 'measure', id: run.about_measure_id, name: null }); return; }
+      if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
+      setHistory((h) => [...h, here()]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
     },
     // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
     openTied: (tie) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
     },
     // A behavior's Rituals or Systems tag: that list, filtered, with Back to here.
     openList: (tab, behavior) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab, behavior, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
     goto: (v, hint) => {
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
+      window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
       window.__cpCadenceTab = null;   // the rail opens Practice on its first tab; Back keeps the tab you were on
       window.__cpExecute = hint?.execute ?? null;   // { tab, only: { ids, label } } from a Miles link
@@ -513,6 +673,7 @@ function App() {
       setHistory((h) => {
         const prev = h[h.length - 1];
         if (!prev) { setView('home'); setBehaviorId(null); setDetail(null); return []; }
+        if (prev.view === 'execute' && prev.execTab) window.__cpExecute = { tab: prev.execTab };
         setView(prev.view); setBehaviorId(prev.behaviorId); setDetail(prev.detail);
         window.scrollTo(0, 0);
         return h.slice(0, -1);
@@ -525,10 +686,16 @@ function App() {
     },
     // Your teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
-    openLive: (id, at = null) => { setLiveId(id); setLiveAt(at); },
+    openLive: (id, at = null) => {
+      // A round on a record lives on the record (R10.9): opening the run opens it.
+      const run = (ctx.activity?.iterations ?? []).find((x) => x.id === id);
+      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
+      if (run?.about_theme_id || run?.about_measure_id) { ctx.openTied({ kind: run.about_theme_id ? 'theme' : 'measure', id: run.about_theme_id ?? run.about_measure_id, name: null }); return; }
+      setLiveId(id); setLiveAt(at);
+    },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
     openRhythm: (id, run = null) => {
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab: 'rhythms', rhythmId: id, run, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
@@ -536,7 +703,7 @@ function App() {
     // A team's own page, under Practice, Teams.
     openTeam: (id) => {
       setTeamsOpen(false);
-      setHistory((h) => [...h, { view, behaviorId, detail }]);
+      setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab: 'teams', teamId: id, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
@@ -582,6 +749,7 @@ function App() {
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
+          {!isSuper && <InboxButton ctx={ctx} />}
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
@@ -593,23 +761,24 @@ function App() {
           <nav className="mainnav" aria-label="Sections">
             {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={view === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
+          <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><Icon name="search" size={15} /> Jump to… <kbd>Ctrl K</kbd></button>
         </aside>
         <main>
           {!isSuper && <PulseCheck ctx={ctx} ask={pulseAsk} />}
           <LiveNow ctx={ctx} onJoin={setLiveId} />
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
-          <div className="view">
+          <div className={view === 'behavior' || view === 'record' ? 'view wide' : 'view'}>
             <Suspense fallback={<p className="empty">Loading…</p>}>
-            {view === 'home' && <Home ctx={ctx} />}
-            {view === 'clarity' && <Clarity ctx={ctx} />}
+            {view === 'home' && <Home key={navN} ctx={ctx} />}
+            {view === 'clarity' && <Clarity key={navN} ctx={ctx} />}
             {view === 'behavior' && <Behavior ctx={ctx} id={behaviorId} />}
             {view === 'cadence' && <Cadence key={navN} ctx={ctx} />}
-            {view === 'connection' && <Connection ctx={ctx} />}
+            {view === 'connection' && <Connection key={navN} ctx={ctx} />}
             {view === 'conviction' && <Conviction ctx={ctx} />}
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
-            {view === 'wall' && <TrophyWall ctx={ctx} />}
+            {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
             {view === 'execute' && <Execute key={navN} ctx={ctx} />}
-            {view === 'mine' && <MyCommitments ctx={ctx} />}
+            {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
@@ -627,7 +796,7 @@ function App() {
         </Suspense>
       )}
       {profileOpen && <ProfileDialog ctx={ctx} onClose={() => setProfileOpen(false)} />}
-      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} onClose={() => setDraftsOpen(false)} /></Suspense>}
+      {draftsOpen && <Suspense fallback={null}><DraftsDialog ctx={ctx} open={draftsOpen === true ? null : draftsOpen} onClose={() => setDraftsOpen(false)} /></Suspense>}
       <Suspense fallback={null}>
         {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
         {(liveId || liveAt?.draft) && <LiveSession key={liveId ?? liveAt.draft.started_at} ctx={ctx} iterationId={liveId} draftRun={liveId ? null : liveAt?.draft} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
@@ -638,6 +807,7 @@ function App() {
       <TagActionsHost ctx={ctx} />
       <ShareHost ctx={ctx} />
       <OpenLink ctx={ctx} />
+      <Jump ctx={ctx} />
     </div>
   );
 }
@@ -669,7 +839,7 @@ function LiveNow({ ctx, onJoin }) {
     const max = it.status === 'open' ? 40 : 30;
     return t ? (t.length > max ? `${t.slice(0, max).trimEnd()}…` : t) : null;
   };
-  const nameOf = (it) => (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
+  const nameOf = (it) => (it.about_item_id || it.about_theme_id || it.about_measure_id ? 'Asked for proposals' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
   return (
@@ -679,9 +849,11 @@ function LiveNow({ ctx, onJoin }) {
           <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
           <b>{nameOf(it)}{aboutOf(it) && <span className="aboutname">: {aboutOf(it)}</span>}</b>
           <span className="meta">{it.status === 'open'
-            ? `answer by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
+            ? `${it.about_item_id || it.about_theme_id || it.about_measure_id ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
             : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
-          <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>
+          {it.status === 'open' && (it.about_item_id || it.about_theme_id || it.about_measure_id)
+            ? <button className="btn small" onClick={() => openThread(it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals')}>Weigh in</button>
+            : <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>}
         </div>
       ))}
     </div>
@@ -718,12 +890,12 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
   return (
     <div className="memenu" ref={box}>
       <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        title="Your picture, password, drafts and sign out">
+        title="Your picture, password and sign out">
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
-        {draftCount + newTeams > 0 && (
-          <span className="countchip" aria-label={[draftCount && `${draftCount} drafts`, newTeams && `${newTeams} new on your teams`].filter(Boolean).join(', ')}>
-            {draftCount + newTeams}
+        {newTeams > 0 && (
+          <span className="countchip" aria-label={`${newTeams} new on your teams`}>
+            {newTeams}
           </span>
         )}
       </button>
@@ -738,9 +910,6 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>
-          <button className="mi" role="menuitem" onClick={act(onDrafts)}>
-            Your drafts{draftCount ? ` (${draftCount})` : ''}
-          </button>
           {isSuper && orgs.length > 1 && (
             <label className="mi misel">
               <span>Organization</span>
@@ -876,6 +1045,7 @@ function EmailPrefs({ onClose }) {
   const [own, setOwn] = useState(null);
   const [reply, setReply] = useState(null);
   const [remind, setRemind] = useState(null);
+  const [digest, setDigest] = useState(null);
   const toast = useToast();
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
@@ -883,14 +1053,15 @@ function EmailPrefs({ onClose }) {
     getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
     getMyEmailReplies().then(setReply).catch(() => setReply(true));
     getMyReminders().then(setRemind).catch(() => setRemind(false));
+    getMyDigestEmails().then(setDigest).catch(() => setDigest(true));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
       </Switch>
@@ -902,6 +1073,9 @@ function EmailPrefs({ onClose }) {
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, your rock codes and numbers, changes to your items. Then it emails you what it changed, each with an Undo link.
+      </Switch>
+      <Switch on={digest} set={setDigest} title="Daily digest">
+        One email a morning with what happened on the records you follow: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new.
       </Switch>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.

@@ -1,5 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import { listPeriodData } from '../lib/api.js';
+import { RowViewSwitch, WaitingOnYou, ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
@@ -42,11 +44,14 @@ export default function Execute({ ctx }) {
   const toast = useToast();
   const [editing, setEditing] = useState(null);        // { table, row }
   const [measureEdit, setMeasureEdit] = useState(null); // a measure, or { theme_id } for a new one
+  // An existing measure opens as its own page; a new one still starts in the dialog.
+  const openMeasure = (m) => (m?.id ? ctx.openTied?.({ kind: 'measure', id: m.id, name: m.name }) : setMeasureEdit(m));
   const [data, setData] = useState(EMPTY_DATA);
   const [focus, setFocus] = useState({});        // { measure } or { rock } opened from a theme card
   const [filters, setFilters] = useState({});    // { measures: {...}, rocks: {...} } from a theme card's pills
   const reload = () => listPeriodData(ctx.org.id).then(setData).catch(() => setData(EMPTY_DATA));
   const goTab = (t) => { setTab(t); setFocus({}); setFilters({}); setOnly(null); };
+  useEffect(() => { window.__cpExecTab = tab; window.dispatchEvent(new Event('cp-path')); }, [tab]);
   useEffect(() => { reload(); }, [ctx.org.id]);
   // Miles saved bands: show them.
   useEffect(() => { const f = () => reload(); window.addEventListener('cp:periods-changed', f); return () => window.removeEventListener('cp:periods-changed', f); }, [ctx.org.id]);
@@ -96,18 +101,18 @@ export default function Execute({ ctx }) {
       <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
       <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
 
+      {r8 && <WaitingOnYou ctx={ctx} />}
       {r8 && <div className="tabs wrap">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
-        {LIST_KINDS.map((k) => (
-          <button key={k} className="tab" aria-pressed={tab === k} onClick={() => goTab(k)}>
-            {labels[k].many} ({mineOrAll.filter((i) => i.kind === k && isOpen(i)).length})
-          </button>
-        ))}
+        {/* Decisions sit with Issues, as a switch (R10.8); action items are in the top bar and the Inbox. */}
+        <button className="tab" aria-pressed={LIST_KINDS.includes(tab)} onClick={() => goTab('issue')}>
+          {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length})
+        </button>
       </div>}
       {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
-      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}</div>}
+      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}<RowViewSwitch /></div>}
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`}
           picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
@@ -119,13 +124,13 @@ export default function Execute({ ctx }) {
 
       {tab === 'themes' && (
         <Themes ctx={ctx} whose={whose} match={themeMatch} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
-          onMeasure={setMeasureEdit} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
+          onMeasure={openMeasure} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
           onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
       )}
-      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={setMeasureEdit} focus={focus.measure} filters={filters.measures} newButton={newButton()} right={ritualLink} />}
-      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={newButton()} right={ritualLink} />}
+      {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={openMeasure} focus={focus.measure} filters={filters.measures} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
+      {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
       {LIST_KINDS.includes(tab) && (() => {
         const f = filters[tab] ?? {};
         // Issues: Solved and Dropped are their own checkboxes in the filter line.
@@ -136,6 +141,11 @@ export default function Execute({ ctx }) {
           ? [{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]
           : [{ label: 'Closed', on: showClosed, set: setShowClosed }];
         return <>
+          <div className="seg small" role="group" aria-label="Show" style={{ marginBottom: 8 }}>
+            <button type="button" aria-pressed={tab === 'issue'} onClick={() => goTab('issue')}>{labels.issue.many}</button>
+            <button type="button" aria-pressed={tab === 'decision'} onClick={() => goTab('decision')}>{labels.decision.many} ({mineOrAll.filter((i) => i.kind === 'decision' && isOpen(i)).length})</button>
+            {tab === 'commitment' && <button type="button" aria-pressed>{labels.commitment.many}</button>}
+          </div>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
           <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink}
             onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />
@@ -232,16 +242,17 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
         return (
           <section key={t.id} className="themecard">
             <div className="sectionhead">
-              <h2>{t.title}{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
+              <h2><button type="button" className="xlink themetitle" onClick={() => ctx.openTied?.({ kind: 'theme', id: t.id, name: t.title })}>{t.title}</button>{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
               {canStrategy && (
                 <span className="note">
-                  <button className="btn ghost small" onClick={() => onEdit('themes', t)}>Edit</button>
+                  <button className="btn ghost small" onClick={() => onEdit('themes', t)}><Icon name="pencil" size={14} /> Edit</button>
                 </span>
               )}
             </div>
             <p className="meta themedesc">
               {labels.theme.one} owner: {t.owner_id ? personName(ctx, t.owner_id) : 'none yet'}{t.description ? ` · ${t.description}` : ''}
             </p>
+            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="theme" id={t.id} title={t.title} onOpen={(id, a) => { ctx.openTied?.({ kind: 'theme', id, name: t.title }); if (a) sendThread('theme', id, a); }} /></div>
             {t.success_outcome && <p className="themeoutcome"><span className="kindtag k-outcome">3-year outcome</span> {t.success_outcome}</p>}
             <div className="rollup">
               <span className="statechip">{quarter.label}</span>
@@ -259,7 +270,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                 {outs.map((o) => (
                   <li key={o.id}>
                     <span className="kindtag k-outcome">{labels.outcome.one}</span> {o.title}
-                    {canStrategy && <button className="xlink" onClick={() => onEdit('outcomes', o)}>Edit</button>}
+                    {canStrategy && <button className="xlink" onClick={() => onEdit('outcomes', o)}><Icon name="pencil" size={14} /> Edit</button>}
                   </li>
                 ))}
               </ul>
@@ -292,7 +303,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                       ? <span className="meta">{realInits.length ? `Straight under the ${labels.theme.one.toLowerCase()}` : `No ${labels.initiative.many.toLowerCase()} yet; ${labels.rock.many.toLowerCase()} link to the ${labels.theme.one.toLowerCase()}`}</span>
                       : <><b>{ini.title}</b>
                         <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'no owner yet'}</span>
-                        {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}>Edit</button>}</>}
+                        {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}><Icon name="pencil" size={14} /> Edit</button>}</>}
                     <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, version_id: qv?.id, due_on: quarter.end })}>+ {labels.rock.one}</button>
                   </div>
                   {!ini.is_default && ini.done_means && <p className="meta" style={{ margin: '2px 0 0' }}>Done looks like: {ini.done_means}</p>}

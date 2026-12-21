@@ -43,7 +43,7 @@ export function DraftsPanel({ ctx, kind, title }) {
       <DraftRows ctx={ctx} kind={kind} rows={rows} toast={toast} onEdit={setEditing} />
       {editing && (
         <RecordEditor ctx={ctx} kind={kind} row={editing} toast={toast}
-          onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
+          onClose={() => (open ? onClose() : setEditing(null))} onDone={() => (open ? onClose() : setEditing(null))} />
       )}
     </div>
   );
@@ -70,10 +70,13 @@ function DraftRows({ ctx, kind, rows, toast, onEdit }) {
 export const draftCount = (ctx) =>
   Object.values(DRAFT_KEY).reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 
-/** Every draft you have, from the menu under your name. */
-export function DraftsDialog({ ctx, onClose }) {
+/** Every draft you have, from the Inbox's Drafts tab; `open` starts on one draft's editor. */
+export function DraftsDialog({ ctx, onClose, open = null }) {
   const toast = useToast();
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState(() => {
+    const row = open && (ctx.drafts?.[DRAFT_KEY[open.kind]] ?? []).find((r) => r.id === open.id);
+    return row ? { kind: open.kind, row } : null;
+  });
   const groups = [
     ['recognition', 'Recognition'], ['story', 'Stories'], ['iteration', 'Sessions'], ['award', 'Value awards']
   ].map(([kind, label]) => ({ kind, label, rows: ctx.drafts?.[DRAFT_KEY[kind]] ?? [] })).filter((g) => g.rows.length);

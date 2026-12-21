@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { getRecord, recordsTied, addComment, editComment, deleteComment } from '../lib/api.js';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { Icon } from './icons.jsx';
+
+const MeasureDialog = lazy(() => import('./StrategyForms.jsx').then((m) => ({ default: m.MeasureDialog })));
+import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal } from '../lib/api.js';
+import { Rich } from './RichText.jsx';
 import { Tag, Avatar, findPerson, ItemHead, BNum, useToast } from './ui.jsx';
-import { HistoryLine, labelsFor, personName } from './items.jsx';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { labelsFor, personName, LinkedItems } from './items.jsx';
+import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
+import { Proposals } from './Proposals.jsx';
+import { RoundMenu } from './Round.jsx';
+import { measureAsItem, themeAsItem } from './DecideAsync.jsx';
+import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 
 /**
@@ -14,17 +22,15 @@ import { setOnScreen } from '../lib/sessionScope.js';
  *   Ties     values, behaviors, theme, rock, team: each opens everything tied to it
  *   Body     the kind's own content
  *   Related  what led to it and what came from it
- *   Comments one thread, answerable by email reply
- *   History  who changed what, and through which channel
+ *   Activity one feed: comments, replies and history (who changed what, and
+ *            through which channel), composer on top; reactions and Follow above
  *   Ask Miles with this record in context
  *
  * The shared parts come from one get_record(kind, id), the same shape the
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award' };
-const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
-export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -33,7 +39,11 @@ const ASKS = {
   iteration: () => ['Draft the recap of this session.', 'What should we follow up on from this session?'],
   recognition: () => ['Turn this recognition into a story.', 'Which value does this show?'],
   award: () => ['Help me write the citation for this award.'],
-  story: () => ['Which behavior does this story show?', 'Who else should hear this story?']
+  story: () => ['Which behavior does this story show?', 'Who else should hear this story?'],
+  ritual: (r) => [`How could "${r.title}" run better?`, 'What do we usually skip in this ritual?'],
+  behavior: (r) => [`How could "${r.title}" be clearer?`, 'Where have we seen this in action?'],
+  theme: (r) => [`Are we on track with "${r.title}"?`, 'Which rocks and measures carry this theme?'],
+  measure: (r) => [`Why is "${r.title}" moving the way it is?`, 'What would move this measure?']
 };
 
 /** The record's shared parts, loaded once; reload after any change. */
@@ -70,15 +80,24 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
           {pills}
         </>}
         actions={actions} />
-      {rec && people && <People ctx={ctx} rec={rec} />}
-      {rec && <Ties ctx={ctx} rec={rec} />}
-      <div className="shellbody">{children}</div>
-      {rec && <RecordParts ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated} />}
+      {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+      <div className="threadcols">
+        <div className="threadmain">
+          <div className="shellbody">{children}</div>
+          {rec && <><Proposals ctx={ctx} rec={rec} reload={reload} />
+            <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} /></>}
+        </div>
+        {rec && (
+          <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
+            details={(people || (rec.ties ?? []).length > 0) && (
+              <div className="threadbox"><h4 className="recaphead">Details</h4>{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} /></div>
+            )} />
+        )}
+      </div>
     </article>
   );
 }
 
-const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 function StatusChip({ rec, kind }) {
   if (!rec) return null;
   return (
@@ -137,13 +156,13 @@ export function Ties({ ctx, rec, only = null }) {
   );
 }
 
-/** Related, Comments, History and Ask Miles: below every record's body, page or dialog. */
-export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, history = null }) {
+/** Related, Activity and Ask Miles: below every record's body, page or dialog. */
+export function RecordParts({ ctx, rec, reload, extraRelated = null, onItemChanged = null, onGone = null, onChosen = null }) {
   return (
     <>
+      <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={onChosen} />
       <Related ctx={ctx} rec={rec} extra={extraRelated} />
-      <Comments ctx={ctx} rec={rec} reload={reload} />
-      {history ?? <History ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} />}
+      <Activity ctx={ctx} rec={rec} reload={reload} onItemChanged={onItemChanged} onGone={onGone} canPropose={canProposeOn(ctx, rec)} />
       <AskMiles ctx={ctx} rec={rec} />
     </>
   );
@@ -161,12 +180,46 @@ function Label({ ctx, l }) {
   );
 }
 
-function Related({ ctx, rec, extra }) {
-  const from = rec.led_from ?? [];
-  const to = rec.led_to ?? [];
+/** The right-hand column: Details (the kind's own), Miles, Related and who is following. */
+export function RecordSide({ ctx, rec, reload, details = null, extraRelated = null, milesExtra = null, skip = [] }) {
+  return (
+    <aside className="threadside">
+      {details}
+      <AskMiles ctx={ctx} rec={rec} extra={milesExtra} />
+      <Related ctx={ctx} rec={rec} extra={extraRelated} skip={skip} box />
+      <Following ctx={ctx} rec={rec} reload={reload} />
+    </aside>
+  );
+}
+
+/** Who follows this record, and how they hear. */
+export function Following({ ctx, rec, reload }) {
+  const toast = useToast();
+  const who = rec.followers ?? [];
+  async function toggle() {
+    try { await setFollow(rec.kind, rec.id, !rec.following); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <div className="threadbox">
+      <h4 className="recaphead">Following <span className="meta">{who.length}</span></h4>
+      {who.length > 0 && (
+        <div className="threadavatars">
+          {who.map((w) => <Avatar key={w.user_id ?? w.name} person={findPerson(ctx.people, { id: w.user_id, name: w.name })} name={w.name} size={26} />)}
+        </div>
+      )}
+      <p className="meta">Mentions and replies reach your Inbox at once; everything else comes in one daily email.</p>
+      <button type="button" className="btn ghost small" aria-pressed={!!rec.following} onClick={toggle}>{rec.following ? 'Stop following' : 'Follow'}</button>
+    </div>
+  );
+}
+
+export function Related({ ctx, rec, extra, box = false, skip = [] }) {
+  // What Details already shows (the item it is under) is not repeated here.
+  const from = (rec.led_from ?? []).filter((l) => !skip.includes(l.id));
+  const to = (rec.led_to ?? []).filter((l) => !skip.includes(l.id));
   if (!from.length && !to.length && !extra) return null;
   return (
-    <section className="shellpart">
+    <section className={box ? 'threadbox' : 'shellpart'}>
       <h4 className="recaphead">Related</h4>
       {from.length > 0 && <><div className="shelllabel">Led to it</div><div className="shellrels">{from.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {to.length > 0 && <><div className="shelllabel">Came from it</div><div className="shellrels">{to.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
@@ -175,140 +228,173 @@ function Related({ ctx, rec, extra }) {
   );
 }
 
-/** One thread per record. Everyone on it hears by email and can answer by replying. */
-function Comments({ ctx, rec, reload }) {
+/**
+ * Up to three questions that fit the record as it stands (R10.8): picked by
+ * rules from its state, so they show at once, with no call to Miles.
+ */
+export function suggestAsks(ctx, rec) {
+  const it = rec.kind === 'item' ? (ctx.items ?? []).find((x) => x.id === rec.id) : null;
+  const open = (rec.proposals ?? []).filter((p) => p.state === 'open');
+  const t = String(rec.title ?? '').slice(0, 60);
+  const out = [];
+  if (rec.kind === 'item' && it) {
+    const late = it.due_on && it.due_on < new Date().toISOString().slice(0, 10);
+    const old = (Date.now() - new Date(it.created_at).getTime()) / 864e5 > 14;
+    if (it.kind === 'decision') out.push('Who needs to hear this decision, and how?', 'What could make us revisit this?');
+    else if (it.kind === 'commitment') out.push('Break this into first steps.', late ? 'What would get this back on track?' : 'What could get in the way?');
+    else if (it.state === 'solved') out.push('Draft the commitment and who tells whom.');
+    else {
+      if (rec.round) out.push('Summarize where people lean so far.', "Who hasn't weighed in yet?");
+      if (!open.length) out.push(`Draft three options for "${t}".`);
+      if (open.length >= 2) out.push('Compare the top two proposals.');
+      if (late || old) out.push("What's blocking this?");
+      if (!rec.round && open.length === 1) out.push('What are the risks in the proposal?');
+    }
+  } else if (rec.kind === 'behavior') {
+    if (!(rec.seen ?? []).length) out.push(`Find stories that show "${t}".`);
+    if (open.length) out.push('Compare the open proposals.');
+    out.push('Suggest a clearer wording.', 'Why might this score low on the pulse?');
+  } else {
+    out.push(...(ASKS[rec.kind] ?? (() => []))(rec));
+  }
+  return [...new Set(out)].slice(0, 3);
+}
+
+/** Miles in the sidebar: an ask box, suggestions for this record, and the answer in place. */
+export function AskMiles({ ctx, rec, extra = null }) {
   const toast = useToast();
-  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const list = rec.comments ?? [];
-  async function post() {
-    if (!text.trim()) return;
-    setBusy(true);
-    try { await addComment(ctx.org.id, rec.kind, rec.id, text); setText(''); reload(); } catch (e) { toast(e.message); }
-    setBusy(false);
-  }
-  async function save() {
-    try { await editComment(editing.id, editing.body); setEditing(null); reload(); } catch (e) { toast(e.message); }
-  }
-  async function drop(c) {
-    if (!window.confirm('Delete this comment?')) return;
-    try { await deleteComment(c.id); reload(); } catch (e) { toast(e.message); }
-  }
-  return (
-    <section className="shellpart">
-      <h4 className="recaphead">Comments{list.length ? ` (${list.length})` : ''}</h4>
-      {list.map((c) => (
-        <div key={c.id} className="shellcomment">
-          <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={24} />
-          <div className="grow">
-            <div className="meta">
-              <b>{c.name ?? personName(ctx, c.user_id) ?? 'Someone'}</b> · {fmtDayTime(c.at)}{c.via !== 'portal' ? ` · ${viaWord(c.via)}` : ''}{c.edited_at ? ' · edited' : ''}
-              {c.user_id === ctx.userId && editing?.id !== c.id && <> · <button type="button" className="xlink" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button></>}
-              {(c.user_id === ctx.userId || ctx.canEdit) && editing?.id !== c.id && <> · <button type="button" className="xlink" onClick={() => drop(c)}>Delete</button></>}
-            </div>
-            {editing?.id === c.id ? (
-              <>
-                <textarea rows={3} value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} aria-label="Edit comment" />
-                <div className="btnrow"><button className="btn small" onClick={save}>Save</button><button className="btn ghost small" onClick={() => setEditing(null)}>Cancel</button></div>
-              </>
-            ) : <div className="shellcommentbody">{c.body}</div>}
-          </div>
-        </div>
-      ))}
-      <div className="shellcompose">
-        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment" aria-label="Add a comment"
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) post(); }} />
-        <div className="btnrow">
-          <button className="btn small" disabled={busy || !text.trim()} onClick={post}>{busy ? 'Posting…' : 'Comment'}</button>
-          <span className="meta">Its people hear by email and can reply to answer.</span>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const FIELD = {
-  created: () => 'created it',
-  body: () => 'edited the text', notes: () => 'edited the notes', citation: () => 'edited the citation',
-  title: (e) => `renamed it from "${e.from_val ?? ''}"`,
-  recipient: (e) => `changed who it recognizes from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
-  behavior_id: () => 'changed the behavior', tie: () => "changed what it's about", value_id: () => 'changed the value', theme_id: () => 'changed the theme',
-  is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'made it a draft'),
-  archived: (e) => (e.to_val === 'true' ? 'archived it' : 'unarchived it'),
-  status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
-  held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
-  award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'
-};
-
-/** Who changed what, and through which channel. Items keep Undo on Miles's changes. */
-function History({ ctx, rec, reload, onItemChanged }) {
-  const [all, setAll] = useState(false);
-  const [earlier, setEarlier] = useState(null);
-  const list = rec.history ?? [];
-  if (!list.length) return null;
-  const shown = all ? list : list.slice(0, 3);
-  return (
-    <section className="shellpart">
-      <h4 className="recaphead">History</h4>
-      {shown.map((e) => (rec.kind === 'item'
-        ? <HistoryLine key={e.id} ctx={ctx} e={{ ...e, kind: e.field, item_id: rec.id }} onUndone={() => { reload(); onItemChanged?.(); }} onGone={() => onItemChanged?.(null)} />
-        : (
-          <div key={e.id} className="meta histline">
-            {fmtDayTime(e.at)} · {e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e)} {viaWord(e.via)}
-            {e.from_val != null && ['body', 'notes', 'citation'].includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(earlier === e.id ? null : e.id)}>{earlier === e.id ? 'Hide' : 'See'} the earlier version</button></>}
-            {earlier === e.id && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
-          </div>
-        )))}
-      {list.length > 3 && (
-        <button type="button" className="xlink" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show only the latest ▴' : `Show ${list.length - 3} earlier ${list.length === 4 ? 'change' : 'changes'} ▾`}
-        </button>
-      )}
-    </section>
-  );
-}
-
-/** Miles, with this record already in context, and questions to start from. */
-function AskMiles({ ctx, rec }) {
+  const [ans, setAns] = useState(null); // { q, text, thread }
   if (!ctx.openMilesAsk) return null;
-  const asks = (ASKS[rec.kind] ?? (() => []))(rec);
-  const ask = (q) => {
+  const asks = suggestAsks(ctx, rec);
+  const word = KIND[rec.kind]?.toLowerCase() ?? 'record';
+  async function ask(question) {
+    const message = String(question ?? q).trim();
+    if (!message || busy) return;
+    setBusy(true); setAns(null);
     setOnScreen({ record: { kind: rec.kind, id: rec.id } });
-    ctx.openMilesAsk(q);
-  };
+    try {
+      const r = await askMiles({ thread_id: null, message: `About this ${word}, "${String(rec.title ?? '').slice(0, 80)}": ${message}`, page: { view: 'record', record: { kind: rec.kind, id: rec.id } }, org_id: ctx.org.id });
+      setAns({ q: message, text: r?.message?.content ?? '', thread: r?.thread_id ?? null });
+      setQ('');
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+  async function post(asProposal) {
+    try {
+      if (asProposal) await addProposal(ctx.org.id, rec.kind, rec.id, ans.text, rec.kind === 'item' ? 'solution' : 'change');
+      else await addComment(ctx.org.id, rec.kind, rec.id, ans.text);
+      toast(asProposal ? 'Proposed.' : 'Posted.');
+      setAns(null);
+      window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind: rec.kind, id: rec.id, action: 'reload' } }));
+      ctx.refreshCounts?.();
+    } catch (e) { toast(e.message); }
+  }
   return (
-    <section className="shellpart shellmiles">
-      <button type="button" className="btn ghost small" onClick={() => ask(`About this ${KIND[rec.kind].toLowerCase()}, "${String(rec.title ?? '').slice(0, 80)}": `)}>
-        <img className="milesmini" src="/miles.webp" alt="" /> Ask Miles about this
-      </button>
-      {asks.map((q) => <button key={q} type="button" className="pill" onClick={() => ask(q)}>{q}</button>)}
+    <section className="threadbox shellmiles">
+      <h4 className="recaphead"><img className="milesmini" src="/miles.webp" alt="" /> Miles</h4>
+      {extra && <div className="threadmilesx">{extra}</div>}
+      <form className="milesask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+        <input type="text" className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
+        <button type="submit" className="btn small" disabled={busy || !q.trim()}>{busy ? '…' : 'Ask'}</button>
+      </form>
+      {!ans && !busy && asks.length > 0 && (
+        <div className="milessuggest">{asks.map((x) => <button key={x} type="button" className="pill" onClick={() => ask(x)}>{x}</button>)}</div>
+      )}
+      {busy && <p className="meta">Miles is thinking…</p>}
+      {ans && (
+        <div className="milesanswer">
+          <div className="meta"><b>You asked:</b> {ans.q}</div>
+          <Rich text={ans.text} />
+          <div className="btnrow">
+            <button type="button" className="btn ghost small" onClick={() => post(false)}>Post as comment</button>
+            {canProposeOn(ctx, rec) && <button type="button" className="btn ghost small" onClick={() => post(true)}>Post as proposal</button>}
+            <button type="button" className="btn ghost small" onClick={() => ctx.openMilesThread ? ctx.openMilesThread(ans.thread) : ctx.openMilesAsk('')}>Continue in Miles</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
 /** Everything tied to one behavior, value, theme, team, rock or measure: what a tie chip opens. */
 export function TiedPage({ ctx, tie }) {
+  // Themes and measures are records of their own (R10.8): the same social parts as any page.
+  const own = tie.kind === 'theme' || tie.kind === 'measure';
+  const [rec, reload] = useSharedRecord(own ? tie.kind : null, own ? tie.id : null);
   const [rows, setRows] = useState(null);
   const [kind, setKind] = useState('all');
+  const [editing, setEditing] = useState(false);
   useEffect(() => { recordsTied(tie.kind, tie.id).then(setRows).catch(() => setRows([])); }, [tie.kind, tie.id]);
   const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
   const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
+  const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet.</div> : (
+    <>
+      <div className="tagrow" style={{ margin: '8px 0 12px' }}>
+        <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
+        {kinds.map((k) => <button key={k} type="button" className="pill" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k]} ({rows.filter((r) => r.kind === k).length})</button>)}
+      </div>
+      <div className="shellrels">{shown.map((l) => <Label key={`${l.kind}-${l.id}`} ctx={ctx} l={l} />)}</div>
+    </>
+  );
+  if (own) {
+    const m = tie.kind === 'measure' ? (ctx.measures ?? []).find((x) => x.id === tie.id) : null;
+    const L = labelsFor(ctx.org);
+    const theme = m?.theme_id ? (ctx.strategy?.themes ?? []).find((s) => s.id === m.theme_id) : null;
+    const kv = (k, v) => <React.Fragment key={k}><span className="meta">{k}</span><span>{v}</span></React.Fragment>;
+    const details = (
+      <div className="threadbox"><h4 className="recaphead">Details</h4>
+        {m && <div className="threadkv">{[
+          kv('Owner', personName(ctx, m.owner_id) || 'Nobody'),
+          m.unit && kv('Unit', m.unit),
+          kv('Better', m.direction === 'down' ? 'Lower' : 'Higher'),
+          kv('Sums by', { avg: 'Average', sum: 'Sum', last: 'Last' }[m.rollup] ?? 'Last'),
+          theme && kv(L.theme?.one ?? 'Theme', <button type="button" className="xlink" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}>{theme.title}</button>)
+        ].filter(Boolean)}</div>}
+        {!m && <People ctx={ctx} rec={rec} />}
+      </div>
+    );
+    return (
+      <article className="record recordshell">
+        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('›') ? null : word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
+          pills={rec && <StatusChip rec={rec} kind={tie.kind} />}
+          actions={<>
+            {m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+            {rec?.round && <RoundMenu ctx={ctx} rec={rec} reload={reload} onWrite={null} />}
+            {rec && !rec.round && (m ? m.active !== false : true) && (
+              <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date"
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item: m ? measureAsItem(m) : themeAsItem((ctx.strategy?.themes ?? []).find((t) => t.id === tie.id) ?? { id: tie.id, title: tie.name }) } }))}>
+                Ask for proposals
+              </button>
+            )}
+          </>} />
+        {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
+        <div className="threadcols">
+          <div className="threadmain">
+            {(rec?.body || m?.note) && <div className="shellbody"><p>{rec?.body || m.note}</p></div>}
+            {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
+            {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+            {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
+            <section className="shellpart"><h4 className="recaphead">Tied to it</h4>{list}</section>
+          </div>
+          {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
+        </div>
+        {editing && m && (
+          <Suspense fallback={null}>
+            <MeasureDialog ctx={ctx} labels={L} strategy={ctx.strategy} measure={m} canEdit={ctx.canEdit}
+              onClose={() => setEditing(false)} onSaved={() => { ctx.refreshItems?.(); reload(); }} />
+          </Suspense>
+        )}
+      </article>
+    );
+  }
   return (
     <article className="record recordshell">
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={`Tied to this ${word.toLowerCase()}`} title={tie.name}
         actions={open && <button className="btn ghost small" onClick={open}>Open the {word.toLowerCase()}</button>} />
-      {rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet.</div> : (
-        <>
-          <div className="tagrow" style={{ margin: '8px 0 12px' }}>
-            <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
-            {kinds.map((k) => <button key={k} type="button" className="pill" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND[k]} ({rows.filter((r) => r.kind === k).length})</button>)}
-          </div>
-          <div className="shellrels">{shown.map((l) => <Label key={`${l.kind}-${l.id}`} ctx={ctx} l={l} />)}</div>
-        </>
-      )}
+      {list}
     </article>
   );
 }

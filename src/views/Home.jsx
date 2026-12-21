@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { N, Tag } from '../components/ui.jsx';
 import HomeBadges from './HomeBadges.jsx';
+import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
 import { categoriesOf, inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
@@ -26,13 +27,16 @@ export default function Home({ ctx }) {
         </div>
       )}
 
+      <WaitingStack ctx={ctx} />
+
       {week && (
         <section>
           <div className="sectionhead"><h2>{UNIT[cadenceOf(org).kind].this.replace(/^./, (c) => c.toUpperCase())}</h2><span className="note">{rotationNote(cadenceOf(org))}</span></div>
           <div className="bigcard">
             <div className="kicker"><N n={week.number} dot={false} />{showCats && categoriesOf(week).length ? ` / ${categoriesOf(week).join(', ')}` : ''} / {week.values.map((v) => v.name).join(', ')}</div>
-            <h2>{week.title}</h2>
+            <h2><button type="button" className="xlink themetitle" onClick={() => openBehavior(week.id)}>{week.title}</button></h2>
             <p className="desc">{week.description}</p>
+            <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
               <button className="btn" onClick={() => goto('cadence')}>Practice it</button>
               <button className="btn ghost" onClick={() => openBehavior(week.id)}>Full {term.one}</button>
@@ -257,4 +261,33 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
   if (!w) return;
   w.document.write(html);
   w.document.close();
+}
+
+/** What is waiting on you, first on Home (R10.8): rounds you were asked to weigh in on, and proposals for you to choose. */
+function WaitingStack({ ctx }) {
+  const counts = ctx.counts ?? {};
+  const items = ctx.items ?? [];
+  const open = (id, action) => { window.__cpPending = { kind: 'item', id, action }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })); };
+  const asked = Object.entries(counts).filter(([, c]) => c.round?.asked && !c.round.mine)
+    .map(([id, c]) => ({ it: items.find((i) => i.id === id), c })).filter((x) => x.it);
+  const choose = items.filter((i) => i.owner_id === ctx.userId && i.state === 'open' && ['issue', 'goal', 'rock'].includes(i.kind)
+    && (counts[i.id]?.proposals ?? 0) > 0 && (!counts[i.id]?.round || new Date(counts[i.id].round.until).getTime() <= Date.now()));
+  if (!asked.length && !choose.length) return null;
+  return (
+    <section className="waitstack" aria-label="Waiting on you">
+      <div className="sectionhead"><h2>Waiting on you</h2></div>
+      {asked.map(({ it, c }) => (
+        <div key={`a-${it.id}`} className="waitrow">
+          <span>Weigh in on <b>{it.title}</b>{c.round.until ? ` by ${fmtDay(c.round.until)}` : ''}</span>
+          <button type="button" className="btn small" onClick={() => open(it.id, 'proposals')}>Weigh in</button>
+        </div>
+      ))}
+      {choose.map((it) => (
+        <div key={`c-${it.id}`} className="waitrow">
+          <span>{counts[it.id].proposals} {counts[it.id].proposals === 1 ? 'proposal' : 'proposals'} on <b>{it.title}</b> {counts[it.id].proposals === 1 ? 'is' : 'are'} waiting for you to choose</span>
+          <button type="button" className="btn small" onClick={() => open(it.id, 'choose')}>Choose</button>
+        </div>
+      ))}
+    </section>
+  );
 }

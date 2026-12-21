@@ -34,30 +34,18 @@ export default defineConfig(({ command }) => {
   server: { port: 5173, open: true },
   build: {
     outDir: 'dist',
-    // Hashed file names let the CDN cache assets forever; splitting the
-    // dependencies out means an app change does not re-download React or
-    // the Supabase client.
+    // Hashed file names let the CDN cache assets forever; keeping React and the
+    // Supabase client in their own files means an app change does not
+    // re-download them. Nothing else is chunked by hand: the React.lazy imports
+    // split the screens, and Rollup shares what they have in common. Hand-made
+    // groups of the portal's own modules once imported each other in a loop,
+    // which made a production build fail to start (npm run smoke checks for it).
     rollupOptions: {
       output: {
-        // Libraries apart, the portal's core (what every page needs) apart, the
-        // parts screens share apart, and each big screen in its own file: a
-        // change to one screen re-downloads only that file. Every module is
-        // named, so no screen's file pulls in another's code.
         manualChunks(id) {
           const p = id.split('\\').join('/');
           if (/node_modules\/(react|react-dom|scheduler)\//.test(p)) return 'react';
           if (p.includes('node_modules/@supabase/')) return 'supabase';
-          if (p.includes('node_modules/')) return undefined;
-          if (/\/src\/lib\/(periods|versions|filters|agenda|ties|sessionScope)\.js$/.test(p)) return 'parts';
-          if (/\/src\/(main|App)\.jsx$/.test(p) || p.includes('/src/lib/') || p.includes('/supabase/functions/_shared/')) return 'core';
-          if (/\/src\/components\/(ui|badges|badgeDetails|MilesButton)\.jsx$/.test(p)) return 'core';
-          if (/\/src\/views\/(Home|HomeBadges|PulseCheck|Profile)\.jsx$/.test(p)) return 'core';
-          if (p.includes('/src/components/') && !/\/(Miles|FilterPeriod)\.jsx$/.test(p)) return 'parts';
-          const view = p.match(/\/src\/views\/(Cadence|RecordEditor|Connection|TrophyWall|LiveSession|Details|Behavior|Rhythms|TeamPage)\.jsx$/);
-          if (view) {
-            return { Cadence: 'practice', RecordEditor: 'practice', Connection: 'recognize', TrophyWall: 'recognize', LiveSession: 'live',
-              Details: 'details', Behavior: 'behavior', Rhythms: 'rhythms', TeamPage: 'rhythms' }[view[1]];
-          }
           return undefined;
         },
         entryFileNames: 'assets/[name].[hash].js',

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Icon } from '../components/icons.jsx';
 import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
@@ -9,6 +10,7 @@ import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog, PostForm } from './Connection.jsx';
 import { GiveAward, AwardBody, AwardEmail } from './TrophyWall.jsx';
 import { RecordShell } from '../components/RecordShell.jsx';
+import { RitualThread } from '../components/BehaviorThread.jsx';
 export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
@@ -583,7 +585,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
             <button className="btn ghost small" onClick={() => setAsyncing(true)}>Run Async</button>
           </>}
           {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && <>
-            <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
+            <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>
             {!ritual.applies_to_all && (
               <button className="btn ghost small" onClick={async () => {
                 try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
@@ -623,6 +625,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
           toast={toast} onClose={() => setPracticing(false)}
           onDone={() => { setPracticing(false); listIterations(ctx.org.id, { ritualId: ritual.id }).then(setRuns).catch(() => {}); }} />
       )}
+      <RitualThread ctx={ctx} ritual={ritual} onPublished={reload} />
       {editing && (
         <RitualForm title="Edit ritual" ctx={ctx} term={ctx.term} initial={ritual} toast={toast}
           behaviors={ritual.applies_to_all ? null : ctx.behaviors} selected={(ritual.behaviors ?? []).map((b) => b.id)}
@@ -660,7 +663,7 @@ export function PlacementPage({ ctx, id }) {
         <div className="kicker">System</div>
         <div className="btnrow recordtools">
           <button className="btn small" onClick={() => setModal('run')}>Run It Here</button>
-          {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}>Edit</button>}
+          {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}><Icon name="pencil" size={14} /> Edit</button>}
           {ctx.canEdit && (
             <button className="btn ghost small danger" onClick={async () => {
               if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back();

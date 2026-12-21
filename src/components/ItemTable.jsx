@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { RowSocial } from './ListSocial.jsx';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
@@ -145,7 +146,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
   const items = ctx.items ?? [];
   const parentTitle = (i) => items.find((x) => x.id === i.parent_id)?.title ?? '';
   const title = { key: 'title', label: labels[kind].one, value: (i) => i.title, main: true,
-    show: (i) => <button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button> };
+    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></> };
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
@@ -192,7 +193,8 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
       return <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button>
         {d
           ? <button className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>
-          : !['solved', 'dropped'].includes(i.state) && <button className="rowlink raise" onClick={() => onOpen({ seed: { kind: 'decision', level: i.level ?? 'org', parent_id: i.id, theme_id: i.theme_id, title: '' } })}>+ {labels.decision.one}</button>}</>;
+          : !['solved', 'dropped'].includes(i.state) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>}
+        <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></>;
     } };
     return [
       issueTitle,

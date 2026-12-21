@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Icon } from '../components/icons.jsx';
 import {
   applySystem, savePlacementTemplate, removePlacement,
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
 } from '../lib/api.js';
-import { pad, NumList, Tag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead } from '../components/ui.jsx';
+import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead } from '../components/ui.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
@@ -13,21 +14,24 @@ import { termFor } from '../lib/term.js';
 import { categoriesOf } from '../lib/categories.js';
 import { plainText } from '../lib/format.js';
 import { fmtDay } from '../lib/dates.js';
+import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
 
 const DEFAULT_TERM = termFor(null);
 
 
 export default function Behavior({ ctx, id }) {
   const { behaviors, systems, rituals, values, categories, canEdit, reload, goto, org, term } = ctx;
-  const b = behaviors.find((x) => x.id === id);
+  const b = behaviors.find((x) => x.id === id) ?? (ctx.draftBehaviors ?? []).find((x) => x.id === id);
   const [modal, setModal] = useState(null);
   const badges = useBehaviorBadges(ctx);
 
   // Opening the behavior is reading its full description: the first fluency
   // step. The rings then refresh, so the step shows straight away.
   useEffect(() => {
-    if (!b) return;
-    markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity());
+    if (!b || b.is_draft) return;
+    // Only the first reading changes anything; later visits skip the refetch unless it is stale.
+    const had = (ctx.activity.fluencyMarks ?? []).some((m) => m.behavior_id === b.id && m.step === 'description');
+    markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity(had ? { ifStale: true } : {}));
   }, [org.id, b?.id]);
   const [recent, setRecent] = useState({ stories: [], recognitions: [], iterations: [] });
   const [showOld, setShowOld] = useState(false);
@@ -46,6 +50,7 @@ export default function Behavior({ ctx, id }) {
   }, [org.id, b?.id]);
 
   if (!b) return <div className="empty">{term.One} not found.</div>;
+  if (b.is_draft) return <DraftBehavior ctx={ctx} b={b} />;
 
   // R9: the systems that hold it, through its rituals on their agendas.
   const held = systemsHolding(ctx, b);
@@ -74,17 +79,9 @@ export default function Behavior({ ctx, id }) {
     <>
       <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`Name · ${term.One}`}
         title={<><BNum n={b.number} /> {b.title}</>}
-        pills={<>
-          {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
-          {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-          {held.length
-            ? <Tag type="system">{held.map((g) => g.system.name).join(', ')}</Tag>
-            : <Tag type="warn">No system</Tag>}
-          {held.length === 1 && <Tag type="warn">Thin support</Tag>}
-          {b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
-        </>}
+        pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
         actions={canEdit && <>
-          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}>Edit</button>
+          <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>
           <button className="btn ghost small danger" onClick={drop}>Delete</button>
         </>} />
       <p className="lede">{b.description}</p>
@@ -107,6 +104,13 @@ export default function Behavior({ ctx, id }) {
         </div>
       </div>
 
+      <BehaviorThread ctx={ctx} b={b} tags={<>
+        {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+        {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
+        <NamesTag type="system" names={held.map((g) => g.system.name)} noun="Systems" behaviorId={b.id} none={<Tag type="warn">No system</Tag>} />
+        {held.length === 1 && <Tag type="warn">Thin support</Tag>}
+        <NamesTag type="ritual" names={appliedRituals.map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
+      </>} top={<>
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
       <List title="Coaching tips" items={b.coaching_tips} />
       <List title="Teaching points" items={b.teaching_points} />
@@ -116,51 +120,7 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
-
-      <section>
-        <div className="sectionhead">
-          <h2>Rituals</h2>
-          <span className="note">
-            {canEdit ? (
-              <>
-                <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
-                {' '}
-                <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
-              </>
-            ) : `${b.rituals.length} applied`}
-          </span>
-        </div>
-        {appliedRituals.length ? appliedRituals.map((r) => {
-          const shared = sharedWith(r.id);
-          return (
-            <div key={r.id} className="placement rit">
-              <div className="ph">
-                <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}</span>
-                <span className="pmeta">{r.owner} / {r.cadence}</span>
-              </div>
-              <p className="pact">{r.description}</p>
-              <div className="tagrow">
-                {r.applies_to_all
-                  ? <Tag type="ritual">Applies to every {term.one}</Tag>
-                  : shared.length
-                    ? <Tag type="ritual">Shared with <NumList items={shared} /></Tag>
-                    : <Tag type="ritual">Used here only</Tag>}
-              </div>
-              <div className="btnrow">
-                <button className="btn small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
-                {ctx.canLead && !r.archived && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
-                {ctx.canLead && !r.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
-                {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
-              </div>
-              {canEdit && (shared.length > 0 || r.applies_to_all) && (
-                <p className="meta" style={{ marginTop: 8 }}>
-                  Editing this ritual changes it for every {term.one} that uses it.
-                </p>
-              )}
-            </div>
-          );
-        }) : <div className="empty">No rituals applied. Rituals are the repeatable practices that make this {term.one} happen without anyone remembering to do it.</div>}
-      </section>
+      </>} after={<>
 
       <section>
         <div className="sectionhead">
@@ -213,7 +173,7 @@ export default function Behavior({ ctx, id }) {
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Record a run</button>
               )}
               {canEdit && (
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', p })}>Edit</button>
+                <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', p })}><Icon name="pencil" size={14} /> Edit</button>
               )}
               {canEdit && (
                 <button className="btn ghost small" onClick={async () => {
@@ -226,6 +186,52 @@ export default function Behavior({ ctx, id }) {
         )) : <div className="empty">No older placements.</div>)}
       </section>
 
+      <section>
+        <div className="sectionhead">
+          <h2>Rituals</h2>
+          <span className="note">
+            {canEdit ? (
+              <>
+                <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
+                {' '}
+                <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
+              </>
+            ) : `${b.rituals.length} applied`}
+          </span>
+        </div>
+        {appliedRituals.length ? appliedRituals.map((r) => {
+          const shared = sharedWith(r.id);
+          return (
+            <div key={r.id} className="placement rit">
+              <div className="ph">
+                <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}</span>
+                <span className="pmeta">{r.owner} / {r.cadence}</span>
+              </div>
+              <p className="pact">{r.description}</p>
+              <div className="tagrow">
+                {r.applies_to_all
+                  ? <Tag type="ritual">Applies to every {term.one}</Tag>
+                  : shared.length
+                    ? <Tag type="ritual">Shared with <NumList items={shared} /></Tag>
+                    : <Tag type="ritual">Used here only</Tag>}
+              </div>
+              <div className="btnrow">
+                <button className="btn small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
+                {ctx.canLead && !r.archived && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
+                {ctx.canLead && !r.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
+                {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
+              </div>
+              {canEdit && (shared.length > 0 || r.applies_to_all) && (
+                <p className="meta" style={{ marginTop: 8 }}>
+                  Editing this ritual changes it for every {term.one} that uses it.
+                </p>
+              )}
+            </div>
+          );
+        }) : <div className="empty">No rituals applied. Rituals are the repeatable practices that make this {term.one} happen without anyone remembering to do it.</div>}
+      </section>
+
+      </>} recent={
       <section>
         <div className="sectionhead">
           <h2>Recent</h2>
@@ -253,6 +259,7 @@ export default function Behavior({ ctx, id }) {
           ]}
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
       </section>
+      } />
 
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (

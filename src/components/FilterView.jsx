@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { BNum, useToast } from './ui.jsx';
+import { BNum, Tag, useToast } from './ui.jsx';
+import { categoriesOf } from '../lib/categories.js';
 import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
@@ -78,15 +79,15 @@ function AboutItem({ ctx, it }) {
   const labels = labelsFor(ctx.org);
   const id = it?.about_item_id ?? it?.about_measure_id ?? it?.about_theme_id;
   const item = aboutOfRun(ctx, it);
-  if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Run from an item: Decide Async on an issue, or Ask for input on anything else."}</p>;
+  if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Start one from a record: Ask for proposals."}</p>;
   return (
     <div className="aboutitem">
       <div className="meta">{labels[item.kind]?.one ?? 'Item'} · {personName(ctx, item.owner_id) || 'No owner'}{item.kind === 'issue' ? ' decides' : ' owns it'}{isOpen(item) ? '' : ' · closed'}</div>
       <h3>{item.title}</h3>
       {item.body ? <Rich text={item.body} /> : <p className="quiet">No description yet.</p>}
-      {it.about_item_id && (
+      {id && (
         <div className="btnrow" style={{ marginTop: 8 }}>
-          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } }))}>Open it</button>
+          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', id, action: 'proposals' } }))}>Open its proposals</button>
         </div>
       )}
     </div>
@@ -157,6 +158,12 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
         </select>
       </div>
       <h3><BNum n={b.number} /> {b.title}</h3>
+      {/* Its values and 6C, and what it means, always in view while it is practiced. */}
+      <div className="tagrow" style={{ margin: '6px 0' }}>
+        {(b.values ?? []).map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+        {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
+      </div>
+      {b.description && <p className="bweekdesc">{b.description}</p>}
       {b.quick_tip && <div className="rulebox"><div className="lbl">Try this</div><div className="val">{b.quick_tip}</div></div>}
       {b.hard_rule && <div className="rulebox"><div className="lbl">The rule that makes it real</div><div className="val">{b.hard_rule}</div></div>}
       {b.questions?.[0] && <p className="bigq">{b.questions[0]}</p>}
@@ -165,7 +172,6 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
       </button>
       {full && (
         <div className="bfull">
-          {b.description && <p>{b.description}</p>}
           {[['Coaching tips', b.coaching_tips], ['Teaching points', b.teaching_points], ['Questions for discussion', b.questions]]
             .filter(([, xs]) => (xs ?? []).length).map(([t, xs]) => (
               <div key={t}><div className="partlabel">{t}</div><ul>{xs.map((x, i) => <li key={i}>{x}</li>)}</ul></div>

@@ -1608,3 +1608,247 @@ body.in-session .milespanel{top:0;z-index:53}
 .tag.tg-theme,.tag.tg-rock,.tag.tg-measure{color:var(--t-system);border-color:var(--t-system)}
 .tag.tg-team{color:var(--t-ritual);border-color:var(--t-ritual)}
 .teamcard > .tag{align-self:flex-start}
+
+/* R10.7 Threads: social bar, action bar and the Activity feed */
+.threadtop{margin:2px 0 14px}
+.threadsocial{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-family:"Archivo";font-size:13px;color:var(--muted);padding:2px 0 8px}
+.threadlink{background:none;border:0;padding:2px 0;font:inherit;color:inherit;display:inline-flex;align-items:center;gap:6px}
+button.threadlink{cursor:pointer}
+button.threadlink:hover{color:var(--ink);text-decoration:underline}
+.threadwhowrap{position:relative}
+.threadwho{position:absolute;z-index:6;left:0;top:100%;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:8px 12px;font-size:13px;line-height:1.6;color:var(--ink-soft)}
+.threadrx{display:inline-flex}
+.threadrx i{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid var(--card);margin-left:-5px}
+.threadrx i:first-child{margin-left:0}
+.threadactbar{display:flex;gap:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0;flex-wrap:wrap}
+.threadact{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;border-radius:4px;padding:9px 10px;font-family:"Archivo";font-size:13.5px;font-weight:600;color:var(--ink-soft);cursor:pointer}
+.threadact:hover{background:var(--paper);color:var(--ink)}
+.threadact[aria-pressed="true"]{color:var(--accent)}
+.threadrw{position:relative;display:inline-flex}
+.threadactbar .threadrw{flex:1 1 0}
+.threadactbar .threadrw>.threadact{flex:1 1 auto}
+.threadpick{display:none;position:absolute;bottom:calc(100% - 2px);left:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:4px;gap:2px}
+.threadrw:hover .threadpick,.threadrw:focus-within .threadpick{display:flex}
+.threadpick button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:0;cursor:pointer;color:#fff}
+.threadpick button:hover{transform:scale(1.12)}
+.threadib{height:30px;display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;font-family:"Archivo";font-size:12.5px}
+.threadib:hover{background:var(--paper);color:var(--ink)}
+.threadib[aria-pressed="true"]{color:var(--accent)}
+.threadactivity{margin-top:26px}
+.threadhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.threadhead .recaphead{margin:0;font-size:19px}
+.threadhead .field.inline{margin-left:auto}
+.threadc{display:flex;gap:10px;padding:8px 0}
+.threadc.compose{margin:6px 0 16px}
+.threadc.nested{padding:6px 0 0}
+.threadcbox{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px 4px}
+.threadc.nested .threadcbox{background:var(--paper)}
+.threadcbox textarea,.threadcompose textarea{width:100%;margin:6px 0}
+.threadcompose{flex:1;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:6px 10px 6px}
+.threadcompose:focus-within{border-color:var(--accent)}
+.threadcompose textarea{border:0;background:transparent;resize:none;margin:0;padding:6px 2px}
+.threadcompose textarea:focus-visible{outline:0}
+.threadcompose .btnrow{align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+.threadrow{display:flex;align-items:center;gap:2px;flex-wrap:wrap;margin-top:4px}
+.threadcount{margin-left:auto;font-family:"Archivo";font-size:12.5px;color:var(--muted)}
+.threadreply{border-top:1px solid var(--line);padding-top:8px;margin:4px 0}
+.threadfeed{position:relative}
+.threadev{padding:5px 0 5px 4px;line-height:1.45}
+.threadmode{padding:2px 0 4px}
+.threadprops{margin-top:22px}
+.threaddecided{border:1px solid var(--ok);border-radius:6px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
+.threadprop{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.threadprop.not_chosen,.threadprop.withdrawn{opacity:.7}
+.threadprop.chosen{background:color-mix(in srgb,var(--ok) 6%,transparent)}
+.threadvotes{display:flex;flex-direction:column;gap:6px;flex:0 0 56px}
+.threadvote{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:60px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink-soft);font-family:"Archivo";font-size:11px;font-weight:600;cursor:pointer}
+.threadvote b{font-size:16px;color:var(--ink);line-height:1.1}
+.threadvote:hover:not(:disabled){border-color:var(--accent)}
+.threadvote:disabled{cursor:default}
+.threadvote[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
+.threadvote.concern[aria-pressed="true"]{border-color:var(--flag);color:var(--flag)}
+.threadpropbody{flex:1;min-width:0}
+.threadpropmeta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.threadsplit{display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--line);margin:9px 0 4px;max-width:240px}
+.threadsplit i{background:var(--ok)}
+.threadsplit s{background:var(--flag)}
+.threadchoose{border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:10px 12px;margin-top:8px}
+.threadchoose textarea{width:100%;margin:4px 0 8px}
+.threadround{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-family:"Archivo";font-size:13.5px;color:var(--ink-soft);margin:6px 0 10px}
+.threadround b{color:var(--ink)}
+.threadavatars{display:inline-flex;gap:3px}
+.threadavatars .out{opacity:.35}
+.threadmenuwrap{position:relative;display:inline-flex}
+.threadmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:30;min-width:280px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px}
+.threadmenu .meta{padding:4px 8px}
+.threadmenu button{text-align:left;background:none;border:0;border-radius:4px;padding:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.threadmenu button:hover{background:var(--paper)}
+.threadseen{max-width:100%;padding:5px 8px;font-size:13px}
+.threadprop .typetag{margin-left:6px}
+.behaviorbanner{border:1px solid var(--line);border-left:4px solid var(--gold,#A87A16);border-radius:6px;padding:12px 14px;margin:10px 0;background:var(--paper)}
+.behaviorbanner h4{margin:0 0 4px}
+.behaviorbanner .btnrow{margin-top:8px}
+.rowcounts{display:inline-flex;gap:6px;flex-wrap:wrap}
+.rowcount{background:none;border:0;padding:2px 6px;border-radius:10px;font:inherit;font-size:12.5px;color:var(--ink-soft);cursor:pointer}
+.rowcount:hover{background:var(--paper)}
+.rowcount.hot{color:var(--gold-ink,#7A5A0C);background:rgba(168,122,22,.12)}
+.newdot{width:8px;height:8px;border-radius:50%;background:#C2412F;flex:none}
+.rowquick{display:none;gap:4px}
+.itemrow:hover .rowquick,.itemrow:focus-within .rowquick{display:inline-flex}
+.rowquick button:not(.rowqb){background:none;border:1px solid var(--line);border-radius:10px;padding:1px 8px;font:inherit;font-size:12px;cursor:pointer}
+.rowmore{display:flex;flex-direction:column;gap:2px;flex-basis:100%;font-size:13px;color:var(--ink-soft);padding:2px 0 4px}
+.waitingbanner{border:1px solid #A87A16;background:rgba(168,122,22,.12);border-radius:6px;padding:8px 12px;margin:8px 0;font-size:14px}
+.itemrow:has(.rowmore){flex-wrap:wrap}
+.fcard:hover .rowquick,.fcard:focus-within .rowquick{display:inline-flex}
+.fcardsocial{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.inboxpop{width:min(380px,92vw);right:0;padding:8px}
+.inboxhead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 2px 8px}
+.inboxlist{display:flex;flex-direction:column;max-height:60vh;overflow:auto}
+.inboxrow{text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 6px;font:inherit;display:flex;flex-direction:column;gap:2px;cursor:pointer}
+.inboxrow:hover{background:var(--paper)}
+.inboxrow.unread{border-left:3px solid #C2412F;padding-left:8px}
+.inboxtext{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.inboxempty{padding:10px 6px}
+
+/* R10.7: the item page and the two-column record layout */
+.itempage{position:fixed;right:0;bottom:0;z-index:30;overflow:auto;background:var(--paper);padding:34px 40px 72px}
+.itempagein{max-width:1240px}
+.threadcols{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;margin-top:14px}
+.threadmain{flex:999 1 460px;min-width:0}
+.threadside{flex:1 1 250px;display:flex;flex-direction:column;gap:14px;min-width:0;max-width:340px}
+.threadbox{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.threadbox .recaphead{margin:0 0 8px;font-size:15px}
+.threadbox .shellrels{margin-top:4px}
+.threadkv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:6px 8px;align-items:center;font-size:14px}
+.threadval{background:none;border:0;border-radius:4px;padding:3px 5px;margin-left:-5px;text-align:left;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.threadval:hover:not(:disabled){background:var(--paper)}.threadval:disabled{cursor:default}
+.threadkv .field{padding:4px 6px;font-size:14px}
+.threadsolved{border:1px solid var(--ok);border-radius:8px;background:var(--card);padding:12px 14px;margin-bottom:16px;display:flex;flex-direction:column;gap:5px}
+.threadsolved>b{color:var(--ok);font-family:"Archivo";font-size:13px}
+.threaddesc{font-size:17px;margin:0 0 18px}
+.threadedit{margin-bottom:18px}
+.threadsend{right:auto;left:0;min-width:160px}.threadsend a.mi{text-decoration:none}
+.threadtools{display:flex;align-items:center;gap:2px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:4px}
+.threadtools .threadpost{margin-left:auto}
+.threadtag{left:0;right:auto;top:calc(100% + 4px);max-height:260px;overflow:auto;min-width:280px}
+.threadchip{display:inline-flex;align-items:center;gap:5px;font-family:"Archivo";font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 4px 2px 9px}
+.threadchip button{border:0;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 4px}
+.threadmode{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media (max-width:760px){.itempage{padding:20px 16px 60px;left:0!important}.threadside{max-width:none}}
+.rowcount{display:inline-flex;align-items:center;gap:4px}
+.rowqb{display:inline-grid;place-items:center;width:28px;height:26px;padding:0;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);cursor:pointer}
+.rowqb:hover{background:var(--paper);color:var(--ink)}.rowqb[aria-pressed="true"]{color:var(--accent)}
+.goldbanner{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:10px 0 14px;padding:10px 14px;border:1px solid var(--gold-bright,#C9A227);border-radius:8px;background:rgba(168,122,22,.12)}
+.rowsocial{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
+tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
+.rowsocial .rowmore{flex-basis:100%}
+.threadmilesx{margin:0 0 8px}
+
+/* R10.7 design pass: cards, icons and the Activity timeline rail. */
+.threadact .ic,.threadib .ic,.threadlink .ic{flex:0 0 auto}
+.threadib{min-width:30px;justify-content:center}
+.threadprops{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0;margin-top:0;overflow:visible}
+.threadboxhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px}
+.threadboxhead .recaphead{margin:0;font-size:19px}
+.threadboxic{color:var(--accent);display:inline-flex}
+.threadboxnote{margin-left:auto}
+.threadprops .threadround{border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
+.threadprops .threadprop{padding:14px}
+.threadprops .threaddecided{margin:10px 14px}
+.threadprops>.xlink{margin:10px 14px;display:inline-block}
+.threadwrite{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin:0;border-top:1px solid var(--line)}
+.threadvotes{flex:0 0 56px}
+.threadvote{width:56px;height:60px;font-size:11px;font-weight:600}
+.threadvote b{font-size:17px}
+.threadfeed::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.threadev{position:relative;display:flex;gap:10px;align-items:flex-start;padding:7px 0 7px 4px}
+.threadev .histline{min-width:0;font-family:"Archivo";font-size:12.5px}
+.evic{position:relative;z-index:1;width:24px;height:24px;flex:0 0 24px;border-radius:50%;background:var(--paper);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-soft);margin-top:-3px}
+.threadc>.avatar,.threadc>span:first-child{position:relative;z-index:1}
+.threadside>*{margin-top:0;margin-bottom:0}
+.threadkv>.meta{font-family:"Archivo";font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.threadchoose .decidesum{background:var(--card);margin:6px 0 4px}
+.threadchoose .closeoptions .checkoption:first-child{margin-top:6px}
+/* R10.8: the same social row everywhere; actions show on hover, always on touch screens. */
+.hasquick:hover .rowquick,.hasquick:focus-within .rowquick,.showquick .rowquick,.themecard:hover .rowquick,.bigcard:hover .rowquick,.card:hover .rowquick{display:inline-flex}
+.fcardsocial.hasquick{min-height:28px}
+.rowsocial.hasquick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.xlink.themetitle{font:inherit;color:inherit;text-decoration:none;text-align:left}
+.xlink.themetitle:hover{text-decoration:underline}
+@media (hover:none){.rowquick{display:inline-flex}}
+.milesask{display:flex;gap:6px;margin:6px 0 8px}
+.milesask .field{flex:1;min-width:0}
+.milessuggest{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.milessuggest .pill{text-align:left;white-space:normal}
+.milesanswer{border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:14px}
+.milesanswer .btnrow{margin-top:8px;flex-wrap:wrap}
+.shellmiles .recaphead .milesmini{vertical-align:-4px;margin-right:4px}
+.threadroundq{flex-basis:100%;font-size:14px;color:var(--ink);padding:2px 0 4px}
+.threadroundready{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(168,122,22,.12);border-radius:6px;padding:6px 10px;margin:2px 0 4px}
+.pulsecard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:8px;background:var(--card);padding:10px 14px;margin:0 0 14px;font-family:"Archivo";font-size:14px}
+.waitstack{display:flex;flex-direction:column;gap:8px;margin:0 0 18px}
+.waitstack .waitrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 14px;font-family:"Archivo";font-size:14px}
+.jumpscrim{place-items:start center;padding-top:12vh}
+.jump{width:min(560px,100%);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:10px}
+.jump .field{width:100%;font-size:16px}
+.jumplist{list-style:none;margin:8px 0 0;padding:0;max-height:50vh;overflow-y:auto}
+.jumplist button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:8px 10px;font:inherit;color:var(--ink);cursor:pointer}
+.jumplist li[aria-selected="true"] button{background:var(--paper)}
+.jumplist .kindword{min-width:84px;font-family:"Archivo";font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.jumpfoot{margin:8px 4px 0}
+.railjump{display:flex;align-items:center;gap:6px;white-space:nowrap;width:calc(100% - 16px);margin:14px 8px 0;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--muted);font-family:"Archivo";font-size:13px;cursor:pointer}
+.railjump:hover{color:var(--ink);background:var(--paper)}
+.railjump kbd{margin-left:auto;font-size:10px;white-space:nowrap;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+nav.crumbs{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;font-family:"Archivo";font-size:12.5px;color:var(--muted);margin:0;padding:0;overflow:visible}
+nav.crumbs .itemmarker{font-size:11.5px}
+.crumbs button{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.crumbs button:hover{color:var(--ink);text-decoration:underline}
+.threadempty{border:1px dashed var(--line);border-radius:8px;padding:10px 14px;margin:18px 0 0;font-size:14px;color:var(--ink-soft)}
+/* Phones (R10.8): the side boxes fall below; a record's actions ride a bar at the bottom of the screen. */
+@media (max-width:760px){
+  .itempage .threadactbar,.recordshell .threadactbar{position:sticky;bottom:0;z-index:5;background:var(--card);margin:0 -16px;padding:6px 10px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.12);flex-wrap:nowrap;overflow-x:auto}
+  .threadactbar .threadact{white-space:nowrap}
+  .threadside{order:2}
+  .railjump{display:none}
+  .crumbs{font-size:12px}
+}
+.undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}
+/* Row size (compact / expanded). Compact hides the social parts until you point at the title column; expanded shows the counts and icons, then the latest proposal and comment, one line each, across the whole row. */
+.rv-compact .rowsocial .rowcounts,.rv-compact .rowsocial .rowquick,.rv-compact .rowmore,.rv-compact .itemrow .rowcounts,.rv-compact .itemrow .rowquick{display:none}
+.rv-compact td:hover .rowcounts,.rv-compact td:focus-within .rowcounts,.rv-compact .itemrow:hover .rowcounts,.rv-compact .itemrow:focus-within .rowcounts,.rv-compact .fcard:hover .rowcounts{display:inline-flex}
+.rv-compact td:hover .rowquick,.rv-compact td:focus-within .rowquick,.rv-compact .itemrow:hover .rowquick,.rv-compact .itemrow:focus-within .rowquick,.rv-compact .fcard:hover .rowquick{display:inline-flex}
+.rv-compact td:hover .rowmore,.rv-compact .itemrow:hover .rowmore,.rv-compact .fcard:hover .rowmore{display:flex}
+.rv-expanded .rowquick{display:inline-flex}
+.rowmore>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rowmore .xlink{align-self:flex-start}
+.rv-expanded tr:has(.rowmore){position:relative}
+.rv-expanded tr:has(.rowmore)>td{padding-bottom:calc(var(--rm-lines,2) * 19px + 10px)}
+.rv-expanded td .rowmore{position:absolute;left:10px;right:10px;bottom:6px;padding:0}
+/* Name cards: compact keeps the title, badge and practice chips; social parts and pills show when you point at the card. */
+.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:none}
+.rv-compact .fcard:hover .fcardsocial,.rv-compact .fcard:focus-within .fcardsocial,.rv-compact .fcard:hover>.tagrow,.rv-compact .fcard:focus-within>.tagrow{display:flex}
+@media (hover:none){.rv-compact .rowsocial .rowcounts,.rv-compact .itemrow .rowcounts{display:inline-flex}.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:flex}}
+/* Desktop: the side boxes stay at the side, with room for them. */
+@media (min-width:900px){
+  .threadcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex-wrap:nowrap}
+  .threadside{max-width:none}
+  .view.wide{max-width:1240px}
+}
+/* Page titles a size smaller, with the subtitle beside them. */
+.pagetitle{font-size:30px;display:inline-block;margin-right:14px;vertical-align:baseline}
+.pagetitle+.lede{display:inline;font-size:16.5px;margin:0}
+.pagetitle+.lede+*{margin-top:14px}
+.threadcompose{position:relative}
+.threadmention{left:0;right:auto;top:auto;min-width:240px;max-width:320px}
+/* Record pages with a side column use the full page width, like an open item. */
+.view.wide .record.recordshell{max-width:none}
+/* Miles open: the page is narrower, so two-column layouts stack until there is room. */
+.shell.with-miles .weekwrap{grid-template-columns:1fr}
+@media (max-width:1500px){.shell.with-miles .threadcols{display:flex;flex-wrap:wrap}.shell.with-miles .threadside{max-width:none}}
+.tabs .tabsright{margin-left:auto;display:inline-flex;align-items:center}
+.seenlist{left:0;right:auto;top:calc(100% + 4px);min-width:300px;max-width:420px;max-height:360px;overflow:auto;z-index:25}
+.seenlist .mi{display:block;text-align:left;white-space:normal}
+.seenlist .seenlinet{display:block;font-size:13px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The home page's behavior always shows its social parts, as an expanded Name card does. */
+.rv-compact .alwayssocial .rowcounts,.rv-compact .alwayssocial .rowquick,.alwayssocial .rowquick{display:inline-flex}
+.rv-compact .alwayssocial .rowmore{display:flex}

@@ -52,7 +52,7 @@ export function liveBlocksFor(ctx, { system = null, ritual = null }) {
  * Start a live session and open it: a system or one ritual, for a rhythm's
  * date, for a team, or on its own (then only whoever is invited sees it).
  */
-export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null }) {
+export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null }) {
   const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => (min && ritual ? { ...b, min } : b));
   if (here) {
     // Run It Here: the same screen, run in this browser; saved at the first change.
@@ -62,14 +62,14 @@ export async function goLive(ctx, { system = null, ritual = null, rhythm = null,
       scheduled_for: rhythm ? date : null, team_id: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
       parent_id: parentId, live_here: true, status: 'live', is_draft: false, held_at: now, started_at: now, block_started_at: now,
       recorded_by: ctx.userId, run_by: ctx.userId, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null,
-      behavior_ids: liveCredit(ctx, blocks), notes: ''
+      behavior_ids: behaviorIds ?? liveCredit(ctx, blocks), notes: ''
     } });
     return null;
   }
   const row = await startLive(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
     scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-    blocks, behaviorIds: liveCredit(ctx, blocks), here, parentId
+    blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), here, parentId
   });
   ctx.openLive(row.id);
   return row;
@@ -380,7 +380,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   }
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
 
-  const title = about ? `${about.kind === 'issue' ? 'Decide Async' : 'Input'}: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
+  const title = about ? `Proposals: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
   return (
     <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
       <div className="livebar">

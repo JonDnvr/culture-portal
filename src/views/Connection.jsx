@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ListSocial, RowViewSwitch } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
   updateStory, updateRecognition, listTeamEmails
@@ -51,7 +52,8 @@ export default function Connection({ ctx }) {
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'recognition'} onClick={() => setTab('recognition')}>Recognition</button>
         <button className="tab" aria-pressed={tab === 'stories'} onClick={() => setTab('stories')}>Stories</button>
-        <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>What's Good</button>
+        <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>Seen in Action</button>
+        <span className="tabsright"><RowViewSwitch /></span>
       </div>
       {tab === 'recognition' && <Recognition ctx={ctx} />}
       {tab === 'stories' && <Stories ctx={ctx} />}
@@ -129,6 +131,7 @@ export function Stories({ ctx }) {
                 {s.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
+              <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
@@ -280,6 +283,7 @@ function Recognition({ ctx }) {
                 {r.archived && <Tag type="warn">Archived</Tag>}
                 {p.more && <Tag type="live">More to read</Tag>}
               </div>
+              <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
@@ -681,7 +685,7 @@ function WhatsGood({ ctx }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>What's Good</h2>
+        <h2>Seen in Action</h2>
         <span className="note">Every recognition, story and Value award that has been recorded</span>
       </div>
       <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
@@ -717,6 +721,7 @@ function WhatsGood({ ctx }) {
                   {(x.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}
                 </div>
                 {p.text && <p className="quiet" style={{ margin: '6px 0 0' }}>{p.text}</p>}
+                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind={x.kind} id={x.id} title={x.title ?? ''} extra={{ behaviorId: x.row?.behavior_id, body: x.row?.body }} /></div>
                 {(x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments ?? []).length > 0 && (
                   <Attachments files={x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments} compact />
                 )}

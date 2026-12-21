@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmDelete, N, Empty, CheckOption, showToast } from './ui.jsx';
+import { Icon } from './icons.jsx';
+import { Modal, confirmDelete, N, Empty, CheckOption, showToast, BackLink, Tag, Crumbs } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
+import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, listItemEvents, undoEmailChange, listMilesEvents } from '../lib/api.js';
-import { useSharedRecord, RecordParts, Ties } from './RecordShell.jsx';
+import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
+import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
+import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
+import { Proposals } from './Proposals.jsx';
+import { RoundMenu } from './Round.jsx';
+import { RowSocial, markSeen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
+import { categoriesOf } from '../lib/categories.js';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -27,11 +34,7 @@ export const quarterLabel = (d) => {
   return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
 };
 
-/** Everyone who can own something, by name. */
-export function ownerChoices(ctx) {
-  return [...(ctx.people ?? [])].filter((p) => p.in_org !== false && p.user_id)
-    .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
-}
+export { ownerChoices };
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
@@ -90,6 +93,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
           </div>
         );
       })()}
+      <RowSocial ctx={ctx} item={item} />
       <div className="rowactions">{children}{onState
         ? <button className="chipbtn" onClick={() => onState(item)} title="Open in its list"><StateChip item={item} /></button>
         : <StateChip item={item} />}</div>
@@ -114,18 +118,15 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   }));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [events, setEvents] = useState(null);
   // The parts every record shares: ties, related, comments, Ask Miles (R10.6).
   const [shared, reloadShared] = useSharedRecord('item', item?.id);
+  useEffect(() => { if (item?.id) markSeen(item.id); }, [item?.id]);
   // Going somewhere from the dialog (a tie, a related record, Miles) closes it first.
   const away = { ...ctx, openTied: (t) => { onClose(); ctx.openTied?.(t); }, openRecord: (k, id) => { onClose(); ctx.openRecord(k, id); },
     openMilesAsk: ctx.openMilesAsk && ((q) => { onClose(); ctx.openMilesAsk(q); }) };
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   const L = labels[f.kind];
 
-  const loadEvents = () => { if (!isNew) listItemEvents(item.id).then(setEvents).catch(() => setEvents([])); };
-  useEffect(loadEvents, []);
-  const [histOpen, setHistOpen] = useState(false);
 
   const themes = (strategy?.themes ?? []).filter((t) => t.active);
   const initiatives = (strategy?.initiatives ?? []).filter((i) => i.active);
@@ -141,7 +142,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     ...cur, ...Object.fromEntries(ITEM_KEYS.filter((k) => x?.[k] !== undefined && x?.[k] !== null && x?.[k] !== '').map((k) => [k, x[k]])), source: 'coach'
   })));
 
-  const save = async () => {
+  const save = async (opts = null) => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
     if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
@@ -156,7 +157,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       if (item && !(await askIssueClose(ctx, item, f.state))) { setBusy(false); return; }
       const saved = await saveItem(ctx.org.id, row);
       onSaved?.(saved);
-      onClose();
+      if (opts?.after) { setBusy(false); opts.after(); reloadShared(); } else onClose();
     } catch (e) { setErr(e.message); setBusy(false); }
   };
 
@@ -190,25 +191,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       head={kindTabs} onClose={onClose} onSaved={() => { ctx.refreshItems?.(); onSaved?.(null); }} />;
   }
 
-  return (
-    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
-      footer={<>
-        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
-        {!isNew && !item.archived && isOpen(item) && item.kind !== 'measure' && (
-          <button className="btn ghost" title={item.kind === 'issue' ? 'Ask people for written input; the owner then decides' : 'Ask people for written input'}
-            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-            {item.kind === 'issue' ? 'Decide Async' : 'Ask for input'}
-          </button>
-        )}
-        {!isNew && (item.archived
-          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
-          : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
-        <FootErr err={err} />
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-      </>}>
-      {kindTabs}
-
+  const formBody = (
+    <>
       <div className="createdline meta">
         {isNew
           ? <>Created by you, today{f.source_iteration_id ? ', from this session' : ''}.</>
@@ -368,32 +352,222 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <RichTextArea value={f.body ?? ''} onChange={(v) => setF((x) => ({ ...x, body: v }))} rows={4}
         placeholder={f.kind === 'issue' ? "Detailed description, ideal outcome, impact it's having (time, money, relationships, morale), background info, what's been tried, solutions considering, obstacles, how to evaluate options." : ''} />
       {f.kind === 'decision' && <p className="meta">Say why, and the options set aside.</p>}
+    </>
+  );
+
+  if (!isNew) {
+    return <ItemPage ctx={ctx} away={away} item={item} f={f} setF={setF} shared={shared} reloadShared={reloadShared} labels={labels} L={L}
+      onClose={onClose} onSaved={onSaved} save={save} busy={busy} err={err} archive={archive} remove={remove} formBody={formBody} items={items} />;
+  }
+
+  return (
+    <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
+      footer={<>
+        {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
+        {!isNew && shared?.round && (
+          <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
+            onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
+        )}
+        {!isNew && !shared?.round && !item.archived && isOpen(item) && ['issue', 'goal', 'rock'].includes(item.kind) && (
+          <button className="btn ghost" title="Ask people to propose, support or comment by a date; the owner then chooses"
+            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+            Ask for proposals
+          </button>
+        )}
+        {!isNew && (item.archived
+          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
+          : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
+        <FootErr err={err} />
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </>}>
+      {kindTabs}
+
+      {formBody}
 
       {!isNew && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && shared && <Ties ctx={away} rec={shared} />}
-      {!isNew && shared && (
-        <RecordParts ctx={away} rec={shared} reload={reloadShared} history={
-          <>
-            {events?.length > 0 && (() => {
-              // The latest change shows; the rest open on request.
-              const newest = [...events].sort((a, b) => String(b.at).localeCompare(String(a.at)));
-              return (
-                <div className="history">
-                  <div className="fl">History</div>
-                  {(histOpen ? newest : newest.slice(0, 1)).map((e) => <HistoryLine key={e.id} ctx={ctx} e={e} onUndone={() => { loadEvents(); onSaved?.(); }} onGone={() => { onSaved?.(null); onClose(); }} />)}
-                  {newest.length > 1 && (
-                    <button type="button" className="xlink" aria-expanded={histOpen} onClick={() => setHistOpen(!histOpen)}>
-                      {histOpen ? 'Show only the latest ▴' : `Show ${newest.length - 1} earlier ${newest.length === 2 ? 'change' : 'changes'} ▾`}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-          </>} />
-      )}
+      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
+      {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} onChosen={() => { onSaved?.(); onClose(); }} />}
     </Modal>
+  );
+}
+
+const KIND_WHERE = { issue: 'Issues', commitment: 'Commitments', rock: 'Rocks', goal: 'Goals', decision: 'Decisions' };
+const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };
+
+/**
+ * An item as a full page (R10.7): the title, who is talking about it and the
+ * actions on top; the description, Proposals and Activity on the left; Details,
+ * Miles, Related and who is following on the right. New items still open in the
+ * dialog.
+ */
+function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, onClose, onSaved, save, busy, err, archive, remove, formBody, items }) {
+  // The item has its own address while open (R10.8); closing puts the page's address back.
+  useEffect(() => {
+    if (!item?.id) return undefined;
+    window.__cpItemId = item.id; window.dispatchEvent(new Event('cp-path'));
+    return () => { if (window.__cpItemId === item.id) window.__cpItemId = null; window.dispatchEvent(new Event('cp-path')); };
+  }, [item?.id]);
+  const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [ed, setEd] = useState(null);
+  const [box, setBox] = useState(null);
+  // Sits over the content area only, so the top bar and the menu stay.
+  useEffect(() => {
+    const fit = () => { const r = document.querySelector('main')?.getBoundingClientRect(); setBox(r ? { left: r.left, top: r.top } : { left: 0, top: 56 }); };
+    fit(); window.addEventListener('resize', fit);
+    const key = (e) => { if (e.key === 'Escape' && !editing) onClose(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('resize', fit); window.removeEventListener('keydown', key); };
+  }, [editing]);
+  const link = `${window.location.origin}/?open=item:${item.id}`;
+  const me = (ctx.people ?? []).find((p) => p.user_id === ctx.userId);
+  const team = f.level === 'team' ? (ctx.teams ?? []).find((t) => t.id === f.team_id)?.name : null;
+  const open = isOpen(f);
+  const kids = (ctx.items ?? []).filter((x) => x.parent_id === item.id);
+  const decision = kids.find((x) => x.kind === 'decision');
+  const follow = kids.find((x) => x.kind === 'commitment' && x.source === 'person');
+  const parent = (ctx.items ?? []).find((x) => x.id === f.parent_id);
+  const openThat = (id) => { onClose(); window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })); };
+
+  const persist = async (patch) => {
+    setEd(null);
+    try {
+      if (patch.state === 'done' && f.kind === 'commitment' && f.state !== 'done') { if (await askDone({ ...item, ...f })) { setF((x) => ({ ...x, state: 'done' })); onSaved?.(); reloadShared(); } return; }
+      if (patch.state && !(await askIssueClose(ctx, item, patch.state))) return;
+      const saved = await saveItem(ctx.org.id, { id: item.id, ...patch });
+      setF((x) => ({ ...x, ...patch }));
+      onSaved?.(saved);
+      reloadShared();
+    } catch (e) { showToast(e.message); }
+  };
+  const row = (key, label, view, control) => (
+    <React.Fragment key={key}>
+      <span className="meta">{label}</span>
+      {ed === key && control
+        ? <span onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setEd(null); }}>{control}</span>
+        : <button type="button" className="threadval" onClick={() => control && setEd(key)} disabled={!control}>{view}</button>}
+    </React.Fragment>
+  );
+  const sel = (id, value, opts, onPick) => (
+    <select id={id} autoFocus className="field" value={value ?? ''} onChange={(e) => onPick(e.target.value)}>{opts}</select>
+  );
+  const rows = [
+    f.kind !== 'decision' && row('state', 'Status', <StateChip item={f} />,
+      sel('d-state', f.state, (STATES[f.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ state: v }))),
+    row('owner', f.kind === 'issue' ? 'Owns solving' : f.kind === 'decision' ? 'Decided by' : 'Owner', personName(ctx, f.owner_id) || 'Nobody',
+      <OwnerSelect ctx={ctx} id="d-owner" value={f.owner_id} onChange={(v) => persist({ owner_id: v })} />),
+    f.kind === 'issue' && row('type', 'Type', ISSUE_TYPE[f.issue_type ?? 'blocker'],
+      sel('d-type', f.issue_type ?? 'blocker', Object.entries(ISSUE_TYPE).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ issue_type: v }))),
+    f.kind === 'issue' && row('prio', 'Priority', f.priority ? { 1: 'High', 2: 'Medium', 3: 'Low' }[f.priority] : 'Not set',
+      sel('d-prio', f.priority ?? '', [<option key="" value="">Not set</option>, <option key="1" value="1">High</option>, <option key="2" value="2">Medium</option>, <option key="3" value="3">Low</option>], (v) => persist({ priority: v ? Number(v) : null }))),
+    ['commitment', 'rock'].includes(f.kind) && row('due', f.kind === 'rock' ? 'Due' : 'By when', f.due_on ? fmtDay(f.due_on) : 'No date',
+      <input id="d-due" autoFocus type="date" className="field" defaultValue={f.due_on ?? ''} onChange={(e) => e.target.value && persist({ due_on: e.target.value })} />),
+    row('level', 'Who sees it', (LEVELS.find(([v]) => v === f.level)?.[1] ?? f.level) + (team ? `: ${team}` : ''),
+      sel('d-level', f.level, LEVELS.filter(([v]) => v !== 'private' || f.level === 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId)).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ level: v }))),
+    parent && row('parent', f.kind === 'decision' ? 'Solves' : 'Under', <span className="xlink" role="link" onClick={(e) => { e.stopPropagation(); openThat(parent.id); }}>{parent.title}</span>, null),
+    row('created', 'Created', <>{fmtDay(f.created_at)} by {personName(ctx, f.created_by) || 'someone'}{f.source === 'coach' ? ', with Miles' : ''}</>, null)
+  ].filter(Boolean);
+
+  // Related: what the parent is under, the behaviors practiced with their values and 6C, and the session it came from.
+  const grand = parent?.parent_id ? (ctx.items ?? []).find((x) => x.id === parent.parent_id) : null;
+  const practiced = [...new Set([...(f.behavior_ids ?? []), ...kids.flatMap((k) => k.behavior_ids ?? [])])].map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)).filter(Boolean);
+  const pVals = [...new Map(practiced.flatMap((b) => b.values ?? []).map((v) => [v.id, v])).values()];
+  const pCats = [...new Set(practiced.flatMap((b) => categoriesOf(b)))];
+  const session = f.source_iteration_id ? (ctx.activity?.iterations ?? []).find((x) => x.id === f.source_iteration_id) : null;
+  const relatedExtra = (grand || practiced.length || session) ? (
+    <>
+      {grand && <><div className="shelllabel">{parent.title} is under</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => openThat(grand.id)}><span className="kindword">{labels[grand.kind]?.one ?? 'Item'}</span><span className="t">{grand.title}</span></button></div></>}
+      {practiced.length > 0 && <><div className="shelllabel">{ctx.term.Many} practiced</div>
+        <div className="tagrow">
+          {practiced.map((b) => <Tag key={b.id} type="behavior" onClick={() => { onClose(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</Tag>)}
+          {pVals.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
+          {pCats.map((c) => <Tag key={c} type="category">{c}</Tag>)}
+        </div></>}
+      {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindword">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
+    </>
+  ) : null;
+  const askRecord = (q) => { onClose(); ctx.openMilesAsk?.(q); };
+  const milesBox = ctx.openMilesAsk && f.kind === 'issue' && open && (
+    <button type="button" className="btn small" onClick={() => askRecord(`Draft the decision for "${f.title}": `)}>Draft the decision</button>
+  );
+
+  return (
+    <div className="itempage" style={box ? { left: box.left, top: box.top } : undefined} role="dialog" aria-label={L.one}>
+      <div className="itempagein">
+        <div className="itemhead" style={{ marginTop: 0 }}>
+          <div className="itemnav">
+            <Crumbs back={onClose} backLabel={`Back to Execute › ${labels[f.kind]?.many ?? KIND_WHERE[f.kind] ?? L.many}`} marker={team || null} title={f.title} />
+            <span className="btnrow itemacts" style={{ position: 'relative' }}>
+              {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+              {shared?.round && (
+                <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
+                  onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
+              )}
+              {!shared?.round && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
+                <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date; the owner then chooses"
+                  onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+                  Ask for proposals
+                </button>
+              )}
+              <button type="button" className="btn ghost small" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu(!menu)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+              </button>
+              {menu && (
+                <div className="menupop" role="menu" onClick={() => setMenu(false)}>
+                  <button type="button" className="mi" role="menuitem" onClick={async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.'); } catch { showToast(link); } }}>Copy link</button>
+                  <a className="mi" role="menuitem" href={`mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}`}>Email me a reminder</a>
+                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" onClick={() => archive(!item.archived)}>{item.archived ? 'Unarchive' : 'Archive'}</button>}
+                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" style={{ color: 'var(--flag)' }} onClick={remove}>Delete</button>}
+                </div>
+              )}
+            </span>
+          </div>
+          <h2 className="itemtitle" style={{ borderBottom: 0, paddingBottom: 0, marginBottom: 6 }}>
+            {f.title}
+            <span className="tagrow itempills"><StateChip item={f} />{f.kind === 'issue' && <Tag type="warn">{ISSUE_TYPE[f.issue_type ?? 'blocker']}</Tag>}{item.archived && <Tag type="warn">Archived</Tag>}</span>
+          </h2>
+        </div>
+        {shared && <Ties ctx={away} rec={shared} />}
+        {shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
+
+        <div className="threadcols">
+          <div className="threadmain">
+            {shared && !editing && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
+            {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
+              <div className="threadsolved" role="status">
+                <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
+                {decision && <div><span className="kindtag k-decision">Decision</span> <button type="button" className="xlink" onClick={() => openThat(decision.id)}>{decision.title}</button></div>}
+                {follow && <div><span className="kindtag k-commitment">Commitment</span> <button type="button" className="xlink" onClick={() => openThat(follow.id)}>{follow.title}</button> <span className="meta">{personName(ctx, follow.owner_id)} · due {fmtDay(follow.due_on)}</span></div>}
+              </div>
+            )}
+            {editing ? (
+              <div className="threadedit">
+                {formBody}
+                <div className="btnrow">
+                  <FootErr err={err} />
+                  <button type="button" className="btn ghost" onClick={() => { setF({ ...item }); setEditing(false); }}>Cancel</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => save({ after: () => setEditing(false) })}>{busy ? 'Saving…' : 'Save'}</button>
+                </div>
+              </div>
+            ) : (
+              f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
+                : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>
+            )}
+            {shared && !editing && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
+            {!editing && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
+            {!editing && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
+          </div>
+          {shared ? (
+            <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
+              details={<div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>} />
+          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div></aside>}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -462,6 +636,13 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     title: `renamed it from "${e.from_val}"`,
     body: e.from_val != null ? <>edited the details · <button className="xlink" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} the earlier version</button></> : 'edited the details',
     archived: e.to_val === 'true' ? 'archived it' : 'unarchived it',
+    type: `changed the type from ${e.from_val || 'none'} to ${e.to_val || 'none'}`,
+    level: `changed who sees it from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
+    team: e.to_val ? `moved it to ${(ctx.teams ?? []).find((t) => t.id === e.to_val)?.name ?? 'another team'}` : 'took it off its team',
+    parent: e.to_val ? `tied it to ${(ctx.items ?? []).find((i) => i.id === e.to_val)?.title ?? 'another record'}` : 'untied it from what it sat under',
+    behaviors: 'changed the behaviors practiced',
+    proposal: `proposed "${e.to_val ?? ''}"`,
+    proposal_chosen: `chose "${e.to_val ?? ''}"${e.note ? `: ${e.note}` : ''}`,
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
@@ -639,7 +820,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
                 <tbody>
                   {rows.map((i) => (
                     <tr key={i.id}>
-                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button></td>
+                      <td className="name"><button type="button" className="xlink strong" onClick={() => setOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></td>
                       {kind === 'issue' && <>
                         <td>{i.priority ? <span className={`prio p-${PRIO_NAME[i.priority]}`}>{PRIO_NAME[i.priority]}</span> : <span className="gap">&mdash;</span>}</td>
                         <td className="nowrap">{personName(ctx, i.owner_id)}</td>
@@ -729,6 +910,37 @@ export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && C
  * chance to add a decision, an action item, or both, tied to it. Resolves
  * true to go ahead and close it, false to leave it open.
  */
+/**
+ * Marking an action item done asks which behaviors were used (none, one or
+ * more); they count as practiced for its owner. Resolves true once saved.
+ */
+export function askDone(item) {
+  return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-done', { detail: { item, resolve } })));
+}
+
+export function DoneDialog({ ctx, item: given, onDone }) {
+  const labels = labelsFor(ctx.org);
+  const item = { ...((ctx.items ?? []).find((x) => x.id === given.id) ?? {}), ...given };
+  const [bs, setBs] = useState(item.behavior_ids ?? []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    try { await saveItem(ctx.org.id, { id: item.id, state: 'done', behavior_ids: bs }); await ctx.refreshItems?.(); onDone(true); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title={`Mark "${item.title}" done?`} onClose={() => onDone(false)}
+      footer={<>
+        {err && <span className="err">{err}</span>}
+        <button className="btn ghost" onClick={() => onDone(false)}>Cancel</button>
+        <button className="btn" onClick={go} disabled={busy}>{busy ? 'Saving…' : 'Mark done'}</button>
+      </>}>
+      <BehaviorPick ctx={ctx} value={bs} onChange={setBs} label={`${ctx.term?.Many ?? 'Behaviors'} used doing this ${labels.commitment.one.toLowerCase()}, optional`} />
+    </Modal>
+  );
+}
+
 export function askIssueClose(ctx, item, state) {
   if (!needsCloseCheck(ctx, item, state)) return Promise.resolve(true);
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-issue-close', { detail: { item, state, resolve } })));
@@ -738,13 +950,14 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
   const labels = labelsFor(ctx.org);
   const [d, setD] = useState({ on: false, title: '' });
   const [a, setA] = useState({ on: false, title: '', owner: item.owner_id ?? ctx.userId, due: '' });
+  const [bs, setBs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: [] };
+  const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: bs };
   const go = async () => {
     setErr('');
-    if (d.on && !d.title.trim()) return setErr(`Say what the ${labels.decision.one.toLowerCase()} is.`);
-    if (a.on && (!a.title.trim() || !a.due)) return setErr(`Give the ${labels.commitment.one.toLowerCase()} a title and a date.`);
+    const miss = closeOptionsError(ctx, d, a);
+    if (miss) return setErr(miss);
     setBusy(true);
     try {
       if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId });
@@ -762,16 +975,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
         <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
       </>}>
       {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
-      <CheckOption on={d.on} set={(v) => setD({ ...d, on: v })}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>
-      {d.on && <input type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus />}
-      <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
-      {a.on && (
-        <div className="tworow" style={{ marginTop: 6 }}>
-          <input type="text" className="field" placeholder="Who does what" value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
-          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={a.owner} onChange={(v) => v && setA({ ...a, owner: v })} placeholder="Owner…" label="Owner" />
-          <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
-        </div>
-      )}
+      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} />
     </Modal>
   );
 }
