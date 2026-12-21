@@ -934,7 +934,7 @@ export async function dropRitual(ctx, r, toast) {
 
 /** A system as its own page (R10.10), at /record/system/<id>, with Back to where you came from. */
 export function SystemPage({ ctx, id }) {
-  return <section className="record"><Systems ctx={ctx} single={id} onOpen={(kind, rid) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', rid)} /></section>;
+  return <section className="syspage"><Systems ctx={ctx} single={id} onOpen={(kind, rid) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', rid)} /></section>;
 }
 
 /* ------------------------------------------------------------------ systems */
