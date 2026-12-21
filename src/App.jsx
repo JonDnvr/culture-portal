@@ -754,7 +754,8 @@ function App() {
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
-          {!isSuper && <InboxButton ctx={ctx} />}
+          {/* Everyone has an Inbox, super admins too (R10.11). */}
+          <InboxButton ctx={ctx} />
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
