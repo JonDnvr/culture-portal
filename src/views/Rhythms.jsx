@@ -8,6 +8,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
 import { clickOpen, RowViewSwitch } from '../components/ListSocial.jsx';
+import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
@@ -229,8 +230,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
     : next ? `${new Date(`${next}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${time(r)}`
       : 'No date ahead on its schedule.';
 
-  return (
-    <section>
+  const head = (
       <ItemHead back={onBack} backLabel={backLabel} marker="Rhythms" title={r.name}
         pills={<>
           <Tag type="system">{sys?.name ?? 'A system'}</Tag>
@@ -251,12 +251,38 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             canRun && { label: 'Delete', danger: true, onClick: remove }
           ]} />
         </>} />
+  );
+  const team = r.audience === 'team' ? (ctx.teams ?? []).find((t) => t.id === r.team_id) : null;
+  const details = (
+    <>
+      <SideBox title="Details" rows={[
+        ['Facilitator', personName(ctx, r.facilitator_id) || 'Nobody'],
+        ['For', forWords(ctx, r)],
+        ['Repeats', scheduleWords(r)],
+        next && !r.paused_at && ['Next', `${fmtDate(next)}${time(r)}`],
+        ['Attendees', r.people.length],
+        ['Sessions', sessions.length]
+      ]} />
+      <TiedBox links={[
+        sys && { word: 'System', id: sys.id, name: sys.name, open: () => ctx.openRecord('system', sys.id) },
+        team && { word: 'Team', id: team.id, name: team.name, open: () => ctx.openTeam?.(team.id) }
+      ]} />
+    </>
+  );
+  const desc = (
+    <>
       <div className="kvrow">
         <span><b>{scheduleWords(r)}</b></span>
         <span>For <b>{forWords(ctx, r)}</b></span>
         <span>{VIS.find(([v]) => v === r.visibility)?.[1]}</span>
       </div>
       <div className="tagrow"><HeldBadge held={held} />{r.people.map((p) => <Tag key={p.user_id} type="plain">{personName(ctx, p.user_id)}</Tag>)}</div>
+    </>
+  );
+
+  return (
+    <>
+      <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}>
 
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
       <div className="sectionhead rhsec"><h3>Next session</h3></div>
@@ -350,6 +376,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
 
       <div className="sectionhead rhsec"><h3>Attendance</h3></div>
       <AttendanceGrid key={gridKey} ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
+      </PracticeFrame>
 
       {run?.system && (
         <RecordIteration ctx={ctx} system={run.system} rhythm={r} scheduledFor={next ?? null} toast={toast}
@@ -364,7 +391,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       )}
       {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={() => { setEditing(false); ctx.reload(); }} />}
       {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
-    </section>
+    </>
   );
 }
 

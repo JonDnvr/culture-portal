@@ -114,7 +114,7 @@ export function DraftBehavior({ ctx, b }) {
 }
 
 /** Adopted changes to a ritual, waiting to be published (admins only). */
-function RitualChanges({ ctx, rec, reload, onPublished }) {
+export function RitualChanges({ ctx, rec, reload, onPublished }) {
   const toast = useToast();
   const list = rec?.changes ?? [];
   if (!list.length) return null;

@@ -1126,7 +1126,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', system: 'system', rhythm: 'rhythm' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {

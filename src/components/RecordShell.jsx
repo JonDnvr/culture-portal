@@ -111,6 +111,55 @@ function StatusChip({ rec, kind }) {
   );
 }
 
+/**
+ * A Practice record's page in the item layout (R10.11): its header, what it
+ * is, the social bar, then Proposals, the kind's own lists and Activity, with
+ * Details, Tied to, Miles, Related and Following in the sidebar.
+ */
+export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, children = null }) {
+  const [rec, reload] = useSharedRecord(kind, id);
+  return (
+    <article className="record recordshell">
+      {head}
+      {desc && <div className="shellbody recorddesc">{desc}</div>}
+      {rec && <SocialBar rec={rec} reload={reload} sub={kind} canPropose={canProposeOn(ctx, rec)} />}
+      <div className="threadcols">
+        <div className="threadmain">
+          {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
+          {typeof children === 'function' ? children(rec, reload) : children}
+          {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+        </div>
+        {rec ? <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} extraRelated={extraRelated} />
+          : <aside className="threadside">{details}</aside>}
+      </div>
+    </article>
+  );
+}
+
+/** A sidebar box of label and value rows. */
+export function SideBox({ title, rows }) {
+  const list = (rows ?? []).filter(Boolean);
+  if (!list.length) return null;
+  return (
+    <div className="threadbox"><h4 className="recaphead">{title}</h4>
+      <div className="threadkv">{list.map(([k, v]) => <React.Fragment key={k}><span className="meta">{k}</span><span>{v}</span></React.Fragment>)}</div>
+    </div>
+  );
+}
+
+/** A sidebar box of links to what a record is tied to. */
+export function TiedBox({ links }) {
+  const list = (links ?? []).filter(Boolean);
+  if (!list.length) return null;
+  return (
+    <div className="threadbox"><h4 className="recaphead">Tied to</h4>
+      <div className="shellrels">{list.map((l) => (
+        <button key={`${l.word}-${l.id ?? l.name}`} type="button" className="shellrel" onClick={l.open}><span className="kindword">{l.word}</span><span className="t">{l.name}</span></button>
+      ))}</div>
+    </div>
+  );
+}
+
 /** By and For, the same on every kind. */
 export function People({ ctx, rec }) {
   const person = (p) => (

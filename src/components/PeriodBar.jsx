@@ -10,6 +10,7 @@ import {
 } from '../lib/versions.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { numberFrom } from '../lib/calc.js';
 
 const fmtDate = fmtDay;
 
@@ -202,7 +203,8 @@ function finalRows(ctx, scope, v, data) {
   });
 }
 
-const num = (s) => (s === '' || s == null ? null : Number(String(s).replace(/[,%$]/g, '')));
+// A typed value, or a calculation such as =(1+2)/3 (R10.11).
+const num = (s) => (s === '' || s == null ? null : numberFrom(s) ?? NaN);
 
 /**
  * Close the current version (a date, the fiscal period it counts as, a name,
@@ -442,13 +444,18 @@ export function NumCell({ value, onSave, editable, label, placeholder = '' }) {
   if (shown !== prev) { setPrev(shown); setV(shown); }
   if (!editable) return <span className="cellval">{shown || <span className="gap">&mdash;</span>}</span>;
   const commit = () => {
-    const t = v.trim().replace(/[,%$]/g, '');
-    if (t === shown) return;
-    if (t !== '' && Number.isNaN(Number(t))) { setV(shown); return; }
-    onSave(t === '' ? null : Number(t));
+    const t = v.trim();
+    if (t.replace(/[,%$]/g, '') === shown) return;
+    const n = numberFrom(t);
+    if (t !== '' && n === null) { setV(shown); return; }
+    setV(n === null ? '' : String(n));
+    onSave(n);
   };
+  // A calculation shows its answer as you type it.
+  const preview = v.trim().startsWith('=') ? numberFrom(v) : null;
   return (
     <input className="numcell" inputMode="decimal" aria-label={label} value={v} placeholder={placeholder}
+      title={preview !== null ? `= ${preview}` : 'A number, or a calculation such as =(1+2)/3'}
       onChange={(e) => setV(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } if (e.key === 'Escape') { setV(shown); e.currentTarget.blur(); } }} />
   );

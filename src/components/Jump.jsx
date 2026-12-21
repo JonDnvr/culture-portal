@@ -34,7 +34,7 @@ export default function Jump({ ctx }) {
       ...(ctx.behaviors ?? []).map((b) => ({ kind: term, name: `${String(b.number).padStart(2, '0')} ${b.title}`, go: () => ctx.openBehavior(b.id) })),
       ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
       ...(ctx.rituals ?? []).map((r) => ({ kind: 'Ritual', name: r.name, go: () => ctx.openRecord('ritual', r.id) })),
-      ...(ctx.rhythms ?? []).filter((r) => ctx.openRhythm).map((r) => ({ kind: 'Rhythm', name: r.name, go: () => ctx.openRhythm(r.id) })),
+      ...(ctx.rhythms ?? []).map((r) => ({ kind: 'Rhythm', name: r.name, go: () => ctx.openRecord('rhythm', r.id) })),
       ...(ctx.strategy?.themes ?? []).filter((t) => t.active !== false).map((t) => ({ kind: labels.theme?.one ?? 'Theme', name: t.title, go: () => ctx.openTied({ kind: 'theme', id: t.id, name: t.title }) })),
       ...(ctx.measures ?? []).filter((m) => m.active !== false).map((m) => ({ kind: labels.measure?.one ?? 'Measure', name: m.name, go: () => ctx.openTied({ kind: 'measure', id: m.id, name: m.name }) }))
     ].filter((x) => x.name);

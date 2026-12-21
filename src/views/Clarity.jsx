@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { systemsHolding } from '../lib/agenda.js';
 import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
@@ -6,7 +6,10 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
-import { react, listArchivedBehaviors, updateBehavior } from '../lib/api.js';
+import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
+import { useToast } from '../components/ui.jsx';
+// The add form loads only when an admin opens it.
+const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
 import { ListSocial, RowViewSwitch, sendThread, clickOpen } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
@@ -59,6 +62,8 @@ export default function Clarity({ ctx }) {
     : ((cnt(b.id)?.comments ?? 0) + (cnt(b.id)?.reactions ?? 0) + (cnt(b.id)?.seen30 ?? 0) + (cnt(b.id)?.proposals ?? 0))
       - ((cnt(a.id)?.comments ?? 0) + (cnt(a.id)?.reactions ?? 0) + (cnt(a.id)?.seen30 ?? 0) + (cnt(a.id)?.proposals ?? 0)) || a.number - b.number);
   const openProps = behaviors.reduce((n, b) => n + (cnt(b.id)?.proposals ?? 0), 0);
+  const [adding, setAdding] = useState(false);
+  const toast = useToast();
   const clear = () => { setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
@@ -76,7 +81,23 @@ export default function Clarity({ ctx }) {
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
         shown={list.length} total={behaviors.length} />
-      <div className="execfilter"><RowViewSwitch /></div>
+      <div className="execfilter">
+        <RowViewSwitch />
+        {ctx.canEdit && <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => setAdding(true)}>+ {term.One}</button>}
+      </div>
+      {adding && (
+        <Suspense fallback={null}>
+          <BehaviorForm title={`Add a ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
+            onClose={() => setAdding(false)}
+            onSave={async (fields) => {
+              const b = await createBehavior(ctx.org.id, fields);
+              toast(`${term.One} added.`);
+              setAdding(false);
+              await ctx.reload();
+              openBehavior(b.id);
+            }} />
+        </Suspense>
+      )}
 
       {openProps > 0 && (
         <div className="goldbanner" role="status">

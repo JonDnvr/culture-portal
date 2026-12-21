@@ -18,7 +18,8 @@ import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
-import { ItemDialog, labelsFor } from '../components/items.jsx';
+import { ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, copyLink } from '../components/ui.jsx';
@@ -1072,9 +1073,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             </div>
           );
         }
-        return (
-          <div key={s.id} className="sysgroup">
-            {single ? (
+        const head = single ? (
               <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? 'Back to Practice' : ctx.backLabel} marker="Playbook" title={s.name}
                 pills={<>
                   <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
@@ -1084,10 +1083,10 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   {!s.archived && slots.some((x) => x.part === 'meeting') && <>
                     {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
                     <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
+                    {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
                   </>}
                   {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                   <MoreMenu items={[
-                    !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Run Async', onClick: () => setModal({ kind: 'async', system: s }) },
                     !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
                     { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/system/${s.id}`) },
                     canEditSys(s) && { label: s.archived ? 'Restore' : 'Archive', onClick: () => archiveSys(s) },
@@ -1104,10 +1103,10 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   {slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min in the session` : ''}
                 </span>
               </div>
-            )}
-            {(
+            );
+        const body = (
               <>
-            {s.description && <p className="meta">{s.description}</p>}
+            {!single && s.description && <p className="meta">{s.description}</p>}
             {slots.length ? ['before', 'meeting', 'after'].map((part) => {
               const list = slots.filter((x) => x.part === part);
               if (!list.length && part !== 'meeting') return null;
@@ -1171,10 +1170,30 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
             )}
-            {single && <SystemSessions ctx={ctx} runs={runs} />}
               </>
-            )}
-          </div>
+        );
+        if (!single) return <div key={s.id} className="sysgroup">{head}{body}</div>;
+        // A system's own page (R10.11): the item layout, with the agenda and its sessions in the main column.
+        const sysRhythms = (ctx.rhythms ?? []).filter((r) => r.system_category_id === s.id && !r.archived);
+        const carried = [...new Set(slots.flatMap((x) => (x.ritual.applies_to_all ? [] : behaviors.filter((b) => b.rituals.some((r) => r.id === x.ritual.id)))))];
+        return (
+          <PracticeFrame key={s.id} ctx={ctx} kind="system" id={s.id} head={head}
+            desc={s.description ? <p>{s.description}</p> : <p className="quiet">No description yet.{canEditSys(s) ? ' Choose Edit to add one.' : ''}</p>}
+            details={<>
+              <SideBox title="Details" rows={[
+                ['Owner', personName(ctx, s.created_by) || 'Nobody'],
+                ['Rituals', slots.length],
+                mins && ['In the session', `${mins} min`],
+                ['Sessions', runs.length]
+              ]} />
+              <TiedBox links={[
+                ...sysRhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) })),
+                ...carried.slice(0, 8).map((b) => ({ word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
+              ]} />
+            </>}>
+            <section className="shellpart"><div className="threadboxhead"><h4 className="recaphead">Agenda</h4></div>{body}</section>
+            <section className="shellpart"><SystemSessions ctx={ctx} runs={runs} /></section>
+          </PracticeFrame>
         );
       })}
 

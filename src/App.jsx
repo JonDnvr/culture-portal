@@ -302,7 +302,7 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (['ritual', 'theme', 'measure'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
+    else if (['ritual', 'theme', 'measure', 'system'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) ctx.openBehavior(id);
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
@@ -313,7 +313,7 @@ function OpenLink({ ctx }) {
       // A round's email lands on the item's Proposals.
       if (a) window.__cpPending = { kind: 'item', id, action: a };
     }
-    else if (kind === 'rhythm' && id) ctx.openRhythm(id);
+    else if (kind === 'rhythm' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord('rhythm', id); }
     else if (kind === 'async' && id) ctx.openLive(id, a || b ? { ritualId: a || null, miles: b === 'miles', decide: b === 'decide' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
     else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {

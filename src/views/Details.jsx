@@ -10,8 +10,8 @@ import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog, PostForm } from './Connection.jsx';
 import { GiveAward, AwardBody, AwardEmail } from './TrophyWall.jsx';
-import { RecordShell } from '../components/RecordShell.jsx';
-import { RitualThread } from '../components/BehaviorThread.jsx';
+import { RecordShell, PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
+import { RitualChanges } from '../components/BehaviorThread.jsx';
 export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
@@ -527,9 +527,9 @@ function SessionItems({ ctx, iteration }) {
 function RunList({ ctx, runs, title }) {
   const recent = useRecent(ctx, runs);
   return (
-    <section>
-      <div className="sectionhead">
-        <h2>{title}</h2><span className="note">{recent.older ? 'Recorded' : `Last ${recent.days} days`} ({recent.shown.length}){recent.box && <> {recent.box}</>}</span>
+    <section className="shellpart">
+      <div className="threadboxhead">
+        <h4 className="recaphead">{title} <span className="meta">{recent.older ? 'Recorded' : `Last ${recent.days} days`} ({recent.shown.length})</span></h4>{recent.box && <span className="meta threadboxnote">{recent.box}</span>}
       </div>
       {recent.shown.length ? (
         <div className="rowlist">
@@ -569,59 +569,79 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
 
   if (ritual === undefined) return <div className="empty">Loading…</div>;
   if (!ritual) return <div className="empty">That ritual is no longer here.</div>;
+  const full = (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual;
+  const mayEdit = ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId);
+  const last = runs[0];
+  const systems = (full.systemIds ?? []).map((sid) => (ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === sid)).filter(Boolean);
+  const rhythms = (ctx.rhythms ?? []).filter((r) => systems.some((s) => s.id === r.system_category_id) && !r.archived);
+
+  const head = (
+    <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook"
+      title={ritual.name}
+      pills={<>
+        <Tag type="system">{filterOf(ctx, ritual).name}</Tag>
+        {ritual.minutes ? <Tag type="plain">{ritual.minutes} min</Tag> : null}
+        {last ? <span className="statechip tone-good">Last run {fmtDay(last.held_at)}</span> : <Tag type="warn">Never run</Tag>}
+        {ritual.archived && <Tag type="warn">Archived</Tag>}
+      </>}
+      actions={<>
+        {ctx.canLead && !ritual.archived && <>
+          <button className="btn small" onClick={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}>Start Live</button>
+          <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
+          <button className="btn ghost small" title="Open it until a deadline for each person to answer on their own time" onClick={() => setAsyncing(true)}>Run Async</button>
+        </>}
+        {mayEdit && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+        <MoreMenu items={[
+          { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },
+          mayEdit && !ritual.applies_to_all && { label: ritual.archived ? 'Restore' : 'Archive', onClick: async () => {
+            try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
+            catch (e) { toast(e.message); }
+          } },
+          ctx.canEdit && !ritual.applies_to_all && { label: 'Delete', danger: true, onClick: async () => { if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)(); } }
+        ]} />
+      </>} />
+  );
+  const desc = (
+    <>
+      {ritual.practice ? <Rich text={ritual.practice} /> : <p className="quiet">No practice written yet.{mayEdit ? ' Choose Edit to add one.' : ''}</p>}
+      {ritual.description && <p className="meta">{ritual.description}</p>}
+      <div className="tagrow">
+        {ritual.applies_to_all
+          ? <Tag type="ritual">Applies to every {ctx.term.one}</Tag>
+          : (ritual.behaviors ?? []).map((b) => <BehaviorTag key={b.id} behavior={b} onClick={() => ctx.openBehavior(b.id)} />)}
+      </div>
+    </>
+  );
+  const details = (
+    <>
+      <SideBox title="Details" rows={[
+        ['Owner', personName(ctx, ritual.created_by) || 'Nobody'],
+        ritual.minutes && ['Minutes', ritual.minutes],
+        ['Sessions', runs.length],
+        ritual.created_at && ['Made', fmtDay(ritual.created_at)]
+      ]} />
+      <TiedBox links={[
+        ...systems.map((s) => ({ word: 'System', id: s.id, name: s.name, open: () => ctx.openRecord('system', s.id) })),
+        ...rhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) }))
+      ]} />
+    </>
+  );
 
   return (
-    <article className="record">
-      <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook"
-        title={ritual.name}
-        pills={<>
-          <Tag type="system">{filterOf(ctx, ritual).name}</Tag>
-          {ritual.minutes ? <Tag type="plain">{ritual.minutes} min</Tag> : null}
-          {ritual.archived && <Tag type="warn">Archived</Tag>}
+    <>
+      <PracticeFrame ctx={ctx} kind="ritual" id={ritual.id} head={head} desc={desc} details={details}>
+        {(rec, rel) => <>
+          {rec && <RitualChanges ctx={ctx} rec={rec} reload={rel} onPublished={reload} />}
+          <RunList ctx={ctx} runs={runs} title="Sessions" />
         </>}
-        actions={<>
-          {ctx.canLead && !ritual.archived && <>
-            <button className="btn small" onClick={() => goLive(ctx, { ritual: (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual }).catch((e) => toast(e.message))}>Start Live</button>
-            <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
-          </>}
-          {(ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
-          <MoreMenu items={[
-            ctx.canLead && !ritual.archived && { label: 'Run Async', onClick: () => setAsyncing(true) },
-            { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },
-            (ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId)) && !ritual.applies_to_all && { label: ritual.archived ? 'Restore' : 'Archive', onClick: async () => {
-              try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
-              catch (e) { toast(e.message); }
-            } },
-            ctx.canEdit && !ritual.applies_to_all && { label: 'Delete', danger: true, onClick: async () => { if (await dropRitual(ctx, ritual, toast)) (onBack ?? ctx.back)(); } }
-          ]} />
-        </>} />
-      {asyncing && <AsyncStart ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual} onClose={() => setAsyncing(false)} />}
-
-      {ritual.applies_to_all
-        ? <div className="tagrow"><Tag type="ritual">Applies to every {ctx.term.one}</Tag></div>
-        : (
-          <div className="tagrow">
-            {ritual.behaviors.map((b) => (
-              <BehaviorTag key={b.id} behavior={b} onClick={() => ctx.openBehavior(b.id)} />
-            ))}
-          </div>
-        )}
-
-      {ritual.practice && (
-        <div className="block">
-          <h4>The practice</h4>
-          <Rich text={ritual.practice} />
-        </div>
-      )}
-
-      <RunList ctx={ctx} runs={runs} title="Sessions" />
+      </PracticeFrame>
+      {asyncing && <AsyncStart ctx={ctx} ritual={full} onClose={() => setAsyncing(false)} />}
       {practicing && (
-        <RecordIteration ctx={ctx} ritual={(ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual}
+        <RecordIteration ctx={ctx} ritual={full}
           readFor={ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : (ritual.behaviors ?? []).map((b) => b.id)}
           toast={toast} onClose={() => setPracticing(false)}
           onDone={() => { setPracticing(false); listIterations(ctx.org.id, { ritualId: ritual.id }).then(setRuns).catch(() => {}); }} />
       )}
-      <RitualThread ctx={ctx} ritual={ritual} onPublished={reload} />
       {editing && (
         <RitualForm title="Edit ritual" ctx={ctx} term={ctx.term} initial={ritual} toast={toast}
           behaviors={ritual.applies_to_all ? null : ctx.behaviors} selected={(ritual.behaviors ?? []).map((b) => b.id)}
@@ -633,7 +653,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
             toast('Ritual updated.'); setEditing(false); reload(); ctx.reload();
           }} />
       )}
-    </article>
+    </>
   );
 }
 

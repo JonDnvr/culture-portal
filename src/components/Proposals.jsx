@@ -83,7 +83,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     try { await voteProposal(p.id, p.mine === v ? null : v, text); setConcern(null); reload(); } catch (e) { toast(e.message); }
   }
   async function withdraw(p) {
-    if (!window.confirm('Withdraw this proposal?')) return;
+    if (!window.confirm('Withdraw this proposal? Its words go back into Activity as your comment.')) return;
     try { await withdrawProposal(p.id); reload(); } catch (e) { toast(e.message); }
   }
 
