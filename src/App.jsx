@@ -349,6 +349,9 @@ function App() {
   const [error, setError] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [milesOpen, setMilesOpen] = useState(false);
+  // Full screen: the side menu can fold to its icons.
+  const [railMin, setRailMin] = useState(() => { try { return localStorage.getItem('cp.railmin') === '1'; } catch { return false; } });
+  const toggleRail = () => setRailMin((v) => { try { localStorage.setItem('cp.railmin', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
   // A New form asked Miles to help draft it; the form registers where a draft goes.
   const [milesDraft, setMilesDraft] = useState(null);
   const [draftTarget, setDraftTarget] = useState(null);
@@ -757,11 +760,14 @@ function App() {
         </div>
       </header>
       <div className="frame">
-        <aside className="rail">
+        <aside className={railMin ? 'rail min' : 'rail'}>
           <nav className="mainnav" aria-label="Sections">
             {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={view === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
           <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><Icon name="search" size={15} /> Jump to… <kbd>Ctrl K</kbd></button>
+          <button type="button" className="railtoggle" onClick={toggleRail} aria-pressed={railMin} aria-label={railMin ? 'Expand the menu' : 'Collapse the menu'} title={railMin ? 'Expand the menu' : 'Collapse the menu'}>
+            <span aria-hidden="true">{railMin ? '»' : '«'}</span><span className="railtoggletext">Collapse</span>
+          </button>
         </aside>
         <main>
           {!isSuper && <PulseCheck ctx={ctx} ask={pulseAsk} />}
@@ -1074,8 +1080,8 @@ function EmailPrefs({ onClose }) {
       <Switch on={reply} set={setReply} title="Answer by replying">
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, your rock codes and numbers, changes to your items. Then it emails you what it changed, each with an Undo link.
       </Switch>
-      <Switch on={digest} set={setDigest} title="Daily digest">
-        One email a morning with what happened on the records you follow: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new.
+      <Switch on={digest} set={setDigest} title="Items I follow">
+        When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.

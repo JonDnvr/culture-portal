@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { RowSocial } from './ListSocial.jsx';
+import { RowSocial, clickOpen } from './ListSocial.jsx';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
@@ -12,7 +12,7 @@ import { Empty } from './ui.jsx';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null }) {
+  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -86,7 +86,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
               <thead><tr>{cols.map(head)}</tr></thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.id} {...rowProps(r)}>
+                  <tr key={r.id} {...(rowOpen ? clickOpen(() => rowOpen(r)) : {})} {...rowProps(r)}>
                     {cols.map((c) => (
                       <td key={c.key} className={typeof c.td === 'function' ? c.td(r) : (c.td ?? (c.main ? 'name' : ''))}>
                         {c.show ? c.show(r) : (c.value(r) === '' || c.value(r) == null ? <span className="gap">&mdash;</span> : String(c.value(r)))}
@@ -232,7 +232,7 @@ export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, show
   const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied), [kind, ctx, labels]);
   return (
     <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass="itemtable"
-      filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right}
+      filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right} rowOpen={onOpen}
       search={(r) => [r.title, r.body].join(' ')}
       initialSort={view?.sort ?? { key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
   );

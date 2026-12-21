@@ -1815,7 +1815,6 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}
 /* Row size (compact / expanded). Compact hides the social parts until you point at the title column; expanded shows the counts and icons, then the latest proposal and comment, one line each, across the whole row. */
 .rv-compact .rowsocial .rowcounts,.rv-compact .rowsocial .rowquick,.rv-compact .rowmore,.rv-compact .itemrow .rowcounts,.rv-compact .itemrow .rowquick{display:none}
-.rv-compact td:hover .rowcounts,.rv-compact td:focus-within .rowcounts,.rv-compact .itemrow:hover .rowcounts,.rv-compact .itemrow:focus-within .rowcounts,.rv-compact .fcard:hover .rowcounts{display:inline-flex}
 .rv-compact td:hover .rowquick,.rv-compact td:focus-within .rowquick,.rv-compact .itemrow:hover .rowquick,.rv-compact .itemrow:focus-within .rowquick,.rv-compact .fcard:hover .rowquick{display:inline-flex}
 .rv-compact td:hover .rowmore,.rv-compact .itemrow:hover .rowmore,.rv-compact .fcard:hover .rowmore{display:flex}
 .rv-expanded .rowquick{display:inline-flex}
@@ -1824,10 +1823,10 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .rv-expanded tr:has(.rowmore){position:relative}
 .rv-expanded tr:has(.rowmore)>td{padding-bottom:calc(var(--rm-lines,2) * 19px + 10px)}
 .rv-expanded td .rowmore{position:absolute;left:10px;right:10px;bottom:6px;padding:0}
-/* Name cards: compact keeps the title, badge and practice chips; social parts and pills show when you point at the card. */
+/* Name cards: compact keeps the title, badge and practice chips only; the quick actions show when you point at the card. */
 .rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:none}
-.rv-compact .fcard:hover .fcardsocial,.rv-compact .fcard:focus-within .fcardsocial,.rv-compact .fcard:hover>.tagrow,.rv-compact .fcard:focus-within>.tagrow{display:flex}
-@media (hover:none){.rv-compact .rowsocial .rowcounts,.rv-compact .itemrow .rowcounts{display:inline-flex}.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:flex}}
+.rv-compact .fcard:hover .fcardsocial,.rv-compact .fcard:focus-within .fcardsocial{display:flex}
+@media (hover:none){.rv-compact .fcard .fcardsocial{display:flex}}
 /* Desktop: the side boxes stay at the side, with room for them. */
 @media (min-width:900px){
   .threadcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex-wrap:nowrap}
@@ -1852,3 +1851,22 @@ nav.crumbs .itemmarker{font-size:11.5px}
 /* The home page's behavior always shows its social parts, as an expanded Name card does. */
 .rv-compact .alwayssocial .rowcounts,.rv-compact .alwayssocial .rowquick,.alwayssocial .rowquick{display:inline-flex}
 .rv-compact .alwayssocial .rowmore{display:flex}
+
+/* Full screen: the side menu folds to its icons. */
+.railtoggle{display:flex;align-items:center;gap:8px;margin:10px 8px 0;background:none;border:0;color:var(--rail-ink);opacity:.7;cursor:pointer;font:inherit;font-size:12.5px;padding:6px 10px;border-radius:8px}
+.railtoggle:hover{opacity:1;background:rgba(255,255,255,.08)}
+@media (min-width:541px){
+  .rail.min{width:64px;flex-basis:64px;padding:16px 8px}
+  .rail.min .navtext,.rail.min .railjump,.rail.min .railtoggletext{display:none}
+  .rail.min .navitem{justify-content:center;padding:10px 0}
+  .rail.min .navitem .navicon{margin:0}
+  .rail.min .railtoggle{justify-content:center;margin:10px 0 0;width:100%}
+}
+@media (max-width:540px){.railtoggle{display:none}}
+/* Recent list: the date sits under the type pill, so the title and text get the width. */
+.rr-left{display:flex;flex-direction:column;align-items:flex-start;gap:3px;flex:0 0 auto}
+.rr-left .rr-when{font-size:12px;color:var(--muted);white-space:nowrap}
+@media (max-width:540px){.recentrow{flex-wrap:nowrap;gap:10px;padding:10px}.recentrow .rr-main{min-width:0}}
+/* In a live session or a run as filters, an item opened from a row, a count or an icon sits over the session. */
+body.in-session .itempage{z-index:48;left:0!important;top:0!important}
+.donemeans{margin:8px 0 0;color:var(--ink-soft)}

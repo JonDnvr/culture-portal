@@ -58,6 +58,16 @@ export function RowViewSwitch() {
   );
 }
 
+/** Click anywhere on a box that is not a link, button or field to open it. Spread onto the box. */
+export const clickOpen = (open) => ({
+  onClick: (e) => {
+    if (e.defaultPrevented || e.target.closest?.('a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="menuitem"],.xlink,.rowquick,.rowcounts,.menupop')) return;
+    if (window.getSelection?.().toString()) return;
+    open();
+  },
+  style: { cursor: 'pointer' }
+});
+
 // The record may still be loading when the action is sent, so it is also left
 // where the Activity feed finds it when it mounts.
 export const sendThread = (kind, id, action) => {

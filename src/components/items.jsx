@@ -9,7 +9,7 @@ import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.js
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { RoundMenu } from './Round.jsx';
-import { RowSocial, markSeen } from './ListSocial.jsx';
+import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, aAn } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
@@ -75,7 +75,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
   if (item.is_draft) bits.push('draft');
   if (item.level === 'private') bits.push('only you see it');
   return (
-    <div className="row itemrow">
+    <div className="row itemrow" {...clickOpen(() => onOpen(item))}>
       {(() => {
         const open = (
           <button className="itemopen" onClick={() => onOpen(item)}>
@@ -490,6 +490,19 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindword">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
     </>
   ) : null;
+  const theme = (ctx.strategy?.themes ?? []).find((t) => t.id === f.theme_id);
+  const init = (ctx.strategy?.initiatives ?? []).find((t) => t.id === f.initiative_id && !t.is_default);
+  const measure = (ctx.measures ?? []).find((m) => m.id === f.measure_id);
+  const tiedBox = (theme || init || measure) ? (
+    <div className="threadbox">
+      <h4 className="recaphead">Tied to</h4>
+      <div className="shellrels">
+        {theme && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openTied?.({ kind: 'theme', id: theme.id, name: theme.title }); }}><span className="kindword">{labels.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button>}
+        {init && <div className="shellrel"><span className="kindword">{labels.initiative?.one ?? 'Initiative'}</span><span className="t">{init.title}</span></div>}
+        {measure && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('measure', measure.id); }}><span className="kindword">{labels.measure?.one ?? 'Measure'}</span><span className="t">{measure.name}</span></button>}
+      </div>
+    </div>
+  ) : null;
   const askRecord = (q) => { onClose(); ctx.openMilesAsk?.(q); };
   const milesBox = ctx.openMilesAsk && f.kind === 'issue' && open && (
     <button type="button" className="btn small" onClick={() => askRecord(`Draft the decision for "${f.title}": `)}>Draft the decision</button>
@@ -528,15 +541,27 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </div>
           <h2 className="itemtitle" style={{ borderBottom: 0, paddingBottom: 0, marginBottom: 6 }}>
             {f.title}
-            <span className="tagrow itempills"><StateChip item={f} />{f.kind === 'issue' && <Tag type="warn">{ISSUE_TYPE[f.issue_type ?? 'blocker']}</Tag>}{item.archived && <Tag type="warn">Archived</Tag>}</span>
+            <span className="tagrow itempills"><StateChip item={f} />{f.due_on && <Tag type={open && f.due_on < today() ? 'warn' : 'plain'}>Due {fmtDay(f.due_on)}</Tag>}{f.kind === 'issue' && <Tag type="warn">{ISSUE_TYPE[f.issue_type ?? 'blocker']}</Tag>}{item.archived && <Tag type="warn">Archived</Tag>}</span>
           </h2>
         </div>
-        {shared && <Ties ctx={away} rec={shared} />}
-        {shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
+        {editing && (
+          <div className="threadedit">
+            {formBody}
+            <div className="btnrow">
+              <FootErr err={err} />
+              <button type="button" className="btn ghost" onClick={() => { setF({ ...item }); setEditing(false); }}>Cancel</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => save({ after: () => setEditing(false) })}>{busy ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        )}
+        {!editing && shared && <Ties ctx={away} rec={shared} />}
+        {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
-        <div className="threadcols">
+        {!editing && <div className="threadcols">
           <div className="threadmain">
-            {shared && !editing && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
+            {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
+              : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
+            {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
             {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
               <div className="threadsolved" role="status">
                 <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
@@ -544,28 +569,17 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                 {follow && <div><span className="kindtag k-commitment">Commitment</span> <button type="button" className="xlink" onClick={() => openThat(follow.id)}>{follow.title}</button> <span className="meta">{personName(ctx, follow.owner_id)} · due {fmtDay(follow.due_on)}</span></div>}
               </div>
             )}
-            {editing ? (
-              <div className="threadedit">
-                {formBody}
-                <div className="btnrow">
-                  <FootErr err={err} />
-                  <button type="button" className="btn ghost" onClick={() => { setF({ ...item }); setEditing(false); }}>Cancel</button>
-                  <button type="button" className="btn" disabled={busy} onClick={() => save({ after: () => setEditing(false) })}>{busy ? 'Saving…' : 'Save'}</button>
-                </div>
-              </div>
-            ) : (
-              f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
-                : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>
-            )}
-            {shared && !editing && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
-            {!editing && f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
-            {!editing && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
+            {f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
+            {f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
+            {f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
+            {shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
+            {shared && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
           </div>
           {shared ? (
             <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
-              details={<div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>} />
-          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div></aside>}
-        </div>
+              details={<><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</>} />
+          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</aside>}
+        </div>}
       </div>
     </div>
   );

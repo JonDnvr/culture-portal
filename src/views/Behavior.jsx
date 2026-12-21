@@ -346,13 +346,15 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
     <div className="recentlist">
       {rows.map((it) => (
         <button key={`${it.kind}-${it.id}`} className="recentrow" onClick={() => onOpen(it.open, it.id)}>
-          <span className={`typetag t-${it.open}`}>{it.kind}</span>
+          <span className="rr-left">
+            <span className={`typetag t-${it.open}`}>{it.kind}</span>
+            <span className="rr-when">{fmtDay(it.when)}</span>
+          </span>
           <span className="rr-main">
             <span className="rr-lead who2"><Avatar person={it.who} name={it.whoName} size={18} />{it.lead}</span>
             <span className="rr-text">{it.text}</span>
           </span>
           <span className="rr-side">
-            <span className="rr-when">{fmtDay(it.when)}</span>
             {it.extra > 0 && <span className="rr-extra">{it.extra} file{it.extra === 1 ? '' : 's'}</span>}
           </span>
         </button>

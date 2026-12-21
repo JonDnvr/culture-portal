@@ -228,7 +228,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
         <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
           search={(r) => [r.name, r.note, themeTitle(r), personName(ctx, r.owner_id)].join(' ')}
           initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
-          rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
+          rowOpen={onMeasure} rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />
       )}

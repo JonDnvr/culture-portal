@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ListSocial, RowViewSwitch } from '../components/ListSocial.jsx';
+import { ListSocial, RowViewSwitch, clickOpen } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
   updateStory, updateRecognition, listTeamEmails
@@ -53,7 +53,6 @@ export default function Connection({ ctx }) {
         <button className="tab" aria-pressed={tab === 'recognition'} onClick={() => setTab('recognition')}>Recognition</button>
         <button className="tab" aria-pressed={tab === 'stories'} onClick={() => setTab('stories')}>Stories</button>
         <button className="tab" aria-pressed={tab === 'good'} onClick={() => setTab('good')}>Seen in Action</button>
-        <span className="tabsright"><RowViewSwitch /></span>
       </div>
       {tab === 'recognition' && <Recognition ctx={ctx} />}
       {tab === 'stories' && <Stories ctx={ctx} />}
@@ -112,12 +111,13 @@ export function Stories({ ctx }) {
       <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => f.archived || !s.archived).length}
         onClear={Object.assign(() => f.setArchived(false), { extra: f.archived })}
         extra={<><span className="meta">Show</span><Check on={f.archived} set={f.setArchived}>Archived</Check></>} />
+      <div className="execfilter"><RowViewSwitch /></div>
 
       <div className="feed">
         {tools.shown.map((s) => {
           const p = preview(s.body);
           return (
-            <div key={s.id} className="post">
+            <div key={s.id} className="post" {...clickOpen(() => openRecord('story', s.id))}>
               <span className="who who2">
                 <Avatar person={findPerson(ctx.people, { id: s.author_id, name: s.author_name })} name={s.author_name} size={22} />
                 {s.author_name}
@@ -230,13 +230,14 @@ function Recognition({ ctx }) {
           <Check on={shows.award} set={(v) => setShows({ ...shows, award: v })}>Value awards</Check>
           <Check on={f.archived} set={f.setArchived}>Archived</Check>
         </>} />
+      <div className="execfilter"><RowViewSwitch /></div>
 
       <div className="feed">
         {tools.shown.map((x) => {
           if (x.kind === 'award') {
             const p = preview(x.text ?? '');
             return (
-              <div key={`award-${x.id}`} className="post">
+              <div key={`award-${x.id}`} className="post" {...clickOpen(() => setOpenAward(x))}>
                 <span className="who who2">
                   <Avatar person={findPerson(ctx.people, { id: x.byId, name: x.by })} name={x.by} size={22} />
                   {x.by} gave a Value award to
@@ -254,6 +255,7 @@ function Recognition({ ctx }) {
                   {x.row.archived && <Tag type="warn">Archived</Tag>}
                   {p.more && <Tag type="live">More to read</Tag>}
                 </div>
+                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="award" id={x.id} title={x.title ?? ''} /></div>
                 <div className="btnrow">
                   <button className="btn small" onClick={() => setOpenAward(x)}>Open</button>
                   <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
@@ -264,7 +266,7 @@ function Recognition({ ctx }) {
           const r = x.r;
           const p = preview(r.body);
           return (
-            <div key={r.id} className="post">
+            <div key={r.id} className="post" {...clickOpen(() => openRecord('recognition', r.id))}>
               <span className="who who2">
                 <Avatar person={findPerson(ctx.people, { id: r.author_id, name: r.author_name })} name={r.author_name} size={22} />
                 {r.author_name} recognized
@@ -697,12 +699,13 @@ function WhatsGood({ ctx }) {
             <Check key={k} on={shows[k]} set={(v) => setShows({ ...shows, [k]: v })}>{t}</Check>
           ))}
         </>} />
+      <div className="execfilter"><RowViewSwitch /></div>
 
       <div className="rowlist">
         {tools.shown.map((x) => {
           const p = preview(x.text ?? '');
           return (
-            <div key={`${x.kind}-${x.id}`} className="row sessrow">
+            <div key={`${x.kind}-${x.id}`} className="row sessrow" {...clickOpen(() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id)))}>
               <div>
                 <div className="t">
                   {x.kind === 'award' ? (x.title ?? 'Value award') : x.kind === 'recognition' ? (x.title || 'Recognition') : 'Story'}

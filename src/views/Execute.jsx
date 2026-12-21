@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { listPeriodData } from '../lib/api.js';
-import { RowViewSwitch, WaitingOnYou, ListSocial, sendThread } from '../components/ListSocial.jsx';
+import { RowViewSwitch, WaitingOnYou, ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
@@ -112,7 +112,7 @@ export default function Execute({ ctx }) {
         </button>
       </div>}
       {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
-      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}<RowViewSwitch /></div>}
+      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}{tab !== 'themes' && <RowViewSwitch />}</div>}
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`}
           picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
@@ -123,11 +123,11 @@ export default function Execute({ ctx }) {
       )}
 
       {tab === 'themes' && (
-        <Themes ctx={ctx} whose={whose} match={themeMatch} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
+        <div className="alwayssocial rv-always"><Themes ctx={ctx} whose={whose} match={themeMatch} showArchived={showArchived} labels={labels} strategy={strategy} items={visible} canStrategy={canStrategy} data={data} quarter={quarter}
           onMeasure={openMeasure} onOpen={setOpen} onNew={newItem} onEdit={(table, row) => setEditing({ table, row })}
           onShowMeasure={(m) => { setFilters({}); setFocus({ measure: m.id }); setTab('measures'); }}
           onShowRock={(r) => { setFilters({}); setFocus({ rock: { id: r.id, version_id: r.version_id } }); setTab('rocks'); }}
-          onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} />
+          onList={(t, f) => { setFocus({}); setFilters({ [t]: f }); setTab(t); }} /></div>
       )}
       {tab === 'measures' && <MeasuresView ctx={ctx} only={only} onShowAll={() => setOnly(null)} whose={whose} data={data} reload={reload} onMeasure={openMeasure} focus={focus.measure} filters={filters.measures} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
       {tab === 'rocks' && <RocksView ctx={ctx} only={only} whose={whose} data={data} reload={reload} onEdit={(table, row) => setEditing({ table, row })} focus={focus.rock} filters={filters.rocks} newButton={<>{newButton()}<RowViewSwitch /></>} right={ritualLink} />}
@@ -240,7 +240,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
         const rocksBy = (status) => () => onList('rocks', { theme: t.title, ...(status ? { status } : {}) });
         const measuresBy = (z) => () => onList('measures', { theme: t.title, ...(z ? { zone: z } : {}) });
         return (
-          <section key={t.id} className="themecard">
+          <section key={t.id} className="themecard" {...clickOpen(() => ctx.openTied?.({ kind: 'theme', id: t.id, name: t.title }))}>
             <div className="sectionhead">
               <h2><button type="button" className="xlink themetitle" onClick={() => ctx.openTied?.({ kind: 'theme', id: t.id, name: t.title })}>{t.title}</button>{!t.active && <span className="statechip st-archived" style={{ marginLeft: 8 }}>Archived</span>}</h2>
               {canStrategy && (

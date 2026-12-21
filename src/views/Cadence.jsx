@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
-import { ListSocial, sendThread } from '../components/ListSocial.jsx';
+import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
@@ -463,7 +463,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           )}
           <div className="rowlist">
             {tools.shown.map((it) => (
-              <div key={it.id} className="row sessrow">
+              <div key={it.id} className="row sessrow" {...clickOpen(() => openRecord('iteration', it.id))}>
                 <div>
                   <div className="t">
                     {it.ritual?.name ?? it.system?.name ?? 'Run'}
@@ -843,7 +843,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
         const mine = runsFor(r);
         const last = mine[0];
         return (
-          <div key={r.id} className="placement rit">
+          <div key={r.id} className="placement rit" {...clickOpen(() => openIt(r.id))}>
             <div className="ph">
               <button type="button" className="psys linkbtn" onClick={() => openIt(r.id)}>{r.name}</button>
               <span>{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
