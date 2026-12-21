@@ -1325,6 +1325,18 @@ export async function setMeetingEmails(on) {
   if (error) throw error;
 }
 
+/** Miles's brief the day before a rhythm meets: on unless turned off (or meeting emails are off). */
+export async function getMyBriefEmails() {
+  const user = await localUser();
+  const { data: rows } = await supabase.from('memberships').select('brief_emails').eq('user_id', user?.id ?? '').limit(1);
+  return rows?.[0]?.brief_emails !== false;
+}
+
+export async function setBriefEmails(on) {
+  const { error } = await supabase.rpc('set_my_brief_emails', { p_on: !!on });
+  if (error) throw error;
+}
+
 /** Emails asking for your answers to an async run, and its reminder: on unless turned off. */
 export async function getMyAsyncEmails() {
   const data = { user: await localUser() };

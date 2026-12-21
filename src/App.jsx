@@ -28,7 +28,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyDigestEmails, setDigestEmails, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyDigestEmails, setDigestEmails, setEmailOptOut, getMyEmailOptOut, getMyMeetingEmails, setMeetingEmails, getMyBriefEmails, setBriefEmails, getMyAsyncEmails, setAsyncEmails, getMyEmailReplies, setEmailReplies, getMyReminders, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -1057,6 +1057,7 @@ function BillingBanner({ ctx }) {
 function EmailPrefs({ onClose }) {
   const [on, setOn] = useState(null);
   const [meet, setMeet] = useState(null);
+  const [briefs, setBriefs] = useState(null);
   const [own, setOwn] = useState(null);
   const [reply, setReply] = useState(null);
   const [remind, setRemind] = useState(null);
@@ -1065,23 +1066,27 @@ function EmailPrefs({ onClose }) {
   useEffect(() => {
     getMyEmailOptOut().then((out) => setOn(!out)).catch(() => setOn(true));
     getMyMeetingEmails().then(setMeet).catch(() => setMeet(true));
+    getMyBriefEmails().then(setBriefs).catch(() => setBriefs(true));
     getMyAsyncEmails().then(setOwn).catch(() => setOwn(true));
     getMyEmailReplies().then(setReply).catch(() => setReply(true));
     getMyReminders().then(setRemind).catch(() => setRemind(false));
     getMyDigestEmails().then(setDigest).catch(() => setDigest(true));
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || briefs === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
       </Switch>
       <Switch on={meet} set={setMeet} title="Meetings I'm in">
         From the rhythms you're in: invites, RSVPs, check-ins, status requests, what you own after a session, and recaps.
+      </Switch>
+      <Switch on={!!meet && !!briefs} set={setBriefs} disabled={!meet} title="Miles's brief">
+        The day before each session: what's due, what's at risk, the top issues, and your own items. Needs Meetings I'm in.
       </Switch>
       <Switch on={own} set={setOwn} title="Sessions to answer">
         A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.

@@ -168,6 +168,8 @@ export const sendDecided = (...a) => impl.sendDecided(...a);
 export const reopenDecide = (...a) => impl.reopenDecide(...a);
 export const getMyMeetingEmails = (...a) => impl.getMyMeetingEmails(...a);
 export const setMeetingEmails = (...a) => impl.setMeetingEmails(...a);
+export const getMyBriefEmails = (...a) => impl.getMyBriefEmails(...a);
+export const setBriefEmails = (...a) => impl.setBriefEmails(...a);
 export const sendRhythmEmail = (...a) => impl.sendRhythmEmail(...a);
 export const archiveRecord = (...a) => impl.archiveRecord(...a);
 export const lastEmailed = (...a) => impl.lastEmailed(...a);

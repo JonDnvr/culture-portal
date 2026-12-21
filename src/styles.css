@@ -1528,6 +1528,9 @@ body.in-session .milespanel{top:0;z-index:53}
 .checkins{margin:0 0 12px}
 .checkin{margin:6px 0 10px}
 .byemail{display:grid;gap:8px;margin-bottom:8px}
+.byemail .switchset+.switchset{border-top:1px solid var(--line)}
+.switchset.still{cursor:default}
+.byemail .xlink{flex:0 0 auto}
 .byemail code.addr{background:var(--paper);padding:2px 6px;user-select:all;word-break:break-all}
 .scribedraft{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
 .scribedraft .milessum{border-left:3px solid #9C7A3C;padding-left:10px;margin:8px 0}

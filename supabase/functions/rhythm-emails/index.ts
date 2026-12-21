@@ -85,7 +85,7 @@ async function invitees(r: Row, date: string, all = false) {
     ids = (data ?? []).map((m: Row) => m.user_id);
   }
   if (!ids.length) return [];
-  const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, inactive')
+  const { data } = await admin.from('memberships').select('user_id, display_name, email, meeting_emails, brief_emails, inactive')
     .eq('org_id', r.org_id).in('user_id', [...new Set(ids)]);
   return (data ?? []).filter((m: Row) => all || (m.email && m.meeting_emails !== false && !m.inactive));
 }
@@ -541,7 +541,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
   if (!occurrences(r, date, date).includes(date)) return null;
   const { data: sent } = await admin.from('rhythm_briefs').select('rhythm_id').eq('rhythm_id', r.id).eq('on_date', date).maybeSingle();
   if (sent) return null;
-  const people = await invitees(r, date);
+  const people = (await invitees(r, date)).filter((p: Row) => p.brief_emails !== false);
   if (!people.length) return null;
   const ids = people.map((p: Row) => p.user_id);
   const owned = await ownedBy(org.id, ids);
