@@ -116,7 +116,7 @@ function StatusChip({ rec, kind }) {
  * is, the social bar, then Proposals, the kind's own lists and Activity, with
  * Details, Tied to, Miles, Related and Following in the sidebar.
  */
-export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, children = null }) {
+export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, children = null, after = null }) {
   const [rec, reload] = useSharedRecord(kind, id);
   return (
     <article className="record recordshell">
@@ -128,6 +128,7 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
           {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
           {typeof children === 'function' ? children(rec, reload) : children}
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+          {after}
         </div>
         {rec ? <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} extraRelated={extraRelated} />
           : <aside className="threadside">{details}</aside>}

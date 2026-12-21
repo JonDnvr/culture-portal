@@ -282,7 +282,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
 
   return (
     <>
-      <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}>
+      <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}
+        after={canRun && <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />}>
 
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
       <div className="sectionhead rhsec"><h3>Next session</h3></div>
@@ -341,7 +342,6 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       </div>
 
       {next && !r.paused_at && <RhythmCheckins ctx={ctx} r={r} onDate={next} agenda={agenda} />}
-      {canRun && <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />}
 
       <div className="sectionhead rhsec">
         <h3>Items raised ({raised.filter(isOpen).length} open)</h3>
@@ -421,19 +421,16 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
 }
 
 /**
- * Email options: the rhythm's own address for scribe notes, Capture, Miles's brief the day
- * before, and notes sent to the address waiting as drafts. Applying saves the
+ * Email options, below Activity: Capture (with the rhythm's own address for notes,
+ * summaries and transcripts), Miles's brief the day before, and drafts waiting. Applying saves the
  * items ticked (as you) and adds the notes to the session's notes.
  */
 function ScribeNotes({ ctx, r, sessions, toast }) {
-  const [addr, setAddr] = useState(null);
+  const [addr, setAddr] = useState(undefined);     // null: the org has replies by email off
   const [drafts, setDrafts] = useState([]);
   const [busy, setBusy] = useState(false);
   const load = () => listScribeImports(r.id).then(setDrafts).catch(() => setDrafts([]));
   useEffect(() => { load(); }, [r.id]);
-  const show = async () => {
-    try { setAddr(await getNotesAddress(r.id)); } catch (e) { toast(e.message); }
-  };
   const copy = async () => { try { await navigator.clipboard.writeText(addr); toast('Address copied.'); } catch { /* shown anyway */ } };
   const change = async (fn, said) => {
     setBusy(true);
@@ -444,28 +441,33 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   // A one-to-one captures only once both people say yes; the switch is your own yes.
   const pact = (ctx.systems ?? []).find((x) => x.id === r.system_category_id)?.seeded_from === 'pact';
   const captureOn = !!r.capture && (!pact || (r.capture_ok ?? []).includes(ctx.userId));
+  // The address shows while Capture is on (made on first ask).
+  useEffect(() => {
+    if (!captureOn) return undefined;
+    let here = true;
+    getNotesAddress(r.id).then((a) => { if (here) setAddr(a ?? null); }).catch((e) => { if (here) toast(e.message); });
+    return () => { here = false; };
+  }, [r.id, captureOn]);
   const setCaptureTo = (on) => change(() => setCapture(r.id, on),
     !on ? 'Capture is off.' : pact ? 'Capture is on. It works once both of you say yes.' : 'Capture is on. Everyone invited is told.');
   return (
     <>
       <div className="sectionhead rhsec"><h3>Email options{drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}</h3></div>
       <div className="byemail">
-        <div className="switchset still">
-          <span className="switchtext">
-            <b>Notes by email</b>
-            <span className="meta">Email session notes to this rhythm's address. Miles drafts them here for you to approve.</span>
-            {addr && <span><code className="addr">{addr}</code> <button type="button" className="xlink" onClick={copy}>Copy</button></span>}
-          </span>
-          {!addr && <button type="button" className="xlink" onClick={show}>Show address</button>}
+        <div className="emailopt">
+          <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
+            Email session notes, a meeting summary or a transcript to this rhythm's address. Miles drafts the record for you to approve.
+            {pact && ' Works once both of you say yes.'}
+          </Switch>
+          {captureOn && addr && <div className="addrrow"><code className="addr">{addr}</code><button type="button" className="xlink" onClick={copy}>Copy</button></div>}
+          {captureOn && addr === null && <div className="addrrow meta">No address: replies by email are off for {ctx.org.name}.</div>}
         </div>
-        <Switch on={r.brief !== false} set={setBrief} disabled={busy} title="Miles's brief">
-          The day before, everyone invited gets what's due, what's at risk and the top issues.
-          {!ctx.org.rhythm_emails_enabled && <> <b>Not sending yet: rhythm emails are off for {ctx.org.name}.</b></>}
-        </Switch>
-        <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
-          Forward a meeting summary or transcript to the same address and Miles drafts the record for you to approve. The raw text is deleted after three days.
-          {pact && ' Works once both of you say yes.'}
-        </Switch>
+        <div className="emailopt">
+          <Switch on={r.brief !== false} set={setBrief} disabled={busy} title="Miles's brief">
+            The day before, everyone invited gets what's due, what's at risk and the top issues.
+            {!ctx.org.rhythm_emails_enabled && <> <b>Not sending yet: rhythm emails are off for {ctx.org.name}.</b></>}
+          </Switch>
+        </div>
         {drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={d.iteration_id ?? sessions[0]?.id ?? null} rhythm={r} onDone={load} />)}
       </div>
     </>
@@ -859,7 +861,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         <label className="fl">Who can see it</label>
         <div className="tagrow">{VIS.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.visibility === v} onClick={() => set('visibility', v)}>{t}</button>)}</div>
         <label className="fl">Capture</label>
-        <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from a transcript or meeting summary</label>
+        <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
         <p className="meta">Miles drafts who was there, decisions, issues, action items and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
         {agenda.length > 0 && (
           <>

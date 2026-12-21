@@ -1116,7 +1116,7 @@ async function captureNotice(r: Row, preview = false) {
   const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
   const pact = sys?.seeded_from === 'pact';
-  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> A transcript or a meeting summary (from Zoom, Teams or Gemini) can be added to a session, and Miles drafts the record from it: who was there, decisions, issues and action items, which parts of the agenda ran, and the recap.</p>` +
+  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript or a meeting summary (from Zoom, Teams or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, decisions, issues and action items, which parts of the agenda ran, and the recap.</p>` +
     `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pact ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
     `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));

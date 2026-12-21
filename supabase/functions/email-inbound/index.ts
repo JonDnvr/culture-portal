@@ -823,7 +823,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
   if (!auth.ok) { await inbound(auth.why, 'rejected', { user_id: sender?.user_id ?? null }); return { status: 'rejected' }; }
   if (!raw && !(mail.attachments ?? []).some((x: Row) => isTranscriptFile(x.filename)) && !whole(mail)) { await inbound('nothing written', 'nothing', { user_id: sender?.user_id ?? null }); return { status: 'nothing' }; }
 
-  // A forwarded summary (Zoom, Teams Copilot, Gemini) or an attached transcript needs Capture on.
+  // Everything sent to the address (notes, a forwarded summary, an attached transcript) needs Capture on.
   const files = (mail.attachments ?? []).filter((x: Row) => isTranscriptFile(x.filename));
   let attached = '';
   for (const f of files.slice(0, 3)) {
@@ -832,10 +832,11 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
   const summaryFrom = /(zoom\.us|microsoft|teams|google\.com|otter\.ai|fireflies|fathom)/i.test(`${fromAddr} ${String(mail.text ?? '').slice(0, 3000)}`)
     && /(summary|recap|transcript|meeting notes|copilot|gemini)/i.test(`${mail.subject ?? ''} ${String(mail.text ?? '').slice(0, 3000)}`);
   const source = attached ? 'transcript' : summaryFrom ? 'summary' : 'email';
-  if (source !== 'email' && !(await captureOn(r))) {
-    await inbound(`a ${source} for ${r.name}, but Capture is off`, 'rejected', { user_id: sender?.user_id ?? null });
+  if (!(await captureOn(r))) {
+    const what = source === 'email' ? 'notes' : `a ${source}`;
+    await inbound(`${what} for ${r.name}, but Capture is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
     const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: 'Capture is off for this rhythm',
-      lines: `<p>That looks like a meeting ${source} for <b>${esc(r.name)}</b>, and Capture is off for it, so nothing was kept. Whoever runs the rhythm can turn Capture on in its Fine-tune; everyone invited is told.</p>`,
+      lines: `<p>You sent ${what} for <b>${esc(r.name)}</b>, and Capture is off for it, so nothing was kept. Whoever runs the rhythm can turn Capture on in its Email options; everyone invited is told.</p>`,
       after: `<p>${btn('Open the rhythm', link(`rhythm:${r.id}`))}</p>`, foot: 'The email was not stored.' });
     if (!preview) await send(no);
     return { status: 'rejected' };

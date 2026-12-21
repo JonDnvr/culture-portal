@@ -1527,11 +1527,10 @@ body.in-session .milespanel{top:0;z-index:53}
 @media (max-width:860px){.tabs.wrap{flex-wrap:wrap;overflow-x:visible}}
 .checkins{margin:0 0 12px}
 .checkin{margin:6px 0 10px}
-.byemail{display:grid;gap:8px;margin-bottom:8px}
-.byemail .switchset+.switchset{border-top:1px solid var(--line)}
-.switchset.still{cursor:default}
-.byemail .xlink{flex:0 0 auto}
-.byemail code.addr{background:var(--paper);padding:2px 6px;user-select:all;word-break:break-all}
+.byemail{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:8px;padding-left:22px}
+.emailopt+.emailopt{border-top:1px solid var(--line)}
+.addrrow{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding-bottom:10px;font-size:13.5px}
+.byemail code.addr{min-width:0;background:var(--paper);padding:2px 6px;user-select:all;word-break:break-all}
 .scribedraft{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
 .scribedraft .milessum{border-left:3px solid #9C7A3C;padding-left:10px;margin:8px 0}
 .scribedraft input.inline{min-width:220px;width:auto;display:inline-block}
@@ -1871,7 +1870,7 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .rr-left .rr-when{font-size:12px;color:var(--muted);white-space:nowrap}
 @media (max-width:540px){.recentrow{flex-wrap:nowrap;gap:10px;padding:10px}.recentrow .rr-main{min-width:0}}
 /* In a live session or a run as filters, an item opened from a row, a count or an icon sits over the session. */
-body.in-session .itempage{z-index:48;left:0!important;top:0!important}
+body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .donemeans{margin:8px 0 0;color:var(--ink-soft)}
 .threadc.lit{background:rgba(168,122,22,.14);border-radius:8px;transition:background .6s}
 .moremenu{position:relative;display:inline-flex}
