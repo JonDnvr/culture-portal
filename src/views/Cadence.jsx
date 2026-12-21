@@ -1175,7 +1175,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         if (!single) return <div key={s.id} className="sysgroup">{head}{body}</div>;
         // A system's own page (R10.11): the item layout, with the agenda and its sessions in the main column.
         const sysRhythms = (ctx.rhythms ?? []).filter((r) => r.system_category_id === s.id && !r.archived);
-        const carried = [...new Set(slots.flatMap((x) => (x.ritual.applies_to_all ? [] : behaviors.filter((b) => b.rituals.some((r) => r.id === x.ritual.id)))))];
+        const carriedBs = [...new Set(slots.flatMap((x) => (x.ritual.applies_to_all ? [] : behaviors.filter((b) => b.rituals.some((r) => r.id === x.ritual.id)))))];
         return (
           <PracticeFrame key={s.id} ctx={ctx} kind="system" id={s.id} head={head}
             desc={s.description ? <p>{s.description}</p> : <p className="quiet">No description yet.{canEditSys(s) ? ' Choose Edit to add one.' : ''}</p>}
@@ -1188,7 +1188,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               ]} />
               <TiedBox links={[
                 ...sysRhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) })),
-                ...carried.slice(0, 8).map((b) => ({ word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
+                ...carriedBs.slice(0, 8).map((b) => ({ word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
             <section className="shellpart"><div className="threadboxhead"><h4 className="recaphead">Agenda</h4></div>{body}</section>
