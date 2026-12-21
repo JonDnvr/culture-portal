@@ -241,10 +241,10 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {ctx.canLead && sys && !r.archived && <>
             <button className="btn small" onClick={goLive}>Start Live</button>
             <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here</button>
+            <button className="btn ghost small" title="Open it until a deadline for each person to answer on their own time" onClick={() => setAsyncOpen(true)}>Run Async</button>
           </>}
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
-            ctx.canLead && sys && !r.archived && { label: 'Run Async', onClick: () => setAsyncOpen(true) },
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/record/rhythm/${r.id}`) },
             canRun && { label: r.paused_at ? 'Resume' : 'Pause', onClick: pause },
             canRun && { label: r.archived ? 'Restore' : 'Archive', onClick: archive },
