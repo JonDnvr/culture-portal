@@ -209,8 +209,11 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       // A count opens Activity filtered to it.
       const toFeed = () => setTimeout(() => document.getElementById(`activity-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
       if (action === 'comments') { setFilter('comments'); toFeed(); }
-      if (action === 'propose') openPropose(proposeAs);
-      if (action === 'proposals') { setFilter('proposals'); toFeed(); }
+      if (action === 'propose') openPropose();
+      if (action === 'proposals') {
+        setFilter('proposals');
+        setTimeout(() => (document.getElementById(`proposals-${rec.id}`) ?? document.getElementById(`activity-${rec.id}`))?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
+      }
       if (action === 'seen') { setFilter('seen'); toFeed(); }
       if (action === 'history') { setFilter('history'); toFeed(); }
       if (action === 'reload') reload?.();

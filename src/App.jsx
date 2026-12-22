@@ -73,7 +73,6 @@ const SystemPage = lazy(() => SCREENS.cadence().then((m) => ({ default: m.System
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
 const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
-const StartDecideAsync = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.StartDecideAsync })));
 const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.IssueCloseDialog })));
 const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.DoneDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
@@ -98,10 +97,8 @@ function ShareHost({ ctx }) {
     const on = (e) => setOpen(e.detail);
     const close = (e) => setAsk({ ...e.detail, kind: 'issue-close' });
     const item = (e) => setOpen({ ...e.detail, kind: 'item' });
-    const decide = (e) => setOpen({ ...e.detail, kind: 'decide-async' });
     const write = (e) => setOpen({ ...e.detail, kind: 'decide-write' });
     window.addEventListener('cp-decide-write', write);
-    window.addEventListener('cp-decide-async', decide);
     // Open any record at an Activity action (R10.9): items as their page, themes and measures as theirs.
     const openAt = (e) => {
       const { kind, id, action } = e.detail ?? {};
@@ -136,7 +133,7 @@ function ShareHost({ ctx }) {
     const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   const answer = (ok) => { setAsk(null); ask.resolve?.(ok); };
   return (
@@ -170,7 +167,6 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
-  if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }

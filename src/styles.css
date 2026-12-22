@@ -1920,3 +1920,29 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
   .rv-expanded .itemtable td .rowmore{position:static;padding:4px 0 0}
 }
 @media (hover:none){.jumpfoot{display:none}}
+
+/* R11.3: Recognize lists. Compact shows who, the behavior, the title and one line; pointing at a
+   block opens it up, after a moment so the list holds still while you scroll past. */
+.recrow .recbody>:first-child{margin-top:5px}
+.recrow:hover .rectitle,.recrow:hover .t{text-decoration:underline;text-underline-offset:3px}
+.recrow .rectitle .tag,.recrow .t .tag{text-decoration:none}
+.rv-compact .post.recrow{padding:9px 14px}
+.rv-compact .recrow .rectitle{margin-top:3px}
+.rv-compact .recrow .recbody{max-height:29px;overflow:hidden;transition:max-height .12s ease}
+.rv-compact .recrow .recmore{max-height:0;overflow:hidden;visibility:hidden;transition:max-height .12s ease}
+.rv-compact .recrow:hover .recbody,.rv-compact .recrow:focus-within .recbody{max-height:900px;transition:max-height .3s ease .25s}
+.rv-compact .recrow:hover .recmore,.rv-compact .recrow:focus-within .recmore{max-height:900px;visibility:visible;transition:max-height .3s ease .25s,visibility 0s .25s}
+.rv-compact .recrow .recmore .rowcounts,.rv-compact .recrow .recmore .rowquick{display:inline-flex}
+.rv-compact .recrow .recmore .rowmore{display:flex}
+
+/* R11.3: Ask for proposals, in the Proposals block. */
+.askform{padding:12px 14px;border-top:1px solid var(--line)}
+.askform .sectionhead{margin:0 0 6px;border:0;padding:0}
+.askform .sectionhead .fl{margin:0}
+.askform .checkoption{margin:8px 0}
+.askrow{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:6px 24px;margin-top:6px}
+@media (max-width:700px){.askrow{grid-template-columns:minmax(0,1fr)}}
+.threadroundq p{margin:0 0 6px}
+.recrow .t{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* It sits right under the title: keep the title in view when it is scrolled to. */
+.shellpart.threadprops{margin-bottom:16px;scroll-margin-top:170px}

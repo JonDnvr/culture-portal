@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 
 const MeasureDialog = lazy(() => import('./StrategyForms.jsx').then((m) => ({ default: m.MeasureDialog })));
+const StrategyDialog = lazy(() => import('./StrategyForms.jsx').then((m) => ({ default: m.StrategyDialog })));
 import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal, listPeriodData } from '../lib/api.js';
 import { zone, ZONES } from '../lib/periods.js';
 import { currentOf, latestIn } from '../lib/versions.js';
@@ -11,7 +12,6 @@ import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { RoundMenu } from './Round.jsx';
-import { measureAsItem, themeAsItem } from './DecideAsync.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 
@@ -127,11 +127,11 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
   return (
     <article className="record recordshell">
       {typeof head === 'function' ? head(rec, reload) : head}
+      {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
       {desc && <div className="shellbody recorddesc">{desc}</div>}
       {rec && <SocialBar rec={rec} reload={reload} sub={kind} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
-          {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
           {typeof children === 'function' ? children(rec, reload) : children}
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
           {after}
@@ -447,30 +447,36 @@ export function TiedPage({ ctx, tie }) {
     );
     return (
       <article className="record recordshell">
-        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('›') ? null : word} title={tie.name ?? m?.name ?? rec?.title ?? ''}
+        <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={String(ctx.backLabel).includes('›') ? null : word} title={m?.name ?? t?.title ?? tie.name ?? rec?.title ?? ''}
           pills={<>{rec && <StatusChip rec={rec} kind={tie.kind} />}{zoneTag}{theme && <Tag type="plain">{theme.title}</Tag>}</>}
           actions={<>
-            {m && ctx.canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+            {(m ? ctx.canEdit : t && ctx.canLead) && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
             {rec?.round && <RoundMenu ctx={ctx} rec={rec} reload={reload} onWrite={null} />}
-            {rec && !rec.round && (m ? m.active !== false : true) && (
+            {rec && !rec.round && canProposeOn(ctx, rec) && (
               <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date"
-                onClick={() => window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item: m ? measureAsItem(m) : themeAsItem((ctx.strategy?.themes ?? []).find((t) => t.id === tie.id) ?? { id: tie.id, title: tie.name }) } }))}>
+                onClick={() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: tie.kind, id: tie.id } }))}>
                 Ask for proposals
               </button>
             )}
             <MoreMenu items={[{ label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/tied/${tie.kind}/${tie.id}`) }]} />
           </>} />
+        {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
         <div className="shellbody recorddesc">{desc}</div>
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">
-            {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
             {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
             <section className="shellpart" id={`tied-${rec?.id ?? tie.id}`}><h4 className="recaphead">Tied to it</h4>{list}</section>
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
           </div>
           {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
         </div>
+        {editing && t && (
+          <Suspense fallback={null}>
+            <StrategyDialog ctx={ctx} labels={L} table="themes" row={t}
+              onClose={() => setEditing(false)} onSaved={() => { ctx.refreshItems?.(); reload(); }} />
+          </Suspense>
+        )}
         {editing && m && (
           <Suspense fallback={null}>
             <MeasureDialog ctx={ctx} labels={L} strategy={ctx.strategy} measure={m} canEdit={ctx.canEdit}

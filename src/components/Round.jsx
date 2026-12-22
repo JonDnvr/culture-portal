@@ -3,6 +3,7 @@ import { Modal, useToast, Avatar } from './ui.jsx';
 import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
 import { sendRhythmEmail, roundEdit, closeAsync } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
+import { Rich } from './RichText.jsx';
 
 /**
  * A Decide Async round, on the item itself (R10.7 phase 3). The strip tops the
@@ -31,7 +32,7 @@ export function RoundStrip({ ctx, rec }) {
   }
   return (
     <div className="threadround">
-      {r.note && <div className="threadroundq"><b>The question:</b> {String(r.note).replace(/<[^>]+>/g, ' ').slice(0, 400)}</div>}
+      {r.note && <div className="threadroundq"><Rich text={r.note} /></div>}
       {ready && <div className="threadroundready"><span>{due ? 'The date has come.' : 'Everyone has weighed in.'} Choose a proposal to close the round.</span><button type="button" className="btn small" onClick={chooseNow}>Choose now</button></div>}
       <span><b>Asked for proposals</b> · by {fmtDay(r.until)} · {done} of {asked.length} in · {r.chooser_name ?? 'The owner'} chooses after</span>
       <span className="threadavatars">

@@ -547,11 +547,11 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
 /** Miles's prompts for what an item's write-up is missing, and who to ask. */
 /** Miles reads a sentence ("Ops, every Tuesday 9:00–10:25…") into a rhythm form's fields. */
 export const parseRhythm = (orgId, text) => invokeFunction('rhythm-emails', { parseRhythm: text, orgId });
-export const decidePrompts = (itemId, part = null, kind = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}), ...(kind === 'measure' || kind === 'theme' ? { decideKind: kind } : {}) });
+export const decidePrompts = (itemId, part = null, kind = null) => invokeFunction('rhythm-emails', { decidePrompts: itemId, ...(part ? { part } : {}), ...(ABOUT_COLUMN[kind] ? { decideKind: kind } : {}) });
 /** Miles's summary of the comments on a Decide Async run. */
 export const decideSummary = (iterationId) => invokeFunction('rhythm-emails', { decideSummary: iterationId });
 /** After Decide: the decision and its action items, to everyone asked. */
-export const sendDecided = (iterationId) => invokeFunction('rhythm-emails', { decided: iterationId });
+export const sendDecided = (iterationId, comment = null) => invokeFunction('rhythm-emails', { decided: iterationId, ...(comment?.trim() ? { comment: comment.trim() } : {}) });
 /** Keep it open: a new deadline, the same people. */
 export async function reopenDecide(iterationId, until) {
   const { error } = await supabase.rpc('decide_async_reopen', { p_iteration: iterationId, p_until: until });

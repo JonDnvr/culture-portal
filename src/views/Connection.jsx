@@ -33,7 +33,7 @@ export function StoryTag({ ctx, story }) {
   return <Tag type="category" title={a.text || undefined}>{a.title}</Tag>;
 }
 
-/** First 260 characters, with a flag when there is more to read. */
+/** First 260 characters; `more` says it was cut. */
 function preview(text = '') {
   const clean = plainText(text).trim();
   return clean.length > PREVIEW
@@ -116,24 +116,25 @@ export function Stories({ ctx }) {
         {tools.shown.map((s) => {
           const p = preview(s.body);
           return (
-            <div key={s.id} className="post" {...clickOpen(() => openRecord('story', s.id))}>
+            <div key={s.id} className="post recrow" {...clickOpen(() => openRecord('story', s.id))}>
               <span className="who who2">
                 <Avatar person={findPerson(ctx.people, { id: s.author_id, name: s.author_name })} name={s.author_name} size={22} />
                 {s.author_name}
+                <StoryTag ctx={ctx} story={s} />
               </span>
               <span className="when">{fmtDay(s.created_at)}</span>
-              {p.more ? <p>{p.text}</p> : <Rich text={s.body} />}
+              <div className="recbody">{p.more ? <p>{p.text}</p> : <Rich text={s.body} />}</div>
+              <div className="recmore">
               <Attachments files={s.story_attachments ?? []} compact />
-              <div className="tagrow">
-                <StoryTag ctx={ctx} story={s} />
+              {(byIdExample(ctx, s.behavior_id) || s.archived) && <div className="tagrow">
                 {byIdExample(ctx, s.behavior_id) && <Tag type="warn">Example</Tag>}
                 {s.archived && <Tag type="warn">Archived</Tag>}
-                {p.more && <Tag type="live">More to read</Tag>}
-              </div>
+              </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
+              </div>
               </div>
             </div>
           );
@@ -234,28 +235,29 @@ function Recognition({ ctx }) {
           if (x.kind === 'award') {
             const p = preview(x.text ?? '');
             return (
-              <div key={`award-${x.id}`} className="post" {...clickOpen(() => setOpenAward(x))}>
+              <div key={`award-${x.id}`} className="post recrow" {...clickOpen(() => setOpenAward(x))}>
                 <span className="who who2">
                   <Avatar person={findPerson(ctx.people, { id: x.byId, name: x.by })} name={x.by} size={22} />
                   {x.by} gave an award to
                   <Avatar person={findPerson(ctx.people, { id: x.toId, name: x.to })} name={x.to} size={22} />
                   {x.to}
+                  <Tag type="value">Award</Tag>
+                  {x.valueNames.map((n) => <Tag key={n} type="value">{n}</Tag>)}
                 </span>
                 <span className="when">{fmtDay(x.at)}</span>
                 <p className="rectitle"><Crest height={18} pips={Math.max(1, x.valueNames.length)} /> {x.title}</p>
-                <p>{p.text}</p>
+                {p.text && <div className="recbody"><p>{p.text}</p></div>}
+                <div className="recmore">
                 <Attachments files={x.row.attachments ?? []} compact />
-                <div className="tagrow">
-                  <Tag type="value">Award</Tag>
-                  {x.valueNames.map((n) => <Tag key={n} type="value">{n}</Tag>)}
+                {(x.row.is_example || x.row.archived) && <div className="tagrow">
                   {x.row.is_example && <Tag type="warn">Example</Tag>}
                   {x.row.archived && <Tag type="warn">Archived</Tag>}
-                  {p.more && <Tag type="live">More to read</Tag>}
-                </div>
+                </div>}
                 <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="award" id={x.id} title={x.title ?? ''} /></div>
                 <div className="btnrow">
                   <button className="btn small" onClick={() => setOpenAward(x)}>Open</button>
                   <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
+                </div>
                 </div>
               </div>
             );
@@ -263,29 +265,30 @@ function Recognition({ ctx }) {
           const r = x.r;
           const p = preview(r.body);
           return (
-            <div key={r.id} className="post" {...clickOpen(() => openRecord('recognition', r.id))}>
+            <div key={r.id} className="post recrow" {...clickOpen(() => openRecord('recognition', r.id))}>
               <span className="who who2">
                 <Avatar person={findPerson(ctx.people, { id: r.author_id, name: r.author_name })} name={r.author_name} size={22} />
                 {r.author_name} recognized
                 <Avatar person={findPerson(ctx.people, { id: r.recipient_user_id, name: r.recipient })} name={r.recipient} size={22} />
                 {r.recipient}
+                <BehaviorTag behavior={r.behaviors} onClick={() => openBehavior(r.behaviors.id)} />
               </span>
               <span className="when">{fmtDay(r.created_at)}</span>
               {r.title && (
                 <p className="rectitle">{r.recipient_user_id && <GoldStar size={16} />} {r.title}</p>
               )}
-              {p.more ? <p>{p.text}</p> : <Rich text={r.body} />}
+              <div className="recbody">{p.more ? <p>{p.text}</p> : <Rich text={r.body} />}</div>
+              <div className="recmore">
               <Attachments files={r.attachments ?? []} compact />
-              <div className="tagrow">
-                <BehaviorTag behavior={r.behaviors} onClick={() => openBehavior(r.behaviors.id)} />
+              {(byIdExample(ctx, r.behavior_id) || r.archived) && <div className="tagrow">
                 {byIdExample(ctx, r.behavior_id) && <Tag type="warn">Example</Tag>}
                 {r.archived && <Tag type="warn">Archived</Tag>}
-                {p.more && <Tag type="live">More to read</Tag>}
-              </div>
+              </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
               <div className="btnrow">
                 <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
                 <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
+              </div>
               </div>
             </div>
           );
@@ -702,8 +705,15 @@ function WhatsGood({ ctx }) {
         {tools.shown.map((x) => {
           const p = preview(x.text ?? '');
           return (
-            <div key={`${x.kind}-${x.id}`} className="row sessrow" {...clickOpen(() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id)))}>
+            <div key={`${x.kind}-${x.id}`} className="row recrow" {...clickOpen(() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id)))}>
               <div>
+                <div className="s who2">
+                  <Avatar person={findPerson(people, { id: x.byId, name: x.by })} name={x.by} size={18} />
+                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {fmtDay(x.at)}
+                  {x.behavior && <BehaviorTag behavior={x.behavior} onClick={() => openBehavior(x.behavior.id)} />}
+                  {x.about && <StoryTag ctx={ctx} story={x.about} />}
+                  {(x.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}
+                </div>
                 <div className="t">
                   {x.kind === 'award' ? (x.title ?? 'Award') : x.kind === 'recognition' ? (x.title || 'Recognition') : 'Story'}
                   <Tag type={x.kind === 'award' ? 'value' : x.kind === 'recognition' ? 'live' : 'plain'}>{KIND_LABEL[x.kind]}</Tag>
@@ -711,23 +721,14 @@ function WhatsGood({ ctx }) {
                   {x.kind === 'award' && <Crest height={16} pips={Math.max(1, (x.valueNames ?? []).length)} />}
                   {x.team && teamName(x.team) && <Tag type="plain">{teamName(x.team)}</Tag>}
                 </div>
-                <div className="s who2">
-                  <Avatar person={findPerson(people, { id: x.byId, name: x.by })} name={x.by} size={18} />
-                  {x.by}{x.to ? <> &rarr; {x.to}</> : null} &nbsp;/&nbsp; {fmtDay(x.at)}
+                {p.text && <div className="recbody"><p className="quiet">{p.text}</p></div>}
+                <div className="recmore">
+                  {(x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments ?? []).length > 0 && (
+                    <Attachments files={x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments} compact />
+                  )}
+                  <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind={x.kind} id={x.id} title={x.title ?? ''} extra={{ behaviorId: x.row?.behavior_id, body: x.row?.body }} /></div>
+                  <div className="btnrow"><button className="btn small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button></div>
                 </div>
-                <div className="tagrow">
-                  {x.behavior && <BehaviorTag behavior={x.behavior} onClick={() => openBehavior(x.behavior.id)} />}
-                  {x.about && <StoryTag ctx={ctx} story={x.about} />}
-                  {(x.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}
-                </div>
-                {p.text && <p className="quiet" style={{ margin: '6px 0 0' }}>{p.text}</p>}
-                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind={x.kind} id={x.id} title={x.title ?? ''} extra={{ behaviorId: x.row?.behavior_id, body: x.row?.body }} /></div>
-                {(x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments ?? []).length > 0 && (
-                  <Attachments files={x.row.attachments ?? x.row.story_attachments ?? x.row.recognition_attachments} compact />
-                )}
-              </div>
-              <div className="rowactions">
-                <button className="btn small" onClick={() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id))}>Open</button>
               </div>
             </div>
           );

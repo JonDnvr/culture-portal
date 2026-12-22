@@ -4,7 +4,7 @@ import { Modal, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyL
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
+import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
@@ -364,16 +364,6 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     <Modal title={isNew ? `New ${L.one.toLowerCase()}` : L.one} onClose={onClose} wide
       footer={<>
         {!isNew && ctx.canEdit && <button className="btn ghost danger" onClick={remove}>Delete</button>}
-        {!isNew && shared?.round && (
-          <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
-            onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
-        )}
-        {!isNew && !shared?.round && !item.archived && isOpen(item) && ['issue', 'goal', 'rock'].includes(item.kind) && (
-          <button className="btn ghost" title="Ask people to propose, support or comment by a date; the owner then chooses"
-            onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
-            Ask for proposals
-          </button>
-        )}
         {!isNew && (item.archived
           ? <button className="btn ghost" onClick={() => archive(false)}>Restore</button>
           : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
@@ -541,7 +531,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
               )}
               {!shared?.round && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
                 <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date; the owner then chooses"
-                  onClick={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-async', { detail: { item } })); }}>
+                  onClick={() => { setEditing(false); setTimeout(() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: 'item', id: item.id } })), 0); }}>
                   Ask for proposals
                 </button>
               )}
@@ -563,6 +553,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
             </div>
           </div>
         )}
+        {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
         {!editing && (
           <div className="recorddesc">
             {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
@@ -575,7 +566,6 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
 
         {!editing && <div className="threadcols">
           <div className="threadmain">
-            {shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
             {f.kind === 'issue' && f.state === 'solved' && (decision || follow) && (
               <div className="threadsolved" role="status">
                 <b>Solved{decision ? ` ${fmtDay(decision.created_at)} by ${personName(ctx, decision.owner_id) || 'the owner'}` : ''}</b>
@@ -979,6 +969,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
   const [d, setD] = useState({ on: false, title: '' });
   const [a, setA] = useState({ on: false, title: '', owner: item.owner_id ?? ctx.userId, due: '' });
   const [bs, setBs] = useState([]);
+  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const base = { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: bs };
@@ -990,8 +981,11 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
     try {
       if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId });
       if (a.on) await saveItem(ctx.org.id, { ...base, kind: 'commitment', title: a.title.trim(), owner_id: a.owner, due_on: a.due });
+      // Kept in Activity, and followers hear it, as when a proposal is chosen.
+      const said = comment.trim();
+      if (said) await addComment(ctx.org.id, 'item', item.id, d.on ? `Decided "${d.title.trim()}". ${said}` : said).catch((e) => showToast(`Your comment wasn't saved: ${e.message}`));
       await ctx.refreshItems?.();
-      onDone(true);
+      onDone(true, said);
     } catch (e) { setErr(e.message); setBusy(false); }
   };
   const verb = state === 'dropped' ? 'Drop' : 'Close';
@@ -1004,6 +998,8 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
       </>}>
       {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
       <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} />
+      <label className="fl" htmlFor="close-comment">A comment, optional</label>
+      <textarea id="close-comment" className="field" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Everyone following hears what was decided, with this." />
     </Modal>
   );
 }

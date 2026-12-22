@@ -5,6 +5,7 @@ import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
 import { viaWord, canProposeOn } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
+import { AskForm } from './AskForm.jsx';
 import { Icon } from './icons.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
@@ -49,8 +50,10 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     window.addEventListener('cp-choose', on);
     return () => window.removeEventListener('cp-choose', on);
   });
-  // The Propose box (R10.10): opened by Ask for proposals (a round) or the lightbulb, with its own text box.
+  // Ask for proposals and the lightbulb do the same thing (R11.3): with nothing open yet, the form that asks
+  // people; once people are asked, a box to add your own proposal.
   const [composing, setComposing] = useState(null);
+  const [asking, setAsking] = useState(false);
   const [ptext, setPtext] = useState('');
   const [pbusy, setPbusy] = useState(false);
   const pbox = useRef(null);
@@ -58,15 +61,20 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const proposeAs = adopts ? 'change' : 'solution';
   // Everyone asked hears what was adopted, when adopting closed a round.
   const tellAsked = (res) => (res?.run_id ? sendDecided(res.run_id).catch(() => null) : null);
+  const show = (as = null) => {
+    if (!canPropose || rec.draft) return;
+    if (rec.round || as === 'new_behavior') { setAsking(false); setComposing(as ?? proposeAs); } else { setComposing(null); setAsking(true); }
+    setTimeout(() => {
+      const el = document.getElementById(`proposals-${rec.id}`);
+      el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      (pbox.current ?? el?.querySelector('[contenteditable]'))?.focus({ preventScroll: true });
+    }, 60);
+  };
   useEffect(() => {
-    const on = (ev) => {
-      if (ev.detail?.kind !== rec.kind || ev.detail?.id !== rec.id) return;
-      setComposing(ev.detail.as ?? proposeAs);
-      setTimeout(() => { const el = document.getElementById(`proposals-${rec.id}`); el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); pbox.current?.focus(); }, 60);
-    };
+    const on = (ev) => { if (ev.detail?.kind === rec.kind && ev.detail?.id === rec.id) show(ev.detail.as ?? null); };
     window.addEventListener('cp-propose-open', on);
     return () => window.removeEventListener('cp-propose-open', on);
-  }, [rec.kind, rec.id]);
+  });
   async function propose() {
     if (!ptext.trim()) return;
     setPbusy(true);
@@ -77,7 +85,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const list = (rec.proposals ?? []).filter((p) => p.state !== 'withdrawn' || p.user_id === ctx.userId);
   const live = list.filter((p) => p.state === 'open');
   // Closed proposals live in Activity, in line with comments and history; the box is for open ones.
-  if (!rec.round && !live.length && !composing) return null;
+  if (!rec.round && !live.length && !composing && !asking) return null;
   // A chosen or adopted proposal pins first; only Not chosen and Withdrawn sit behind the toggle.
   const chosen = list.find((p) => p.state === 'chosen');
   const closed = list.filter((p) => p.state !== 'open' && p.state !== 'chosen');
@@ -248,12 +256,13 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     <section className="shellpart threadprops" id={`proposals-${rec.id}`}>
       <div className="threadboxhead">
         <span className="threadboxic"><Icon name="bulb" /></span>
-        <h4 className="recaphead">Proposals <span className="meta">{list.filter((p) => p.state !== 'withdrawn').length}</span></h4>
-        <span className="meta threadboxnote">{chosen ? (adopts ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
+        <h4 className="recaphead">{asking && !rec.round ? 'Ask for proposals' : <>Proposals <span className="meta">{list.filter((p) => p.state !== 'withdrawn').length}</span></>}</h4>
+        <span className="meta threadboxnote">{!list.length ? '' : chosen ? (adopts ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
       </div>
       <RoundStrip ctx={ctx} rec={rec} />
+      {asking && !rec.round && <AskForm ctx={ctx} rec={rec} onCancel={() => setAsking(false)} onDone={() => { setAsking(false); reload(); }} />}
       {rec.round && rec.can_choose && !tm && !adopts && (
-        <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, without a proposal. It closes the round too.</p>
+        <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, with a comment, without a proposal. It closes the round too.</p>
       )}
       {chosen && !adopts && (
         <div className="threaddecided" role="status">
@@ -271,12 +280,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       )}
       {canPropose && (composing ? (
         <div className="threadcompose proposecompose">
-          {isB && (
-            <div className="seg small" role="group" aria-label="Propose">
-              <button type="button" aria-pressed={composing === 'change'} onClick={() => setComposing('change')}>A change</button>
-              <button type="button" aria-pressed={composing === 'new_behavior'} onClick={() => setComposing('new_behavior')}>A new one</button>
-            </div>
-          )}
+          {composing === 'new_behavior' && <label className="fl">Propose a new {ctx.term?.one ?? 'behavior'}</label>}
           <textarea ref={pbox} rows={1} value={ptext} onChange={(e) => setPtext(e.target.value)} aria-label="Your proposal"
             placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) propose(); if (e.key === 'Escape') setComposing(null); }} />
@@ -286,8 +290,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
             <button type="button" className="btn small threadpost" disabled={pbusy || !ptext.trim()} onClick={propose}>{pbusy ? 'Posting…' : 'Propose'}</button>
           </div>
         </div>
-      ) : (
-        <button type="button" className="capadd" onClick={() => { setComposing(proposeAs); setTimeout(() => pbox.current?.focus(), 30); }}>+ Propose</button>
+      ) : !asking && (
+        <button type="button" className="capadd" onClick={() => show()}>{rec.round ? '+ Propose' : 'Ask for proposals'}</button>
       ))}
     </section>
   );
@@ -322,7 +326,7 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
         commitTitle: choosing.a.on ? choosing.a.title : null, commitOwner: choosing.a.on ? choosing.a.owner : null, commitDue: choosing.a.on ? choosing.a.due : null
       });
       // Everyone asked hears what was chosen, with the comment.
-      if (res?.run_id) await sendDecided(res.run_id).catch(() => null);
+      if (res?.run_id) await sendDecided(res.run_id, choosing.comment).catch(() => null);
       // The behaviors used while solving it go on what was just made: they count as practiced.
       if ((choosing.b ?? []).length) {
         const made = [res?.decision_id, res?.commitment_id].filter(Boolean);

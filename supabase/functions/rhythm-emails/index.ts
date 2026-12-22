@@ -922,7 +922,7 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
       : reminder ? `Your view on <b>${esc(item.title)}</b> is still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
         : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Propose ${PRACTICE.includes(item.kind) ? 'a change' : 'a solution'}, support one, or comment, by ${esc(when)}.`;
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
-      (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
+      (it.async_note ? `<div>${renderRich(it.async_note)}</div>` : '') +
       `<p>${intro}</p>` +
       `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : `<p><i>${item.kind === 'rhythm' ? 'Open it to see its schedule and agenda.' : 'No description yet.'}</i></p>`}</div>` +
       (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a ' + (PRACTICE.includes(item.kind) ? 'change' : 'solution') + ', or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
@@ -1009,7 +1009,7 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
 }
 
 /** After Decide: everyone asked, and whoever started it, gets the decision and its action items. */
-async function decidedMails(it: Row, item: Row, org: Row, by: string) {
+async function decidedMails(it: Row, item: Row, org: Row, by: string, comment: string | null = null) {
   const { data: kids } = await admin.from('items').select('kind, title, owner_id, due_on').eq('parent_id', item.id).in('kind', ['decision', 'commitment'])
     .gte('created_at', it.started_at ?? it.held_at).order('created_at');
   const ids = [...new Set([...(it.live_invites ?? []), it.recorded_by].filter((u: string) => u && u !== by))] as string[];
@@ -1029,7 +1029,7 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string) {
       null, `you were asked for your input on ${item.title}`));
   }
   return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
-    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
+    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}${comment ? `<p style="white-space:pre-wrap">${esc(comment)}</p>` : ''}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
     null, `you were asked for your input on ${item.title}`));
 }
 
@@ -1345,7 +1345,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
   if (captureFor) {
     const { data: r } = await asUser.from('rhythms').select('*').eq('id', captureFor).maybeSingle();
     if (!r) return json({ error: "That rhythm isn't one you can see." }, 404);
@@ -1360,7 +1360,7 @@ Deno.serve(async (req) => {
   }
   if (decidePrompts) {
     // Decide Async: Miles's prompts for the write-up, and who to ask. Only for an item the caller can see.
-    const item = await aboutRow(decideKind === 'measure' || decideKind === 'theme' ? decideKind : 'item', String(decidePrompts), asUser);
+    const item = await aboutRow(['measure', 'theme', ...PRACTICE].includes(decideKind) ? decideKind : 'item', String(decidePrompts), asUser);
     if (!item) return json({ error: "That item isn't one you can see." }, 404);
     const { data: org } = await admin.from('organizations').select('*').eq('id', item.org_id).single();
     return json(await decidePromptsFor(org, item, user.id, part === 'prompts' || part === 'people' ? part : null));
@@ -1381,7 +1381,7 @@ Deno.serve(async (req) => {
     }
     const { data: may } = await asUser.rpc('can_lead_session', { p_iteration: id });
     if (!may && item.owner_id !== user.id) return json({ error: 'Only its owner sends the decision.' }, 403);
-    const mails = await decidedMails(it, item, org, user.id);
+    const mails = await decidedMails(it, item, org, user.id, typeof comment === 'string' ? comment.slice(0, 2000) : null);
     await deliver(mails);
     return json({ sent: mails.length });
   }

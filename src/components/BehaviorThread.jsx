@@ -64,19 +64,20 @@ export function SeenInAction({ ctx, rec }) {
 }
 
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
-export function BehaviorThread({ ctx, b, head = null, top = null, after = null, recent = null, tags = null }) {
+export function BehaviorThread({ ctx, b, head = null, intro = null, top = null, after = null, recent = null, tags = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return <>{head?.(null)}{top}{recent}{after}</>;
+  if (!rec) return <>{head?.(null)}{intro}{top}{recent}{after}</>;
   return (
     <>
     {head?.(<AskButton ctx={ctx} rec={rec} reload={reload} />)}
     <div className="recordshell">
+      <Proposals ctx={ctx} rec={rec} reload={reload} />
+      {intro}
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
       <div className="threadcols">
         <div className="threadmain">
           <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
           {top}
-          <Proposals ctx={ctx} rec={rec} reload={reload} />
           <SeenInAction ctx={ctx} rec={rec} />
           <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
           {recent}

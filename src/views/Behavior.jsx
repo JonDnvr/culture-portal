@@ -98,6 +98,7 @@ export default function Behavior({ ctx, id }) {
             canEdit && { label: 'Delete', danger: true, onClick: drop }
           ]} />
         </>} />
+      </>} intro={<>
       <p className="lede">{b.description}</p>
 
       <div className="badgerow">
