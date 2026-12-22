@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { Modal, confirmDelete, N, Empty, showToast, Tag, Crumbs } from './ui.jsx';
+import { Modal, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -162,13 +162,13 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   };
 
   const archive = async (on) => {
-    try { const saved = await saveItem(ctx.org.id, { id: item.id, archived: on }); onSaved?.(saved); onClose(); } catch (e) { setErr(e.message); }
+    try { const saved = await saveItem(ctx.org.id, { id: item.id, archived: on }); onSaved?.(saved); showToast(on ? 'Archived.' : 'Restored.'); onClose(); } catch (e) { setErr(e.message); showToast(e.message); }
   };
   const remove = async () => {
     const how = await confirmDelete({ name: `this ${L.one.toLowerCase()}`, canArchive: !item.archived });
     if (how === 'archive') return archive(true);
     if (how !== 'delete') return;
-    try { await deleteItem(item.id); onSaved?.(null); onClose(); } catch (e) { setErr(e.message); }
+    try { await deleteItem(item.id); onSaved?.(null); showToast('Deleted.'); onClose(); } catch (e) { setErr(e.message); showToast(e.message); }
   };
 
   const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
@@ -411,14 +411,19 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     return () => { if (window.__cpItemId === item.id) window.__cpItemId = null; window.dispatchEvent(new Event('cp-path')); };
   }, [item?.id]);
   const [editing, setEditing] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [ed, setEd] = useState(null);
   const [box, setBox] = useState(null);
-  // Sits over the content area only, so the top bar and the menu stay.
-  useEffect(() => {
-    const fit = () => { const r = document.querySelector('main')?.getBoundingClientRect(); setBox(r ? { left: r.left, top: r.top } : { left: 0, top: 56 }); };
+  // Sits over the content area only, so the top bar and the menu stay. With the
+  // page behind scrolled down, its top is above the screen: start under the top bar instead.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+      const r = document.querySelector('main')?.getBoundingClientRect();
+      setBox({ left: r?.left ?? 0, top: Math.max(r?.top ?? 0, bar) });
+    };
     fit(); window.addEventListener('resize', fit);
-    const key = (e) => { if (e.key === 'Escape' && !editing) onClose(); };
+    // Escape closes an open (...) menu or a dialog over the item first, then the item.
+    const key = (e) => { if (e.key === 'Escape' && !editing && !document.querySelector('.itempage .menupop, .scrim')) onClose(); };
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('resize', fit); window.removeEventListener('keydown', key); };
   }, [editing]);
@@ -443,6 +448,21 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       reloadShared();
     } catch (e) { showToast(e.message); }
   };
+  // The (...) menu. Its owner, its creator and editors can change an item; only editors delete (R8.10).
+  const canChange = ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead);
+  const mark = (state) => {
+    const name = (STATES[f.kind] ?? []).find(([v]) => v === state)?.[1];
+    return name && f.state !== state && { label: `Mark ${name.toLowerCase()}`, onClick: () => persist({ state }) };
+  };
+  const more = [
+    ...(canChange && !item.archived && f.kind !== 'decision'
+      ? open ? ['working', 'done', 'solved', 'cancelled', 'dropped'].map(mark) : [{ label: 'Reopen', onClick: () => persist({ state: 'open' }) }]
+      : []),
+    { label: 'Copy link', onClick: () => copyLink(link) },
+    { label: 'Email me a reminder', href: `mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}` },
+    canChange && { label: item.archived ? 'Restore' : 'Archive', onClick: () => archive(!item.archived) },
+    ctx.canEdit && { label: 'Delete', danger: true, onClick: remove }
+  ];
   const row = (key, label, view, control) => (
     <React.Fragment key={key}>
       <span className="meta">{label}</span>
@@ -525,17 +545,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                   Ask for proposals
                 </button>
               )}
-              <button type="button" className="btn ghost small" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu(!menu)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-              </button>
-              {menu && (
-                <div className="menupop" role="menu" onClick={() => setMenu(false)}>
-                  <button type="button" className="mi" role="menuitem" onClick={async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.'); } catch { showToast(link); } }}>Copy link</button>
-                  <a className="mi" role="menuitem" href={`mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}`}>Email me a reminder</a>
-                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" onClick={() => archive(!item.archived)}>{item.archived ? 'Restore' : 'Archive'}</button>}
-                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" style={{ color: 'var(--flag)' }} onClick={remove}>Delete</button>}
-                </div>
-              )}
+              <MoreMenu items={more} />
             </span>
           </div>
           <h2 className="itemtitle" style={{ borderBottom: 0, paddingBottom: 0, marginBottom: 6 }}>

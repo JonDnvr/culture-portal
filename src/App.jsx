@@ -89,12 +89,14 @@ function prefetchScreens() {
 /** Opens the share dialog when a story, a recognition or an async run asks for it; the dialog loads then. */
 function ShareHost({ ctx }) {
   const [open, setOpen] = useState(null);
+  // A question about an item (done? close it?) asks over whatever is open, so the item is still there after.
+  const [ask, setAsk] = useState(null);
   const toast = useToast();
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   useEffect(() => {
     const on = (e) => setOpen(e.detail);
-    const close = (e) => setOpen({ ...e.detail, kind: 'issue-close' });
+    const close = (e) => setAsk({ ...e.detail, kind: 'issue-close' });
     const item = (e) => setOpen({ ...e.detail, kind: 'item' });
     const decide = (e) => setOpen({ ...e.detail, kind: 'decide-async' });
     const write = (e) => setOpen({ ...e.detail, kind: 'decide-write' });
@@ -118,7 +120,7 @@ function ShareHost({ ctx }) {
     // The top nav and the rail go to a page: an item open over the page closes.
     const nav = () => setOpen((o) => (o?.kind === 'item' ? null : o));
     window.addEventListener('cp-nav', nav);
-    const done = (e) => setOpen({ ...e.detail, kind: 'done' });
+    const done = (e) => setAsk({ ...e.detail, kind: 'done' });
     window.addEventListener('cp-done', done);
     // Practice it: the ritual that practices the behavior of the week, run here, credited to this behavior.
     const practice = async (e) => {
@@ -136,15 +138,24 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-new-item', newItem);
     return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-decide-async', decide); window.removeEventListener('cp-recognize', recognize); };
   }, []);
-  if (!open) return null;
+  const answer = (ok) => { setAsk(null); ask.resolve?.(ok); };
+  return (
+    <>
+      {open && <OpenDialog ctx={ctx} open={open} setOpen={setOpen} toast={toast} />}
+      {ask && <Suspense fallback={null}>{ask.kind === 'done'
+        ? <DoneDialogLazy ctx={ctx} item={ask.item} onDone={answer} />
+        : <IssueCloseDialog ctx={ctx} item={ask.item} state={ask.state} onDone={answer} />}</Suspense>}
+    </>
+  );
+}
+
+/** The one dialog or item page ShareHost has open. */
+function OpenDialog({ ctx, open, setOpen, toast }) {
   if (open.kind === 'item') {
     const it = (ctx.items ?? []).find((x) => x.id === open.id);
     if (!it) { setTimeout(() => { setOpen(null); toast("That item isn't there any more, or isn't one you can see."); }, 0); return null; }
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={it} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
       onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} /></Suspense>;
-  }
-  if (open.kind === 'done') {
-    return <Suspense fallback={null}><DoneDialogLazy ctx={ctx} item={open.item} onDone={(ok) => { setOpen(null); open.resolve?.(ok); }} /></Suspense>;
   }
   if (open.kind === 'new-item') {
     return <Suspense fallback={null}><ItemDialogLazy ctx={ctx} item={null} seed={open.seed} strategy={ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] }} items={ctx.items ?? []}
@@ -160,7 +171,6 @@ function ShareHost({ ctx }) {
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
   if (open.kind === 'decide-async') return <Suspense fallback={null}><StartDecideAsync ctx={ctx} item={open.item} onClose={() => setOpen(null)} /></Suspense>;
-  if (open.kind === 'issue-close') return <Suspense fallback={null}><IssueCloseDialog ctx={ctx} item={open.item} state={open.state} onDone={(ok) => { setOpen(null); open.resolve(ok); }} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
