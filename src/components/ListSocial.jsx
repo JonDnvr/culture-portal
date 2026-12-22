@@ -200,7 +200,7 @@ export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = n
       {acts.includes('recognize') && <IconBtn label="Recognize someone for this" onClick={() => recognizeFor(id)}><RecognizeIcon /></IconBtn>}
       {acts.includes('raise') && <IconBtn label="Raise an issue" onClick={() => raiseIssue(id, kind, sub)}><FlagIcon /></IconBtn>}
       {acts.includes('revisit') && <IconBtn label="Revisit" onClick={() => revisitDecision({ title, behavior_ids: extra.behavior_ids })}><RefreshIcon /></IconBtn>}
-      {acts.includes('done') && extra.state !== 'done' && <IconBtn label="Mark done" onClick={() => markDone({ id, title, behavior_ids: extra.behavior_ids })}><CheckIcon /></IconBtn>}
+      {acts.includes('done') && !['done', 'cancelled'].includes(extra.state) && <IconBtn label="Mark done" onClick={() => markDone({ id, title, behavior_ids: extra.behavior_ids })}><CheckIcon /></IconBtn>}
       {acts.includes('tostory') && <IconBtn label="Turn into a story" onClick={() => tellStory(extra.behaviorId ?? null, { kind, id }, extra.body ?? '')}><BookIcon /></IconBtn>}
       {acts.includes('follow') && <IconBtn label={c?.following ? 'Unfollow' : 'Follow'} on={!!c?.following} onClick={() => quick(() => setFollow(kind, id, !c?.following))}><BellIcon /></IconBtn>}
       {acts.includes('send') && <IconBtn label="Send: copy the link" onClick={() => sendLink(recordLink(kind, id), title, toast)}><SendIcon /></IconBtn>}

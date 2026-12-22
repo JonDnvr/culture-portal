@@ -16,7 +16,7 @@ const endOf = (date) => new Date(`${date}T17:00:00`).toISOString();
 const emailOf = (ctx, uid) => (ctx.people ?? []).find((p) => p.user_id === uid)?.email;
 const personOf = (ctx, uid) => (ctx.people ?? []).find((p) => p.user_id === uid);
 
-/** "input by Fri, Dec 19 · 5 of 7 in · Jordan P. chooses after", with who is in. */
+/** "input by Fri, Dec 19 · 5 of 7 in", with who is in. */
 export function RoundStrip({ ctx, rec }) {
   const r = rec.round;
   if (!r) return null;
@@ -34,7 +34,7 @@ export function RoundStrip({ ctx, rec }) {
     <div className="threadround">
       {r.note && <div className="threadroundq"><Rich text={r.note} /></div>}
       {ready && <div className="threadroundready"><span>{due ? 'The date has come.' : 'Everyone has weighed in.'} Choose a proposal to close the round.</span><button type="button" className="btn small" onClick={chooseNow}>Choose now</button></div>}
-      <span><b>Asked for proposals</b> · by {fmtDay(r.until)} · {done} of {asked.length} in · {r.chooser_name ?? 'The owner'} chooses after</span>
+      <span><b>Please weigh in</b> · by {fmtDay(r.until)} · {done} of {asked.length} in</span>
       <span className="threadavatars">
         {asked.map((i) => (
           <span key={i.user_id} className={i.in ? 'in' : 'out'} title={`${i.name ?? 'Someone'}${i.in ? ' has weighed in' : ' has not yet'}`}>
@@ -42,7 +42,7 @@ export function RoundStrip({ ctx, rec }) {
           </span>
         ))}
       </span>
-      <span className="meta">Propose something, support a proposal, raise a concern or comment: each counts as weighing in.</span>
+      <span className="meta">Propose something, support a proposal, raise a concern: each counts as weighing in.</span>
     </div>
   );
 }
@@ -82,7 +82,7 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
   return (
     <span className="threadmenuwrap">
       <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} title="This round is open for input">
-        Asked for proposals ▾
+        Please weigh in ▾
       </button>
       {open && (
         <div className="threadmenu" role="menu">

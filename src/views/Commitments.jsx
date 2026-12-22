@@ -2,15 +2,39 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { Modal, useToast } from '../components/ui.jsx';
 import { Check } from '../components/listTools.jsx';
-import { ItemRow, ItemDialog, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
+import { ItemRow, ItemDialog, askCancel, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { EMPTY_DATA } from '../lib/versions.js';
-import { PickBox } from '../components/PeriodBar.jsx';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { Cairn, Converge } from '../components/badges.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import RocksView from './Rocks.jsx';
 
+
+// The section each thing you owe was last in. Once it is done or cancelled it stays there,
+// with its new status, until the browser page is refreshed.
+const lastIn = new Map();
+
+/** Its one status, beside the title; while it is open, choosing the pill switches Open and Working. */
+function StatusPill({ item, onSet = null }) {
+  const open = isOpen(item);
+  const over = open && item.due_on && item.due_on < today();
+  const bad = over || ['late', 'missed'].includes(item.outcome);
+  const text = open ? (item.state === 'working' ? (over ? 'Working, overdue' : 'Working') : over ? 'Overdue' : 'Open')
+    : item.state === 'done' ? (item.outcome === 'late' ? 'Done late' : 'Done') : item.outcome === 'missed' ? 'Cancelled late' : 'Cancelled';
+  const cls = bad ? 'st-bad' : !open ? (item.state === 'done' ? 'st-good' : 'st-closed') : item.state === 'working' ? 'st-warn' : 'st-open';
+  const chip = <span className={`statechip ${cls}`}>{text}{open && onSet && <span aria-hidden="true"> ▾</span>}</span>;
+  if (!open || !onSet) return chip;
+  return (
+    <span className="codepick">
+      {chip}
+      <select value={item.state} onChange={(e) => onSet(e.target.value)} aria-label={`Status of ${item.title}: ${text}`} title="Change its status">
+        <option value="open">Open</option>
+        <option value="working">Working</option>
+      </select>
+    </span>
+  );
+}
 
 /**
  * Yours, across everything: what you owe (with your record as badges), what
@@ -42,11 +66,14 @@ export default function MyCommitments({ ctx }) {
   const mine = useMemo(() => {
     const t = today();
     const week = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-    const owe = items.filter((i) => i.kind === 'commitment' && i.owner_id === me && isOpen(i) && !i.is_draft);
+    const owe = items.filter((i) => i.kind === 'commitment' && i.owner_id === me && isOpen(i) && !i.is_draft && !i.archived);
+    owe.forEach((i) => lastIn.set(i.id, i.due_on && i.due_on < t ? 'overdue' : i.due_on && i.due_on <= week ? 'week' : 'later'));
+    const inSection = (key) => items.filter((i) => i.kind === 'commitment' && i.owner_id === me && !i.is_draft && !i.archived && lastIn.get(i.id) === key);
     return {
-      overdue: owe.filter((i) => i.due_on && i.due_on < t),
-      week: owe.filter((i) => i.due_on && i.due_on >= t && i.due_on <= week),
-      later: owe.filter((i) => !i.due_on || i.due_on > week),
+      owed: owe.length,
+      overdue: inSection('overdue'),
+      week: inSection('week'),
+      later: inSection('later'),
       issues: items.filter((i) => i.kind === 'issue' && i.owner_id === me),
       waiting: items.filter((i) => i.kind === 'commitment' && isOpen(i) && i.owner_id !== me
         && (i.requested_by === me || (i.created_by === me))),
@@ -57,7 +84,8 @@ export default function MyCommitments({ ctx }) {
         .sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)))
     };
   }, [items, me]);
-  const oweCount = mine.overdue.length + mine.week.length + mine.later.length;
+  const oweCount = mine.owed;
+  const oweShown = mine.overdue.length + mine.week.length + mine.later.length;
   const openIssues = mine.issues.filter(isOpen).length;
 
   const act = async (item, change, done) => {
@@ -68,14 +96,15 @@ export default function MyCommitments({ ctx }) {
     } catch (e) { toast(e.message); }
   };
 
+  const cancel = async (i) => {
+    if (!(await askCancel(i))) return;
+    act(i, { state: 'cancelled' }, i.due_on && i.due_on < today() ? 'Cancelled after its date, so it counts as missed.' : 'Cancelled in time. Your streak is safe.');
+  };
   const actions = (i) => (
     <>
-      <PickBox value={i.state} cls={`sp-${i.state}`} label={`Status of ${i.title}`}
-        options={[['open', 'Open', 'Open'], ['working', 'Working', 'Working']]}
-        onChange={(v) => act(i, { state: v }, v === 'working' ? 'Marked working.' : 'Back to open.')} />
       <button className="btn small" onClick={() => act(i, { state: 'done' }, 'Done. Nice work.')}>Done</button>
       <button className="btn ghost small" onClick={() => setMoving(i)}>Move date</button>
-      <button className="btn ghost small" onClick={() => act(i, { state: 'cancelled' }, i.due_on && i.due_on < today() ? 'Cancelled after its date, so it counts as missed.' : 'Cancelled in time. Your streak is safe.')}>Cancel</button>
+      <button className="btn ghost small" onClick={() => cancel(i)}>Cancel</button>
     </>
   );
 
@@ -84,8 +113,10 @@ export default function MyCommitments({ ctx }) {
       <div className="sectionhead"><h2 className="small">{title}</h2>{note && <span className="note">{note}</span>}</div>
       <div className="rowlist">
         {rows.map((i) => (
-          <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} showKind={i.kind !== 'commitment'}>
-            {withActions && i.kind === 'commitment' && actions(i)}
+          <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} showKind={i.kind !== 'commitment'}
+            pill={<StatusPill item={i} onSet={withActions ? (v) => act(i, { state: v }, v === 'working' ? 'Marked working.' : 'Back to open.') : null} />}>
+            <button className="btn ghost small" onClick={() => setOpen(i)}>Open</button>
+            {withActions && isOpen(i) && actions(i)}
           </ItemRow>
         ))}
       </div>
@@ -114,7 +145,7 @@ export default function MyCommitments({ ctx }) {
       {tab === 'owe' && (
         <div style={{ margin: '4px 0 8px' }}><span className="meta">Show </span><Check on={showClosed} set={setShowClosed}>Done and cancelled ({mine.allClosed.length})</Check></div>
       )}
-      {tab === 'owe' && (oweCount === 0
+      {tab === 'owe' && (oweShown === 0
         ? <p className="empty">Nothing owed. Add {aAn(C.one.toLowerCase())} when you promise something, so it counts.</p>
         : <>
           {section('Overdue', mine.overdue, true, 'Done, move or cancel it to keep your streak.')}

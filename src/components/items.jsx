@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { Modal, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -65,8 +65,15 @@ export function StateChip({ item }) {
   return <span className={`statechip ${cls}`}>{text}</span>;
 }
 
+/** Cancelling a commitment asks first, and says what it does to your record. */
+export const askCancel = (item) => confirmAction({
+  title: `Cancel "${item.title}"?`,
+  body: item.due_on && item.due_on < today() ? "Its date has passed, so cancelling it now counts as missed." : "It comes off what you owe. Its date hasn't passed, so your streak is safe.",
+  action: 'Yes, cancel it', keep: 'Keep it'
+});
+
 /** One line in any list of items. */
-export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState, lines = null, onLinesChanged = null }) {
+export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, onState, lines = null, onLinesChanged = null, pill = null }) {
   const bits = [];
   if (item.owner_id) bits.push(personName(ctx, item.owner_id));
   if (item.due_on) bits.push(`due ${fmtDay(item.due_on)}`);
@@ -74,6 +81,25 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
   if (item.kind === 'issue' && item.issue_type && item.issue_type !== 'blocker') bits.push(item.issue_type === 'idea' ? 'Idea' : 'Insight');
   if (item.is_draft) bits.push('draft');
   if (item.level === 'private') bits.push('only you see it');
+  // With its own pill (Commitments): the pill beside the title, then the icons and buttons on a line of their own.
+  if (pill) {
+    return (
+      <div className="row itemrow actrow" {...clickOpen(() => onOpen(item))}>
+        <div className="actmain">
+          <span className="acttitle">
+            {showKind && <span className={`kindtag k-${item.kind}`}>{labels[item.kind].one}</span>}
+            <button className="itemopen" onClick={() => onOpen(item)}><span className="t">{item.title}</span></button>
+            {pill}
+          </span>
+          <span className="meta">{bits.join(' · ')}</span>
+        </div>
+        <div className="actfoot">
+          <span className="actsocial"><RowSocial ctx={ctx} item={item} /></span>
+          <div className="rowactions">{children}</div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="row itemrow" {...clickOpen(() => onOpen(item))}>
       {(() => {
@@ -431,6 +457,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     setEd(null);
     try {
       if (patch.state === 'done' && f.kind === 'commitment' && f.state !== 'done') { if (await askDone({ ...item, ...f })) { setF((x) => ({ ...x, state: 'done' })); onSaved?.(); reloadShared(); } return; }
+      if (patch.state === 'cancelled' && f.kind === 'commitment' && !(await askCancel(f))) return;
       if (patch.state && !(await askIssueClose(ctx, item, patch.state))) return;
       const saved = await saveItem(ctx.org.id, { id: item.id, ...patch });
       setF((x) => ({ ...x, ...patch }));

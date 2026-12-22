@@ -311,9 +311,9 @@ let showConfirm = null;
  *
  *   if (!(await confirmAction({ title: 'Delete this story?', body: '…' }))) return;
  */
-export function confirmAction({ title, body = 'This cannot be undone.', action = 'Delete', danger = true }) {
+export function confirmAction({ title, body = 'This cannot be undone.', action = 'Delete', danger = true, keep = 'Cancel' }) {
   return new Promise((resolve) => {
-    if (showConfirm) showConfirm({ title, body, action, danger, resolve });
+    if (showConfirm) showConfirm({ title, body, action, danger, keep, resolve });
     else resolve(window.confirm(`${title}\n\n${body}`));
   });
 }
@@ -358,7 +358,7 @@ export function ConfirmHost() {
   return (
     <Modal title={c.title} onClose={() => done(false)}
       footer={<>
-        <button className="btn ghost" onClick={() => done(false)} autoFocus>Cancel</button>
+        <button className="btn ghost" onClick={() => done(false)} autoFocus>{c.keep}</button>
         <button className={c.danger ? 'btn danger' : 'btn'} onClick={() => done(true)}>{c.action}</button>
       </>}>
       <p className="confirmbody">{c.body}</p>

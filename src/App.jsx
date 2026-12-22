@@ -925,7 +925,7 @@ function LiveNow({ ctx, onJoin }) {
     const max = it.status === 'open' ? 40 : 30;
     return t ? (t.length > max ? `${t.slice(0, max).trimEnd()}…` : t) : null;
   };
-  const nameOf = (it) => (it.about_id ? 'Asked for proposals' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
+  const nameOf = (it) => (it.about_id ? 'Please weigh in' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
   return (
@@ -937,7 +937,7 @@ function LiveNow({ ctx, onJoin }) {
         return (
           <Reminder key={it.id} tag={async ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}
             title={<>{nameOf(it)}{about && <span className="aboutname">: {about}</span>}</>}
-            note={async ? `${kind ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
+            note={async ? `${kind ? '' : 'answer '}by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
               : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}
             action={!async ? (it.live_here ? 'Resume' : 'Join') : kind ? 'Weigh in' : 'Answer'}
             onAction={() => (async && kind ? openThread(kind, it.about_id, 'proposals') : onJoin(it.id))}

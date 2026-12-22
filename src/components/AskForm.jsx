@@ -3,9 +3,8 @@ import { useToast, Avatar, CheckOption } from './ui.jsx';
 import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
 import { RichTextArea } from './RichText.jsx';
 import { labelsFor } from '../lib/itemCore.js';
-import { plainText } from '../lib/format.js';
 import { roundAbout, PRACTICE_KINDS } from '../lib/socialKinds.js';
-import { startDecideAsync, decidePrompts, sendRhythmEmail, addProposal } from '../lib/api.js';
+import { startDecideAsync, decidePrompts, sendRhythmEmail } from '../lib/api.js';
 
 /** A measure or theme in an item's shape, for Ask for proposals. */
 export const measureAsItem = (m) => ({ id: m.id, kind: 'measure', title: m.name, body: m.note ?? '', owner_id: m.owner_id ?? null, state: m.active === false ? 'done' : 'open' });
@@ -87,7 +86,6 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
   const [all, setAll] = useState(false);
   const [ids, setIds] = useState([]);
   const [date, setDate] = useState(isoDate(atFive(3)));
-  const [mine, setMine] = useState(false);
   const [miles, setMiles] = useState(null);     // { busy } | { why } | { off }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -96,7 +94,6 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
   const add = (u) => setIds((xs) => (xs.includes(u) || !allowed(u) ? xs : [...xs, u]));
   const everyone = everyoneOn(ctx, item).map((p) => p.user_id).filter((u) => u !== item.owner_id && u !== ctx.userId);
   const asked = all ? everyone : ids.filter((u) => u !== item.owner_id);
-  const chooser = item.kind === 'rhythm' ? 'Whoever runs it' : item.owner_id ? `${nameOf(ctx, item.owner_id)}, who owns it,` : 'An admin or champion';
   const after = !practice ? (item.kind === 'issue' ? `The ${labels.issue.one.toLowerCase()} then closes with a ${labels.decision.one.toLowerCase()}.` : 'An action item follows, to take it on.')
     : item.kind === 'behavior' || item.kind === 'ritual' ? 'The change waits until someone publishes it.' : 'The change waits until someone makes it with Edit.';
 
@@ -125,8 +122,6 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
     let run;
     try { run = await startDecideAsync(ctx.org.id, { item, invited: asked, until: endOf(date), note: note.trim() }); }
     catch (e) { setErr(e.message); setBusy(false); return; }
-    // It is open from here on: what follows can fail without undoing it.
-    if (mine) await addProposal(ctx.org.id, rec.kind, rec.id, plainText(note).trim(), practice ? 'change' : 'solution').catch((e) => toast(`It's open, but your proposal wasn't added: ${e.message}`));
     const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
     toast(sent ? `Asked ${asked.length}. It's in their Inbox and email.` : `Asked ${asked.length}. It's in their Inbox; nobody could be emailed.`);
     onDone();
@@ -143,9 +138,8 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
           <img className="milesmini" src="/miles.webp" alt="" /> {miles?.busy ? 'Miles is reading…' : 'Prompts from Miles'}
         </button></span>
       </div>
-      <RichTextArea value={note} onChange={setNote} rows={4} placeholder={ASK_HINT[item.kind] ?? 'Describe the request or your suggestion.'} />
+      <RichTextArea value={note} onChange={setNote} rows={4} placeholder={ASK_HINT[item.kind] ?? 'Describe the request.'} />
       {miles?.off && <p className="meta">Miles isn't available just now. Write it in your own words.</p>}
-      <CheckOption on={mine} set={setMine}>This is my suggestion: add it as a proposal people can support or raise a concern on</CheckOption>
 
       <div className="askrow">
         <div>
@@ -175,7 +169,7 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
           <input id={`ask-date-${rec.id}`} type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
-      <p className="meta">They're asked in their Inbox and by email. {chooser} chooses. {after}</p>
+      <p className="meta">They're asked in their Inbox and by email. {after}</p>
       <div className="btnrow">
         <button type="button" className="btn small" onClick={start} disabled={busy}>{busy ? 'Asking…' : asked.length ? `Ask ${asked.length} for proposals` : 'Ask for proposals'}</button>
         <button type="button" className="btn ghost small" onClick={onCancel}>Cancel</button>

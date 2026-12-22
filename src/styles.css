@@ -1947,3 +1947,18 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .recrow .t{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* It sits right under the title: keep the title in view when it is scrolled to. */
 .shellpart.threadprops{margin-bottom:16px;scroll-margin-top:170px}
+/* Your commitments: the icons keep their place while hidden, so pointing at or tapping a row never moves its buttons. */
+.itemrow.actrow{display:block}
+.actmain{min-width:0}
+.acttitle{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
+.acttitle .itemopen{flex:0 1 auto}
+.acttitle .codepick{margin:0}
+.actmain>.meta{display:block;margin-top:2px}
+.actfoot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
+.actfoot .rowactions{margin-left:auto;width:auto}
+.actsocial{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.rv-compact .itemrow.actrow .rowcounts,.rv-compact .itemrow.actrow .rowquick,.itemrow.actrow .rowquick{display:inline-flex}
+.rv-compact .itemrow.actrow:not(:hover):not(:focus-within) .rowquick{visibility:hidden}
+.rv-compact .itemrow.actrow .rowmore{display:none}
+@media (hover:none){.rv-compact .itemrow.actrow .rowquick{visibility:visible!important}}
+@media (max-width:540px){.actfoot .rowactions{margin-left:0}}
