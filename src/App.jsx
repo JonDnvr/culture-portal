@@ -40,7 +40,7 @@ import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
 import { fmtDayTime } from './lib/dates.js';
-import { InboxButton } from './components/Inbox.jsx';
+import { InboxButton, InboxPage } from './components/Inbox.jsx';
 
 // Every other screen loads on first visit, and is fetched in the background
 // once the portal is idle, so moving between screens stays instant.
@@ -186,7 +186,7 @@ const NAV = [
 ];
 
 // Back's words for each page and record kind.
-const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', admin: 'Admin' };
+const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', inbox: 'Inbox', admin: 'Admin' };
 const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
@@ -208,7 +208,8 @@ function pathOf(view, behaviorId, detail) {
 const START_PATH = typeof window !== 'undefined' ? window.location.pathname : '/';
 const UUID = /^[0-9a-f-]{36}$/i;
 
-// In the header, beside your name: Awards, then Admin.
+// In the header, beside your name. Admin is here for super admins only; everyone
+// else who has it finds it in the menu under their picture.
 const FOOT = [
   { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'wall', label: 'Awards', roles: ALL_ROLES },
@@ -658,7 +659,7 @@ function App() {
   const r8 = !!org.execute_enabled;
   const nav = NAV.filter((n) => n.roles.includes(role))
     .map((n) => (n.id === 'execute' && !r8 ? { ...n, label: 'Measures', short: 'Measures', sub: 'Is it working?' } : n));
-  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'mine' || r8));
+  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'mine' || r8) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
   const me = data.people.find((p) => p.user_id === userId) ?? null;
@@ -823,10 +824,10 @@ function App() {
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
-          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><Icon name="search" size={18} /></button>
           {/* Everyone has an Inbox, super admins too (R10.11). */}
-          <InboxButton ctx={ctx} />
-          <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
+          <InboxButton ctx={ctx} current={section === 'inbox'} />
+          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><Icon name="search" size={18} /></button>
+          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
           <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
@@ -855,6 +856,7 @@ function App() {
             {view === 'connection' && <Connection key={navN} ctx={ctx} />}
             {view === 'conviction' && <Conviction ctx={ctx} />}
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
+            {view === 'inbox' && <InboxPage key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
             {view === 'execute' && <Execute key={navN} ctx={ctx} />}
             {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
@@ -980,7 +982,7 @@ const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
  * You, in the header: your picture, then a short menu. The organization
  * switcher lives here for the super admin.
  */
-function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
+function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;
@@ -995,13 +997,15 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
   }, [open]);
 
   const act = (fn) => () => { setOpen(false); fn(); };
+  const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
   const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length;
 
   return (
     <div className="memenu" ref={box}>
       <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        title="Your picture, password and sign out">
+        aria-current={hasAdmin && section === 'admin' ? 'page' : undefined}
+        title={hasAdmin ? 'Admin, your picture, password and sign out' : 'Your picture, password and sign out'}>
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {newTeams > 0 && (
@@ -1013,6 +1017,7 @@ function MeMenu({ ctx, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPas
       {open && (
         <div className="menupop" role="menu">
           <div className="menuhead">{org.displayName}</div>
+          {hasAdmin && <button className="mi" role="menuitem" onClick={act(() => ctx.goto('admin'))}>Admin</button>}
           {!isSuper && (
             <button className="mi" role="menuitem" onClick={act(onTeams)}>
               Your teams{newTeams ? ` (${newTeams} new)` : ''}

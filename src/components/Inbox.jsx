@@ -1,37 +1,60 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { getInbox, inboxRead } from '../lib/api.js';
 import { fmtDayTime } from '../lib/dates.js';
 
 /**
- * The Inbox (R10.7): mentions of you and replies to you, at once, in the top
- * bar. "Following" holds the rest of the activity on records you follow.
+ * The Inbox (R10.7): mentions of you and replies to you, on a page of its own
+ * that the top bar opens. "Following" holds the rest of the activity on records you follow.
  */
 
 const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wrote', asked: 'asked for your view' };
 
-export function InboxButton({ ctx }) {
-  const [data, setData] = useState({ unread: 0, items: [] });
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState('you');
-  const box = useRef(null);
-  const load = useCallback(() => getInbox(ctx.org.id).then(setData).catch(() => {}), [ctx.org.id]);
-
-  // Fresh on load, every minute while the page is showing, and when you come back to it.
+// The top bar's count and the page show the same list: whichever loads it tells the other.
+const NONE = { unread: 0, items: [] };
+let last = { org: null, data: NONE };
+let lastTab = 'you';   // Back from a record returns to the tab you were on
+function useInbox(orgId) {
+  const [data, setData] = useState(() => (last.org === orgId ? last.data : NONE));
+  const [ready, setReady] = useState(last.org === orgId);
+  const load = useCallback(() => getInbox(orgId).then((d) => {
+    last = { org: orgId, data: d };
+    window.dispatchEvent(new Event('cp-inbox'));
+  }).catch(() => setReady(true)), [orgId]);
   useEffect(() => {
+    const take = () => { if (last.org === orgId) { setData(last.data); setReady(true); } else setData(NONE); };
+    take();
+    window.addEventListener('cp-inbox', take);
     load();
+    return () => window.removeEventListener('cp-inbox', take);
+  }, [orgId, load]);
+  return { data, load, ready };
+}
+
+/** The top bar's Inbox: its unread count, and the way to the page. */
+export function InboxButton({ ctx, current }) {
+  const { data, load } = useInbox(ctx.org.id);
+  // Fresh every minute while the page is showing, and when you come back to it.
+  useEffect(() => {
     const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
     const vis = () => { if (!document.hidden) load(); };
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [load]);
-  useEffect(() => {
-    if (!open) return undefined;
-    load();
-    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
-  }, [open, load]);
+  return (
+    <button className="topbtn" aria-current={current ? 'page' : undefined} onClick={() => ctx.goto('inbox')} title="Mentions of you and replies to you">
+      <span className="navicon" aria-hidden="true" style={{ color: ctx.org?.accent || 'var(--accent)' }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l2-7h12l2 7v5H4z" /><path d="M4 13h4l1 2h6l1-2h4" /></svg>
+      </span>
+      <span className="tlabel">Inbox</span>
+      {data.unread > 0 && <span className="countchip" aria-label={`${data.unread} unread`}>{data.unread}</span>}
+    </button>
+  );
+}
+
+export function InboxPage({ ctx }) {
+  const { data, load, ready } = useInbox(ctx.org.id);
+  const [tab, setTabNow] = useState(lastTab);
+  const setTab = (t) => { lastTab = t; setTabNow(t); };
 
   const mine = data.items.filter((i) => i.kind !== 'activity');
   const rest = data.items.filter((i) => i.kind === 'activity');
@@ -42,10 +65,9 @@ export function InboxButton({ ctx }) {
     kind, word, id: r.id, at: r.updated_at ?? r.created_at,
     title: r.title || r.recipient || r.award?.name || r.ritual?.name || String(r.body ?? r.notes ?? '').replace(/<[^>]+>/g, ' ').trim().slice(0, 70) || 'Untitled'
   })));
-  function openDraft(d) { setOpen(false); window.dispatchEvent(new CustomEvent('cp-drafts', { detail: { kind: d.kind, id: d.id } })); }
+  function openDraft(d) { window.dispatchEvent(new CustomEvent('cp-drafts', { detail: { kind: d.kind, id: d.id } })); }
 
   function go(i) {
-    setOpen(false);
     if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
     // Opens the record at the comment it is about (R10.10).
     const action = i.comment_id ? `comment:${i.comment_id}` : i.kind === 'asked' ? 'proposals' : null;
@@ -54,49 +76,46 @@ export function InboxButton({ ctx }) {
   }
   async function all() { await inboxRead(ctx.org.id, null).catch(() => {}); load(); }
 
+  const unreadMine = mine.filter((i) => !i.read).length;
   return (
-    <div className="memenu inboxwrap" ref={box}>
-      <button className="topbtn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} title="Mentions of you and replies to you">
-        <span className="navicon" aria-hidden="true" style={{ color: ctx.org?.accent || 'var(--accent)' }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l2-7h12l2 7v5H4z" /><path d="M4 13h4l1 2h6l1-2h4" /></svg>
-        </span>
-        <span className="tlabel">Inbox</span>
-        {data.unread > 0 && <span className="countchip" aria-label={`${data.unread} unread`}>{data.unread}</span>}
-      </button>
-      {open && (
-        <div className="menupop inboxpop" role="dialog" aria-label="Inbox">
-          <div className="inboxhead">
-            <div className="seg small" role="group" aria-label="Inbox view">
-              <button type="button" aria-pressed={tab === 'you'} onClick={() => setTab('you')}>For you ({mine.filter((i) => !i.read).length})</button>
-              <button type="button" aria-pressed={tab === 'following'} onClick={() => setTab('following')}>Following</button>
-              <button type="button" aria-pressed={tab === 'drafts'} onClick={() => setTab('drafts')}>Drafts{drafts.length ? ` (${drafts.length})` : ''}</button>
-            </div>
-            {data.unread > 0 && <button type="button" className="xlink" onClick={all}>Mark all read</button>}
-          </div>
-          {tab === 'drafts' && (
-            <div className="inboxlist">
-              {!drafts.length && <p className="quiet inboxempty">No drafts. Anything you save as a draft waits here until you post it.</p>}
-              {drafts.map((d) => (
-                <button key={`${d.kind}-${d.id}`} type="button" className="inboxrow" onClick={() => openDraft(d)}>
-                  <span className="t"><b>{d.word}</b> · {d.title}</span>
-                  {d.at && <span className="meta">{fmtDayTime(d.at)}</span>}
-                </button>
-              ))}
-              {drafts.length > 0 && <button type="button" className="xlink" style={{ margin: '8px 10px' }} onClick={() => { setOpen(false); window.dispatchEvent(new Event('cp-drafts')); }}>Open all drafts</button>}
-            </div>
-          )}
-          {tab !== 'drafts' && !shown.length && <p className="quiet inboxempty">{tab === 'you' ? 'Nothing for you. Mentions and replies show up here.' : 'No activity on what you follow yet.'}</p>}
+    <>
+      <div className="dateline">Mentions, replies, activity and drafts</div>
+      <div className="detailhead">
+        <h1 className="pagetitle">Inbox</h1>
+        {data.unread > 0 && <div className="btnrow" style={{ marginTop: 0 }}><button type="button" className="btn ghost small" onClick={all}>Mark all read</button></div>}
+      </div>
+      <p className="lede">What needs your eye, newest first.</p>
+      <div className="tabs" role="group" aria-label="Inbox view">
+        <button type="button" className="tab" aria-pressed={tab === 'you'} onClick={() => setTab('you')}>For you{unreadMine ? ` (${unreadMine})` : ''}</button>
+        <button type="button" className="tab" aria-pressed={tab === 'following'} onClick={() => setTab('following')}>Following</button>
+        <button type="button" className="tab" aria-pressed={tab === 'drafts'} onClick={() => setTab('drafts')}>Drafts{drafts.length ? ` (${drafts.length})` : ''}</button>
+      </div>
+      {tab === 'drafts' && !drafts.length && <div className="empty">No drafts. Anything you save as a draft waits here until you post it.</div>}
+      {tab === 'drafts' && drafts.length > 0 && (
+        <>
           <div className="inboxlist">
-            {shown.map((i) => (
-              <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
-                <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {WORD[i.kind]} on {i.title || 'a record'}</span>
-                {i.text && <span className="meta inboxtext">{i.text}</span>}
-                <span className="meta">{fmtDayTime(i.at)}</span>
+            {drafts.map((d) => (
+              <button key={`${d.kind}-${d.id}`} type="button" className="inboxrow" onClick={() => openDraft(d)}>
+                <span className="t"><b>{d.word}</b> · {d.title}</span>
+                {d.at && <span className="meta">{fmtDayTime(d.at)}</span>}
               </button>
             ))}
           </div>
+          <div className="btnrow"><button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new Event('cp-drafts'))}>Open all drafts</button></div>
+        </>
+      )}
+      {tab !== 'drafts' && !shown.length && <div className="empty">{!ready ? 'Loading…' : tab === 'you' ? 'Nothing for you. Mentions and replies show up here.' : 'No activity on what you follow yet.'}</div>}
+      {tab !== 'drafts' && shown.length > 0 && (
+        <div className="inboxlist">
+          {shown.map((i) => (
+            <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
+              <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {WORD[i.kind]} on {i.title || 'a record'}</span>
+              {i.text && <span className="meta inboxtext">{i.text}</span>}
+              <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
+            </button>
+          ))}
         </div>
       )}
-    </div>
+    </>
   );
 }

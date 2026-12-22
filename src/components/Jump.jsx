@@ -9,7 +9,7 @@ import { labelsFor } from '../lib/itemCore.js';
 const pagesFor = (ctx, labels) => {
   const on = !!ctx.org?.execute_enabled;
   return [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'], ['connection', 'Recognize'],
-    ctx.canLead && ['conviction', 'Survey'], on && ['mine', labels.commitment.many], ['wall', 'Awards'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
+    ctx.canLead && ['conviction', 'Survey'], on && ['mine', labels.commitment.many], ['wall', 'Awards'], ['inbox', 'Inbox'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
 };
 
 export default function Jump({ ctx }) {
