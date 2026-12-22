@@ -7,7 +7,9 @@ import { CaptureDraft } from '../components/Capture.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
-import { clickOpen } from '../components/ListSocial.jsx';
+import { clickOpen, ListSocial } from '../components/ListSocial.jsx';
+import { AskButton } from '../components/DecideAsync.jsx';
+import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -126,6 +128,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, add = null, em
               {r.paused_at && <Tag type="warn">Paused</Tag>}
               {r.archived && <Tag type="warn">Archived</Tag>}
             </div>
+            <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="rhythm" id={r.id} title={r.name} /></div>
             <div className="tagrow">
               <Tag type="system">{sysOf(r)?.name ?? 'A system'}</Tag>
               {!teamId && <Tag type="plain">For {r.audience === 'team' ? forWords(ctx, r) : forWords(ctx, r).toLowerCase()}</Tag>}
@@ -135,7 +138,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, add = null, em
             </div>
             <div className="tagrow"><HeldBadge held={held} /></div>
             <div className="btnrow">
-              <button className="btn small" onClick={() => onOpen(r.id)}>Open</button>
+              <button className="btn ghost small" onClick={() => onOpen(r.id)}>Open</button>
             </div>
           </div>
         );
@@ -148,7 +151,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, add = null, em
 /** One rhythm: its schedule and people, the next session, what its sessions raised, past sessions and attendance. */
 function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const [run, setRun] = useState(null);           // { system } or { ritual, min }
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(false);   // true, or { made }: an adopted change this edit makes
   const [openItem, setOpenItem] = useState(null);
   const [agendaOpen, setAgendaOpen] = useState(false);
   const toast = useToast();
@@ -228,7 +231,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
     : next ? `${new Date(`${next}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${time(r)}`
       : 'No date ahead on its schedule.';
 
-  const head = (
+  const head = (rec, rel) => (
       <ItemHead back={onBack} backLabel={backLabel} marker="Rhythms" title={r.name}
         pills={<>
           <Tag type="system">{sys?.name ?? 'A system'}</Tag>
@@ -237,6 +240,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         </>}
         actions={<>
           {ctx.canLead && sys && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
+          <AskButton ctx={ctx} rec={rec} reload={rel} />
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/record/rhythm/${r.id}`) },
@@ -279,6 +283,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}
         after={canRun && <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />}>
 
+      {(rec, rel) => <>
+      <PracticeChanges rec={rec} reload={rel} onMake={(made) => setEditing({ made })} />
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
       <div className="sectionhead rhsec"><h3>Next session</h3></div>
       <div className="nextsession">
@@ -357,9 +363,9 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       {(pastShown.shown.length ? (
         <div className="rowlist">
           {pastShown.shown.map((it) => (
-            <div key={it.id} className="row">
+            <div key={it.id} className="row sessrow" {...clickOpen(() => ctx.openRecord('iteration', it.id))}>
               <div>
-                <div className="t">{fmtDate(it.scheduled_for ?? String(it.held_at).slice(0, 10))}</div>
+                <div className="t"><button type="button" className="xlink strong" onClick={() => ctx.openRecord('iteration', it.id)}>{fmtDate(it.scheduled_for ?? String(it.held_at).slice(0, 10))}</button></div>
                 <div className="s">{it.run_by_name ?? it.recorded_by_name}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}</div>
               </div>
               <button className="btn ghost small" onClick={() => ctx.openRecord('iteration', it.id)}>Recap</button>
@@ -370,6 +376,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
 
       <div className="sectionhead rhsec"><h3>Attendance</h3></div>
       <AttendanceGrid key={gridKey} ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
+      </>}
       </PracticeFrame>
 
       {run?.system && (
@@ -383,7 +390,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           readFor={run.ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === run.ritual.id)).map((b) => b.id)}
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.refreshActivity(); }} />
       )}
-      {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={() => { setEditing(false); ctx.reload(); }} />}
+      {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={async () => { await editing.made?.(); setEditing(false); ctx.reload(); }} />}
       {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
     </>
   );

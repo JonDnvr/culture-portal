@@ -283,7 +283,8 @@ async function whereOf(tok: Row): Promise<Where | null> {
     if (!it) return null;
     const about = it.about_item_id ? (await admin.from('items').select('kind, title').eq('id', it.about_item_id).maybeSingle()).data
       : it.about_measure_id ? { kind: 'measure', title: (await admin.from('measures').select('name').eq('id', it.about_measure_id).maybeSingle()).data?.name ?? 'a measure' }
-        : it.about_theme_id ? { kind: 'theme', title: (await admin.from('themes').select('title').eq('id', it.about_theme_id).maybeSingle()).data?.title ?? 'a theme' } : null;
+        : it.about_theme_id ? { kind: 'theme', title: (await admin.from('themes').select('title').eq('id', it.about_theme_id).maybeSingle()).data?.title ?? 'a theme' }
+          : it.about_id ? { kind: it.about_kind, title: (await admin.rpc('record_label', { p_kind: it.about_kind, p_id: it.about_id })).data?.title ?? `a ${it.about_kind}` } : null;
     const name = about ? (about.kind === 'issue' ? `Decide Async: ${about.title}` : `Input on ${about.title}`)
       : it.rhythm_id ? (await admin.from('rhythms').select('name').eq('id', it.rhythm_id).maybeSingle()).data?.name
       : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
@@ -913,8 +914,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   // the record itself (R10.7, R10.9). When Miles files it as a proposal, support or
   // a concern, the person hears so, with Undo.
   const onThread = tok.kind === 'comment' ? tok.about[0]
-    : w.kind === 'async' && (w.it?.about_item_id || w.it?.about_theme_id || w.it?.about_measure_id)
-      ? { kind: w.it.about_item_id ? 'item' : w.it.about_theme_id ? 'theme' : 'measure', id: w.it.about_item_id ?? w.it.about_theme_id ?? w.it.about_measure_id } : null;
+    : w.kind === 'async' && w.it?.about_id ? { kind: w.it.about_kind, id: w.it.about_id } : null;
   if (onThread) {
     if (preview) return { status: 'applied', ...(await threadReply(tok.org_id, tok.user_id, onThread.kind, onThread.id, body, true)), on: onThread };
     const undoKey = newId();
@@ -946,7 +946,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const measures = await myMeasures(tok.org_id, tok.user_id);
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.
   // Input on one item (Decide Async): the whole reply is the person's comment, word for word.
-  const one = w.kind === 'async' && (w.it?.about_item_id || w.it?.about_measure_id || w.it?.about_theme_id) && w.rituals.length === 1;
+  const one = w.kind === 'async' && w.it?.about_id && w.rituals.length === 1;
   const read = one ? { answers: [{ n: w.rituals[0].n, text: body }], rating: null, comment: null, done: false, how: 'plain' } as Read
     : await milesRead(body, w, items, measures, org, tok) ?? (w.kind === 'async' ? plainRead(body, w.rituals) : null);
   const nothing = !read || (!read.answers.length && !(read.updates ?? []).length && !(read.new_items ?? []).length && !(read.measures ?? []).length && !read.rsvp && read.rating == null && !read.comment && !read.done);
@@ -1022,7 +1022,8 @@ async function milesSort(orgId: string, userId: string, title: string, body: str
  * word. Each change is kept so the reply's Undo can take it back.
  */
 async function threadReply(orgId: string, userId: string, kind: string, id: string, body: string, dry: boolean, keep: Keep | null = null): Promise<Row> {
-  let canPropose = kind === 'behavior' || kind === 'ritual';
+  const practice = ['behavior', 'ritual', 'system', 'rhythm'].includes(kind);
+  let canPropose = practice;
   let title = '';
   if (kind === 'item') {
     const { data } = await admin.from('items').select('kind, state, title').eq('id', id).maybeSingle();
@@ -1034,8 +1035,11 @@ async function threadReply(orgId: string, userId: string, kind: string, id: stri
   } else if (kind === 'measure') {
     const { data } = await admin.from('measures').select('name, active').eq('id', id).maybeSingle();
     canPropose = !!data && data.active !== false; title = data?.name ?? '';
+  } else if (practice) {
+    const { data } = await admin.rpc('record_label', { p_kind: kind, p_id: id });
+    canPropose = !!data && !data.archived; title = data?.title ?? '';
   }
-  const type = kind === 'behavior' || kind === 'ritual' ? 'change' : 'solution';
+  const type = practice ? 'change' : 'solution';
   const at = { record_kind: kind, record_id: id };
   const propose = async (text: string, miles: boolean, short: string | null = null) => {
     if (dry) return;

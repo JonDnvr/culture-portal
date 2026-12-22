@@ -838,13 +838,15 @@ async function teamCards(org: Row, now: string, preview: boolean) {
 
 /* ------------------------------------------------------------ R10.2: Decide Async */
 
-const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal', measure: 'Measure', theme: 'Theme' };
+const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal', measure: 'Measure', theme: 'Theme', behavior: 'Behavior', ritual: 'Ritual', system: 'System', rhythm: 'Rhythm' };
+/** Records changed by adopting a proposal. Nobody owns them: an admin or champion adopts, or whoever runs the rhythm. */
+const PRACTICE = ['behavior', 'ritual', 'system', 'rhythm'];
 const kindWord = (org: Row, k: string) => org.item_labels?.[k]?.[0] || KIND_ONE[k] || 'Item';
 const plain = (h: string | null) => String(h ?? '').replace(/<(br|\/p|\/li|\/div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-/** Whether an async run is about one thing: an item, a measure or a theme. */
-const aboutId = (it: Row) => it?.about_item_id ?? it?.about_measure_id ?? it?.about_theme_id ?? null;
+/** Whether an async run is about one thing: an item, measure, theme, behavior, ritual, system or rhythm. */
+const aboutId = (it: Row) => it?.about_id ?? null;
 
 /** A measure or theme in an item's shape, so asking for input treats them alike. */
 async function aboutRow(kind: string, id: string, db: Row = admin) {
@@ -856,15 +858,21 @@ async function aboutRow(kind: string, id: string, db: Row = admin) {
     const { data: t } = await db.from('themes').select('id, org_id, title, description, success_outcome, owner_id, active').eq('id', id).maybeSingle();
     return t ? { id: t.id, org_id: t.org_id, kind: 'theme', title: t.title, body: [t.description, t.success_outcome ? `**Success looks like:** ${t.success_outcome}` : null].filter(Boolean).join('\n\n'), owner_id: t.owner_id, state: t.active === false ? 'done' : 'open' } : null;
   }
+  if (PRACTICE.includes(kind)) {
+    const [table, cols] = ({ behavior: ['behaviors', 'id, org_id, title, description, archived'], ritual: ['rituals', 'id, org_id, name, practice, description, archived'],
+      system: ['system_categories', 'id, org_id, name, description, archived'], rhythm: ['rhythms', 'id, org_id, name, archived'] } as Record<string, string[]>)[kind];
+    const { data: r } = await db.from(table).select(cols).eq('id', id).maybeSingle();
+    if (!r) return null;
+    const { data: owner } = await admin.rpc('round_owner', { p_kind: kind, p_id: id });
+    return { id: r.id, org_id: r.org_id, kind, title: r.title ?? r.name, body: r.practice || r.description || null, owner_id: owner ?? null, state: r.archived ? 'done' : 'open' };
+  }
   const { data } = await db.from('items').select('id, org_id, kind, title, body, state, owner_id, due_on, team_id').eq('id', id).maybeSingle();
   return data;
 }
 
 /** The item (or measure, or theme) an async run is about. */
 async function aboutOf(it: Row) {
-  if (it?.about_item_id) return aboutRow('item', it.about_item_id);
-  if (it?.about_measure_id) return aboutRow('measure', it.about_measure_id);
-  if (it?.about_theme_id) return aboutRow('theme', it.about_theme_id);
+  if (it?.about_id) return aboutRow(it.about_kind, it.about_id);
   return null;
 }
 const aboutName = (org: Row, item: Row) => (item.kind === 'issue' ? `Decide Async: ${item.title}` : `Input on ${kindWord(org, item.kind).toLowerCase()}: ${item.title}`);
@@ -896,15 +904,15 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
   }
   const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
   const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
-  const decider = (await names(org.id, [item.owner_id].filter(Boolean)))[item.owner_id] ?? 'its owner';
-  const issue = item.kind === 'issue' || !!(it.about_item_id || it.about_theme_id || it.about_measure_id);
+  const decider = (await names(org.id, [item.owner_id].filter(Boolean)))[item.owner_id] ?? (PRACTICE.includes(item.kind) ? 'an admin or champion' : 'its owner');
+  const issue = item.kind === 'issue' || !!aboutId(it);
   const kind = kindWord(org, item.kind).toLowerCase();
   const name = aboutName(org, item);
   const when = deadline(it.async_until);
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   // On an item the round lives on the item itself: its Proposals and Activity.
   // A round lives on the record itself (R10.9): an item's, theme's or measure's Proposals.
-  const threadKind = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+  const threadKind = it.about_kind ?? null;
   const open = threadKind ? link(`${threadKind}:${item.id}:proposals`) : link(`async:${it.id}${rid ? `:${rid}` : ''}`);
   const mails = await Promise.all(people.map(async (p) => {
     const mine = p.user_id === item.owner_id;
@@ -912,12 +920,12 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
     const intro = mine && !reminder
       ? `${esc(by)} opened <b>${esc(name)}</b> on your ${esc(kind)}. ${issue ? 'You decide once the input is in' : "You see everyone's comments as they come in"}: you'll get an email when it's all in, or at the deadline, ${esc(when)}.`
       : reminder ? `Your view on <b>${esc(item.title)}</b> is still wanted${issue ? ` before ${esc(decider)} decides` : ''}, by ${esc(when)}.`
-        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Propose a solution, support one, or comment, by ${esc(when)}.`;
+        : `${esc(by)} asked for your view on <b>${esc(item.title)}</b>${issue ? ` before ${esc(decider)} decides` : ''}. Propose ${PRACTICE.includes(item.kind) ? 'a change' : 'a solution'}, support one, or comment, by ${esc(when)}.`;
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${intro}</p>` +
-      `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : '<p><i>No description yet.</i></p>'}</div>` +
-      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a solution, or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
+      `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : `<p><i>${item.kind === 'rhythm' ? 'Open it to see its schedule and agenda.' : 'No description yet.'}</i></p>`}</div>` +
+      (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a ' + (PRACTICE.includes(item.kind) ? 'change' : 'solution') + ', or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
       `<p>${button(mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
     const subject = mine && !reminder ? name : reminder ? `Still wanted: your view on ${item.title}` : `Weigh in by ${when}: ${item.title}`;
     return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
@@ -943,7 +951,7 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
   const { data: it } = await admin.from('iterations').select('*').eq('id', itId).maybeSingle();
   if (!it || it.status !== 'open' || (it.async_all_in_at && !preview) || !aboutId(it)) return null;
   const item = await aboutOf(it);
-  if (!item?.owner_id) return null;
+  if (!item || (!item.owner_id && !PRACTICE.includes(item.kind))) return null;
   const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
   const asked = [...new Set((it.live_invites ?? []).filter((u: string) => u && u !== item.owner_id))] as string[];
   const { data: answers } = await admin.from('session_answers').select('user_id, answer, via, answered_at').eq('iteration_id', it.id).order('answered_at');
@@ -954,13 +962,21 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
     const { data: claimed } = await admin.from('iterations').update({ async_all_in_at: new Date().toISOString() }).eq('id', it.id).is('async_all_in_at', null).select('id');
     if (!claimed?.length) return null;
   }
-  const [owner] = await asyncMembers(org.id, [item.owner_id]);
-  if (!owner?.email) return null;
+  // Nobody owns a behavior, ritual or system: whoever asked hears if they can adopt, else every admin and champion.
+  let ids = [item.owner_id];
+  if (!item.owner_id) {
+    const { data: ed } = await admin.from('memberships').select('user_id').eq('org_id', org.id).in('role', ['admin', 'champion', 'owner']).eq('inactive', false);
+    const all = (ed ?? []).map((m: Row) => m.user_id);
+    ids = all.includes(it.recorded_by) ? [it.recorded_by] : all;
+  }
+  const owners = (await asyncMembers(org.id, ids)).filter((p) => p.email);
+  const [owner] = owners;
+  if (!owner) return null;
   const who = await names(org.id, [...from] as string[]);
   const summary = (preview && it.ai_summary) || await commentSummary(org, item, answers ?? [], who).catch(() => null);
   if (summary && !preview) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
-  const tk = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
-  const issue = item.kind === 'issue' || tk === 'theme' || tk === 'measure';
+  const tk = it.about_kind ?? null;
+  const issue = item.kind === 'issue' || (!!tk && tk !== 'item');
   const rid = (it.live_blocks ?? [])[0]?.ritual_id;
   const n = asked.filter((u) => from.has(u)).length;
   // On an item the input is its proposals (R10.8): list them, most supported first.
@@ -973,21 +989,22 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
     const rows = (ps ?? []).map((x: Row) => ({ ...x, s: tally(x.id, 'support'), c: tally(x.id, 'concern') })).sort((a: Row, b: Row) => b.s - a.s);
     props = rows.length
       ? `<p><b>Proposals</b></p><ul>${rows.map((x: Row) => `<li>${esc(x.short ?? '')} <span style="color:#6B7570">· ${esc(pw[x.user_id] ?? 'someone')} · ${x.s} support${x.c ? `, ${x.c} concern${x.c === 1 ? '' : 's'}` : ''}</span></li>`).join('')}</ul>`
-      : '<p>No proposals came in. You can write the decision yourself.</p>';
+      : `<p>No proposals came in.${tk === 'item' ? ' You can write the decision yourself.' : ''}</p>`;
   }
   const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
     (summary ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Miles:</b> ${esc(summary)}</p>` : '') +
     props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : tk ? '' : '<p>No comments came in.</p>') +
     (issue
       ? tk
-        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
+        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : PRACTICE.includes(item.kind) ? 'the change is saved as a draft' : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
         : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
       : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);
-  const mail = itemMail(org, owner, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, `you own ${item.title}`);
+  const mails = owners.map((p) => itemMail(org, p, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, item.owner_id && !PRACTICE.includes(item.kind) ? `you own ${item.title}` : `you can choose on ${item.title}`));
+  const [mail] = mails;
   if (preview) return `${mail.subject}\n${mail.text}`;
   // Not sent: unmark it, so the next morning's run tries again.
-  try { await deliver([mail]); } catch (e) { await admin.from('iterations').update({ async_all_in_at: null }).eq('id', it.id); throw e; }
+  try { await deliver(mails); } catch (e) { await admin.from('iterations').update({ async_all_in_at: null }).eq('id', it.id); throw e; }
   return `${org.name}: told ${owner.display_name ?? 'the owner'} ${allIn ? 'all input is in' : 'the deadline passed'} on ${item.title}`;
 }
 
@@ -1002,6 +1019,15 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string) {
     ? `<ul>${(kids ?? []).map((k: Row) => `<li><b>${esc(kindWord(org, k.kind))}</b> ${esc(k.title)}${k.kind === 'commitment' ? ` · ${esc(who[k.owner_id] ?? 'Someone')}${k.due_on ? ` · ${esc(k.due_on)}` : ''}` : ''}</li>`).join('')}</ul>`
     : '<p>It closed without a written decision.</p>';
   const name = aboutName(org, item);
+  if (PRACTICE.includes(item.kind)) {
+    const { data: got } = await admin.from('proposals').select('short, body, chosen_comment').eq('kind', item.kind).eq('record_id', item.id).eq('state', 'chosen')
+      .gte('chosen_at', it.started_at ?? it.held_at).order('chosen_at', { ascending: false }).limit(1);
+    const p0 = got?.[0];
+    if (!p0) return [];
+    return people.map((p) => itemMail(org, p, name, `Adopted: ${item.title}`,
+      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}<p>The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
+      null, `you were asked for your input on ${item.title}`));
+  }
   return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
     `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
     null, `you were asked for your input on ${item.title}`));

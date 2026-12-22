@@ -32,7 +32,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure' };
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure', system: 'System', rhythm: 'Rhythm' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -58,6 +58,12 @@ export function useSharedRecord(kind, id) {
     getRecord(kind, id).then((r) => { if (live) setRec(r); }).catch(() => { if (live) setRec(null); });
     return () => { live = false; };
   }, [kind, id, n]);
+  // Something elsewhere on the page changed it, such as asking for proposals.
+  useEffect(() => {
+    const on = (e) => { if (e.detail?.id === id) setN((x) => x + 1); };
+    window.addEventListener('cp-record-changed', on);
+    return () => window.removeEventListener('cp-record-changed', on);
+  }, [id]);
   // Miles starts from the record on screen.
   useEffect(() => (id ? setOnScreen({ record: { kind, id } }) : undefined), [kind, id]);
   return [rec, () => setN((x) => x + 1)];
@@ -120,7 +126,7 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
   const [rec, reload] = useSharedRecord(kind, id);
   return (
     <article className="record recordshell">
-      {head}
+      {typeof head === 'function' ? head(rec, reload) : head}
       {desc && <div className="shellbody recorddesc">{desc}</div>}
       {rec && <SocialBar rec={rec} reload={reload} sub={kind} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">

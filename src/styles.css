@@ -1356,7 +1356,7 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .noticehead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .noticehead h4{font-size:18px;margin:0}
 .pinlabel{font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
-.teamcard .tn.linkbtn{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:18px;line-height:1.25;color:var(--ink);cursor:pointer}
+.teamcard .tn.linkbtn{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:18px;line-height:1.25;color:var(--ink);cursor:pointer;text-decoration:none}
 .teamcard .tn.linkbtn:hover{text-decoration:underline}
 .rhsec{margin-top:22px}
 .rhsec h3{font-size:18px}
@@ -1813,8 +1813,8 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}
 /* Row size (compact / expanded). Compact hides the social parts until you point at the title column; expanded shows the counts and icons, then the latest proposal and comment, one line each, across the whole row. */
 .rv-compact .rowsocial .rowcounts,.rv-compact .rowsocial .rowquick,.rv-compact .rowmore,.rv-compact .itemrow .rowcounts,.rv-compact .itemrow .rowquick{display:none}
-.rv-compact td:hover .rowquick,.rv-compact td:focus-within .rowquick,.rv-compact .itemrow:hover .rowquick,.rv-compact .itemrow:focus-within .rowquick,.rv-compact .fcard:hover .rowquick{display:inline-flex}
-.rv-compact td:hover .rowmore,.rv-compact .itemrow:hover .rowmore,.rv-compact .fcard:hover .rowmore{display:flex}
+.rv-compact td:hover .rowquick,.rv-compact td:focus-within .rowquick,.rv-compact .itemrow:hover .rowquick,.rv-compact .itemrow:focus-within .rowquick,.rv-compact .fcard:hover .rowquick,.rv-compact .fcard:focus-within .rowquick,.rv-compact .placement:hover .rowquick,.rv-compact .placement:focus-within .rowquick,.rv-compact .sessrow:hover .rowquick,.rv-compact .sessrow:focus-within .rowquick{display:inline-flex}
+.rv-compact td:hover .rowmore,.rv-compact .itemrow:hover .rowmore,.rv-compact .fcard:hover .rowmore,.rv-compact .placement:hover .rowmore,.rv-compact .sessrow:hover .rowmore{display:flex}
 .rv-expanded .rowquick{display:inline-flex}
 .rowmore>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .rowmore .xlink{align-self:flex-start}
@@ -1884,6 +1884,11 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 /* Practice cards follow the row size too: compact keeps the name; pills and social show expanded (R10.10). */
 .rv-compact .placement .fcardsocial,.rv-compact .placement>.tagrow,.rv-compact .placement>.btnrow{display:none}
 .rv-compact .placement:hover .fcardsocial,.rv-compact .placement:focus-within .fcardsocial{display:flex}
+/* Sessions and teams follow it as well, and a block that opens says so when you point at it (R11.2). */
+.rv-compact .sessrow .fcardsocial,.rv-compact .sessrow .tagrow,.rv-compact .sessrow .sessnotes,.rv-compact .teamcard>p.meta,.rv-compact .teamcard>.people,.rv-compact .teamcard>.btnrow{display:none}
+.rv-compact .sessrow:hover .fcardsocial,.rv-compact .sessrow:focus-within .fcardsocial{display:flex}
+@media (hover:none){.rv-compact .placement .fcardsocial,.rv-compact .sessrow .fcardsocial{display:flex}.rv-compact .placement .rowquick,.rv-compact .sessrow .rowquick{display:inline-flex}}
+.placement.sys:hover .psys.linkbtn,.placement.rit:hover .psys.linkbtn,.sessrow:hover .t>.xlink.strong,.teamcard:hover .tn.linkbtn{text-decoration:underline}
 /* Sidebar Tied to and Related: the same kind pills as the lists (R10.11). */
 .shellrel .kindtag{flex:0 0 auto;align-self:center}
 .kindtag.k-theme,.kindtag.k-system{color:var(--t-system)}

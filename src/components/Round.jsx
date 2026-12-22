@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, useToast, Avatar } from './ui.jsx';
 import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
-import { sendRhythmEmail, roundEdit } from '../lib/api.js';
+import { sendRhythmEmail, roundEdit, closeAsync } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
 
 /**
@@ -41,7 +41,7 @@ export function RoundStrip({ ctx, rec }) {
           </span>
         ))}
       </span>
-      <span className="meta">Propose a solution, support one, raise a concern or comment: each counts as weighing in.</span>
+      <span className="meta">Propose something, support a proposal, raise a concern or comment: each counts as weighing in.</span>
     </div>
   );
 }
@@ -73,6 +73,11 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
     }
     else onWrite?.();
   }
+  const anyOpen = (rec.proposals ?? []).some((p) => p.state === 'open');
+  async function closeOnly() {
+    setOpen(false);
+    try { await closeAsync(r.id); toast('Closed. Proposals still open can be chosen later.'); await ctx.refreshActivity?.(); reload(); } catch (e) { toast(e.message); }
+  }
   return (
     <span className="threadmenuwrap">
       <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} title="This round is open for input">
@@ -85,7 +90,8 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
             <button type="button" role="menuitem" onClick={remind}>Remind the people who haven't answered</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg('more'); }}>Ask more people</button>
             <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg('date'); }}>Move the date</button>
-            {rec.can_choose && <button type="button" role="menuitem" onClick={closeAndChoose}>Close it now and choose</button>}
+            {rec.can_choose && (anyOpen || onWrite) && <button type="button" role="menuitem" onClick={closeAndChoose}>Close it now and choose</button>}
+            {!onWrite && <button type="button" role="menuitem" onClick={closeOnly}>Close it without choosing</button>}
           </>}
         </div>
       )}

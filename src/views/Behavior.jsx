@@ -14,6 +14,7 @@ import { termFor } from '../lib/term.js';
 import { categoriesOf } from '../lib/categories.js';
 import { plainText } from '../lib/format.js';
 import { fmtDay } from '../lib/dates.js';
+import { clickOpen } from '../components/ListSocial.jsx';
 import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
 
 const DEFAULT_TERM = termFor(null);
@@ -84,10 +85,12 @@ export default function Behavior({ ctx, id }) {
 
   return (
     <>
+      <BehaviorThread ctx={ctx} b={b} head={(ask) => <>
       <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={term.One}
         title={<><BNum n={b.number} /> {b.title}</>}
         pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
         actions={<>
+          {ask}
           {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/behavior/${b.id}`) },
@@ -114,8 +117,7 @@ export default function Behavior({ ctx, id }) {
           </button>
         </div>
       </div>
-
-      <BehaviorThread ctx={ctx} b={b} tags={<>
+      </>} tags={<>
         {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
         {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
         <NamesTag type="system" names={held.map((g) => g.system.name)} noun="Systems" behaviorId={b.id} none={<Tag type="warn">No system</Tag>} />
@@ -139,9 +141,9 @@ export default function Behavior({ ctx, id }) {
           <span className="note">{held.length} {held.length === 1 ? 'system holds' : 'systems hold'} it</span>
         </div>
         {held.length ? held.map(({ system: s, via }) => (
-          <div key={s.id} className="placement sys">
+          <div key={s.id} className="placement sys" {...clickOpen(() => ctx.openRecord('system', s.id))}>
             <div className="ph">
-              <span className="psys">{s.name}</span>
+              <button type="button" className="psys linkbtn" onClick={() => ctx.openRecord('system', s.id)}>{s.name}</button>
               {s.description && <span className="pmeta">{s.description}</span>}
             </div>
             <p className="pact">
@@ -151,7 +153,7 @@ export default function Behavior({ ctx, id }) {
               ))}
             </p>
             <div className="btnrow">
-              <button className="btn ghost small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
+              <button className="btn ghost small" onClick={() => ctx.openRecord('system', s.id)}>Open</button>
               {ctx.canLead && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
@@ -212,9 +214,9 @@ export default function Behavior({ ctx, id }) {
         {appliedRituals.length ? appliedRituals.map((r) => {
           const shared = sharedWith(r.id);
           return (
-            <div key={r.id} className="placement rit">
+            <div key={r.id} className="placement rit" {...clickOpen(() => ctx.openRecord('ritual', r.id))}>
               <div className="ph">
-                <span className="psys">{r.name}{r.is_example && <> <Tag type="warn">Example</Tag></>}</span>
+                <span><button type="button" className="psys linkbtn" onClick={() => ctx.openRecord('ritual', r.id)}>{r.name}</button>{r.is_example && <> <Tag type="warn">Example</Tag></>}</span>
                 <span className="pmeta">{r.owner} / {r.cadence}</span>
               </div>
               <p className="pact">{r.description}</p>

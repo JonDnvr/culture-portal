@@ -11,6 +11,8 @@ import { GoldStar } from '../components/badges.jsx';
 import { ShareDialog, PostForm } from './Connection.jsx';
 import { GiveAward, AwardBody, AwardEmail } from './TrophyWall.jsx';
 import { RecordShell, PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
+import { AskButton } from '../components/DecideAsync.jsx';
+import { clickOpen } from '../components/ListSocial.jsx';
 import { RitualChanges } from '../components/BehaviorThread.jsx';
 export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
@@ -534,10 +536,10 @@ function RunList({ ctx, runs, title }) {
       {recent.shown.length ? (
         <div className="rowlist">
           {recent.shown.map((r) => (
-            <div key={r.id} className="row">
+            <div key={r.id} className="row sessrow" {...clickOpen(() => ctx.openRecord('iteration', r.id))}>
               <div>
                 <div className="t">
-                  {fmtDay(r.held_at)}
+                  <button type="button" className="xlink strong" onClick={() => ctx.openRecord('iteration', r.id)}>{fmtDay(r.held_at)}</button>
                   {r.parent_id && <> <Tag type="system">in {r.parentSystem?.name ?? 'a system session'}</Tag></>}
                 </div>
                 <div className="s who2">
@@ -575,7 +577,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const systems = (full.systemIds ?? []).map((sid) => (ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === sid)).filter(Boolean);
   const rhythms = (ctx.rhythms ?? []).filter((r) => systems.some((s) => s.id === r.system_category_id) && !r.archived);
 
-  const head = (
+  const head = (rec, rel) => (
     <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? backLabel : ctx.backLabel} marker="Playbook"
       title={ritual.name}
       pills={<>
@@ -587,6 +589,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
       actions={<>
         {ctx.canLead && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
           here={() => setPracticing(true)} async={() => setAsyncing(true)} />}
+        <AskButton ctx={ctx} rec={rec} reload={rel} />
         {mayEdit && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
         <MoreMenu items={[
           { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },

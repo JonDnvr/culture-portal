@@ -19,7 +19,10 @@ import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '.
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor, personName } from '../components/items.jsx';
-import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
+import { PracticeFrame, SideBox, TiedBox, KIND } from '../components/RecordShell.jsx';
+import { AskButton, aboutOfRun } from '../components/DecideAsync.jsx';
+import { PracticeChanges } from '../components/BehaviorThread.jsx';
+import { openThread } from '../lib/socialKinds.js';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
@@ -202,7 +205,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
         {all.length > 0 && (
           <ListBar q={tq} setQ={setTq} placeholder="Search teams: a name, a person"
             shows={[{ label: 'Mine', on: mineOnly, set: setMineOnly, hidden: ctx.isSuper }, { label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
-            shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
+            rows shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
         {!all.length && <Empty action={!ctx.isSuper && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
         {all.length > 0 && !teams.length && <Empty match onClear={() => { setTq(''); setShowArchived(false); }} />}
@@ -211,7 +214,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
             const people = onIt(t);
             const me = mine(t);
             return (
-              <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'}>
+              <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'} {...clickOpen(() => { setTeamId(t.id); window.scrollTo(0, 0); })}>
                 <span className="tnrow">
                   <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
                   {(ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
@@ -232,7 +235,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
                     : !t.private && !t.closed && !t.archived && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
                 </div>
                 <div className="btnrow">
-                  <button className="btn small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
+                  <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
                 </div>
               </div>
             );
@@ -304,9 +307,9 @@ function SystemSessions({ ctx, runs }) {
       {recent.shown.length ? (
         <div className="rowlist">
           {recent.shown.map((it) => (
-            <div key={it.id} className="row">
+            <div key={it.id} className="row sessrow" {...clickOpen(() => ctx.openRecord('iteration', it.id))}>
               <div>
-                <div className="t">{fmtDay(it.held_at)}
+                <div className="t"><button type="button" className="xlink strong" onClick={() => ctx.openRecord('iteration', it.id)}>{fmtDay(it.held_at)}</button>
                   {(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) && <> <Tag type="plain">{(ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id).name}</Tag></>}</div>
                 <div className="s">{it.run_by_name ?? it.recorded_by_name}{it.run_seconds != null ? ` · ran ${fmtClock(it.run_seconds)}` : ''}{it.notes ? ` · ${plainText(it.notes).slice(0, 90)}` : ''}</div>
               </div>
@@ -407,7 +410,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           { label: 'Archived', on: shows.archived, set: show('archived') },
           { label: `Older than ${recentDays} days`, on: shows.older, set: show('older'), hidden: !hasOld }
         ]}
-        shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => (shows.archived || !it.archived) && !(it.parent_id && listed.has(it.parent_id))).length} />
+        rows shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => (shows.archived || !it.archived) && !(it.parent_id && listed.has(it.parent_id))).length} />
       {!teamId && <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />}
       {only?.ritualId && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
 
@@ -419,13 +422,13 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           </div>
           <div className="rowlist">
             {coming.map(({ r, d }) => (
-              <div key={`${r.id}:${d}`} className="row">
+              <div key={`${r.id}:${d}`} className="row sessrow" {...clickOpen(() => onRhythm(r.id))}>
                 <div>
-                  <div className="t">{dayWords(d)}{r.starts_at ? `, ${clock(r.starts_at)}` : ''} · {r.name}</div>
+                  <div className="t"><button type="button" className="xlink strong" onClick={() => onRhythm(r.id)}>{dayWords(d)}{r.starts_at ? `, ${clock(r.starts_at)}` : ''} · {r.name}</button></div>
                   <div className="s">{[systemOf(r.system_category_id)?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="rowactions">
-                  <button className="btn small" onClick={() => onRhythm(r.id)}>Open</button>
+                  <button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button>
                   {ctx.canLead && systemOf(r.system_category_id) && (
                     <RunMenu live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))} />
                   )}
@@ -449,24 +452,21 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
               <div key={it.id} className="row sessrow" {...clickOpen(() => openRecord('iteration', it.id))}>
                 <div>
                   <div className="t">
-                    {it.ritual?.name ?? it.system?.name ?? 'Run'}
+                    <button type="button" className="xlink strong" onClick={() => openRecord('iteration', it.id)}>{it.ritual?.name ?? it.system?.name ?? 'Run'}</button>
                     <Tag type={it.system ? 'system' : 'ritual'}>{it.system ? 'System' : 'Ritual'}</Tag>
                     {it.parent_id && <Tag type="system">in {it.parentSystem?.name ?? 'a system session'}</Tag>}
                     {!teamId && teamName(it.team_id) && <Tag type="plain">{teamName(it.team_id)}</Tag>}
                     {it.archived && <Tag type="warn">Archived</Tag>}
                     {it.status === 'open' && <Tag type="live">Open until {fmtDayTime(it.async_until)}</Tag>}
                   </div>
-                  {(it.about_item_id || it.about_measure_id || it.about_theme_id) && (() => {
-                    // Decide Async or Ask for input: the item it was about.
-                    const labels = labelsFor(ctx.org);
-                    const item = it.about_item_id && (ctx.items ?? []).find((x) => x.id === it.about_item_id);
-                    const about = item ? { kind: labels[item.kind]?.one ?? 'Item', title: item.title }
-                      : it.about_measure_id ? { kind: labels.measure?.one ?? 'Measure', title: (ctx.measures ?? []).find((m) => m.id === it.about_measure_id)?.name }
-                        : it.about_theme_id ? { kind: 'Theme', title: (ctx.strategy?.themes ?? []).find((t) => t.id === it.about_theme_id)?.title } : { kind: 'Item' };
+                  {it.about_id && (() => {
+                    // Decide Async or Ask for proposals: the record it was about.
+                    const about = aboutOfRun(ctx, it);
+                    const word = it.about_kind === 'behavior' ? ctx.term.One : labelsFor(ctx.org)[about?.kind ?? it.about_kind]?.one ?? KIND[it.about_kind] ?? 'Record';
                     return (
                       <div className="tagrow">
-                        <span className="meta">{about.kind}:</span>
-                        <Tag type="ritual" onClick={item ? () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: item.id } })) : undefined}>{about.title ?? 'no longer here'}</Tag>
+                        <span className="meta">{word}:</span>
+                        <Tag type="ritual" onClick={about ? () => openThread(it.about_kind, it.about_id) : undefined}>{about?.title ?? 'no longer here'}</Tag>
                       </div>
                     );
                   })()}
@@ -487,7 +487,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                       <BehaviorTag key={b.id} behavior={b} onClick={() => openBehavior(b.id)} />
                     ))}
                   </div>
-                  {it.notes && <p className="quiet" style={{ margin: '6px 0 0' }}>{plainText(it.notes).slice(0, 220)}</p>}
+                  {it.notes && <p className="quiet sessnotes" style={{ margin: '6px 0 0' }}>{plainText(it.notes).slice(0, 220)}</p>}
                   {(it.attachments ?? []).length > 0 && <Attachments files={it.attachments} compact />}
                   {it.status !== 'open' && <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="iteration" id={it.id} title={it.ritual?.name ?? 'Session'} /></div>}
                 </div>
@@ -495,8 +495,8 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   {it.status === 'live' && liveForMe(ctx, it)
                     ? <button className="btn small" onClick={() => ctx.openLive(it.id)}>{it.live_here ? 'Resume' : 'Join'}</button>
                     : it.status === 'open'
-                    ? (it.about_item_id || it.about_theme_id || it.about_measure_id)
-                      ? <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', id: it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, action: 'proposals' } }))}>Weigh in</button>
+                    ? it.about_id
+                      ? <button className="btn small" onClick={() => openThread(it.about_kind, it.about_id, 'proposals')}>Weigh in</button>
                       : <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
                     : <button className="btn ghost small" onClick={() => openRecord('iteration', it.id)}>Recap</button>}
                 </div>
@@ -987,12 +987,13 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
           const rhythmsOn = (ctx.rhythms ?? []).filter((r) => r.system_category_id === s.id && !r.archived);
           const open = () => (onOpen ? onOpen('system', s.id) : null);
           return (
-            <div key={s.id} className="placement sys">
+            <div key={s.id} className="placement sys" {...clickOpen(open)}>
               <div className="ph">
                 <button type="button" className="psys linkbtn" onClick={open}>{s.name}</button>
                 <span>{s.is_example && <> <Tag type="warn">Example</Tag></>}{s.archived && <> <Tag type="warn">Archived</Tag></>}</span>
               </div>
               {s.description && <div className="pact firstline">{String(s.description).split(/\n\s*\n/)[0]}</div>}
+              <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="system" id={s.id} title={s.name} /></div>
               <div className="tagrow">
                 <Tag type="system">{slots.filter((x) => x.part === 'meeting').length} in the session{mins ? `, ${mins} min` : ''}</Tag>
                 {['before', 'after'].map((part) => {
@@ -1020,7 +1021,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             </div>
           );
         }
-        const head = single ? (
+        const head = single ? (rec, rel) => (
               <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? 'Back to Practice' : ctx.backLabel} marker="Playbook" title={s.name}
                 pills={<>
                   <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
@@ -1028,6 +1029,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 </>}
                 actions={<>
                   {canRunIt && runSystem(s)}
+                  <AskButton ctx={ctx} rec={rec} reload={rel} />
                   {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                   <MoreMenu items={[
                     !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
@@ -1131,8 +1133,11 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 ...carriedBs.slice(0, 8).map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
+            {(rec, rel) => <>
+            <PracticeChanges rec={rec} reload={rel} onMake={(made) => setModal({ kind: 'agenda', s, made })} />
             <section className="shellpart"><div className="threadboxhead"><h4 className="recaphead">Agenda</h4></div>{body}</section>
             <section className="shellpart"><SystemSessions ctx={ctx} runs={runs} /></section>
+            </>}
           </PracticeFrame>
         );
       })}
@@ -1144,7 +1149,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         <SystemForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
       {modal?.kind === 'agenda' && (
-        <AgendaEditor ctx={ctx} system={modal.s} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
+        <AgendaEditor ctx={ctx} system={modal.s} toast={toast} onClose={() => setModal(null)} onDone={async () => { await modal.made?.(); setModal(null); reload(); }} />
       )}
 
       {modal?.kind === 'runRitual' && (

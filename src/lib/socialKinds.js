@@ -26,17 +26,25 @@ const KINDS = {
   iteration: offers(['react', 'comment', 'raise', 'follow', 'send'], ['issues']),
   recognition: offers(['react', 'comment', 'tostory', 'follow', 'send']),
   measure: PLANNED,
-  theme: PLANNED
+  theme: PLANNED,
+  system: PROPOSABLE,
+  rhythm: PROPOSABLE
 };
 
 export function socialFor(kind, sub = null) {
-  return kind === 'item' ? ITEM[sub] ?? PROPOSABLE : KINDS[kind] ?? PLAIN; // story, award, system, rhythm
+  return kind === 'item' ? ITEM[sub] ?? PROPOSABLE : KINDS[kind] ?? PLAIN; // story, award
 }
 
 export const has = (kind, sub, what) => {
   const s = socialFor(kind, sub);
   return s.actions.includes(what) || s.counts.includes(what);
 };
+
+/** What a round is about, as { kind, id }: an item, theme, measure, behavior, ritual, system or rhythm. Null for a session. */
+export const roundAbout = (it) => (it?.about_id ? { kind: it.about_kind, id: it.about_id } : null);
+
+/** Records changed by adopting a proposal; the rest are decided or taken on with an action item. */
+export const PRACTICE_KINDS = ['behavior', 'ritual', 'system', 'rhythm'];
 
 /** A record's address: opens it wherever the link lands. */
 /** Opens a record (item, theme, measure or any other) at an Activity action: 'proposals', 'propose', 'choose'... */

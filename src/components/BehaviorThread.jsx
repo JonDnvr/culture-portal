@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
+import { AskButton } from './DecideAsync.jsx';
 import { RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
-import { publishBehavior, publishBehaviorChange, publishRitualChange, deleteBehavior } from '../lib/api.js';
+import { publishBehavior, publishBehaviorChange, publishRitualChange, finishPracticeChange, deleteBehavior } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
 
 /**
@@ -63,10 +64,12 @@ export function SeenInAction({ ctx, rec }) {
 }
 
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
-export function BehaviorThread({ ctx, b, top = null, after = null, recent = null, tags = null }) {
+export function BehaviorThread({ ctx, b, head = null, top = null, after = null, recent = null, tags = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return <>{top}{recent}{after}</>;
+  if (!rec) return <>{head?.(null)}{top}{recent}{after}</>;
   return (
+    <>
+    {head?.(<AskButton ctx={ctx} rec={rec} reload={reload} />)}
     <div className="recordshell">
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
       <div className="threadcols">
@@ -83,6 +86,7 @@ export function BehaviorThread({ ctx, b, top = null, after = null, recent = null
           details={<div className="threadbox"><h4 className="recaphead">Tied to</h4>{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></div>} />
       </div>
     </div>
+    </>
   );
 }
 
@@ -133,6 +137,32 @@ export function RitualChanges({ ctx, rec, reload, onPublished }) {
           <div className="btnrow">
             <button className="btn small" onClick={() => go(c, false)}>Publish the change</button>
             <button className="btn ghost small" onClick={() => go(c, true)}>Drop it</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Adopted changes to a system or rhythm, waiting for whoever runs it to make them with Edit. */
+export function PracticeChanges({ rec, reload, onMake }) {
+  const toast = useToast();
+  const list = rec?.changes ?? [];
+  if (!list.length) return null;
+  async function finish(c, said) {
+    try { await finishPracticeChange(c.id); toast(said); reload(); } catch (e) { toast(e.message); }
+  }
+  return (
+    <>
+      {list.map((c) => (
+        <div key={c.id} className="behaviorbanner" role="status">
+          <h4>Adopted change, waiting to be made</h4>
+          <p>{c.description}</p>
+          <p className="meta">Proposed by {c.name ?? 'someone'} · adopted {fmtDay(c.at)}. Make the change opens Edit; saving there clears this.</p>
+          <div className="btnrow">
+            <button className="btn small" onClick={() => onMake(async () => { await finishPracticeChange(c.id).catch(() => {}); reload(); })}>Make the change</button>
+            <button className="btn ghost small" onClick={() => finish(c, 'Marked as made.')}>Already made</button>
+            <button className="btn ghost small" onClick={() => finish(c, 'Change dropped.')}>Drop it</button>
           </div>
         </div>
       ))}

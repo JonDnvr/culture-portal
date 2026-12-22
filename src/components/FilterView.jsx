@@ -77,7 +77,7 @@ export default function RitualScreen({ ctx, ritual, onNotes, initial = null, peo
 /** Decide Async: the one item a run is about, with its write-up. */
 function AboutItem({ ctx, it }) {
   const labels = labelsFor(ctx.org);
-  const id = it?.about_item_id ?? it?.about_measure_id ?? it?.about_theme_id;
+  const id = it?.about_id;
   const item = aboutOfRun(ctx, it);
   if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Start one from a record: Ask for proposals."}</p>;
   return (
@@ -87,7 +87,7 @@ function AboutItem({ ctx, it }) {
       {item.body ? <Rich text={item.body} /> : <p className="quiet">No description yet.</p>}
       {id && (
         <div className="btnrow" style={{ marginTop: 8 }}>
-          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', id, action: 'proposals' } }))}>Open its proposals</button>
+          <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_kind, id, action: 'proposals' } }))}>Open its proposals</button>
         </div>
       )}
     </div>

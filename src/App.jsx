@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
 import Jump from './components/Jump.jsx';
-import { openThread } from './lib/socialKinds.js';
+import { openThread, roundAbout } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
 
@@ -314,7 +314,7 @@ function OpenLink({ ctx }) {
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure', 'system'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
-    else if (kind === 'behavior' && id) ctx.openBehavior(id);
+    else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
@@ -719,9 +719,10 @@ function App() {
     openRecord: (kind, id) => {
       // A Decide Async on an item lives on the item (R10.7): opening the run opens it.
       const run = kind === 'iteration' && (ctx.activity?.iterations ?? []).find((x) => x.id === id);
-      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
-      if (run?.about_theme_id) { ctx.openTied({ kind: 'theme', id: run.about_theme_id, name: null }); return; }
-      if (run?.about_measure_id) { ctx.openTied({ kind: 'measure', id: run.about_measure_id, name: null }); return; }
+      const about = roundAbout(run || null);
+      if (about?.kind === 'item') { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about.id } })); return; }
+      if (about) { ctx.openRecord(about.kind, about.id); return; }
+      if (kind === 'behavior') { ctx.openBehavior(id); return; }
       if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
@@ -766,8 +767,7 @@ function App() {
     openLive: (id, at = null) => {
       // A round on a record lives on the record (R10.9): opening the run opens it.
       const run = (ctx.activity?.iterations ?? []).find((x) => x.id === id);
-      if (run?.about_item_id) { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: run.about_item_id } })); return; }
-      if (run?.about_theme_id || run?.about_measure_id) { ctx.openTied({ kind: run.about_theme_id ? 'theme' : 'measure', id: run.about_theme_id ?? run.about_measure_id, name: null }); return; }
+      if (roundAbout(run)) { ctx.openRecord('iteration', id); return; }
       setLiveId(id); setLiveAt(at);
     },
     // A rhythm's page, under Practice, Rhythms; from an email, it can open one ritual's Run It Here.
@@ -919,21 +919,22 @@ function LiveNow({ ctx, onJoin }) {
   if (!mine.length) return null;
   // A Decide Async names its item: "Decide Async: Portal colors for the…"
   const aboutOf = (it) => {
-    const t = it.about_item_id ? (ctx.items ?? []).find((x) => x.id === it.about_item_id)?.title
-      : it.about_measure_id ? (ctx.measures ?? []).find((x) => x.id === it.about_measure_id)?.name
-        : it.about_theme_id ? (ctx.strategy?.themes ?? []).find((x) => x.id === it.about_theme_id)?.title : null;
+    const a = roundAbout(it);
+    const lists = { item: ctx.items, measure: ctx.measures, theme: ctx.strategy?.themes, behavior: ctx.behaviors, ritual: ctx.allRituals ?? ctx.rituals, system: ctx.allSystems ?? ctx.systems, rhythm: ctx.rhythms };
+    const rec = a && (lists[a.kind] ?? []).find((x) => x.id === a.id);
+    const t = rec ? rec.title ?? rec.name : null;
     // 30 characters, or up to 40 for an open async run rather than cut a few short.
     const max = it.status === 'open' ? 40 : 30;
     return t ? (t.length > max ? `${t.slice(0, max).trimEnd()}…` : t) : null;
   };
-  const nameOf = (it) => (it.about_item_id || it.about_theme_id || it.about_measure_id ? 'Asked for proposals' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
+  const nameOf = (it) => (it.about_id ? 'Asked for proposals' : null) ?? (ctx.rhythms ?? []).find((x) => x.id === it.rhythm_id)?.name
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
   return (
     <>
       {mine.map((it) => {
         const async = it.status === 'open';
-        const kind = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+        const kind = it.about_kind ?? null;
         const about = aboutOf(it);
         return (
           <Reminder key={it.id} tag={async ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}
@@ -941,7 +942,7 @@ function LiveNow({ ctx, onJoin }) {
             note={async ? `${kind ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
               : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}
             action={!async ? (it.live_here ? 'Resume' : 'Join') : kind ? 'Weigh in' : 'Answer'}
-            onAction={() => (async && kind ? openThread(kind, it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals') : onJoin(it.id))}
+            onAction={() => (async && kind ? openThread(kind, it.about_id, 'proposals') : onJoin(it.id))}
             onDismiss={() => dismiss(it.id)} />
         );
       })}

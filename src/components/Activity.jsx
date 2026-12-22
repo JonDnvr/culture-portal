@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment } from '../lib/api.js';
-import { socialFor, recordLink } from '../lib/socialKinds.js';
+import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
@@ -21,7 +21,7 @@ export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: '
 
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
-  if (rec.kind === 'behavior' || rec.kind === 'ritual') return true;
+  if (PRACTICE_KINDS.includes(rec.kind)) return !rec.archived;
   if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
   if (rec.kind === 'measure') return (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
@@ -193,7 +193,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [editing, setEditing] = useState(null);
   const [reply, setReply] = useState(null);
   const isB = rec.kind === 'behavior';
-  const isR = rec.kind === 'ritual';
+  const isR = PRACTICE_KINDS.includes(rec.kind) && !isB;
   // One switch: Comment, or what to propose. A behavior has two kinds of proposal.
   const proposeAs = isB ? 'change' : isR ? 'change' : 'solution';
   // Proposing has its own box above (R10.10, Proposals); this one is for comments.
@@ -377,7 +377,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
             <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email.`}</span>
           </div>
           <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
-            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
+            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
             onKeyDown={(e) => {
               if (picks.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickName(picks[0]); return; }
               if (e.key === 'Escape' && atQ !== null) { setCaret(-1); return; }
@@ -394,7 +394,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
           )}
           <div className="threadtools">
             <button type="button" className="threadib" aria-label="Mention someone" title="Mention someone: type @ and a name" onClick={mention}><Icon name="at" size={17} /></button>
-            {mode === 'comment' && !isR && (ctx.behaviors ?? []).length > 0 && (
+            {mode === 'comment' && rec.kind !== 'ritual' && (ctx.behaviors ?? []).length > 0 && (
               <span className="threadrw">
                 <button type="button" className="threadib" aria-label="Tag a behavior" aria-expanded={tagOpen} title="Tag a behavior this shows" onClick={() => setTagOpen(!tagOpen)}><Icon name="hash" size={17} /></button>
                 {tagOpen && (

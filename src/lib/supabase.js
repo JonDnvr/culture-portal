@@ -525,6 +525,7 @@ export async function saveAnswer(iterationId, ritualId, answer) {
  * Decide Async (R10.2): an async run about one item, for the people asked and
  * its owner, who leads it and, for an issue, decides. Anyone can start one.
  */
+const ABOUT_COLUMN = { measure: 'about_measure_id', theme: 'about_theme_id', behavior: 'about_behavior_id', ritual: 'about_ritual_id', system: 'about_system_id', rhythm: 'about_rhythm_id' };
 export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
   const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
   if (e1) throw new Error(e1.message);
@@ -533,10 +534,10 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
   const name = user.user_metadata?.display_name ?? user.email;
   const asked = [...new Set(invited.filter((u) => u && u !== item.owner_id))];
   const { data, error } = await supabase.from('iterations').insert({
-    org_id: orgId, ritual_id: rid, [{ measure: 'about_measure_id', theme: 'about_theme_id' }[item.kind] ?? 'about_item_id']: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
+    org_id: orgId, ritual_id: rid, [ABOUT_COLUMN[item.kind] ?? 'about_item_id']: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
     async_until: until, async_note: note || null, async_invited: asked.length, live_invites: asked,
     recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
-    live_blocks: [{ ritual_id: rid, min: null, ...(item.kind === 'measure' || item.kind === 'theme' ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: []
+    live_blocks: [{ ritual_id: rid, min: null, ...(ABOUT_COLUMN[item.kind] ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: []
   }).select().single();
   if (error?.code === '23505') throw new Error('One is already open on this. Only one runs at a time: open it from the notice at the top.');
   if (error) throw new Error(error.message);
@@ -984,7 +985,7 @@ export async function getActivityHistory(orgId, before) {
 const HISTORY_COLUMNS = {
   iterations: 'id, org_id, ritual_id, system_category_id, team_id, behavior_ids, recorded_by, recorded_by_name, run_by, run_by_name, run_seconds, ' +
     'held_at, created_at, started_at, status, live_here, live_invites, async_until, parent_id, rhythm_id, scheduled_for, ' +
-    'practiced_org, practiced_team_ids, practiced_user_ids, about_item_id, about_measure_id, about_theme_id, is_draft, is_example, archived',
+    'practiced_org, practiced_team_ids, practiced_user_ids, about_item_id, about_kind, about_id, is_draft, is_example, archived',
   recognitions: 'id, org_id, behavior_id, author_id, author_name, recipient, recipient_user_id, title, created_at, is_draft, is_example, archived',
   stories: 'id, org_id, behavior_id, tie, value_id, theme_id, author_id, author_name, created_at, is_draft, is_example, archived'
 };
@@ -2182,6 +2183,19 @@ export async function adoptRitualProposal(id, { cadence = null, practice = null,
   const { data, error } = await supabase.rpc('adopt_ritual_proposal', { p_id: id, p_cadence: cadence, p_practice: practice, p_description: description, p_comment: comment });
   if (error) throw friendly(error, "You can't adopt that.");
   return data;
+}
+
+/** Adopts a proposal on a system or rhythm: its words wait as a change to make with Edit. */
+export async function adoptPracticeProposal(id, { body = null, comment = null } = {}) {
+  const { data, error } = await supabase.rpc('adopt_practice_proposal', { p_id: id, p_body: body, p_comment: comment });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** The change is made, or dropped: it stops waiting. */
+export async function finishPracticeChange(id) {
+  const { error } = await supabase.rpc('finish_practice_change', { p_change: id });
+  if (error) throw new Error(error.message);
 }
 
 export async function publishRitualChange(id, discard = false) {

@@ -640,7 +640,7 @@ function useMenu() {
 
 /** The ways to run a system or a ritual: [name, what it does]. */
 export const RUN_WAYS = {
-  live: ['Start Live', 'One shared screen: whoever you invite sees it is live and can join'],
+  live: ['Start Live', 'A shared virtual screen: whoever you invite can join from their device'],
   here: ['Run It Here', 'On this screen, just for you and whoever you invite; you mark who was there'],
   async: ['Run Async', 'Open until a deadline, for each person to answer on their own time']
 };

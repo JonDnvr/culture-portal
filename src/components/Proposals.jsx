@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, decideSummary, saveItem } from '../lib/api.js';
+import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, decideSummary, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
@@ -24,6 +24,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [past, setPast] = useState(false);
   const isB = rec.kind === 'behavior';
   const isR = rec.kind === 'ritual';
+  // Systems and rhythms: the adopted words wait, and someone makes the change with Edit.
+  const isP = rec.kind === 'system' || rec.kind === 'rhythm';
+  const adopts = isB || isR || isP;
   const tm = rec.kind === 'theme' || rec.kind === 'measure';
   const ik = tm ? (labelsFor(ctx.org)[rec.kind]?.one ?? rec.kind).toLowerCase() : (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
   // Goals, rocks, themes and measures are taken on with an action item; only an issue gets a decision.
@@ -32,7 +35,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const issue = (ctx.items ?? []).find((x) => x.id === rec.id);
   const bnum = (ctx.behaviors ?? []).find((b) => b.id === rec.id)?.number;
   const behaviorNums = (issue?.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)?.number).filter((n) => n != null);
-  const startChoose = (p) => (isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
+  const startChoose = (p) => (isP ? { id: p.id, comment: '', body: p.body } : isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
     : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true }
       : { id: p.id, comment: '', b: [], d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
   useEffect(() => {
@@ -52,7 +55,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const [pbusy, setPbusy] = useState(false);
   const pbox = useRef(null);
   const canPropose = canProposeOn(ctx, rec);
-  const proposeAs = isB || isR ? 'change' : 'solution';
+  const proposeAs = adopts ? 'change' : 'solution';
+  // Everyone asked hears what was adopted, when adopting closed a round.
+  const tellAsked = (res) => (res?.run_id ? sendDecided(res.run_id).catch(() => null) : null);
   useEffect(() => {
     const on = (ev) => {
       if (ev.detail?.kind !== rec.kind || ev.detail?.id !== rec.id) return;
@@ -101,9 +106,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
         <div className="threadpropbody">
           <div className="meta threadpropmeta">
             <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
-            {isR && <Tag type="plain">Change</Tag>}
+            {(isR || isP) && <Tag type="plain">Change</Tag>}
             {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
-            {p.state === 'chosen' && <Tag type="ritual">{isB || isR ? 'Adopted' : 'Chosen'}</Tag>}
+            {p.state === 'chosen' && <Tag type="ritual">{adopts ? 'Adopted' : 'Chosen'}</Tag>}
             {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
             {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
@@ -132,11 +137,11 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                 {p.mine === 'concern' ? 'Your concern' : 'Concern'}
               </button>
-              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{isB || isR ? 'Adopt' : 'Choose'}</button>}
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{adopts ? 'Adopt' : 'Choose'}</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
             </div>
           )}
-          {choosing?.id === p.id && (isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
+          {choosing?.id === p.id && (isP ? practiceForm(p) : isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
         </div>
       </div>
     );
@@ -147,7 +152,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     async function go() {
       if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice or the description.');
       try {
-        await adoptRitualProposal(p.id, choosing);
+        await tellAsked(await adoptRitualProposal(p.id, choosing));
         toast('Adopted. It waits for you to publish.');
         setChoosing(null); reload(); await ctx.reload?.();
       } catch (e) { toast(e.message); }
@@ -172,6 +177,31 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     );
   }
 
+  function practiceForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    async function go() {
+      if (!choosing.body.trim()) return toast('Say what changes.');
+      try {
+        await tellAsked(await adoptPracticeProposal(p.id, choosing));
+        toast('Adopted. It waits at the top of this page until the change is made.');
+        setChoosing(null); reload(); await ctx.refreshActivity?.();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        <label className="fl" htmlFor={`pb-${p.id}`}>What changes</label>
+        <textarea id={`pb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
+        <label className="fl" htmlFor={`pm-${p.id}`}>A comment, optional</label>
+        <textarea id={`pm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        <p className="meta">The {rec.kind} stays as it is until you make the change with Edit.</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
   function adoptForm(p) {
     const set = (patch) => setChoosing({ ...choosing, ...patch });
     const isNew = p.type === 'new_behavior';
@@ -179,6 +209,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       if (isNew && !choosing.title.trim()) return toast('Give the new behavior a title.');
       try {
         const res = await adoptProposal(p.id, { title: isNew ? choosing.title : null, body: choosing.body, comment: choosing.comment, award: choosing.award && p.user_id !== ctx.userId });
+        await tellAsked(res);
         toast(res?.awarded ? 'Adopted. They get the Proposal Adopted award. It waits for you to publish.' : 'Adopted. It waits for you to publish.');
         setChoosing(null);
         reload();
@@ -218,13 +249,13 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
       <div className="threadboxhead">
         <span className="threadboxic"><Icon name="bulb" /></span>
         <h4 className="recaphead">Proposals <span className="meta">{list.filter((p) => p.state !== 'withdrawn').length}</span></h4>
-        <span className="meta threadboxnote">{chosen ? (isB || isR ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
+        <span className="meta threadboxnote">{chosen ? (adopts ? 'Adopted' : 'Closed · decided') : live.some((p) => p.totals) ? 'Most supported first' : 'Counts show after you vote'}</span>
       </div>
       <RoundStrip ctx={ctx} rec={rec} />
-      {rec.round && rec.can_choose && !tm && (
+      {rec.round && rec.can_choose && !tm && !adopts && (
         <p className="meta threadwrite">None of these fits? <button type="button" className="btn ghost small" onClick={write}>Write the decision yourself</button> Same form, without a proposal. It closes the round too.</p>
       )}
-      {chosen && !isB && !isR && (
+      {chosen && !adopts && (
         <div className="threaddecided" role="status">
           <b>Decided:</b> {chosen.short}
           {chosen.result_id && <> · <button type="button" className="xlink" onClick={() => openItem(chosen.result_id)}>Open the Decision</button></>}
@@ -247,7 +278,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
             </div>
           )}
           <textarea ref={pbox} rows={1} value={ptext} onChange={(e) => setPtext(e.target.value)} aria-label="Your proposal"
-            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: how often, or how it runs?' : 'How could this be solved?'}
+            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) propose(); if (e.key === 'Escape') setComposing(null); }} />
           <div className="threadtools">
             <span className="meta">People can support it or raise a concern. Everyone following hears.</span>

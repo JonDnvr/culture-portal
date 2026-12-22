@@ -136,6 +136,8 @@ export const react = (...a) => impl.react(...a);
 export const roundEdit = (...a) => impl.roundEdit(...a);
 export const adoptProposal = (...a) => impl.adoptProposal(...a);
 export const adoptRitualProposal = (...a) => impl.adoptRitualProposal(...a);
+export const adoptPracticeProposal = (...a) => impl.adoptPracticeProposal(...a);
+export const finishPracticeChange = (...a) => impl.finishPracticeChange(...a);
 export const publishRitualChange = (...a) => impl.publishRitualChange(...a);
 export const publishBehavior = (...a) => impl.publishBehavior(...a);
 export const publishBehaviorChange = (...a) => impl.publishBehaviorChange(...a);
