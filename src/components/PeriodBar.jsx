@@ -140,7 +140,7 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
             {lead && version.status === 'closed' && (
               <button className="btn ghost small" onClick={archive}
                 title={version.archived ? 'Show it again in the trailing closes and to Miles' : 'Keep it in History, but leave it out of the trailing closes on Year and 3-year views and out of what Miles reads'}>
-                {version.archived ? 'Unarchive' : 'Archive'}
+                {version.archived ? 'Restore' : 'Archive'}
               </button>
             )}
             {newButton}
@@ -152,7 +152,7 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
         <p className="meta closehint">{fiscalOf(version, ctx.org).label} ended {fmtDate(fiscalOf(version, ctx.org).end)}. Close it when you're ready{lead ? '' : '; a leader, champion or admin closes it'}. Nothing is locked until then.</p>
       )}
       {version?.status === 'closed' && version.archived && (
-        <p className="meta closehint archivedhint">Archived. It stays here in History, but it is left out of the trailing closes on Year and 3-year views and out of what Miles reads. Unarchive brings it back.</p>
+        <p className="meta closehint archivedhint">Archived. It stays here in History, but it is left out of the trailing closes on Year and 3-year views and out of what Miles reads. Restore brings it back.</p>
       )}
       {version?.status === 'ahead' && (
         <p className="meta closehint">Planning only. This goes live when {versionName(currentOf(data, scope, kind), ctx.org, all)} closes.</p>

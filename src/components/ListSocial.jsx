@@ -99,7 +99,7 @@ export const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6
 
 /** Counts as icons with numbers, each opening the record at the right place. */
 /** What hangs off a record (R10.10): a rock's or issue's own items, a theme's or measure's tied items. */
-export function tiedTo(ctx, kind, sub, id) {
+export function tiedCount(ctx, kind, sub, id) {
   const items = (ctx?.items ?? []).filter((i) => !i.archived);
   if (kind === 'item' && ['rock', 'goal', 'issue', 'decision'].includes(sub)) return items.filter((i) => i.parent_id === id).length;
   if (kind === 'theme') return items.filter((i) => i.theme_id === id).length + (ctx.measures ?? []).filter((m) => m.theme_id === id && m.active !== false).length;
@@ -109,7 +109,7 @@ export function tiedTo(ctx, kind, sub, id) {
 
 export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = null }) {
   const [seenOpen, setSeenOpen] = useState(false);
-  const tied = ctx ? tiedTo(ctx, kind, sub, id) : 0;
+  const tied = ctx ? tiedCount(ctx, kind, sub, id) : 0;
   if (!c && !tied) return null;
   c = c ?? {};
   const want = socialFor(kind, sub).counts;

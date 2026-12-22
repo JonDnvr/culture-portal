@@ -5,7 +5,7 @@ import {
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
 } from '../lib/api.js';
-import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
+import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
@@ -151,12 +151,11 @@ export default function Behavior({ ctx, id }) {
               ))}
             </p>
             <div className="btnrow">
-              <button className="btn small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
-              {ctx.canLead && !s.archived && <button className="btn small" onClick={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))}>Start Live</button>}
-              {ctx.canLead && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+              <button className="btn ghost small" onClick={() => ctx.openList('systems', b.id)}>Open</button>
+              {ctx.canLead && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
-        )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Systems, Edit agenda puts a ritual on a system.</div>}
+        )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Playbook, open a system and choose Edit to add one.</div>}
         {held.length === 1 && (
           <div className="notice flagnotice">One system only. A {term.one} reinforced in a single system usually fades within a quarter.</div>
         )}
@@ -176,7 +175,7 @@ export default function Behavior({ ctx, id }) {
             <p className="pact">{p.artifact}</p>
             <div className="btnrow">
               {p.template
-                ? <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Run It Here</button>
+                ? <RunMenu ghost here={() => setModal({ kind: 'runSystem', p })} />
                 : canEdit
                   ? <button className="btn ghost small" onClick={() => setModal({ kind: 'writeTemplate', p })}>Write the template</button>
                   : <button className="btn ghost small" disabled>No template yet</button>}
@@ -227,9 +226,8 @@ export default function Behavior({ ctx, id }) {
                     : <Tag type="ritual">Used here only</Tag>}
               </div>
               <div className="btnrow">
-                <button className="btn small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
-                {ctx.canLead && !r.archived && <button className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
-                {ctx.canLead && !r.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
+                <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
+                {ctx.canLead && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))} async={() => setModal({ kind: 'async', ritual: r })} />}
                 {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
@@ -351,7 +349,7 @@ export default function Behavior({ ctx, id }) {
 function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
   const rows = [...items].sort((a, b) => new Date(b.when) - new Date(a.when)).slice(0, 8);
   if (!rows.length) {
-    return <div className="empty">Nothing recorded for this {term.one} yet.</div>;
+    return <div className="empty">Nothing recorded for this {term.one} yet. Practice it, tell a story or recognize someone, and it shows here.</div>;
   }
   return (
     <div className="recentlist">

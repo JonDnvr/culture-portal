@@ -454,7 +454,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
       <div className="milesbody" onClick={follow}>
         {messages.length === 0 && !busy && (
           <div className="milesintro">
-            <p>Ask about your {ctx.term?.many ?? 'behaviors'}, rituals, recognition or the pulse. I read only what you can see, and I talk about teams and patterns, never about other people.</p>
+            <p>Ask about your {ctx.term?.many ?? 'behaviors'}, rituals, recognition or the survey. I read only what you can see, and I talk about teams and patterns, never about other people.</p>
             <div className="milesstarters">
               {STARTERS.map((s) => <button key={s} className="starter" onClick={() => send(s)}>{s}</button>)}
             </div>

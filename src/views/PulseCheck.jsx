@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getPulseAssignment, submitPulse } from '../lib/api.js';
-import { BNum, Modal, useToast } from '../components/ui.jsx';
+import { BNum, Modal, useToast, Reminder, DismissX } from '../components/ui.jsx';
+import { useDismissed } from '../lib/dismiss.js';
 
 const BASE_SCALE = [
   {
@@ -61,7 +62,7 @@ function scaleFor(term) {
 
 /**
  * An add-on to whatever the person came to do, not a gate. It sits above the
- * page, clearly labelled, and can be dismissed for the session. How many
+ * page, clearly labelled, and can be dismissed until the next sign-in. How many
  * behaviors appear is set by an administrator.
  */
 export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
@@ -71,19 +72,19 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
   const [answers, setAnswers] = useState({});
   const [guide, setGuide] = useState(false);
   const [busy, setBusy] = useState(false);
-  // A one-line card until you choose to rate (R10.8); "Run a Pulse" opens it in full.
+  // A one-line card until you choose to rate (R10.8); "Take the Survey" opens it in full.
   const [folded, setFolded] = useState(true);
-  const [dismissed, setDismissed] = useState(() => {
-    try { return sessionStorage.getItem(`pulse-skip-${org.id}`) === '1'; } catch { return false; }
-  });
+  const key = `survey:${org.id}`;
+  const [gone, setGone] = useDismissed();
+  const [sent, setSent] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
     getPulseAssignment(org.id).then(setAssignment).catch(() => setAssignment(null));
   }, [org.id]);
 
-  // "Run a Pulse" or "Rate what's left" from the home page: bring the pulse back
-  // with fresh questions, even if it was dismissed earlier in this session.
+  // "Take the Survey" or "Rate what's left" from the home page: bring the pulse back
+  // with fresh questions, even if it was dismissed.
   useEffect(() => {
     if (!ask.n) return;
     setAnswers({});
@@ -91,18 +92,18 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
       setAssignment(a);
       if (!a?.behaviors?.length) {
         toast(a?.waiting
-          ? `The pulse starts once your ${term.many} are written.`
+          ? `The survey starts once your ${term.many} are written.`
           : `You have rated everything you can this round. Thank you.`);
         return;
       }
-      setDismissed(false);
+      setSent(false);
+      setGone(key, false);
       setFolded(false);
-      try { sessionStorage.removeItem(`pulse-skip-${org.id}`); } catch { /* fine */ }
     }).catch((e) => toast(e.message));
   }, [ask.n]);
 
   // Nothing to ask about until the organization has written its own behaviors.
-  if (dismissed || assignment?.waiting || !assignment?.behaviors?.length) return null;
+  if (sent || gone.includes(key) || assignment?.waiting || !assignment?.behaviors?.length) return null;
 
   const shown = assignment.behaviors.length;
   const done = assignment.behaviors.every((b) => answers[b.id]);
@@ -110,10 +111,7 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
   const seconds = shown * 15;
   const howLong = seconds < 60 ? 'about 30 seconds' : `about ${Math.ceil(seconds / 60)} minutes`;
 
-  function skip() {
-    setDismissed(true);
-    try { sessionStorage.setItem(`pulse-skip-${org.id}`, '1'); } catch { /* fine */ }
-  }
+  const skip = () => setGone(key);
 
   /** Every behavior left this round, keeping any answers already picked. */
   async function rateAll() {
@@ -128,20 +126,15 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
       toast(after && after.round > assignment.round
         ? `Thank you. That finished round ${assignment.round}, and round ${after.round} is open.`
         : `Thank you. That is ${term.count(shown)} more covered.`);
-      setDismissed(true);
+      setSent(true);
       reload();
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
 
   if (folded) {
     return (
-      <div className="pulsecard" role="region" aria-label="Quick pulse">
-        <span><b>Quick pulse</b> · {term.count(shown)}, {howLong}{moreLeft ? ` · ${assignment.mine_left} left for you this round` : ''}</span>
-        <span className="btnrow">
-          <button type="button" className="btn small" onClick={() => setFolded(false)}>Rate now</button>
-          <button type="button" className="btn ghost small" onClick={skip}>Not now</button>
-        </span>
-      </div>
+      <Reminder tag="Quick survey" title={`Rate ${term.count(shown)}`} note={`${howLong}${moreLeft ? ` · ${assignment.mine_left} left for you this round` : ''}`}
+        action="Rate now" onAction={() => setFolded(false)} onDismiss={skip} />
     );
   }
 
@@ -149,11 +142,11 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
     <div className="pulsecheck">
       <div className="pulseinner">
         <div className="pulsebar">
-          <span className="pulsetag">Quick pulse</span>
+          <span className="pulsetag">Quick survey</span>
           <span className="meta">
             Round {assignment.round} &nbsp;/&nbsp; {term.count(shown)}, {howLong}
           </span>
-          <button className="linkbtn" onClick={skip}>Dismiss</button>
+          <DismissX onClick={skip} />
         </div>
 
         <h2>Rate how well do these drive our high performing culture</h2>
@@ -186,7 +179,6 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
               Rate what's left ({assignment.mine_left})
             </button>
           )}
-          <button className="btn ghost" onClick={skip}>Not now</button>
         </div>
       </div>
 

@@ -118,7 +118,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const asked = requests.some((x) => x.user_id === ctx.userId);
   // Delete for good, only once archived, for admins and up.
   const removeTeam = async () => {
-    const how = await confirmDelete({ name: team.name, canArchive: false, body: 'Its notices and items stay with the organization; Value awards given to the team come off its wall.' });
+    const how = await confirmDelete({ name: team.name, canArchive: false, body: 'Its notices and items stay with the organization; awards given to the team come off its wall.' });
     if (how !== 'delete') return;
     try { await deleteTeam(team.id); toast(`${team.name} is deleted.`); await ctx.refreshTeams(); onBack(); } catch (e) { toast(e.message); }
   };

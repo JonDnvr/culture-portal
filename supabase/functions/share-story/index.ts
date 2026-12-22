@@ -1,5 +1,5 @@
 // supabase/functions/share-story/index.ts
-// Sends a story, a recognition or a Value award by email, formatted, with the
+// Sends a story, a recognition or an award by email, formatted, with the
 // behavior it belongs to and signed links to its attachments. Pictures show
 // in the email itself.
 //
@@ -198,10 +198,10 @@ Deno.serve(async (req) => {
       const org = g.organizations as { name: string; accent: string };
       // deno-lint-ignore no-explicit-any
       const values = (t?.award_type_values ?? []).map((v: any) => v.values_?.name).filter(Boolean);
-      subject = `${org.name}: ${t?.name ?? 'Value award'} for ${g.recipient_name}`;
+      subject = `${org.name}: ${t?.name ?? 'Award'} for ${g.recipient_name}`;
       html = layout({
-        accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'Value award',
-        title: t?.name ?? 'Value award',
+        accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'Award',
+        title: t?.name ?? 'Award',
         subtitle: `Conferred on ${g.team_id ? `the ${g.recipient_name} team` : g.recipient_name}`,
         values, note, body: g.citation, open: 'awards',
         byline: `Conferred by ${g.granted_by_name}, ${fmtDate(g.granted_at)}`,

@@ -64,7 +64,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
     </div>
   );
   const addBtn = (t) => canAdd(t) && (
-    <button className="btn ghost small" aria-pressed={adding === t.id} onClick={() => setAdding(adding === t.id ? null : t.id)}>Add people</button>
+    <button type="button" className="capadd" aria-pressed={adding === t.id} onClick={() => setAdding(adding === t.id ? null : t.id)}>+ People</button>
   );
 
   const Row = ({ t, sub, children, extra }) => (

@@ -150,7 +150,7 @@ export function TagActionsHost({ ctx }) {
           {carried.map((b) => (
             <li key={b.id}><button className="linkbtn" onClick={() => { close(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</button></li>
           ))}
-          {!carried.length && <li className="quiet">None yet.</li>}
+          {!carried.length && <li className="quiet">None yet. Edit a {term.one} to tick this value.</li>}
         </ul>
       </Modal>
     );
@@ -167,7 +167,7 @@ export function TagActionsHost({ ctx }) {
         {inBeh.map((b) => (
           <li key={b.id}><button className="linkbtn" onClick={() => { close(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</button></li>
         ))}
-        {!inBeh.length && <li className="quiet">None yet.</li>}
+        {!inBeh.length && <li className="quiet">None yet. Edit a {term.one} to put it in this category.</li>}
       </ul>
     </Modal>
   );
@@ -559,15 +559,7 @@ export function ItemHead({ back, backLabel, marker, actions = null, title, pills
  * often (copy link, email, archive, delete). `items` are { label, onClick, href, danger }; falsy ones are skipped.
  */
 export function MoreMenu({ items }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
-  }, [open]);
+  const { open, setOpen, box } = useMenu();
   const list = (items ?? []).filter(Boolean);
   if (!list.length) return null;
   return (
@@ -608,11 +600,11 @@ export function BackLink({ onClick, children }) {
   return <button type="button" className="backlink" onClick={onClick}><span aria-hidden="true">←</span> {children}</button>;
 }
 
-export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Show', select = false }) {
+export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Show' }) {
   const teams = ctx.myTeams ?? [];
   if (!teams.length) return null;
   const pick = (id) => { if (id === 'org') setScope('org'); else { ctx.setViewTeam(id); setScope('team'); } };
-  if (select || teams.length > 3) {
+  if (teams.length > 3) {
     return (
       <select className="field inline" aria-label={label} disabled={disabled}
         value={scope === 'team' ? ctx.myTeamId ?? 'org' : 'org'} onChange={(e) => pick(e.target.value)}>
@@ -631,3 +623,75 @@ export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Sho
     </div>
   );
 }
+
+/** A menu under a button: a click elsewhere or Esc closes it. */
+function useMenu() {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away); window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); window.removeEventListener('keydown', esc); };
+  }, [open]);
+  return { open, setOpen, box };
+}
+
+/** The ways to run a system or a ritual: [name, what it does]. */
+export const RUN_WAYS = {
+  live: ['Start Live', 'One shared screen: whoever you invite sees it is live and can join'],
+  here: ['Run It Here', 'On this screen, just for you and whoever you invite; you mark who was there'],
+  async: ['Run Async', 'Open until a deadline, for each person to answer on their own time']
+};
+
+/**
+ * Run: the one button that starts a system or a ritual, with a menu of the
+ * ways it can run here. `live`, `here` and `async` are what each does; leave
+ * one out where it doesn't apply. With a single way, Run does it.
+ */
+export function RunMenu({ live = null, here = null, async: own = null, small = true, ghost = false }) {
+  const { open, setOpen, box } = useMenu();
+  const [left, setLeft] = useState(0);
+  const ways = [['live', live], ['here', here], ['async', own]].filter(([, go]) => go);
+  if (!ways.length) return null;
+  const cls = `btn${ghost ? ' ghost' : ''}${small ? ' small' : ''}`;
+  if (ways.length === 1) return <button type="button" className={cls} title={RUN_WAYS[ways[0][0]].join('. ')} onClick={ways[0][1]}>Run</button>;
+  const flip = () => {
+    // Keep the menu on the screen, wherever the button sits.
+    const at = box.current.getBoundingClientRect().left;
+    setLeft(Math.max(8 - at, Math.min(0, window.innerWidth - 16 - Math.min(300, window.innerWidth - 24) - at)));
+    setOpen(!open);
+  };
+  return (
+    <span className="moremenu runmenu" ref={box}>
+      <button type="button" className={cls} aria-expanded={open} aria-haspopup="menu" onClick={flip}>Run <span aria-hidden="true">▾</span></button>
+      {open && (
+        <div className="menupop" role="menu" style={{ left }} onClick={() => setOpen(false)}>
+          {ways.map(([k, go]) => (
+            <button key={k} type="button" className="mi" role="menuitem" onClick={go}>{RUN_WAYS[k][0]}<small>{RUN_WAYS[k][1]}</small></button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A reminder at the top of the page: what kind it is, what it's about, one
+ * button that does it, and × to dismiss it until you next sign in. The quick
+ * survey, live sessions, unfinished runs and async runs all use it.
+ */
+export function Reminder({ tag, title, note, action, onAction, onDismiss }) {
+  return (
+    <div className="reminder" role="region" aria-label={tag}>
+      <span className="remindertext"><span className="livedot">{tag}</span> <b>{title}</b> <span className="meta">{note}</span></span>
+      <button type="button" className="btn small" onClick={onAction}>{action}</button>
+      <DismissX onClick={onDismiss} />
+    </div>
+  );
+}
+
+export const DismissX = ({ onClick }) => (
+  <button type="button" className="dismissx" aria-label="Dismiss until you next sign in" title="Dismiss until you next sign in" onClick={onClick}>×</button>
+);

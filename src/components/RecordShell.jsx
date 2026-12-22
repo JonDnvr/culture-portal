@@ -32,7 +32,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Value award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure' };
+export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure' };
 const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -305,7 +305,7 @@ export function suggestAsks(ctx, rec) {
   } else if (rec.kind === 'behavior') {
     if (!(rec.seen ?? []).length) out.push(`Find stories that show "${t}".`);
     if (open.length) out.push('Compare the open proposals.');
-    out.push('Suggest a clearer wording.', 'Why might this score low on the pulse?');
+    out.push('Suggest a clearer wording.', 'Why might this score low on the survey?');
   } else {
     out.push(...(ASKS[rec.kind] ?? (() => []))(rec));
   }
@@ -395,7 +395,7 @@ export function TiedPage({ ctx, tie }) {
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
   const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
-  const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet.</div> : (
+  const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items and sessions show here once they name it.</div> : (
     <>
       <div className="tagrow" style={{ margin: '8px 0 12px' }}>
         <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>

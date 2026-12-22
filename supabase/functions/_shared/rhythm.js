@@ -80,9 +80,23 @@ export function nextOccurrence(r, from = todayISO(), sessions = null) {
   return occurrences(r, from, addDays(from, 400)).find((d) => !run?.has(d)) ?? null;
 }
 
-/** Plain words for a rhythm's schedule: "Tuesdays 10:00–11:30". */
+/** A time of day as people say it: '14:05' is "2:05 PM". '' for nothing. */
+export function clock(t) {
+  if (!t) return '';
+  const [h, m] = String(t).split(':');
+  return `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? 'AM' : 'PM'}`;
+}
+
+/** From one time to another: "9:00–10:30 AM", or "11:00 AM–12:30 PM" across noon. */
+export function clockRange(from, to) {
+  if (!from || !to) return clock(from);
+  const [a, b] = [clock(from), clock(to)];
+  return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b}`;
+}
+
+/** Plain words for a rhythm's schedule: "Tuesdays 10:00–11:30 AM". */
 export function scheduleWords(r) {
-  const t = r.starts_at ? ` ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '';
+  const t = r.starts_at ? ` ${clockRange(r.starts_at, r.ends_at)}` : '';
   const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
   switch (r.repeats) {
     case 'daily': return `Daily${t}`;

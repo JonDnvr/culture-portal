@@ -443,7 +443,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               {[...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))
                 .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
-          ) : <button type="button" className="btn ghost small" onClick={() => setAdding(true)}>Add a ritual</button>)}
+          ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
@@ -599,6 +599,8 @@ function LastSession({ ctx, it }) {
   const last = (ctx.activity?.iterations ?? [])
     .filter((x) => x.id !== it.id && !x.parent_id && !x.is_draft && x.status !== 'live' && same(x) && String(x.held_at) < String(it.started_at ?? it.held_at))
     .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)))[0];
+  // An older session comes without its notes; ask for them.
+  useEffect(() => { if (last?.slim) ctx.ensure?.('history').catch(() => {}); }, [last?.slim]);
   if (!last) return null;
   const labels = labelsFor(ctx.org);
   const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice');

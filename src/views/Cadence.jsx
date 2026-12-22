@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
-import { ListSocial, sendThread, clickOpen, RowViewSwitch } from '../components/ListSocial.jsx';
+import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 import {
   createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
@@ -12,23 +12,23 @@ import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage, { TeamEdit } from './TeamPage.jsx';
-import { unreadNotices } from '../lib/teams.js';
+import { unreadNotices, liveForMe } from '../lib/teams.js';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
-import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords } from '../lib/rhythm.js';
+import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { ItemDialog, labelsFor, personName } from '../components/items.jsx';
 import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { PostForm } from './Connection.jsx';
 import { saveItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, copyLink } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
 import { Attachments } from './Details.jsx';
-import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, ListBar, Check, ALL, useRecent } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
@@ -122,19 +122,12 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
   const open = (kind, id) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', id);
   return (
     <section>
-      <FilterBar term={ctx.term} values={ctx.values} behaviors={ctx.behaviors}
-        value={fl.value} setValue={fl.setValue} behavior={fl.behavior} setBehavior={fl.setBehavior}
-        categories={ctx.showCats ? ctx.categories : null} category={fl.category} setCategory={fl.setCategory}
-        q={fl.q} setQ={fl.setQ} noun="rituals and systems"
-        extra={
-          <>
-            <span className="meta">Show</span>
-            <Check on={mode.systems} set={(v) => setMode({ ...mode, systems: v })}>Systems</Check>
-            <Check on={mode.rituals} set={(v) => setMode({ ...mode, rituals: v })}>Rituals</Check>
-            <Check on={fl.showArchived} set={fl.setShowArchived}>Archived</Check>
-          </>
-        } />
-      <div className="execfilter"><RowViewSwitch /></div>
+      <ListBar q={fl.q} setQ={fl.setQ} placeholder="Search rituals and systems" rows picks={behaviorPicks(ctx, fl)}
+        shows={[
+          { label: 'Systems', on: mode.systems, set: (v) => setMode((m) => ({ ...m, systems: v })), def: true },
+          { label: 'Rituals', on: mode.rituals, set: (v) => setMode((m) => ({ ...m, rituals: v })), def: true },
+          { label: 'Archived', on: fl.showArchived, set: fl.setShowArchived }
+        ]} />
       {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}
       {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} onOpen={open} />}
       {!mode.systems && !mode.rituals && <p className="empty">Tick Systems or Rituals to see them.</p>}
@@ -260,6 +253,7 @@ function StartNow({ ctx, teamId = null, onClose }) {
   const toast = useToast();
   const [pick, setPick] = useState('');
   const [go, setGo] = useState(null);
+  const [way, setWay] = useState('live');
   const [own, setOwn] = useState(null);   // { system } or { ritual }, run on everyone's own time
   if (own) return <AsyncStart ctx={ctx} system={own.system ?? null} ritual={own.ritual ?? null} teamId={teamId} onClose={onClose} />;
   if (go) {
@@ -268,31 +262,30 @@ function StartNow({ ctx, teamId = null, onClose }) {
         onClose={onClose} onDone={() => { onClose(); ctx.reload(); }} toast={toast} />
     );
   }
-  const start = (record = false) => {
+  const picked = () => {
     const [kind, id] = pick.split(':');
-    if (kind === 's') setGo({ system: ctx.systems.find((s) => s.id === id), record });
-    if (kind === 'r') setGo({ ritual: ctx.rituals.find((r) => r.id === id), record });
+    return kind === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) };
   };
+  const start = (record = false) => setGo({ ...picked(), record });
   const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
   const live = async () => {
-    const [kind, id] = pick.split(':');
-    const system = kind === 's' ? ctx.systems.find((s) => s.id === id) : null;
-    const ritual = kind === 'r' ? ctx.rituals.find((r) => r.id === id) : null;
-    try { onClose(); await goLive(ctx, { system, ritual, teamId }); } catch (e) { toast(e.message); }
+    try { onClose(); await goLive(ctx, { ...picked(), teamId }); } catch (e) { toast(e.message); }
   };
   return (
     <Modal title="Start a Session" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost" onClick={() => start(false)} disabled={!pick}>Run It Here</button>
-        <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost" disabled={!pick} onClick={() => { const [k, id] = pick.split(':'); setOwn(k === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) }); }}>Run Async</button>
-        <button title="One shared screen: whoever you invite sees it is live and can join" className="btn" onClick={live} disabled={!pick}>Start Live</button></>}>
-      <p className="meta">Run a system or a single ritual now. Start Live opens one shared screen: {teamId ? `everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'} sees it is live and can join` : 'whoever you invite from it sees it is live and can join'}. Run It Here runs it on the same screen, just for you and whoever you invite, and you mark who was there. Run Async opens it until a deadline for each person to answer on their own time.</p>
+        <button className="btn" disabled={!pick} onClick={() => (way === 'live' ? live() : way === 'here' ? start(false) : setOwn(picked()))}>Run</button></>}>
+      <p className="meta">Run a system or a single ritual now.{teamId ? ` It starts with everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'}.` : ''}</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
         <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
         <optgroup label="Rituals">{[...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>
       </select>
+      <label className="fl">How to run it</label>
+      {Object.entries(RUN_WAYS).map(([k, [name, what]]) => (
+        <label key={k} className="runway"><input type="radio" name="sn-way" checked={way === k} onChange={() => setWay(k)} /> <span><b>{name}</b><small>{what}</small></span></label>
+      ))}
       <p className="meta" style={{ marginTop: 10 }}>Already held it without the portal? <button type="button" className="xlink" disabled={!pick} onClick={() => start(true)}>Record a past session</button> with its date and who was there.</p>
     </Modal>
   );
@@ -321,7 +314,7 @@ function SystemSessions({ ctx, runs }) {
             </div>
           ))}
         </div>
-      ) : <p className="meta">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet.'}</p>}
+      ) : <p className="meta">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet. Run, at the top, starts the first session.'}</p>}
     </>
   );
 }
@@ -400,26 +393,21 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
       (it.behavior_ids ?? []).map((id) => behaviorWords(byId[id]))
     ])
   });
-  const changedShows = Object.keys(START).some((k) => shows[k] !== START[k]);
 
   return (
     <section>
       {heading}
-      <FilterBar ctx={ctx} value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-        category={category} setCategory={setCategory} q={q} setQ={setQ} tools={teamId ? null : tools}
-        noun={teamId ? 'sessions' : 'sessions, coming up and past'} shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => (shows.archived || !it.archived) && !(it.parent_id && listed.has(it.parent_id))).length}
-        onClear={Object.assign(() => setShows(START), { extra: changedShows })}
-        extra={
-          <>
-            <span className="meta">Show</span>
-            {allComing.length > 0 && <Check on={shows.coming} set={show('coming')}>Coming up</Check>}
-            {allComing.length > 0 && <Check on={shows.past} set={show('past')}>Past</Check>}
-            <Check on={shows.systems} set={show('systems')}>Systems</Check>
-            <Check on={shows.rituals} set={show('rituals')}>Rituals</Check>
-            <Check on={shows.archived} set={show('archived')}>Archived</Check>
-            {hasOld && <Check on={shows.older} set={show('older')}>Older than {recentDays} days</Check>}
-          </>
-        } />
+      <ListBar q={q} setQ={setQ} placeholder={teamId ? 'Search sessions' : 'Search sessions, coming up and past'}
+        picks={behaviorPicks(ctx, { value, setValue, category, setCategory, behavior, setBehavior }, teamId ? null : tools)}
+        shows={[
+          { label: 'Coming up', on: shows.coming, set: show('coming'), def: true, hidden: !allComing.length },
+          { label: 'Past', on: shows.past, set: show('past'), def: true, hidden: !allComing.length },
+          { label: 'Systems', on: shows.systems, set: show('systems'), def: true },
+          { label: 'Rituals', on: shows.rituals, set: show('rituals'), def: true },
+          { label: 'Archived', on: shows.archived, set: show('archived') },
+          { label: `Older than ${recentDays} days`, on: shows.older, set: show('older'), hidden: !hasOld }
+        ]}
+        shown={coming.length + tools.total} total={allComing.length + mine.filter((it) => (shows.archived || !it.archived) && !(it.parent_id && listed.has(it.parent_id))).length} />
       {!teamId && <DraftsPanel ctx={ctx} kind="iteration" title="Your draft sessions" />}
       {only?.ritualId && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
 
@@ -433,13 +421,13 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
             {coming.map(({ r, d }) => (
               <div key={`${r.id}:${d}`} className="row">
                 <div>
-                  <div className="t">{dayWords(d)}{r.starts_at ? `, ${String(r.starts_at).slice(0, 5)}` : ''} · {r.name}</div>
+                  <div className="t">{dayWords(d)}{r.starts_at ? `, ${clock(r.starts_at)}` : ''} · {r.name}</div>
                   <div className="s">{[systemOf(r.system_category_id)?.name, scheduleWords(r)].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="rowactions">
                   <button className="btn small" onClick={() => onRhythm(r.id)}>Open</button>
                   {ctx.canLead && systemOf(r.system_category_id) && (
-                    <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}>Start Live</button>
+                    <RunMenu live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))} />
                   )}
                 </div>
               </div>
@@ -504,7 +492,9 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                   {it.status !== 'open' && <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="iteration" id={it.id} title={it.ritual?.name ?? 'Session'} /></div>}
                 </div>
                 <div className="rowactions">
-                  {it.status === 'open'
+                  {it.status === 'live' && liveForMe(ctx, it)
+                    ? <button className="btn small" onClick={() => ctx.openLive(it.id)}>{it.live_here ? 'Resume' : 'Join'}</button>
+                    : it.status === 'open'
                     ? (it.about_item_id || it.about_theme_id || it.about_measure_id)
                       ? <button className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', id: it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, action: 'proposals' } }))}>Weigh in</button>
                       : <button className="btn small" onClick={() => ctx.openLive(it.id)}>Answer</button>
@@ -513,7 +503,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
               </div>
             ))}
             {!tools.shown.length && (teamId && !mine.length
-              ? <Empty>No sessions credited to this team yet. Start a Session runs one.</Empty>
+              ? <Empty>No sessions credited to this team yet. + Session runs one now.</Empty>
               : <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setShows(START); tools.setQ(''); }} />)}
           </div>
           <MoreButton tools={tools} />
@@ -537,7 +527,7 @@ function ThisWeek({ ctx }) {
   // Runs are already loaded with the org; a run saved here refreshes them.
   const runs = session ? (ctx.activity?.iterations ?? []).filter((x) => x.ritual_id === session.id) : [];
 
-  if (!week) return <div className="empty">No {term.many} yet. Add the first one from Admin, Rotation.</div>;
+  if (!week) return <div className="empty">No {term.many} yet. {canEdit ? `+ ${term.One} on Name adds the first.` : 'An admin adds them.'}</div>;
 
   return (
     <>
@@ -581,19 +571,21 @@ function ThisWeek({ ctx }) {
                 {systemsHolding(ctx, week).length
                   ? <div className="tagrow">{systemsHolding(ctx, week).map(({ system: s, via }) => (
                       <span key={s.id} className="tag" title={`Through ${via.map((x) => x.ritual.name).join(', ')}`}>{s.name}</span>))}</div>
-                  : <p className="quiet">None of its rituals is on a system's agenda yet.</p>}
+                  : <p className="quiet">None of its rituals is on a system's agenda yet. On Playbook, open a system and choose Edit.</p>}
               </div>
             </div>
           )}
         </div>
 
         <div>
-          <div className="panel">
-            <div className="sectionhead"><h2 className="small">This week's question</h2></div>
-            <p className="bigq">{week.questions?.[0]}</p>
-          </div>
+          {week.questions?.[0] && (
+            <div className="panel" style={{ marginBottom: 15 }}>
+              <div className="sectionhead"><h2 className="small">This week's question</h2></div>
+              <p className="bigq">{week.questions[0]}</p>
+            </div>
+          )}
 
-          <div className="panel" style={{ marginTop: 15 }}>
+          <div className="panel">
             <div className="sectionhead">
               <h2 className="small">Practice It</h2>
               <span className="note">
@@ -604,20 +596,18 @@ function ThisWeek({ ctx }) {
             </div>
             {session ? (
               <>
-                {session.practice ? <div className="practicewhole"><Rich text={session.practice} /></div> : <p className="quiet">No practice written yet.</p>}
+                {session.practice ? <div className="practicewhole"><Rich text={session.practice} /></div> : <p className="quiet">No practice written yet.{canEdit ? ' Edit the ritual to write what people do.' : ''}</p>}
                 <p className="meta">
                   This is a ritual that applies to every {term.one}. Editing it changes the session for all of them.
                 </p>
                 <div className="btnrow">
-                  <button className="btn" onClick={() => ctx.openRecord('ritual', session.id)}>Open</button>
-                  <button className="btn" onClick={() => setModal({ kind: 'run', ritual: session, readFor: [week.id], preselect: [week.id] })}>
-                    Practice It
-                  </button>
-                  {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn ghost" onClick={() => goLive(ctx, { ritual: session }).catch((e) => toast(e.message))}>Start Live</button>}
-                  {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost" onClick={() => setModal({ kind: 'async', ritual: session })}>Run Async</button>}
+                  <button className="btn ghost" onClick={() => ctx.openRecord('ritual', session.id)}>Open</button>
+                  <RunMenu small={false} here={() => setModal({ kind: 'run', ritual: session, readFor: [week.id], preselect: [week.id] })}
+                    live={ctx.canLead && (() => goLive(ctx, { ritual: session }).catch((e) => toast(e.message)))}
+                    async={ctx.canLead && (() => setModal({ kind: 'async', ritual: session }))} />
                 </div>
               </>
-            ) : <div className="empty">No practice session ritual defined yet.</div>}
+            ) : <div className="empty">No ritual applies to every {term.one} yet. On Playbook, + Ritual writes one; tick that it applies to every {term.one}.</div>}
           </div>
 
 
@@ -749,7 +739,7 @@ export function Rotation({ ctx }) {
       </div>
 
       {adding && (
-        <BehaviorForm title={`Add a ${term.one}`} term={term} values={values} categories={categories} toast={toast} wide
+        <BehaviorForm title={`New ${term.one}`} term={term} values={values} categories={categories} toast={toast} wide
           onClose={() => setAdding(false)}
           onSave={async (fields) => {
             const b = await createBehavior(org.id, fields);
@@ -776,7 +766,7 @@ const matches = (q, text) => {
 /* ------------------------------------------------------------------ rituals */
 
 function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters = null, loose = false, embedded = false }) {
-  const { org, behaviors, values, categories, canEdit, openBehavior, openRecord, reload } = ctx;
+  const { org, behaviors, canEdit, openBehavior, openRecord, reload } = ctx;
   // In Playbook the filters are Playbook's; on their own, the list keeps its own.
   const own = usePlaybookFilters(initialBehavior);
   const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
@@ -813,25 +803,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
           {(canEdit || ctx.canLead) && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Ritual</button>}
         </span>
       </div>
-      {!embedded && (
-        <>
-
-          <FilterBar term={ctx.term} values={values} behaviors={behaviors}
-            value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-            categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
-            q={q} setQ={setQ} noun="rituals" shown={list.length} total={rituals.length}
-            onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
-            extra={
-              <>
-                <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
-                  <option value={ALL}>System: all</option>
-                  {ctx.systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <Check on={showArchived} set={setShowArchived}>Archived</Check>
-              </>
-            } />
-        </>
-      )}
 
       {(embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).map((r) => {
         const bs = carriers(r);
@@ -865,19 +836,12 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {fmtDay(last.held_at)}</Tag>
                 : <Tag type="warn">Never run</Tag>}
             </div>
-            {/* As on a system's card: run it live, here, or async, and Open. Edit, Archive and Delete are on its page. */}
+            {/* As on a system's card: Open and Run. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
-              <button className="btn small" onClick={() => openIt(r.id)}>Open</button>
-              {!r.archived && ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))}>Start Live</button>}
-              {!r.archived && (
-                <button className={`btn ${ctx.canLead ? 'ghost ' : ''}small`} title="Run it on this screen, just for you and whoever you invite; you mark who was there" onClick={() => setModal({
-                  kind: 'run', ritual: r,
-                  readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id)
-                })}>
-                  Run It Here
-                </button>
-              )}
-              {!r.archived && ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: r })}>Run Async</button>}
+              <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
+              {!r.archived && <RunMenu live={ctx.canLead && (() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message)))}
+                here={() => setModal({ kind: 'run', ritual: r, readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id) })}
+                async={ctx.canLead && (() => setModal({ kind: 'async', ritual: r }))} />}
             </div>
           </div>
         );
@@ -940,7 +904,7 @@ export function SystemPage({ ctx, id }) {
 /* ------------------------------------------------------------------ systems */
 
 function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen = null, single = null, filters = null, embedded = false, onBack = null }) {
-  const { org, behaviors, values, categories, canEdit, openBehavior, reload } = ctx;
+  const { org, behaviors, canEdit, openBehavior, reload } = ctx;
   const own = usePlaybookFilters(initialBehavior);
   const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const systems = showArchived || single ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
@@ -971,7 +935,11 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   }).map((s) => ({ system: s, items: rows.filter(({ p }) => p.systemId === s.id) }));
 
   const canMake = ctx.canEdit || ctx.canLead;
-  const live = async (s) => { try { await goLive(ctx, { system: s }); } catch (e) { toast(e.message); } };
+  const runSystem = (s) => (
+    <RunMenu live={ctx.canLead && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
+      here={() => setModal({ kind: 'runSystem', s, p: null, b: null })}
+      async={ctx.canLead && (() => setModal({ kind: 'async', system: s }))} />
+  );
   // A system's own sessions, newest first; not ritual runs inside them, nor archived ones.
   const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
     .filter((it) => it.system_category_id === sid && !it.parent_id && !it.archived && it.status !== 'live')
@@ -986,7 +954,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
     catch (e) { toast(e.message); }
   }
   async function deleteSys(s) {
-    const how = await confirmDelete({ name: s.name, canArchive: !s.archived, body: `It is deleted for ${org.name}, with any seeded rituals used nowhere else. A system that has been run can only be archived${s.seeded_from ? '; Add from the library brings a seeded system back' : ''}.` });
+    const how = await confirmDelete({ name: s.name, canArchive: !s.archived, body: `It is deleted for ${org.name}, with any seeded rituals used nowhere else. A system that has been run can only be archived${s.seeded_from ? '; the system library brings a seeded system back' : ''}.` });
     if (!how) return;
     if (how === 'archive') { await archiveSys(s); return; }
     try { const n = await deleteSystem(s.id); toast(`${s.name} deleted${n ? `, with ${n} ${n === 1 ? 'ritual' : 'rituals'}` : ''}.`); reload(); }
@@ -1002,25 +970,6 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             {canMake && <button type="button" className="capadd" onClick={() => setModal({ kind: 'newSystem' })}>+ System</button>}
           </span>
         </div>
-      )}
-      {!embedded && !single && (
-        <>
-
-          <FilterBar term={ctx.term} values={values} behaviors={behaviors}
-            value={value} setValue={setValue} behavior={behavior} setBehavior={setBehavior}
-            categories={ctx.showCats ? categories : null} category={category} setCategory={setCategory}
-            q={q} setQ={setQ} noun="systems" shown={grouped.length} total={systems.length}
-            onClear={Object.assign(() => setSystem(ALL), { extra: system !== ALL })}
-            extra={
-              <>
-                <select className="field inline" value={system} onChange={(e) => setSystem(e.target.value)} aria-label="Filter by system">
-                  <option value={ALL}>System: all</option>
-                  {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <Check on={showArchived} set={setShowArchived}>Archived</Check>
-              </>
-            } />
-        </>
       )}
 
       {only?.ids && <p className="countedbar">Showing {only.label}. <button className="xlink" onClick={onShowAll}>Show all</button></p>}
@@ -1064,10 +1013,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   : <Tag type="warn">Never run</Tag>}
               </div>
               <div className="btnrow">
-                <button className="btn small" onClick={open}>Open</button>
-                {canRunIt && ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
-                {canRunIt && <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>}
-                {canRunIt && ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
+                <button className="btn ghost small" onClick={open}>Open</button>
+                {canRunIt && runSystem(s)}
                 {canRunIt && ctx.canLead && <button className="btn ghost small" title="Make it a rhythm: pick the day and time; the rest comes from the system" onClick={() => setModal({ kind: 'schedule', system: s })}>Schedule Rhythm</button>}
               </div>
             </div>
@@ -1080,11 +1027,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   {s.archived && <Tag type="warn">Archived</Tag>}
                 </>}
                 actions={<>
-                  {!s.archived && slots.some((x) => x.part === 'meeting') && <>
-                    {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
-                    <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
-                    {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
-                  </>}
+                  {canRunIt && runSystem(s)}
                   {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                   <MoreMenu items={[
                     !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
@@ -1115,11 +1058,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   <div className="partlabel partrow">
                     <span>{PART_NAME[part]}{part === 'meeting' && mins ? ` · ${mins} min` : ''}</span>
                     {part === 'meeting' && !s.archived && list.length > 0 && !single && (
-                      <span className="teamacts">
-                        {ctx.canLead && <button title="One shared screen: whoever you invite sees it is live and can join" className="btn small" onClick={() => live(s)}>Start Live</button>}
-                        <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', s, p: null, b: null })}>Run It Here</button>
-                        {ctx.canLead && <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', system: s })}>Run Async</button>}
-                      </span>
+                      <span className="teamacts">{runSystem(s)}</span>
                     )}
                   </div>
                   {list.length ? (
@@ -1130,18 +1069,16 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && (
-                            <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn ghost small" onClick={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min })}>Run It Here</button>
-                          )}
-                          {part !== 'meeting' && !s.archived && ctx.canLead && (
-                            <button title="Open it until a deadline for each person to answer on their own time" className="btn ghost small" onClick={() => setModal({ kind: 'async', ritual: x.ritual })}>Run Async</button>
+                            <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min })}
+                              async={ctx.canLead && (() => setModal({ kind: 'async', ritual: x.ritual }))} />
                           )}
                         </li>
                       ))}
                     </ol>
-                  ) : <p className="meta">Nothing in the session yet.</p>}
+                  ) : <p className="meta">Nothing in the session yet.{canEditSys(s) ? ' Edit adds rituals to it.' : ''}</p>}
                 </div>
               );
-            }) : <div className="empty">No rituals on this system's agenda yet.{canEditSys(s) ? ' Edit adds them.' : ''}</div>}
+            }) : <div className="empty">No rituals on this system's agenda yet.{canEditSys(s) ? ' Edit, at the top, adds them.' : ''}</div>}
             {items.length > 0 && (
               <div className="plblock">
                 <button className="xlink" aria-expanded={!!openPl[s.id]} onClick={() => setOpenPl({ ...openPl, [s.id]: !openPl[s.id] })}>
@@ -1157,10 +1094,10 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                     </div>
                     <p className="pact">{p.artifact}</p>
                     <div className="btnrow">
-                      <button title="Run it on this screen, just for you and whoever you invite; you mark who was there" className="btn small" onClick={() => setModal({ kind: 'runSystem', s, p, b })}>Run It Here</button>
+                      <RunMenu here={() => setModal({ kind: 'runSystem', s, p, b })} />
                       <button className="btn ghost small" onClick={() => ctx.openRecord('placement', p.id)}>Details</button>
                       {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', s, p, b })}><Icon name="pencil" size={14} /> Edit</button>}
-                      {canEdit && <button className="btn ghost small danger" onClick={() => dropPlacement(ctx, b, s, p, toast)}>Delete</button>}
+                      {canEdit && <button className="btn ghost small danger" onClick={() => dropPlacement(ctx, b, s, p, toast)}>Remove</button>}
                     </div>
                   </div>
                 ))}
@@ -1255,7 +1192,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
     } catch (e) { toast(e.message); setBusy(null); }
   }
   return (
-    <Modal title="Add from the library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
+    <Modal title="System library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
       <div className="rowlist flat">
         {SYSTEM_LIBRARY.map((item) => {
@@ -1281,7 +1218,7 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
   async function save() {
     if (!f.name.trim()) return toast('Give the system a name.');
     setBusy(true);
-    try { await saveSystem(ctx.org.id, { name: f.name.trim(), description: f.description.trim() || null }); toast('System created. Edit agenda adds its rituals.'); onDone(); }
+    try { await saveSystem(ctx.org.id, { name: f.name.trim(), description: f.description.trim() || null }); toast('System created. Open it and choose Edit to add its rituals.'); onDone(); }
     catch (e) { toast(e.message); setBusy(false); }
   }
   return (
@@ -1410,7 +1347,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
               <select className="field inline" value={r.part} aria-label="Section" onChange={(e) => moveTo(r.key, e.target.value, null)}>
                 <option value="before">Before</option><option value="meeting">In the session</option><option value="after">After</option>
               </select>
-              <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Take off the agenda">✕</button>
+              <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Remove from the agenda" title="Remove from the agenda">✕</button>
             </div>
           ))}
           {!rows.some((r) => r.part === part) && <p className="meta">Nothing here yet. Drop a ritual here.</p>}
@@ -1432,7 +1369,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
 export async function dropPlacement(ctx, b, s, p, toast) {
   const ok = await confirmAction({
     title: `Remove ${pad(b.number)}. ${b.title} from ${s?.name ?? p.system}?`,
-    body: 'Its template for this system goes with it. Runs already recorded stay in the record. This cannot be undone.'
+    body: 'Its template for this system goes with it. Runs already recorded stay in the record. This cannot be undone.', action: 'Remove'
   });
   if (!ok) return false;
   try { await removePlacement(p.id); toast('Removed from the system.'); await ctx.reload(); return true; }
@@ -1635,7 +1572,7 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
         <>
           <label className="fl" htmlFor="flt-q">Only rows that mention, optional</label>
           <input id="flt-q" type="text" value={f.settings.view?.q ?? ''} onChange={(e) => setting('view', { ...(f.settings.view ?? {}), q: e.target.value })} />
-          <p className="meta">"+ Create ritual" on an Execute list saves the whole view: search, dropdown filters and sort.</p>
+          <p className="meta">"Save as ritual" on an Execute list saves the whole view: search, dropdown filters and sort.</p>
         </>
       )}
       {using.length > 0 && <p className="meta">Used by {using.map((r) => r.name).join(', ')}. Saving changes it for each.</p>}
@@ -2150,7 +2087,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
       {isSession && (
         <>
           {agenda.some((x) => x.part === 'before') && (
-            <p className="meta agendanote"><b>Before:</b> {agenda.filter((x) => x.part === 'before').map((x) => x.ritual.name).join(' · ')}. Practice It on Systems runs each one.</p>
+            <p className="meta agendanote"><b>Before:</b> {agenda.filter((x) => x.part === 'before').map((x) => x.ritual.name).join(' · ')}. Run, beside each on the system's page, does it.</p>
           )}
           <label className="fl">In the session</label>
           {offered.length ? (
@@ -2195,7 +2132,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
               </p>
             </>
           ) : (
-            <p className="quiet">Nothing is on {system.name}'s agenda yet. Edit agenda, on Systems, adds its rituals.</p>
+            <p className="quiet">Nothing is on {system.name}'s agenda yet. Edit, on its own page, adds its rituals.</p>
           )}
           {agenda.some((x) => x.part === 'after') && (
             <p className="meta agendanote"><b>After:</b> {agenda.filter((x) => x.part === 'after').map((x) => x.ritual.name).join(' · ')}.</p>

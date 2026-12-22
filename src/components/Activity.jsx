@@ -153,7 +153,7 @@ const FIELD = {
   recipient: (e) => `changed who it recognizes from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
   behavior_id: () => 'changed the behavior', tie: () => "changed what it's about", value_id: () => 'changed the value', theme_id: () => 'changed the theme',
   is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'made it a draft'),
-  archived: (e) => (e.to_val === 'true' ? 'archived it' : 'unarchived it'),
+  archived: (e) => (e.to_val === 'true' ? 'archived it' : 'restored it'),
   status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
   held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
   award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'

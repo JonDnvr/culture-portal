@@ -43,7 +43,7 @@ export function DraftsPanel({ ctx, kind, title }) {
       <DraftRows ctx={ctx} kind={kind} rows={rows} toast={toast} onEdit={setEditing} />
       {editing && (
         <RecordEditor ctx={ctx} kind={kind} row={editing} toast={toast}
-          onClose={() => (open ? onClose() : setEditing(null))} onDone={() => (open ? onClose() : setEditing(null))} />
+          onClose={() => setEditing(null)} onDone={() => setEditing(null)} />
       )}
     </div>
   );
@@ -75,7 +75,7 @@ export function DraftsDialog({ ctx, onClose, open = null }) {
     return row ? { kind: open.kind, row } : null;
   });
   const groups = [
-    ['recognition', 'Recognition'], ['story', 'Stories'], ['iteration', 'Sessions'], ['award', 'Value awards']
+    ['recognition', 'Recognition'], ['story', 'Stories'], ['iteration', 'Sessions'], ['award', 'Awards']
   ].map(([kind, label]) => ({ kind, label, rows: ctx.drafts?.[DRAFT_KEY[kind]] ?? [] })).filter((g) => g.rows.length);
 
   if (editing) {

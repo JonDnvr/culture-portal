@@ -13,7 +13,7 @@ import { Empty } from './ui.jsx';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true }) {
+  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true, lead = null, add = null }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -61,7 +61,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
 
   return (
     <div>
-      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})} rows={rowSwitch}
+      <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})} rows={rowSwitch} lead={lead} add={add}
         picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter || (c.mine && rows.length))).map((c) => ({
           label: c.label, value: filters[c.key] ?? '', all: '', always: true,
           set: (v) => setFilters((f) => ({ ...f, [c.key]: v })),
@@ -70,6 +70,12 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
         }))}
         extra={<>
           {extra}
+          {/* A phone shows rows as cards, with no headers to sort by. */}
+          {tableClass === 'itemtable' && (
+            <select className="field inline phonesort" aria-label="Sort by" value={`${sort.key} ${sort.dir}`} onChange={(e) => { const [key, dir] = e.target.value.split(' '); setSort({ key, dir: Number(dir) }); }}>
+              {cols.flatMap((c) => [[1, '↑'], [-1, '↓']].map(([d, a]) => <option key={c.key + d} value={`${c.key} ${d}`}>Sort: {c.label} {a}</option>))}
+            </select>
+          )}
           {optional.length > 0 && (
             <span className="colshow"><span className="meta">Columns</span>
               {optional.map((c) => <Check key={c.key} on={showCols.includes(c.key)} set={() => toggleCol(c.key)}>{c.label}</Check>)}
@@ -89,7 +95,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
                 {shown.map((r) => (
                   <tr key={r.id} {...(rowOpen ? clickOpen(() => rowOpen(r)) : {})} {...rowProps(r)}>
                     {cols.map((c) => (
-                      <td key={c.key} className={typeof c.td === 'function' ? c.td(r) : (c.td ?? (c.main ? 'name' : ''))}>
+                      <td key={c.key} data-label={c.label} className={typeof c.td === 'function' ? c.td(r) : (c.td ?? (c.main ? 'name' : ''))}>
                         {c.show ? c.show(r) : (c.value(r) === '' || c.value(r) == null ? <span className="gap">&mdash;</span> : String(c.value(r)))}
                       </td>
                     ))}
@@ -228,11 +234,11 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied }) {
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied, lead, add, empty }) {
   const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied), [kind, ctx, labels]);
   return (
     <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass="itemtable"
-      filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right} rowOpen={onOpen}
+      filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right} lead={lead} add={add} empty={empty} rowOpen={onOpen}
       search={(r) => [r.title, r.body].join(' ')}
       initialSort={view?.sort ?? { key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
   );

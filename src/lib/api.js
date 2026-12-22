@@ -76,7 +76,6 @@ export const setRitualBehaviors = (...a) => impl.setRitualBehaviors(...a);
 export const setRitualSystems = (...a) => impl.setRitualSystems?.(...a);
 export const setSessionRituals = (...a) => impl.setSessionRituals?.(...a);
 export const reorderBehaviors = (...a) => impl.reorderBehaviors(...a);
-export const updateSystemCategory = (...a) => impl.updateSystemCategory(...a);
 export const saveSystem = (...a) => impl.saveSystem(...a);
 export const setSystemAgenda = (...a) => impl.setSystemAgenda(...a);
 export const listRhythms = (...a) => impl.listRhythms(...a);
@@ -111,6 +110,8 @@ export const recordIteration = (...a) => impl.recordIteration(...a);
  */
 const published = (p, opts) => p.then((rows) => (opts?.includeDrafts ? rows : rows.filter((r) => !r.is_draft)));
 export const listIterations = (orgId, opts) => published(impl.listIterations(orgId, opts), opts);
+export const getActivityHistory = (...a) => impl.getActivityHistory(...a);
+export const shapeHistory = (...a) => impl.shapeHistory(...a);
 export const getIteration = (...a) => impl.getIteration(...a);
 export const deleteIteration = (...a) => impl.deleteIteration(...a);
 export const deleteStory = (...a) => impl.deleteStory(...a);
@@ -267,7 +268,7 @@ export const closeRating = (...a) => impl.closeRating(...a);
 export const subscribeLive = (...a) => impl.subscribeLive(...a);
 export const subscribeOrgLive = (...a) => impl.subscribeOrgLive(...a);
 
-/* value awards: an organization's catalog, and the grants leaders make from it */
+/* awards: an organization's catalog, and the grants leaders make from it */
 export const listAwardTypes = (...a) => impl.listAwardTypes(...a);
 export const saveAwardType = (...a) => impl.saveAwardType(...a);
 export const listAwardGrants = (orgId, opts) => published(impl.listAwardGrants(orgId, opts), opts);

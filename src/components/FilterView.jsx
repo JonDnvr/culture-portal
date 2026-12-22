@@ -105,7 +105,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBe
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
   if (key === 'quarter_review') return <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} /></Suspense>;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
-  if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <ItemList ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
+  if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <SessionItems ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
   if (key === 'wrap_up') return <RateRecap ctx={ctx} st={st} onNotes={onNotes} live={live} added={added} onRate={onRate} />;
   if (key === 'rsvp') return <Links st={st} />;
   if (key === 'invite') return <p className="meta">A calendar invite with the link and the agenda. It goes out on its own once the system has a rhythm with the Rhythm switch on.</p>;
@@ -145,7 +145,7 @@ function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
   const active = ctx.behaviors.filter((x) => !x.archived).slice().sort((a, c) => a.number - c.number);
   const id = behaviorId ?? own ?? weekly;
   const b = active.find((x) => x.id === id) ?? active.find((x) => x.id === weekly) ?? active[0];
-  if (!b) return <p className="quiet">No {ctx.term.one} of the week yet.</p>;
+  if (!b) return <p className="quiet">No {ctx.term.one} of the week yet. An admin picks one in Admin, Rotation.</p>;
   return (
     <div className="bweek">
       <div className="bweekpick">
@@ -264,7 +264,7 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
         <ul className="plainlist">
           {made.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title} {i.owner_id && <span className="meta">· {personName(ctx, i.owner_id)}</span>}</li>)}
         </ul>
-      ) : <p className="quiet">Nothing raised in this session yet.</p>}
+      ) : <p className="quiet">Nothing raised in this session yet. The + buttons add it here.</p>}
       {awards > 0 && <p className="meta">{awards} {awards === 1 ? 'award' : 'awards'} given.</p>}
       {!live && (
         <>
@@ -314,7 +314,7 @@ function Links({ st }) {
 }
 
 /** Issues, commitments, decisions: the same lists as the Execute tabs. */
-function ItemList({ ctx, k, st, ownerOk = () => true }) {
+function SessionItems({ ctx, k, st, ownerOk = () => true }) {
   const [open, setOpen] = useState(null);
   const labels = labelsFor(ctx.org);
   const view = st.view ?? null;
@@ -353,7 +353,7 @@ function ItemList({ ctx, k, st, ownerOk = () => true }) {
       {k === 'items_owned' && <p className="meta">What people now own from today. By email, each person gets their own once rhythms are on.</p>}
       {k === 'items_owned'
         ? (rows.length ? <ul className="plainlist">{rows.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind].one}</span> {i.title} <span className="meta">· {personName(ctx, i.owner_id)}</span></li>)}</ul>
-          : <p className="quiet">Nothing new owned today yet.</p>)
+          : <p className="quiet">Nothing new owned today yet. What people take on in this session shows here.</p>)
         : <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={view} />}
       {open && (
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}

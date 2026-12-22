@@ -127,7 +127,7 @@ export default function HomeBadges({ ctx, fixed = null }) {
               </div>
               {!isSuper && mineLeft > 0 && (
                 <div className="btnrow" style={{ marginTop: 8 }}>
-                  <button className="btn small" onClick={() => openPulse()}>Run a Pulse</button>
+                  <button className="btn small" onClick={() => openPulse()}>Take the Survey</button>
                   {mineLeft > (org.pulse_per_signin ?? 2) && (
                     <button className="btn ghost small" onClick={() => openPulse({ all: true })}>
                       Rate what's left ({mineLeft})
@@ -136,7 +136,7 @@ export default function HomeBadges({ ctx, fixed = null }) {
                 </div>
               )}
             </>
-          ) : <div className="quiet" style={{ marginTop: 10 }}>The pulse has not started yet.</div>}
+          ) : <div className="quiet" style={{ marginTop: 10 }}>The survey has not started yet. It opens once your {ctx.term.many} are written.</div>}
         </div>}
       </div>
 
@@ -148,7 +148,7 @@ export default function HomeBadges({ ctx, fixed = null }) {
             {unit.this} for {scopeName}. Each opens its record.
           </p>
           <RunList ctx={ctx} rows={practice.thisWeek} onClose={() => setListOpen(false)}
-            empty={`Nothing recorded yet ${unit.this}.`} />
+            empty={`Nothing recorded yet ${unit.this}. Run a ritual or a system on Practice and it shows here.`} />
           {practice.recent.length > practice.thisWeek.length && (
             <>
               <h4 className="fl">Earlier in the last {rw} {plural(rw)}</h4>

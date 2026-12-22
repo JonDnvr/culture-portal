@@ -1,7 +1,7 @@
 /**
  * The one email design: a white card on a pale ground, the organization's
  * colour along the top, its name and what the email is, a title, then the
- * content and a small footer. Stories, recognition, Value awards, meeting
+ * content and a small footer. Stories, recognition, awards, meeting
  * emails and async runs all use it.
  */
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

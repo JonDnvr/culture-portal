@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { TeamScope, pad } from './ui.jsx';
+import { pad } from './ui.jsx';
 import { RowViewSwitch } from './ListSocial.jsx';
 
 export const ALL = 'All';
@@ -8,7 +8,7 @@ const PAGE = 10;
 
 /**
  * The same three controls on every activity list: your team or the whole
- * organization, a search, and ten at a time with "See more". FilterBar shows them.
+ * organization, a search, and ten at a time with "See more".
  *
  * Search always looks across the whole organization, whatever the toggle
  * says: someone searching for a name wants every match, not only their team's.
@@ -36,6 +36,11 @@ export function useListTools({ ctx, rows, onTeam, text, q: qIn, setQ: setQIn, sc
     if (scope === 'team' && team) return rows.filter((r) => onTeam(r, team.id));
     return rows;
   }, [rows, q, scope, team?.id]);
+
+  // Older rows come without their text. Reaching one, or searching, loads it.
+  const slim = (r) => (r.r ?? r.row ?? r).slim;
+  const wants = (!!q.trim() && rows.some(slim)) || filtered.slice(0, limit).some(slim);
+  useEffect(() => { if (wants) ctx.ensure?.('history').catch(() => {}); }, [wants]);
 
   return {
     team, scope: team ? scope : 'org', setScope, q, setQ,
@@ -78,20 +83,21 @@ export const Check = ({ on, set, children }) => (
  * right. `picks` are { label, value, set, options: [[value, text]], all, aria };
  * a pick with fewer than two options stays hidden unless it is set. `shows`
  * are { label, on, set, def } (def: on or off after Clear). `extra` sits
- * before Clear, `right` just before the count.
+ * before Clear, `right` just before the count. Under them, on one row: the row
+ * size switch at the far left (`rows`), `lead` beside it, and `add` (the
+ * list's + button) at the far right.
  */
-export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '', rows = false }) {
+export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '', rows = false, lead = null, add = null }) {
   const allOf = (p) => p.all ?? ALL;
   const changed = !!q || picks.some((p) => p.value !== allOf(p)) || shows.some((s) => !!s.on !== !!s.def) || !!onClear?.extra;
   const clear = () => { setQ?.(''); picks.forEach((p) => p.set(allOf(p))); shows.forEach((s) => s.set(!!s.def)); onClear?.(); };
   const visible = shows.filter((s) => !s.hidden);
-  // `rows`: the row size switch sits under the filters, at the far left (R10.11).
   return (
     <>
     <div className="tablefilters">
       {setQ && <input type="search" className="field inline" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />}
       {picks.filter((p) => p.options.length > 1 || p.value !== allOf(p) || p.always).map((p) => (
-        <select key={p.label} className="field inline" value={p.value} onChange={(e) => p.set(e.target.value)} aria-label={p.aria ?? `Filter by ${p.label}`}>
+        <select key={p.label} className="field inline" value={p.value} disabled={p.disabled} onChange={(e) => p.set(e.target.value)} aria-label={p.aria ?? `Filter by ${p.label}`}>
           {!p.noAll && <option value={allOf(p)}>{p.label}: all</option>}
           {p.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
@@ -103,45 +109,25 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
       {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
       {total !== undefined && <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
     </div>
-    {rows && <div className="execfilter rowswitchrow"><RowViewSwitch /></div>}
+    {(rows || lead || add) && <div className="execfilter">{rows && <RowViewSwitch />}{lead}{add && <span className="rowadd">{add}</span>}</div>}
     </>
   );
 }
 
 /**
- * The filter bar Practice and Recognize share: search first, then each choice
- * as a dropdown ("Value: all"), then the Show boxes, Clear, and the count on
- * the right. With list tools it searches and scopes them (team as a dropdown).
+ * The dropdowns the Practice and Recognize lists share, for ListBar: value,
+ * category, behavior, and with list tools the team (off while searching,
+ * which always looks across the whole organization). `f` holds the choices.
  */
-export function FilterBar({ ctx, term = ctx?.term, values = ctx?.values ?? [], behaviors = ctx?.behaviors ?? [], value, setValue, behavior, setBehavior,
-  categories = ctx?.showCats ? ctx.categories : null, category, setCategory, q, setQ, noun, shown, total, extra, onClear, tools = null }) {
-  const query = tools ? tools.q : q;
-  const setQuery = tools ? tools.setQ : setQ;
-  const active = query || value !== ALL || behavior !== ALL || (categories && category !== ALL);
-  return (
-    <div className="tablefilters">
-      <input type="search" className="field inline" placeholder={`Search ${noun}`} value={query}
-        onChange={(e) => setQuery(e.target.value)} aria-label="Search" />
-      <select className="field inline" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Filter by value">
-        <option value={ALL}>Value: all</option>
-        {values.map((v) => <option key={v.id} value={v.name}>{v.name}</option>)}
-      </select>
-      {categories && (
-        <select className="field inline" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category">
-          <option value={ALL}>Category: all</option>
-          {categories.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-        </select>
-      )}
-      <select className="field inline" value={behavior} onChange={(e) => setBehavior(e.target.value)} aria-label={`Filter by ${term.one}`}>
-        <option value={ALL}>{term.One}: all</option>
-        {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
-      </select>
-      {tools?.team && <TeamScope ctx={ctx} scope={tools.scope} setScope={tools.setScope} disabled={tools.searching} label="Whose" select />}
-      {extra}
-      {(active || onClear?.extra) && <button className="xlink" onClick={() => { setQuery(''); setValue(ALL); setBehavior(ALL); setCategory?.(ALL); onClear?.(); }}>Clear</button>}
-      {(total !== undefined || tools) && <span className="meta" style={{ marginLeft: 'auto' }}>{tools && shown === undefined ? tools.total : shown} of {total}</span>}
-    </div>
-  );
+export function behaviorPicks(ctx, f, tools = null) {
+  const teams = tools?.team ? ctx.myTeams ?? [] : [];
+  return [
+    { label: 'Value', value: f.value, set: f.setValue, options: (ctx.values ?? []).map((v) => [v.name, v.name]) },
+    ...(ctx.showCats ? [{ label: 'Category', value: f.category, set: f.setCategory, options: ctx.categories.map((c) => [c.name, c.name]) }] : []),
+    { label: ctx.term.One, value: f.behavior, set: f.setBehavior, options: (ctx.behaviors ?? []).map((b) => [b.id, `${pad(b.number)}. ${b.title}`]) },
+    ...(teams.length ? [{ label: 'Team', value: tools.scope === 'team' ? ctx.myTeamId : 'org', all: 'org', always: true, disabled: tools.searching,
+      set: (id) => { if (id === 'org') tools.setScope('org'); else { ctx.setViewTeam(id); tools.setScope('team'); } }, options: teams.map((t) => [t.id, t.name]) }] : [])
+  ];
 }
 
 /**
@@ -154,6 +140,8 @@ export function useRecent(ctx, rows, at = (it) => it.held_at) {
   const since = Date.now() - days * 86400000;
   const isOld = (it) => new Date(at(it)).getTime() < since;
   const oldCount = rows.filter(isOld).length;
+  const wants = older && rows.some((r) => r.slim);
+  useEffect(() => { if (wants) ctx.ensure?.('history').catch(() => {}); }, [wants]);
   return {
     shown: older ? rows : rows.filter((r) => !isOld(r)), older, setOlder, isOld, oldCount, days,
     box: oldCount > 0 ? <Check on={older} set={setOlder}>Older ({oldCount})</Check> : null

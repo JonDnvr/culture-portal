@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ListSocial, RowViewSwitch, clickOpen } from '../components/ListSocial.jsx';
+import { ListSocial, clickOpen } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
   updateStory, updateRecognition, listTeamEmails
@@ -10,7 +10,7 @@ import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, 
 import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { Attachments } from './Details.jsx';
-import { useListTools, MoreButton, searchable, behaviorWords, FilterBar, Check, ALL } from '../components/listTools.jsx';
+import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL } from '../components/listTools.jsx';
 import { inCategory, categoriesOfValues } from '../lib/categories.js';
 import { onTeamAt } from '../lib/gamify.js';
 import { plainText } from '../lib/format.js';
@@ -108,10 +108,9 @@ export function Stories({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="story" title="Your draft stories" />
-      <FilterBar ctx={ctx} {...f} tools={tools} noun={`stories: a name, a word, a ${term.one}`} total={activity.stories.filter((s) => f.archived || !s.archived).length}
-        onClear={Object.assign(() => f.setArchived(false), { extra: f.archived })}
-        extra={<><span className="meta">Show</span><Check on={f.archived} set={f.setArchived}>Archived</Check></>} />
-      <div className="execfilter"><RowViewSwitch /></div>
+      <ListBar q={tools.q} setQ={tools.setQ} placeholder={`Search stories: a name, a word, a ${term.one}`} rows picks={behaviorPicks(ctx, f, tools)}
+        shows={[{ label: 'Archived', on: f.archived, set: f.setArchived }]}
+        shown={tools.total} total={activity.stories.filter((s) => f.archived || !s.archived).length} />
 
       <div className="feed">
         {tools.shown.map((s) => {
@@ -163,14 +162,14 @@ export function Stories({ ctx }) {
 /* ------------------------------------------------------------- recognition */
 
 /**
- * A Value award as it appears among recognition: who gave which award to
+ * An award as it appears among recognition: who gave which award to
  * whom, with the names of the Values it stands for and the 6Cs of their behaviors.
  */
 function awardItem(ctx, g) {
   const byValue = Object.fromEntries(ctx.values.map((v) => [v.id, v]));
   const vals = (g.award?.valueIds ?? []).map((id) => byValue[id]).filter(Boolean);
   return {
-    kind: 'award', id: g.id, row: g, at: g.granted_at, title: g.award?.name ?? 'Value award',
+    kind: 'award', id: g.id, row: g, at: g.granted_at, title: g.award?.name ?? 'Award',
     by: g.granted_by_name, byId: g.granted_by, text: g.citation,
     to: g.team_id ? `${g.recipient_name} team` : g.recipient_name, toId: g.recipient_user_id, team: g.team_id,
     // An award has no behavior: it carries the Cs of the behaviors linked to its Values.
@@ -187,8 +186,9 @@ function Recognition({ ctx }) {
   const toast = useToast();
   const f = useFilter(ctx, activity.recognitions);
   const [shows, setShows] = useState({ recognition: true, award: true });
+  const show = (k) => (v) => setShows((s) => ({ ...s, [k]: v }));
 
-  // Value awards are recognition too, so they list here with their star. An
+  // awards are recognition too, so they list here with their star. An
   // award has no behavior: a behavior filter leaves it out, and the value and
   // category filters read the Values it stands for.
   const awards = (shows.award ? grants ?? [] : []).filter((g) => f.archived || !g.archived).map((g) => awardItem(ctx, g)).filter((a) => {
@@ -207,7 +207,7 @@ function Recognition({ ctx }) {
       : wasOn(ctx, x.r.author_id, x.r.author_name, teamId, x.r.created_at)
         || wasOn(ctx, x.r.recipient_user_id, x.r.recipient, teamId, x.r.created_at),
     text: (x) => x.kind === 'award'
-      ? searchable(ctx, ['Value award', x.title, x.by, x.to, x.text, x.valueNames, fmtDay(x.at)])
+      ? searchable(ctx, ['Award', x.title, x.by, x.to, x.text, x.valueNames, fmtDay(x.at)])
       : searchable(ctx, [x.r.author_name, x.r.recipient, x.r.title, x.r.body,
         fmtDay(x.r.created_at), behaviorWords(ctx.behaviors.find((b) => b.id === x.r.behavior_id))])
   });
@@ -221,16 +221,13 @@ function Recognition({ ctx }) {
         </span>
       </div>
       <DraftsPanel ctx={ctx} kind="recognition" title="Your draft recognition" />
-      <FilterBar ctx={ctx} {...f} tools={tools} noun={`recognition: a name, a title, a ${term.one}`}
-        total={activity.recognitions.filter((r) => f.archived || !r.archived).length + (grants ?? []).filter((g) => f.archived || !g.archived).length}
-        onClear={Object.assign(() => { setShows({ recognition: true, award: true }); f.setArchived(false); }, { extra: !shows.recognition || !shows.award || f.archived })}
-        extra={<>
-          <span className="meta">Show</span>
-          <Check on={shows.recognition} set={(v) => setShows({ ...shows, recognition: v })}>Recognition</Check>
-          <Check on={shows.award} set={(v) => setShows({ ...shows, award: v })}>Value awards</Check>
-          <Check on={f.archived} set={f.setArchived}>Archived</Check>
-        </>} />
-      <div className="execfilter"><RowViewSwitch /></div>
+      <ListBar q={tools.q} setQ={tools.setQ} placeholder={`Search recognition: a name, a title, a ${term.one}`} rows picks={behaviorPicks(ctx, f, tools)}
+        shows={[
+          { label: 'Recognition', on: shows.recognition, set: show('recognition'), def: true },
+          { label: 'Awards', on: shows.award, set: show('award'), def: true },
+          { label: 'Archived', on: f.archived, set: f.setArchived }
+        ]}
+        shown={tools.total} total={activity.recognitions.filter((r) => f.archived || !r.archived).length + (grants ?? []).filter((g) => f.archived || !g.archived).length} />
 
       <div className="feed">
         {tools.shown.map((x) => {
@@ -240,7 +237,7 @@ function Recognition({ ctx }) {
               <div key={`award-${x.id}`} className="post" {...clickOpen(() => setOpenAward(x))}>
                 <span className="who who2">
                   <Avatar person={findPerson(ctx.people, { id: x.byId, name: x.by })} name={x.by} size={22} />
-                  {x.by} gave a Value award to
+                  {x.by} gave an award to
                   <Avatar person={findPerson(ctx.people, { id: x.toId, name: x.to })} name={x.to} size={22} />
                   {x.to}
                 </span>
@@ -249,7 +246,7 @@ function Recognition({ ctx }) {
                 <p>{p.text}</p>
                 <Attachments files={x.row.attachments ?? []} compact />
                 <div className="tagrow">
-                  <Tag type="value">Value award</Tag>
+                  <Tag type="value">Award</Tag>
                   {x.valueNames.map((n) => <Tag key={n} type="value">{n}</Tag>)}
                   {x.row.is_example && <Tag type="warn">Example</Tag>}
                   {x.row.archived && <Tag type="warn">Archived</Tag>}
@@ -410,12 +407,12 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
 
   const title = initial
     ? (isRecognition ? (mode === 'draft' ? 'Draft recognition' : 'Edit recognition') : (mode === 'draft' ? 'Draft story' : 'Edit story'))
-    : (isRecognition ? 'Recognize someone' : 'Add a story');
+    : (isRecognition ? 'Recognize someone' : 'New story');
 
   return (
     <Modal title={title} onClose={onClose} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={onClose} onSave={save}
-        publishLabel={isRecognition ? 'Post recognition' : 'Add the story'} />}>
+        publishLabel={isRecognition ? 'Post recognition' : 'Post story'} />}>
       {initial && initial.author_id !== userId && (
         <p className="notice">You are editing {initial.author_name}'s {isRecognition ? 'recognition' : 'story'}.</p>
       )}
@@ -576,7 +573,7 @@ export function ShareDialog({ ctx, kind, record, onClose, toast }) {
 }
 
 /**
- * Emails a recognition or a Value award, formatted, with its files. Unlike a
+ * Emails a recognition or an award, formatted, with its files. Unlike a
  * story, the address line starts empty: this usually goes to one person.
  */
 export function ShareRecord({ ctx, kind, id, summary, onClose, toast }) {
@@ -623,16 +620,17 @@ export function ShareRecord({ ctx, kind, id, summary, onClose, toast }) {
 
 /* -------------------------------------------------------------- what's good */
 
-const KIND_LABEL = { recognition: 'Recognition', story: 'Story', award: 'Value award' };
+const KIND_LABEL = { recognition: 'Recognition', story: 'Story', award: 'Award' };
 
 /**
- * Every recognition, story and Value award that has been recorded, newest
+ * Every recognition, story and award that has been recorded, newest
  * first, in one list: the Connection counterpart of Cadence, Sessions. Same
  * value and behavior filters, team toggle, search and "See more".
  */
 function WhatsGood({ ctx }) {
   const { activity, grants, behaviors, values, teams, people, openRecord, openBehavior, term } = ctx;
   const [shows, setShows] = useState({ recognition: true, story: true, award: true, archived: false });
+  const show = (k) => (v) => setShows((s) => ({ ...s, [k]: v }));
   const [value, setValue] = useState(ALL);
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(ALL);
@@ -688,18 +686,17 @@ function WhatsGood({ ctx }) {
     <section>
       <div className="sectionhead">
         <h2>Seen in Action</h2>
-        <span className="note">Every recognition, story and Value award that has been recorded</span>
+        <span className="note">Every recognition, story and award that has been recorded</span>
       </div>
-      <FilterBar ctx={ctx} value={value} setValue={setValue} category={category} setCategory={setCategory}
-        behavior={behavior} setBehavior={setBehavior} tools={tools} noun={`a person, a ${term.one}, a word from the story`} total={all.filter((x) => shows.archived || !x.row?.archived).length}
-        onClear={Object.assign(() => setShows({ recognition: true, story: true, award: true, archived: false }), { extra: !shows.recognition || !shows.story || !shows.award || shows.archived })}
-        extra={<>
-          <span className="meta">Show</span>
-          {[['recognition', 'Recognition'], ['story', 'Stories'], ['award', 'Value awards'], ['archived', 'Archived']].map(([k, t]) => (
-            <Check key={k} on={shows[k]} set={(v) => setShows({ ...shows, [k]: v })}>{t}</Check>
-          ))}
-        </>} />
-      <div className="execfilter"><RowViewSwitch /></div>
+      <ListBar q={tools.q} setQ={tools.setQ} placeholder={`Search a person, a ${term.one}, a word from the story`} rows
+        picks={behaviorPicks(ctx, { value, setValue, category, setCategory, behavior, setBehavior }, tools)}
+        shows={[
+          { label: 'Recognition', on: shows.recognition, set: show('recognition'), def: true },
+          { label: 'Stories', on: shows.story, set: show('story'), def: true },
+          { label: 'Awards', on: shows.award, set: show('award'), def: true },
+          { label: 'Archived', on: shows.archived, set: show('archived') }
+        ]}
+        shown={tools.total} total={all.filter((x) => shows.archived || !x.row?.archived).length} />
 
       <div className="rowlist">
         {tools.shown.map((x) => {
@@ -708,7 +705,7 @@ function WhatsGood({ ctx }) {
             <div key={`${x.kind}-${x.id}`} className="row sessrow" {...clickOpen(() => (x.kind === 'award' ? setOpen(x) : openRecord(x.kind, x.id)))}>
               <div>
                 <div className="t">
-                  {x.kind === 'award' ? (x.title ?? 'Value award') : x.kind === 'recognition' ? (x.title || 'Recognition') : 'Story'}
+                  {x.kind === 'award' ? (x.title ?? 'Award') : x.kind === 'recognition' ? (x.title || 'Recognition') : 'Story'}
                   <Tag type={x.kind === 'award' ? 'value' : x.kind === 'recognition' ? 'live' : 'plain'}>{KIND_LABEL[x.kind]}</Tag>
                   {x.kind === 'recognition' && x.toId && <GoldStar size={14} />}
                   {x.kind === 'award' && <Crest height={16} pips={Math.max(1, (x.valueNames ?? []).length)} />}
@@ -737,7 +734,7 @@ function WhatsGood({ ctx }) {
         })}
         {!tools.shown.length && (all.length
           ? <Empty match onClear={() => { setValue(ALL); setCategory(ALL); setBehavior(ALL); setShows({ recognition: true, story: true, award: true, archived: false }); tools.setQ(''); }} />
-          : <Empty>Nothing recognized yet. Recognition, stories and Value awards all show here.</Empty>)}
+          : <Empty>Nothing recognized yet. Add a story or recognition on its own tab; both show here, with awards.</Empty>)}
       </div>
       <MoreButton tools={tools} />
       {editing && (
@@ -749,16 +746,16 @@ function WhatsGood({ ctx }) {
   );
 }
 
-/** A Value award in full: its Values, who gave it to whom and when, the citation and files. */
+/** An award in full: its Values, who gave it to whom and when, the citation and files. */
 function AwardDetail({ ctx, award, onEdit, onClose }) {
   const toast = useToast();
   return (
-    <Modal title={award.title ?? 'Value award'} onClose={onClose}
+    <Modal title={award.title ?? 'Award'} onClose={onClose}
       footer={<>
         <RecordActions ctx={ctx} kind="award" row={award.row} toast={toast} onEdit={onEdit} onChanged={onClose} onDeleted={onClose} />
         <button className="btn ghost" onClick={onClose}>Close</button>
       </>}>
-      <p className="rectitle"><Crest height={20} pips={Math.max(1, (award.valueNames ?? []).length)} /> {award.title ?? 'Value award'}</p>
+      <p className="rectitle"><Crest height={20} pips={Math.max(1, (award.valueNames ?? []).length)} /> {award.title ?? 'Award'}</p>
       <div className="tagrow">{(award.valueNames ?? []).map((n) => <Tag key={n} type="value">{n}</Tag>)}</div>
       <p className="meta">Conferred on {award.to} by {award.by}, {fmtDay(award.at)}</p>
       <p className="confirmbody" style={{ whiteSpace: 'pre-wrap' }}>{award.text}</p>

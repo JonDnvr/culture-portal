@@ -4,6 +4,7 @@
 // and the change is made as them, under the same rules as any edit.
 
 // deno-lint-ignore-file no-explicit-any
+import { clock } from '../_shared/rhythm.js';
 
 const BEHAVIOR_FIELDS = ['title', 'description', 'hard_rule', 'failure_state', 'quick_tip'];
 const RITUAL_FIELDS = ['name', 'cadence', 'owner', 'description', 'practice'];
@@ -584,7 +585,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const onDay = a.weekday ? days.indexOf(a.weekday) : ['weekly', 'biweekly'].includes(a.repeats) ? new Date(`${start}T12:00:00Z`).getUTCDay() : ['monthly', 'quarterly', 'yearly'].includes(a.repeats) ? Number(start.slice(8, 10)) : null;
     const row = { name: title, system_category_id: sys.id, repeats: a.repeats, on_day: onDay, starts_on: start, starts_at: hm(a.starts_at), ends_at: hm(a.ends_at),
       facilitator_id: null, scribe: 'facilitator', visibility: 'org', audience: team ? 'team' : 'people', team_id: team?.id ?? null };
-    const when = `${a.repeats === 'biweekly' ? 'every 2 weeks' : a.repeats}${a.weekday ? ` on ${a.weekday[0].toUpperCase()}${a.weekday.slice(1)}` : ''}${row.starts_at ? ` at ${row.starts_at}` : ''}`;
+    const when = `${a.repeats === 'biweekly' ? 'every 2 weeks' : a.repeats}${a.weekday ? ` on ${a.weekday[0].toUpperCase()}${a.weekday.slice(1)}` : ''}${row.starts_at ? ` at ${clock(row.starts_at)}` : ''}`;
     return { type: 'rhythm_new', row, people, label: title, beforeDays: whole(a.before_days), afterDays: whole(a.after_days), systemName: sys.name, teamName: team?.name ?? null, when,
       peopleNames: people.map((id: string) => ctx.people.find((p: any) => p.user_id === id)?.display_name ?? 'someone'),
       summary: `New rhythm: ${short(title)}, ${when}`, status: 'proposed' };

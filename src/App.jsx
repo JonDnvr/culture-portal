@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 
 import Jump from './components/Jump.jsx';
 import { openThread } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
+import { useDismissed } from './lib/dismiss.js';
 
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
@@ -16,12 +17,12 @@ import {
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
-  listIterations, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
+  listIterations, getActivityHistory, shapeHistory, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, Reminder } from './components/ui.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
@@ -369,6 +370,8 @@ function App() {
   const navRef = useRef(null);
   // On every screen, signed in or not: Back never leaves the portal without asking.
   useBackGuard(true, navRef);
+  // An item opens over the page; knowing which one lights its section in the menu.
+  const [, setItemOpen] = useState(null);
   // Keep the address in step with the page; no new history entries (the back guard owns those).
   useEffect(() => {
     const sync = () => {
@@ -376,10 +379,11 @@ function App() {
       if (window.location.pathname !== p) { try { window.history.replaceState(window.history.state, '', p + window.location.search + window.location.hash); } catch { /* cosmetic */ } }
     };
     sync();
-    window.addEventListener('cp-path', sync);
-    return () => window.removeEventListener('cp-path', sync);
+    const moved = () => { sync(); setItemOpen(window.__cpItemId ?? null); };
+    window.addEventListener('cp-path', moved);
+    return () => window.removeEventListener('cp-path', moved);
   }, [view, behaviorId, detail]);
-  // Bumped by "Run a Pulse" to bring the pulse back even after it was dismissed;
+  // Bumped by "Take the Survey" to bring the pulse back even after it was dismissed;
   // `all` asks for every behavior the person has left this round.
   const [pulseAsk, setPulseAsk] = useState({ n: 0, all: false });
   const [viewTeam, setViewTeam] = useState(null);
@@ -388,10 +392,29 @@ function App() {
   const [liveAt, setLiveAt] = useState(null);     // { ritualId, miles } from an email link
 
   useEffect(() => {
-    getSession().then(setSession);
-    const { data: sub } = onAuthChange(setSession);
+    // Coming back to the tab announces the same sign-in again. Only a different person is a new session.
+    const take = (s) => setSession((now) => (now && s && now.user?.id === s.user?.id ? now : s));
+    getSession().then(take);
+    const { data: sub } = onAuthChange(take);
     return () => sub.subscription.unsubscribe();
   }, []);
+  // Away for five minutes or more: bring everything up to date on return. A shorter look elsewhere leaves the page as it was.
+  useEffect(() => {
+    if (!session) return undefined;
+    let left = document.hidden ? Date.now() : null;
+    const on = () => {
+      if (document.hidden) { left ??= Date.now(); return; }
+      const away = left ? Date.now() - left : 0;
+      left = null;
+      if (away < AWAY_MS) return;
+      listMyOrganizations().then((list) => {
+        setOrgs(list);
+        setOrg((current) => (current ? list.find((o) => o.id === current.id) ?? null : null));
+      }).catch((e) => console.warn(e));
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, [session]);
 
   useEffect(() => {
     if (!session) { setOrgs([]); setOrg(null); setData(null); setView('home'); setBehaviorId(null); setDetail(null); setHistory([]); return; }
@@ -419,8 +442,16 @@ function App() {
     awards: async (o) => { const [awardTypes, grants] = await Promise.all([soft(listAwardTypes(o.id), []), soft(listAwardGrants(o.id, WITH_DRAFTS), [])]); return (d) => ({ ...d, awardTypes, grants: published(grants), drafts: { ...d.drafts, grants: drafts(grants) } }); },
     // What the badges and fluency rings are made of.
     activity: async (o) => {
-      const [recognitions, stories, fluencyMarks, adopted] = await Promise.all([soft(listRecognitions(o.id, WITH_DRAFTS), []), soft(listStories(o.id, WITH_DRAFTS), []), soft(listMyFluencyMarks(o.id), []), soft(listAdoptedProposals(o.id), [])]);
-      return (d) => ({ ...d, activity: { ...d.activity, recognitions: published(recognitions), stories: published(stories), fluencyMarks, adopted }, drafts: { ...d.drafts, recognitions: drafts(recognitions), stories: drafts(stories) } });
+      const h = historyRef.current;
+      const [recognitions, stories, fluencyMarks, adopted] = await Promise.all([soft(listRecognitions(o.id, { ...WITH_DRAFTS, since: h.since }), []), soft(listStories(o.id, { ...WITH_DRAFTS, since: h.since }), []), soft(listMyFluencyMarks(o.id), []), soft(listAdoptedProposals(o.id), [])]);
+      return (d) => ({ ...d, activity: { ...d.activity, recognitions: withOlder(published(recognitions), h.rows.recognitions, 'created_at'), stories: withOlder(published(stories), h.rows.stories, 'created_at'), fluencyMarks, adopted }, drafts: { ...d.drafts, recognitions: drafts(recognitions), stories: drafts(stories) } });
+    },
+    // The older sessions, recognition and stories in full, once a list reaches or searches them.
+    history: async (o) => {
+      const h = historyRef.current;
+      const rows = await fullHistory(o.id, h.since);
+      h.full = true; h.rows = rows;
+      return (d) => ({ ...d, activity: { ...d.activity, ...Object.fromEntries(Object.entries(HISTORY_AT).map(([k, at]) => [k, withOlder(d.activity[k].filter((r) => !r.slim), rows[k], at)])) } });
     },
     // Execute: themes and rocks, measures, saved list filters.
     strategy: async (o) => { const [strategy, measures, ritualFilters] = await Promise.all([soft(listStrategy(o.id), EMPTY_STRATEGY), soft(listMeasures(o.id), []), soft(listRitualFilters(o.id), [])]); return (d) => ({ ...d, strategy, measures, ritualFilters }); },
@@ -440,8 +471,24 @@ function App() {
     return p;
   }, [org]);
 
-  // The behaviors last loaded, so sessions fetched later need no second lookup for their titles.
-  const behaviorsRef = useRef(null);
+  // What the last load brought, so later fetches need no second lookup for names: { behaviors, rituals, systems }.
+  const libraryRef = useRef(null);
+  // Records before `since`: `rows` without their text, or in full once `full`.
+  const historyRef = useRef({ since: null, full: false, rows: NO_HISTORY });
+  // Asks for the older rows again, after a change or on a reload. `lib` may still be loading.
+  const refreshHistory = useCallback(async (lib) => {
+    const h = historyRef.current;
+    try {
+      if (h.full) { const rows = await fullHistory(org.id, h.since); if (h === historyRef.current) h.rows = rows; return; }
+      const raw = await getActivityHistory(org.id, h.since);
+      const names = await lib;
+      if (h === historyRef.current && !h.full) h.rows = shapeHistory(raw, names);
+    } catch (e) {
+      console.warn(e);
+      // Badges read all of history: without the summary, load the older records themselves once.
+      if (h.rows === NO_HISTORY) { const rows = await fullHistory(org.id, h.since).catch(() => null); if (rows && h === historyRef.current) { h.full = true; h.rows = rows; } }
+    }
+  }, [org]);
   const load = useCallback(async () => {
     if (!org) return;
     try {
@@ -449,19 +496,26 @@ function App() {
       const first = g.org !== org.id;
       // Everything refreshActivity would fetch is on its way, so a screen opening in the next minute need not ask again.
       lastActivity.current = Date.now();
-      if (first) { g.org = org.id; g.loaded = new Set(); g.pending = new Map(); }
+      if (first) {
+        g.org = org.id; g.loaded = new Set(); g.pending = new Map();
+        historyRef.current = { since: new Date(Date.now() - Math.max(120, 2 * (org.recent_days ?? 45)) * 86400000).toISOString(), full: false, rows: NO_HISTORY };
+      }
       // Tier 1: what Home and the top bar show. Behaviors and iterations load
       // together (the runs reuse the behaviors instead of asking again).
       const bp = listBehaviors(org.id);
+      const sp = listSystemCategories(org.id);
+      const rp = listRituals(org.id);
+      const lib = Promise.all([bp, sp, rp]).then(([behaviors, systems, rituals]) => ({ behaviors, systems, rituals }));
+      lib.catch(() => { /* reported by the load below */ });
       const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
-        listValues(org.id), listSystemCategories(org.id), bp,
-        listRituals(org.id), listCategories(),
+        listValues(org.id), sp, bp,
+        rp, listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
         soft(listItems(org.id), []),
-        soft(listIterations(org.id, { ...WITH_DRAFTS, behaviors: bp.catch(() => null) }), []),
-        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), [])
+        soft(listIterations(org.id, { ...WITH_DRAFTS, since: historyRef.current.since, behaviors: bp.catch(() => null) }), []),
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib)
       ]);
-      behaviorsRef.current = rawBehaviors;
+      libraryRef.current = { behaviors: rawBehaviors, systems, rituals: rawRituals };
       const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
       setData((d) => {
         const keep = first || !d ? null : d;
@@ -476,16 +530,16 @@ function App() {
           allSystems: systems, systems: systems.filter((x) => !x.archived),
           allRituals: rituals, rituals: rituals.filter((x) => !x.archived),
           grants: keep?.grants ?? [],
-          activity: { iterations: published(iterations), recognitions: keep?.activity.recognitions ?? [], stories: keep?.activity.stories ?? [],
+          activity: { iterations: withOlder(published(iterations), historyRef.current.rows.iterations, 'held_at'), recognitions: keep?.activity.recognitions ?? [], stories: keep?.activity.stories ?? [],
             fluencyMarks: keep?.activity.fluencyMarks ?? [], pulseStatus, pulseSpread: keep?.activity.pulseSpread ?? [], adopted: keep?.activity.adopted ?? [] },
           drafts: { iterations: drafts(iterations), recognitions: keep?.drafts.recognitions ?? [], stories: keep?.drafts.stories ?? [], grants: keep?.drafts.grants ?? [] }
         };
       });
       // Tier 2, once Home is up: the groups a reload already had are fetched again; a first load fetches all but the Awards wall's.
-      const names = first ? ['activity', 'strategy', 'awards', 'rhythms', 'counts'] : [...g.loaded];
+      const names = first ? ['activity', 'strategy', 'awards', 'rhythms', 'counts'] : [...g.loaded].filter((n) => n !== 'history');
       names.forEach((n) => ensure(n, true));
     } catch (e) { setError(e.message); }
-  }, [org, ensure]);
+  }, [org, ensure, refreshHistory]);
 
   useEffect(() => { load(); }, [load]);
   // A session going live, opening, ending or closing anywhere in the org shows
@@ -503,7 +557,7 @@ function App() {
       const was = seenStatus.current[row.id];
       seenStatus.current[row.id] = row.status ?? null;
       if (was === (row.status ?? null)) return;
-      if (['live', 'open', 'closed'].includes(row.status) || was) { clearTimeout(t); t = setTimeout(() => refreshActivity?.(), 400); }
+      if (['live', 'open', 'closed'].includes(row.status) || was) { clearTimeout(t); t = setTimeout(() => refreshActivity?.({ recent: true }), 400); }
     }, () => {
       clearTimeout(n);
       n = setTimeout(() => listItems(org.id).then((items) => setData((d) => ({ ...d, items }))).catch(() => {}), 600);
@@ -524,27 +578,31 @@ function App() {
   const refreshActivity = useCallback(async (opts = {}) => {
     if (!org) return;
     // A screen just opening asks with ifStale and skips when the data is under a minute old.
-    // Anything that changed something asks with no argument and always refetches.
+    // Anything that changed something asks with no argument and always refetches, the older records too.
     if (opts?.ifStale && Date.now() - lastActivity.current < 60000) return;
     lastActivity.current = Date.now();
     const soft2 = (p, fallback) => p.catch(() => fallback);
     const g = groupsRef.current;
+    const h = historyRef.current;
+    const span = { ...WITH_DRAFTS, since: h.since };
     const [iterations, recognitions, stories, fluencyMarks, pulseStatus, pulseSpread, grants, adopted] = await Promise.all([
-      soft2(listIterations(org.id, { ...WITH_DRAFTS, behaviors: behaviorsRef.current }), null), soft2(listRecognitions(org.id, WITH_DRAFTS), null),
-      soft2(listStories(org.id, WITH_DRAFTS), null),
+      soft2(listIterations(org.id, { ...span, behaviors: libraryRef.current?.behaviors }), null), soft2(listRecognitions(org.id, span), null),
+      soft2(listStories(org.id, span), null),
       soft2(listMyFluencyMarks(org.id), null), soft2(getPulseStatus(org.id), null),
       g.loaded.has('spread') ? soft2(getPulseSpreadByRound(org.id), null) : null, soft2(listAwardGrants(org.id, WITH_DRAFTS), null),
-      soft2(listAdoptedProposals(org.id), null)
+      soft2(listAdoptedProposals(org.id), null),
+      opts?.ifStale || opts?.recent || !libraryRef.current ? null : refreshHistory(libraryRef.current)
     ]);
+    if (h !== historyRef.current) return; // another organization was picked meanwhile
     // Anything that failed to load keeps what was there before.
     const pick = (rows, split, before) => (rows ? split(rows) : before);
     setData((d) => d && ({
       ...d,
       grants: pick(grants, published, d.grants),
       activity: {
-        iterations: pick(iterations, published, d.activity.iterations),
-        recognitions: pick(recognitions, published, d.activity.recognitions),
-        stories: pick(stories, published, d.activity.stories),
+        iterations: pick(iterations, (r) => withOlder(published(r), h.rows.iterations, 'held_at'), d.activity.iterations),
+        recognitions: pick(recognitions, (r) => withOlder(published(r), h.rows.recognitions, 'created_at'), d.activity.recognitions),
+        stories: pick(stories, (r) => withOlder(published(r), h.rows.stories, 'created_at'), d.activity.stories),
         fluencyMarks: fluencyMarks ?? d.activity.fluencyMarks,
         pulseStatus: pulseStatus ?? d.activity.pulseStatus,
         pulseSpread: pulseSpread ?? d.activity.pulseSpread,
@@ -557,7 +615,7 @@ function App() {
         grants: pick(grants, drafts, d.drafts.grants)
       }
     }));
-  }, [org]);
+  }, [org, refreshHistory]);
 
   if (UNDO_ID) return <UndoPage id={UNDO_ID} />;
   if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn /></Suspense><ConfirmHost /></>; }
@@ -739,6 +797,7 @@ function App() {
     chooseOrg: () => { setOrg(null); setBehaviorId(null); setDetail(null); setHistory([]); }
   };
 
+  const section = sectionOf(view, detail);
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
   const owed = owedCount(data.items, userId);
@@ -752,12 +811,13 @@ function App() {
         </button>
         <div className="topnav">
           {foot.map((n) => (
-            <button key={n.id} className="topbtn" aria-current={view === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
+            <button key={n.id} className="topbtn" aria-current={section === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
               <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
               <span className="tlabel">{n.id === 'mine' ? labelsFor(org).commitment.many : n.label}</span>
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
           ))}
+          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><Icon name="search" size={18} /></button>
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} />
           <MeMenu ctx={ctx} me={me} orgs={orgs} draftCount={count}
@@ -769,7 +829,7 @@ function App() {
       <div className="frame">
         <aside className={railMin ? 'rail min' : 'rail'}>
           <nav className="mainnav" aria-label="Sections">
-            {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={view === n.id} onGo={ctx.goto} accent={org.accent} />)}
+            {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={section === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
           <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><Icon name="search" size={15} /> Jump to… <kbd>Ctrl K</kbd></button>
           <button type="button" className="railtoggle" onClick={toggleRail} aria-pressed={railMin} aria-label={railMin ? 'Expand the menu' : 'Collapse the menu'} title={railMin ? 'Expand the menu' : 'Collapse the menu'}>
@@ -843,10 +903,9 @@ function LiveNow({ ctx, onJoin }) {
   const live = (ctx.activity?.iterations ?? []).filter((it) => (it.status === 'live'
     && (it.live_here || Date.now() - new Date(it.started_at ?? it.held_at).getTime() < 12 * 3600000)) || (it.status === 'open' && new Date(it.async_until) > new Date()));
   // Only for those it's for: its team or rhythm's people, and whoever the facilitator invited.
-  // A reminder you dismiss stays away until you next sign in; Live now and an unfinished run always show.
-  const [gone, setGone] = useState(() => { try { return JSON.parse(localStorage.getItem('cp.dismissed') || '[]'); } catch { return []; } });
-  const dismiss = (id) => { const next = [...gone, id]; setGone(next); try { localStorage.setItem('cp.dismissed', JSON.stringify(next)); } catch { /* ignore */ } };
-  const mine = live.filter((it) => liveForMe(ctx, it) && !(it.status === 'open' && gone.includes(it.id)));
+  // One you dismiss stays away until you next sign in; Practice, Calendar still lists it, with Join or Resume.
+  const [gone, dismiss] = useDismissed();
+  const mine = live.filter((it) => liveForMe(ctx, it) && !gone.includes(it.id));
   if (!mine.length) return null;
   // A Decide Async names its item: "Decide Async: Portal colors for the…"
   const aboutOf = (it) => {
@@ -861,25 +920,51 @@ function LiveNow({ ctx, onJoin }) {
     ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'A session';
   return (
-    <div className="livenow">
-      {mine.map((it) => (
-        <div key={it.id} className="livenowrow">
-          <span className="livedot">{it.status === 'open' ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}</span>
-          <b>{nameOf(it)}{aboutOf(it) && <span className="aboutname">: {aboutOf(it)}</span>}</b>
-          <span className="meta">{it.status === 'open'
-            ? `${it.about_item_id || it.about_theme_id || it.about_measure_id ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
-            : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}</span>
-          {it.status === 'open' && (it.about_item_id || it.about_theme_id || it.about_measure_id)
-            ? <button className="btn small" onClick={() => openThread(it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : 'measure', it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals')}>Weigh in</button>
-            : <button className="btn small" onClick={() => onJoin(it.id)}>{it.status === 'open' ? 'Answer' : it.live_here ? 'Resume' : 'Join'}</button>}
-          {it.status === 'open' && <button type="button" className="livedismiss" aria-label="Dismiss until you next sign in" title="Dismiss until you next sign in" onClick={() => dismiss(it.id)}>×</button>}
-        </div>
-      ))}
-    </div>
+    <>
+      {mine.map((it) => {
+        const async = it.status === 'open';
+        const kind = it.about_item_id ? 'item' : it.about_theme_id ? 'theme' : it.about_measure_id ? 'measure' : null;
+        const about = aboutOf(it);
+        return (
+          <Reminder key={it.id} tag={async ? 'Open now' : it.live_here ? 'Unfinished run' : 'Live now'}
+            title={<>{nameOf(it)}{about && <span className="aboutname">: {about}</span>}</>}
+            note={async ? `${kind ? 'weigh in' : 'answer'} by ${fmtDayTime(it.async_until)} · from ${it.recorded_by_name ?? 'someone'}`
+              : `started ${new Date(it.started_at ?? it.held_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} by ${it.recorded_by_name ?? 'someone'}`}
+            action={!async ? (it.live_here ? 'Resume' : 'Join') : kind ? 'Weigh in' : 'Answer'}
+            onAction={() => (async && kind ? openThread(kind, it.about_item_id ?? it.about_theme_id ?? it.about_measure_id, 'proposals') : onJoin(it.id))}
+            onDismiss={() => dismiss(it.id)} />
+        );
+      })}
+    </>
   );
 }
 
+// The section of the menu a page belongs to, so it stays lit on a record or an item.
+const RECORD_SECTION = { ritual: 'cadence', system: 'cadence', placement: 'cadence', rhythm: 'cadence', iteration: 'cadence', story: 'connection', recognition: 'connection', award: 'wall' };
+const TIED_SECTION = { value: 'clarity', behavior: 'clarity', team: 'cadence' };
+function sectionOf(view, detail) {
+  if (window.__cpItemId) return view === 'mine' ? 'mine' : 'execute';
+  if (view === 'behavior') return 'clarity';
+  if (view !== 'record') return view;
+  return detail?.kind === 'tied' ? TIED_SECTION[detail.tie?.kind] ?? 'execute' : RECORD_SECTION[detail?.kind] ?? view;
+}
+
 const WITH_DRAFTS = { includeDrafts: true };
+// How long away from the tab before coming back reloads.
+const AWAY_MS = 5 * 60000;
+const NO_HISTORY = { iterations: [], recognitions: [], stories: [] };
+const HISTORY_AT = { iterations: 'held_at', recognitions: 'created_at', stories: 'created_at' };
+/** Everything before `since`, text included. */
+const fullHistory = async (orgId, since) => {
+  const [iterations, recognitions, stories] = await Promise.all([listIterations(orgId, { before: since }), listRecognitions(orgId, { before: since }), listStories(orgId, { before: since })]);
+  return { iterations, recognitions, stories };
+};
+/** Recent rows with the older ones after them, newest first. A row in both is the recent one. */
+const withOlder = (recent, older, at) => {
+  if (!older.length) return recent;
+  const have = new Set(recent.map((r) => r.id));
+  return [...recent, ...older.filter((r) => !have.has(r.id))].sort((a, b) => new Date(b[at]) - new Date(a[at]));
+};
 const EMPTY_STRATEGY = { themes: [], initiatives: [], outcomes: [] };
 const published = (rows) => (rows ?? []).filter((r) => !r.is_draft);
 const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
@@ -1080,7 +1165,7 @@ function EmailPrefs({ onClose }) {
     <Modal title="Email preferences" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || briefs === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
-        Stories, recognition and Value awards someone emails you, and the weekly practice prompt.
+        Stories, recognition and awards someone emails you, and the weekly practice prompt.
       </Switch>
       <Switch on={meet} set={setMeet} title="Meetings I'm in">
         From the rhythms you're in: invites, RSVPs, check-ins, status requests, what you own after a session, and recaps.

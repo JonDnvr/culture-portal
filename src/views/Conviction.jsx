@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  getPulse, getCoverage,
-  listIterations, listPulseRounds
+  getPulse, getCoverage, listPulseRounds
 } from '../lib/api.js';
 import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
@@ -29,7 +28,7 @@ export default function Conviction({ ctx }) {
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
-        <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Pulse rounds</button>
+        <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
       </div>
@@ -75,11 +74,11 @@ const participation = (r) => (r.finished != null && r.members
 
 /** Every round, open and closed, with what came in. */
 function PulseRounds({ ctx, rounds, onOpen }) {
-  if (!rounds.length) return <section><div className="empty">No pulse rounds yet.</div></section>;
+  if (!rounds.length) return <section><div className="empty">No survey rounds yet. The first one starts when people rate the {ctx.term.many} as they sign in.</div></section>;
   return (
     <section>
       <div className="sectionhead">
-        <h2>Pulse rounds</h2>
+        <h2>Survey rounds</h2>
         <span className="note">A round is dated when it closes. Open one to see its scores.</span>
       </div>
       <div className="tablewrap">
@@ -157,7 +156,7 @@ function Summary({ ctx, rounds, round, onPick }) {
           </div>
           <div className="metric">
             <div className="n">{people?.n ?? '—'}</div>
-            <div className="l">{people?.l ?? 'Pulse not started'}</div>
+            <div className="l">{people?.l ?? 'Survey not started'}</div>
           </div>
         </div>
       </section>
@@ -227,7 +226,7 @@ function DetailScores({ ctx, rounds, round, onPick }) {
     <section>
       <RoundPicker rounds={rounds} round={round} onPick={onPick} />
       <div className="sectionhead">
-        <h2>{term.One} pulse</h2>
+        <h2>{term.One} scores</h2>
         <span className="note">The gold band is the spread of answers, not the average</span>
       </div>
       {scored.length ? scored.map((p) => (
@@ -262,14 +261,13 @@ function DetailScores({ ctx, rounds, round, onPick }) {
 
 function RhythmIterations({ ctx }) {
   const { org, rituals, behaviors, systems, openRecord } = ctx;
-  const [runs, setRuns] = useState([]);
+  const runs = ctx.activity?.iterations ?? [];
   // The ritual or system whose name was clicked, to record a run of it.
   const [recording, setRecording] = useState(null);
   const toast = useToast();
   const days = org.recent_days ?? 45;
 
-  const loadRuns = () => listIterations(org.id).then(setRuns).catch(() => setRuns([]));
-  useEffect(() => { loadRuns(); }, [org.id]);
+  useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, [org.id]);
 
   const cutoff = Date.now() - days * 86400000;
   // Rituals and systems side by side: a system run is recorded the same way.
@@ -335,7 +333,7 @@ function RhythmIterations({ ctx }) {
               <button className="btn small" onClick={() => openRecord('iteration', r.id)}>Open</button>
             </div>
           ))}
-          {!runs.length && <div className="row"><div className="s">Nothing recorded yet.</div></div>}
+          {!runs.length && <div className="row"><div className="s">Nothing recorded yet. On Practice, Run on any ritual or system records its first session.</div></div>}
         </div>
       </section>
 
@@ -344,7 +342,7 @@ function RhythmIterations({ ctx }) {
           ritual={recording.kind === 'Ritual' ? recording.item : undefined}
           system={recording.kind === 'System' ? systems.find((s) => s.id === recording.item.id) : undefined}
           onClose={() => setRecording(null)}
-          onDone={() => { setRecording(null); loadRuns(); ctx.refreshActivity(); }} /></Suspense>
+          onDone={() => { setRecording(null); ctx.refreshActivity(); }} /></Suspense>
       )}
     </>
   );
@@ -355,12 +353,11 @@ function RhythmIterations({ ctx }) {
 function Coverage({ ctx }) {
   const { org, behaviors, systems, rituals, openBehavior, openRecord, categories, showCats } = ctx;
   const [coverage, setCoverage] = useState([]);
-  const [runs, setRuns] = useState([]);
+  const runs = ctx.activity?.iterations ?? [];
   const [view, setView] = useState('system');
 
   useEffect(() => {
     getCoverage(org.id).then(setCoverage).catch(() => setCoverage([]));
-    listIterations(org.id).then(setRuns).catch(() => setRuns([]));
   }, [org.id]);
 
   const gaps = coverage.filter((c) => c.is_gap);

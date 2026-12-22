@@ -6,8 +6,8 @@ import { rhythmFromIcs } from '../lib/ics.js';
 import { CaptureDraft } from '../components/Capture.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
-import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
-import { clickOpen, RowViewSwitch } from '../components/ListSocial.jsx';
+import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
+import { clickOpen } from '../components/ListSocial.jsx';
 import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
@@ -18,14 +18,14 @@ import { isOpen } from '../lib/itemCore.js';
 import { agendaOf, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
-import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
+import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
 const fmtDate = fmtDay;
-const time = (r) => (r.starts_at ? ` · ${String(r.starts_at).slice(0, 5)}${r.ends_at ? `–${String(r.ends_at).slice(0, 5)}` : ''}` : '');
+const time = (r) => (r.starts_at ? ` · ${clockRange(r.starts_at, r.ends_at)}` : '');
 
 /** Days before or after, as words. Null on an invite means "when the rhythm is saved". */
 /** When a Before or After ritual goes out: whole days; Before 1 or more, After 0 (when the session is saved) or more. */
@@ -60,9 +60,9 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
   if (opened) return <RhythmPage ctx={ctx} r={opened} backLabel={backLabel} autoRun={only?.run ?? null} onBack={() => { setOpenId(null); onShowAll?.(); window.scrollTo(0, 0); }} />;
   return (
     <section>
-      {ctx.canLead && <div className="tabactions"><button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button></div>}
       <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => ctx.openRecord('rhythm', id)}
-        empty={`No rhythms yet.${ctx.canLead ? ' + Rhythm sets one up from any system.' : ''}`} />
+        add={ctx.canLead && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}
+        empty="No rhythms yet. A rhythm runs a system on a schedule, with the same people each time." />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
     </section>
   );
@@ -76,7 +76,7 @@ const forWords = (ctx, r) => (r.audience === 'org' ? 'The whole org'
  * Rhythms as cards, with search and filters above. On a team's page the list
  * is already that team's, so it drops the who-it's-for and team filters.
  */
-export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rhythms.' }) {
+export function RhythmList({ ctx, rhythms, teamId = null, onOpen, add = null, empty = 'No rhythms.' }) {
   const [q, setQ] = useState('');
   const [aud, setAud] = useState(ANY);
   const [team, setTeam] = useState(ANY);
@@ -100,7 +100,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
     const hay = [r.name, sysOf(r)?.name, scheduleWords(r), forWords(ctx, r)].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   }).sort((a, b) => a.name.localeCompare(b.name));
-  if (!rhythms.length) return <Empty>{empty}</Empty>;
+  if (!rhythms.length) return <Empty action={add}>{empty}</Empty>;
   return (
     <>
       <ListBar q={q} setQ={setQ} placeholder="Search rhythms"
@@ -114,8 +114,7 @@ export function RhythmList({ ctx, rhythms, teamId = null, onOpen, empty = 'No rh
           { label: 'Paused', on: paused, set: setPaused },
           { label: 'Archived', on: archived, set: setArchived }
         ]}
-        shown={shown.length} total={live.length} />
-      <div className="execfilter"><RowViewSwitch /></div>
+        rows add={add} shown={shown.length} total={live.length} />
       {!shown.length && <Empty match onClear={() => { setQ(''); setAud(ANY); setTeam(ANY); setSysId(ANY); setMine(false); setPaused(false); setArchived(false); }} />}
       {shown.map((r) => {
         const next = nextOccurrence(r, undefined, ctx.activity?.iterations ?? []);
@@ -237,11 +236,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {r.archived && <Tag type="warn">Archived</Tag>}
         </>}
         actions={<>
-          {ctx.canLead && sys && !r.archived && <>
-            <button className="btn small" onClick={goLive}>Start Live</button>
-            <button className="btn ghost small" onClick={() => setRun({ system: sys })}>Run It Here</button>
-            <button className="btn ghost small" title="Open it until a deadline for each person to answer on their own time" onClick={() => setAsyncOpen(true)}>Run Async</button>
-          </>}
+          {ctx.canLead && sys && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/record/rhythm/${r.id}`) },
@@ -321,7 +316,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                       <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                       {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
                       <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords((l ? l.delay_minutes : x.delay_minutes), part)}${next && dayOffset((l ? l.delay_minutes : x.delay_minutes), part) ? ` · ${fmtDate(addDays(next, dayOffset((l ? l.delay_minutes : x.delay_minutes), part)))}` : ''}`}</span>
-                      {part !== 'meeting' && ctx.canLead && <button className="btn ghost small" onClick={() => setRun({ ritual: x.ritual, min: x.min })}>Run It Here</button>}
+                      {part !== 'meeting' && ctx.canLead && <RunMenu ghost here={() => setRun({ ritual: x.ritual, min: x.min })} />}
                       {part !== 'meeting' && canRun && (() => {
                         const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
                         return (
@@ -356,7 +351,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           </span>
         ) : null}
       </div>
-      <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} miles empty="Nothing raised in its sessions yet." />
+      <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} miles empty="Nothing raised in its sessions yet. Add one above, or raise it while a session runs, and it comes up at the next one." />
 
       <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
       {(pastShown.shown.length ? (
@@ -371,7 +366,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             </div>
           ))}
         </div>
-      ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet.'}</div>)}
+      ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet. Run, at the top, starts the first.'}</div>)}
 
       <div className="sectionhead rhsec"><h3>Attendance</h3></div>
       <AttendanceGrid key={gridKey} ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
@@ -558,7 +553,7 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
       <div className="attlegend">
         {legend.map((k) => <span key={k}><span className={`att at-${k}`} aria-hidden="true" />{ATTEND[k]}</span>)}
       </div>
-      {!dates.length ? <div className="empty">No session dates yet.</div> : (
+      {!dates.length ? <div className="empty">No session dates yet. Attendance fills in as sessions are run.</div> : (
         <div className="attscroll" ref={scroller}>
           <table className="attgrid">
             <thead>

@@ -375,7 +375,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           </button>
         )}
         {!isNew && (item.archived
-          ? <button className="btn ghost" onClick={() => archive(false)}>Unarchive</button>
+          ? <button className="btn ghost" onClick={() => archive(false)}>Restore</button>
           : <button className="btn ghost" onClick={() => archive(true)}>Archive</button>)}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
@@ -532,7 +532,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                 <div className="menupop" role="menu" onClick={() => setMenu(false)}>
                   <button type="button" className="mi" role="menuitem" onClick={async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.'); } catch { showToast(link); } }}>Copy link</button>
                   <a className="mi" role="menuitem" href={`mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}`}>Email me a reminder</a>
-                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" onClick={() => archive(!item.archived)}>{item.archived ? 'Unarchive' : 'Archive'}</button>}
+                  {ctx.canEdit && <button type="button" className="mi" role="menuitem" onClick={() => archive(!item.archived)}>{item.archived ? 'Restore' : 'Archive'}</button>}
                   {ctx.canEdit && <button type="button" className="mi" role="menuitem" style={{ color: 'var(--flag)' }} onClick={remove}>Delete</button>}
                 </div>
               )}
@@ -653,7 +653,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     track: `marked it ${e.to_val === 'on' ? 'on track' : e.to_val === 'off' ? 'off track' : 'not set'}`,
     title: `renamed it from "${e.from_val}"`,
     body: e.from_val != null ? <>edited the details · <button className="xlink" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} the earlier version</button></> : 'edited the details',
-    archived: e.to_val === 'true' ? 'archived it' : 'unarchived it',
+    archived: e.to_val === 'true' ? 'archived it' : 'restored it',
     type: `changed the type from ${e.from_val || 'none'} to ${e.to_val || 'none'}`,
     level: `changed who sees it from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
     team: e.to_val ? `moved it to ${(ctx.teams ?? []).find((t) => t.id === e.to_val)?.name ?? 'another team'}` : 'took it off its team',
@@ -823,7 +823,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
             <button type="button" className="xlink" onClick={() => setOpen({ seed: seedFor(kind) })}>+ {labels[kind].one}</button>
           </div>
           {!rows.length
-            ? <p className="meta">None yet.</p>
+            ? <p className="meta">None yet. + {labels[kind].one} starts one already tied to this.</p>
             : (
               <table className="mtable ptable linkedtable">
                 <thead>

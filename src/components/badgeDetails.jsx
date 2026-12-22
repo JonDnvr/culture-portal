@@ -112,7 +112,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
       <div className="marksline">
         <WeekMarks marks={p.marks} /><span className="meta">oldest {UNIT[p.cad?.kind ?? 'weekly'].one} first</span>
       </div>
-      <RunList ctx={ctx} rows={rows} onClose={onClose} empty={closedItems.length ? 'No ritual or system runs in the window.' : 'Nothing recorded in the window yet.'} />
+      <RunList ctx={ctx} rows={rows} onClose={onClose} empty={closedItems.length ? 'No ritual or system runs in the window.' : 'Nothing recorded in the window yet. Run one of its rituals or systems on Practice.'} />
       {closedItems.length > 0 && (
         <div className="runlist">
           {closedItems.map((it) => (
@@ -134,7 +134,7 @@ export function ConnectionDetail({ ctx, behavior, scopeName, recentDays, onClose
   const open = (kind, id) => { onClose(); ctx.openRecord(kind, id); };
   return (
     <Shell onClose={onClose} term={ctx.term} art={<Medal size={52}><Nodes size={26} /></Medal>} kicker="Recognize"
-      title="Connection Trophy"
+      title="Connection Badge"
       status={<><N n={behavior.number} /> {behavior.title} · {scopeName}</>}
       how={<>Someone was recognized, or a story was shared, against this {ctx.term.one} in the last
         {' '}{recentDays} days. It fades when nothing recent remains.</>}>

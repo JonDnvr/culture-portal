@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
+import { forgetDismissed } from './dismiss.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -35,7 +36,7 @@ export async function localUser() {
 }
 
 export function onAuthChange(cb) {
-  return supabase.auth.onAuthStateChange((_event, session) => cb(session));
+  return supabase.auth.onAuthStateChange((event, session) => cb(session, event));
 }
 
 export async function signIn(email, password) {
@@ -49,10 +50,6 @@ export async function signIn(email, password) {
   forgetDismissed();
   return data.user;
 }
-
-// Reminders dismissed from the top of the page come back at the next sign-in (R10.11).
-export const DISMISS_KEY = 'cp.dismissed';
-function forgetDismissed() { try { localStorage.removeItem(DISMISS_KEY); } catch { /* ignore */ } }
 
 /**
  * Supabase would change the password on the session alone, so someone at an
@@ -955,22 +952,76 @@ function applyBehaviors(rows, byId) {
   }));
 }
 
+/** Every page of a query. The database returns at most 1,000 rows at a time. */
+async function allPages(query) {
+  const out = [];
+  for (;;) {
+    const { data, error } = await query().range(out.length, out.length + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) return out;
+  }
+}
+
+/**
+ * Sessions, recognition and stories older than `before`, without their text:
+ * what badges, streaks and counts need. shapeHistory gives each row the shape
+ * the lists use, marked `slim`; a list that shows one asks for the rest
+ * (ctx.ensure('history')).
+ */
+export async function getActivityHistory(orgId, before) {
+  const [iterations, recognitions, stories] = await Promise.all([
+    allPages(() => supabase.from('iterations').select(HISTORY_COLUMNS.iterations).eq('org_id', orgId).lt('held_at', before)
+      .order('held_at', { ascending: false }).order('id')),
+    allPages(() => postsBetween(supabase.from('recognitions').select(HISTORY_COLUMNS.recognitions).eq('org_id', orgId), { before })),
+    allPages(() => postsBetween(supabase.from('stories').select(HISTORY_COLUMNS.stories).eq('org_id', orgId), { before }))
+  ]);
+  const posted = (rows) => rows.filter((r) => !r.is_draft);
+  return { iterations: posted(iterations), recognitions: posted(recognitions), stories: posted(stories) };
+}
+
+// Every column but the long ones: notes, the run's blocks, summaries and bodies.
+const HISTORY_COLUMNS = {
+  iterations: 'id, org_id, ritual_id, system_category_id, team_id, behavior_ids, recorded_by, recorded_by_name, run_by, run_by_name, run_seconds, ' +
+    'held_at, created_at, started_at, status, live_here, live_invites, async_until, parent_id, rhythm_id, scheduled_for, ' +
+    'practiced_org, practiced_team_ids, practiced_user_ids, about_item_id, about_measure_id, about_theme_id, is_draft, is_example, archived',
+  recognitions: 'id, org_id, behavior_id, author_id, author_name, recipient, recipient_user_id, title, created_at, is_draft, is_example, archived',
+  stories: 'id, org_id, behavior_id, tie, value_id, theme_id, author_id, author_name, created_at, is_draft, is_example, archived'
+};
+
+export function shapeHistory(raw, { behaviors, rituals, systems }) {
+  const map = (rows) => Object.fromEntries((rows ?? []).map((r) => [r.id, r]));
+  const b = map(behaviors), r = map(rituals), s = map(systems), runs = map(raw?.iterations);
+  const about = (x) => ({ ...x, slim: true, behaviors: b[x.behavior_id] ?? null, attachments: [] });
+  return {
+    iterations: applyBehaviors((raw?.iterations ?? []).map((it) => {
+      const parent = runs[it.parent_id];
+      return { ...it, slim: true, ritual: r[it.ritual_id] ?? null, system: s[it.system_category_id] ?? null, attachments: [],
+        parentSystem: s[parent?.system_category_id] ?? null, parentAt: parent?.held_at ?? null };
+    }), b),
+    recognitions: (raw?.recognitions ?? []).map(about),
+    stories: (raw?.stories ?? []).map((x) => ({ ...about(x), story_attachments: [] }))
+  };
+}
+
 const ITERATION_SELECT =
   '*, rituals ( id, name, cadence, owner, description, practice, applies_to_all ), ' +
   'system_categories ( id, name ), iteration_attachments ( * )';
 
-export async function listIterations(orgId, { behaviorId, ritualId, systemId, days, behaviors = null } = {}) {
-  let q = supabase
-    .from('iterations')
-    .select(ITERATION_SELECT)
-    .eq('org_id', orgId)
-    .order('held_at', { ascending: false });
-  if (ritualId) q = q.eq('ritual_id', ritualId);
-  if (systemId) q = q.eq('system_category_id', systemId);
-  if (behaviorId) q = q.contains('behavior_ids', [behaviorId]);
-  if (days) q = q.gte('held_at', new Date(Date.now() - days * 86400000).toISOString());
-  const { data, error } = await q;
-  if (error) throw error;
+/** `since` keeps recent sessions, plus any draft or unfinished one whatever its date; `before` the older ones. */
+export async function listIterations(orgId, { behaviorId, ritualId, since = null, before = null, behaviors = null } = {}) {
+  const data = await allPages(() => {
+    let q = supabase
+      .from('iterations')
+      .select(ITERATION_SELECT)
+      .eq('org_id', orgId)
+      .order('held_at', { ascending: false }).order('id');
+    if (ritualId) q = q.eq('ritual_id', ritualId);
+    if (behaviorId) q = q.contains('behavior_ids', [behaviorId]);
+    if (since) q = q.or(`held_at.gte."${since}",is_draft.is.true,status.in.(live,open)`);
+    if (before) q = q.lt('held_at', before);
+    return q;
+  });
   const rows = data.map((it) => ({
     ...it, ritual: it.rituals, system: it.system_categories, attachments: it.iteration_attachments ?? []
   }));
@@ -1393,7 +1444,7 @@ export async function listAsyncEmails(orgId) {
     .map((m) => ({ userId: m.user_id, email: m.email, name: m.display_name, on: m.async_emails !== false, meetingOn: m.meeting_emails !== false, teamIds: teamsOf[m.user_id] ?? [] }));
 }
 
-/** The last time a story, recognition or Value award was emailed by hand: { sent_at, recipients }, or null. */
+/** The last time a story, recognition or award was emailed by hand: { sent_at, recipients }, or null. */
 export async function lastEmailed(kind, id) {
   const { data } = await supabase.from('record_emails').select('sent_at, recipients').eq('kind', kind).eq('record_id', id)
     .order('sent_at', { ascending: false }).limit(1);
@@ -1598,16 +1649,20 @@ export async function setRecentWindow(orgId, days) {
 
 /* ------------------------------------------------------ stories and sharing */
 
-export async function listStories(orgId, { behaviorId } = {}) {
-  let q = supabase
+export async function listStories(orgId, opts = {}) {
+  return allPages(() => postsBetween(supabase
     .from('stories')
     .select('*, behaviors ( id, number, title ), story_attachments ( * )')
-    .eq('org_id', orgId)
-    .order('created_at', { ascending: false });
+    .eq('org_id', orgId), opts));
+}
+
+/** Stories and recognition, newest first: `since` keeps recent ones and any draft, `before` the older ones. */
+function postsBetween(query, { behaviorId, since = null, before = null }) {
+  let q = query.order('created_at', { ascending: false }).order('id');
   if (behaviorId) q = q.eq('behavior_id', behaviorId);
-  const { data, error } = await q;
-  if (error) throw error;
-  return data;
+  if (since) q = q.or(`created_at.gte."${since}",is_draft.is.true`);
+  if (before) q = q.lt('created_at', before);
+  return q;
 }
 
 function attachmentKind(file) {
@@ -1691,15 +1746,11 @@ export async function shareStoryByEmail(storyId, recipients, note) {
 
 /* ------------------------------------------------------------- recognition */
 
-export async function listRecognitions(orgId, { behaviorId } = {}) {
-  let q = supabase
+export async function listRecognitions(orgId, opts = {}) {
+  const data = await allPages(() => postsBetween(supabase
     .from('recognitions')
     .select('*, behaviors ( id, number, title ), recognition_attachments ( * )')
-    .eq('org_id', orgId)
-    .order('created_at', { ascending: false });
-  if (behaviorId) q = q.eq('behavior_id', behaviorId);
-  const { data, error } = await q;
-  if (error) throw error;
+    .eq('org_id', orgId), opts));
   return data.map((r) => ({ ...r, attachments: r.recognition_attachments ?? [] }));
 }
 
@@ -1992,7 +2043,7 @@ export async function archiveTeam(teamId, move = 'keep', toTeamId = null) {
   return data;
 }
 
-/* ----------------------------------------------------------- value awards */
+/* ----------------------------------------------------------- awards */
 
 export async function listAwardTypes(orgId) {
   const { data, error } = await supabase
@@ -2195,7 +2246,7 @@ export async function grantAward(orgId, { awardTypeId, recipientUserId = null, t
   if (!!recipientUserId === !!teamId) throw new Error('An award goes to one person or one team.');
   if (!String(citation ?? '').trim()) throw new Error('Write the citation: what they did.');
   const user = await localUser();
-  if (recipientUserId === user.id) throw new Error('A Value award goes to someone else.');
+  if (recipientUserId === user.id) throw new Error('An award goes to someone else.');
   const { data, error } = await supabase.from('award_grants').insert({
     org_id: orgId, award_type_id: awardTypeId,
     recipient_user_id: recipientUserId, team_id: teamId, recipient_name: recipientName,
@@ -2353,7 +2404,7 @@ export const updateIteration = (id, { behaviorIds, teamId, heldAt, notes, isDraf
     ...(practiced ? { practiced_org: !!practiced.org, practiced_team_ids: practiced.teams ?? [], practiced_user_ids: practiced.people ?? [] } : {})
   }, { addFiles, removeFileIds });
 
-/** Archive a story, recognition, Value award or session, or bring it back: off the lists until Archived is ticked. */
+/** Archive a story, recognition, award or session, or bring it back: off the lists until Archived is ticked. */
 export async function archiveRecord(kind, id, on) {
   const { data, error } = await supabase.from(RECORDS[kind].table).update({ archived: !!on }).eq('id', id).select('id');
   if (error) throw clean(error);

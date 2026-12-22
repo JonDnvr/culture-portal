@@ -4,7 +4,7 @@ import {
   createSystemCategory, listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
   createOrganization, listAllOrganizations, getAiUsage,
-  updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount, updateSystemCategory,
+  updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount,
   createValue, updateValue, deleteValue,
   getBilling,
   sendWelcomeEmail,
@@ -60,8 +60,8 @@ export function TeamSelect({ teams, value, onChange, onCreate, id, placeholder =
 
 
 const ROLES = [
-  { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the pulse' },
-  { id: 'leader', label: 'Leader', can: 'The above, plus makes value awards, sees Survey, creates themes, initiatives and measures, and closes periods' },
+  { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the survey' },
+  { id: 'leader', label: 'Leader', can: 'The above, plus makes awards, sees Survey, creates themes, initiatives and measures, and closes periods' },
   { id: 'admin', label: 'Admin', can: 'The above, plus edits content and manages people. Several people can hold this.' },
   { id: 'champion', label: 'Culture champion', can: 'Admin rights (everything a leader can do, and more), plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
 ];
@@ -131,7 +131,7 @@ export default function Admin({ ctx }) {
 
 
   // Everything a person has received, newest first: recognition (picked from
-  // the list, or older ones that typed their name) and the Value awards that
+  // the list, or older ones that typed their name) and the awards that
   // landed on their wall, including team awards given while they were on it.
   const received = (m) => [
     ...(activity?.recognitions ?? [])
@@ -246,14 +246,14 @@ export default function Admin({ ctx }) {
               </div>
             );
           })}
-          {!values.length && <div className="row"><div className="s">No values yet.</div></div>}
+          {!values.length && <div className="row"><div className="s">No values yet. + Value adds the first; every {term.one} then says which it carries.</div></div>}
         </div>
       </section>
 
       <section>
         <div className="sectionhead">
-          <h2>Value awards</h2>
-          <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'award' })}>+ Value award</button></span>
+          <h2>Awards</h2>
+          <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'award' })}>+ Award</button></span>
         </div>
         <p className="meta" style={{ marginTop: -6, marginBottom: 12 }}>
           Named awards a leader gives a person or a team for living one or more Values. Keep them
@@ -280,7 +280,7 @@ export default function Admin({ ctx }) {
               </div>
             );
           })}
-          {!awardTypes.length && <div className="row"><div className="s">No Value awards yet.</div></div>}
+          {!awardTypes.length && <div className="row"><div className="s">No awards yet. + Award sets one up; leaders then give it from Awards.</div></div>}
         </div>
       </section>
 
@@ -423,7 +423,7 @@ export default function Admin({ ctx }) {
                     onChange={(teamId) => teamId && addTeam(m.user_id, teamId, m.display_name)}
                     onCreate={(name) => newTeamFor(m.user_id, name, m.display_name)} />
                 </span>
-                <button className="linkn" title="Recognition and Value awards received"
+                <button className="linkn" title="Recognition and awards received"
                   onClick={() => setModal({ kind: 'received', m })}>
                   <GoldStar size={14} /> {received(m).filter((x) => x.kind === 'recognition').length}
                   {received(m).some((x) => x.kind === 'award') && (
@@ -517,10 +517,10 @@ export default function Admin({ ctx }) {
           </div>
 
           <div className="panel">
-            <label className="fl" htmlFor="pulseSel">Quick pulse per sign-in</label>
+            <label className="fl" htmlFor="pulseSel">Quick survey per sign-in</label>
             <select id="pulseSel" className="field" value={org.pulse_per_signin ?? 2}
               onChange={async (e) => {
-                try { await setPulseCount(org.id, Number(e.target.value)); toast('Pulse size set.'); await refreshOrgs(); reload(); }
+                try { await setPulseCount(org.id, Number(e.target.value)); toast('Survey size set.'); await refreshOrgs(); reload(); }
                 catch (err) { toast(err.message); }
               }}>
               {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{term.count(n)}</option>)}
@@ -589,16 +589,6 @@ export default function Admin({ ctx }) {
             else await createValue(org.id, fields);
             toast(modal.v ? 'Value updated.' : 'Value added.');
             setModal(null); reload();
-          }} />
-      )}
-      {modal?.kind === 'system' && (
-        <SystemForm category={modal.s} term={term} onClose={() => setModal(null)} toast={toast}
-          onSave={async (fields) => {
-            try {
-              if (modal.s) await updateSystemCategory(modal.s.id, fields);
-              else await createSystemCategory(org.id, fields.name, systems.length + 1);
-              toast(modal.s ? 'System saved.' : 'System added.'); setModal(null); reload();
-            } catch (e) { toast(e.message); }
           }} />
       )}
       {modal?.kind === 'org' && (
@@ -870,27 +860,6 @@ function AccentPicker({ org, toast, refreshOrgs }) {
   );
 }
 
-function SystemForm({ category, term, onSave, onClose, toast }) {
-  const [name, setName] = useState(category?.name ?? '');
-  return (
-    <Modal title={category ? `Edit ${category.name}` : 'Add a system'} onClose={onClose}
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => {
-          if (!name.trim()) return toast('Give it a name.');
-          onSave({ name: name.trim() });
-        }}>Save system</button>
-      </>}>
-      <label className="fl">Name</label>
-      <input type="text" value={name} onChange={(e) => setName(e.target.value)}
-        placeholder="Performance reviews, compensation, offboarding" />
-      <p className="meta" style={{ marginTop: 8 }}>
-        {category ? `Renaming keeps every ${term.one} already applied to it.` : `Then apply ${term.many} to it from Practice, Systems.`}
-      </p>
-    </Modal>
-  );
-}
-
 function PurposeForm({ org, onClose, onDone, toast }) {
   const [f, setF] = useState({
     name: org.name, subtitle: org.subtitle ?? '', initials: org.initials ?? '',
@@ -939,7 +908,7 @@ function PurposeForm({ org, onClose, onDone, toast }) {
 function ValueForm({ value, term, categories = [], onSave, onClose, toast }) {
   const [f, setF] = useState({ name: value?.name ?? '', description: value?.description ?? '', category: value?.category ?? '' });
   return (
-    <Modal title={value ? `Edit ${value.name}` : 'Add a value'} onClose={onClose}
+    <Modal title={value ? `Edit ${value.name}` : 'New value'} onClose={onClose}
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={() => {
@@ -986,7 +955,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
   }
 
   return (
-    <Modal title="Add a person" onClose={onClose}
+    <Modal title="New person" onClose={onClose}
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Adding…' : 'Add person'}</button>
@@ -1077,7 +1046,7 @@ function NewOrganization({ onClose, onDone, toast }) {
 }
 
 /**
- * Everything behind a person's star count: recognition and Value awards, each
+ * Everything behind a person's star count: recognition and awards, each
  * with its star. Recognition opens its record; an award opens the Awards page.
  */
 function ReceivedList({ ctx, member, rows, onClose }) {
@@ -1088,7 +1057,7 @@ function ReceivedList({ ctx, member, rows, onClose }) {
     <Modal title={`Recognition for ${member.display_name}`} onClose={onClose} wide
       footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="meta">
-        {recs} recognition{recs === 1 ? '' : 's'} and {awards} Value award{awards === 1 ? '' : 's'} received.
+        {recs} recognition{recs === 1 ? '' : 's'} and {awards} award{awards === 1 ? '' : 's'} received.
       </p>
       {rows.length ? (
         <div className="runlist">
@@ -1099,10 +1068,10 @@ function ReceivedList({ ctx, member, rows, onClose }) {
                 <button key={`award-${g.id}`} className="runrow" onClick={() => { onClose(); ctx.goto('wall'); }}>
                   <Crest height={22} pips={Math.max(1, (g.award?.valueIds ?? []).length)} />
                   <span>
-                    <b>{g.award?.name ?? 'Value award'}</b>
+                    <b>{g.award?.name ?? 'Award'}</b>
                     <small className="who2">
                       <Avatar person={findPerson(ctx.people, { id: g.granted_by, name: g.granted_by_name })} name={g.granted_by_name} size={14} />
-                      Value award from {g.granted_by_name}{g.team_id ? ` · to the ${g.recipient_name} team` : ''}
+                      Award from {g.granted_by_name}{g.team_id ? ` · to the ${g.recipient_name} team` : ''}
                     </small>
                   </span>
                   <span className="w">{fmtDay(g.granted_at)}</span>
@@ -1126,7 +1095,7 @@ function ReceivedList({ ctx, member, rows, onClose }) {
             );
           })}
         </div>
-      ) : <div className="empty">Nothing yet.</div>}
+      ) : <div className="empty">Nothing yet. Recognition and awards they receive show here.</div>}
     </Modal>
   );
 }
@@ -1156,7 +1125,7 @@ function AwardTypeForm({ award, values, onSave, onClose, toast }) {
   }
 
   return (
-    <Modal title={award ? 'Edit Value award' : 'New Value award'} onClose={onClose} wide
+    <Modal title={award ? 'Edit award' : 'New award'} onClose={onClose} wide
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save award'}</button>
@@ -1253,7 +1222,7 @@ function PulseRounds({ ctx, toast }) {
   const pct = st?.pct ?? org.pulse_close_pct ?? 80;
   return (
     <div className="panel">
-      <label className="fl" htmlFor="pulseClose">Close a pulse round at</label>
+      <label className="fl" htmlFor="pulseClose">Close a survey round at</label>
       <select id="pulseClose" className="field" value={pct} disabled={busy}
         onChange={(e) => setPct(Number(e.target.value))}>
         {!CLOSE_PCTS.includes(pct) && <option value={pct}>{pct}%</option>}
@@ -1265,7 +1234,7 @@ function PulseRounds({ ctx, toast }) {
         not counted.
       </p>
       {!st ? null : !st.total ? (
-        <p className="meta">The pulse starts once your {term.many} are written.</p>
+        <p className="meta">The survey starts once your {term.many} are written.</p>
       ) : (
         <>
           <div className="metrics" style={{ margin: '10px 0' }}>

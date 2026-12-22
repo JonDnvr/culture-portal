@@ -183,7 +183,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
     <div className="sessioncapture">
       <div className="sectionhead">
         <h2 className="small">Capture{drafts.length ? ` (${drafts.length} to review)` : ''}</h2>
-        <span className="note">{!open && <button className="btn ghost small" onClick={() => setOpen(true)} disabled={off}>Add a transcript</button>}</span>
+        <span className="note">{!open && <button type="button" className="capadd" onClick={() => setOpen(true)} disabled={off}>+ Transcript</button>}</span>
       </div>
       {off && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a meeting summary; everyone invited is told.</p>}
       {open && (

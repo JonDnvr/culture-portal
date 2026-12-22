@@ -17,7 +17,7 @@
 // A test goes only to the caller and is not logged.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { occurrences, addDays } from '../_shared/rhythm.js';
+import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
 import { renderRich } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
@@ -114,7 +114,7 @@ type Section = { subject: string; title: string; html: string; ics?: string; abo
 /** One ritual's part of a person's email, or null when there is nothing in it for them. */
 async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: string; part: string; session: Row | null; labels: Row }, p: Row): Promise<Section | null> {
   const { r, org, ritual, key, date, session, labels } = ctx;
-  const when = `${dayWords(date)}${hhmm(r.starts_at) ? `, ${hhmm(r.starts_at)}${hhmm(r.ends_at) ? `–${hhmm(r.ends_at)}` : ''}` : ''}`;
+  const when = `${dayWords(date)}${r.starts_at ? `, ${clockRange(r.starts_at, r.ends_at)}` : ''}`;
   const name = r.name;
   const practice = ritual.practice ? `<div style="border-left:3px solid #9C7A3C;padding-left:12px;margin:12px 0">${renderRich(ritual.practice)}</div>` : '';
   const st = { ...(ritual.custom?.settings ?? {}), ...(ritual.settings ?? {}) };
@@ -556,7 +556,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
     .lt('scheduled_for', date).order('held_at', { ascending: false }).limit(1);
   const { data: lastItems } = last?.[0] ? await admin.from('items').select('kind, title, state').eq('source_iteration_id', last[0].id).neq('kind', 'notice') : { data: [] };
   const record = [
-    `Session: ${r.name}, ${dayWords(date)}${hhmm(r.starts_at) ? ` at ${hhmm(r.starts_at)}` : ''}; ${people.length} invited.`,
+    `Session: ${r.name}, ${dayWords(date)}${r.starts_at ? ` at ${clock(r.starts_at)}` : ''}; ${people.length} invited.`,
     `Commitments due by then: ${due.length ? due.map((i: Row) => `"${i.title}" (${i.owner}, due ${i.due_on}, ${i.state})`).join('; ') : 'none'}`,
     `Rocks at risk or blocked: ${offTrack.length ? offTrack.map((i: Row) => `"${i.title}" (${i.owner}, coded ${i.code} ${CODE_WORD[i.code]})`).join('; ') : 'none'}`,
     `Top open issues: ${issues?.length ? issues.map((i: Row) => `"${i.title}"${i.priority === 1 ? ' (High)' : ''}`).join('; ') : 'none'}`,

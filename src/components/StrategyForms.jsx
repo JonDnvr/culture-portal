@@ -45,10 +45,10 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
     } else if (f.active === false) {
       await saveStrategy(table, { id: f.id, active: true });
     } else {
-      if (!(await confirmAction({ title: `Archive this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history, and Show archived brings it back into view.', action: 'Archive' }))) return;
+      if (!(await confirmAction({ title: `Archive this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history, and Archived on its list shows it again, with Restore.', action: 'Archive' }))) return;
       await saveStrategy(table, { id: f.id, active: false });
     }
-    toast('Done.'); onSaved(); onClose();
+    toast(table === 'outcomes' ? 'Deleted.' : f.active === false ? 'Restored.' : 'Archived.'); onSaved(); onClose();
   };
   // Gone for good; whatever was attached stays, unattached. A theme's own
   // catch-all initiative goes with it.
@@ -70,7 +70,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       footer={<>
         {!isNew && table !== 'outcomes' && ctx.canEdit && <button className="btn ghost danger" onClick={destroy}>Delete</button>}
         {!isNew && table === 'themes' && ctx.org?.execute_enabled && <AskForInputButton item={themeAsItem(row)} onClose={onClose} />}
-        {!isNew && <button className={table === 'outcomes' ? 'btn ghost danger' : 'btn ghost'} onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Unarchive' : 'Archive'}</button>}
+        {!isNew && <button className={table === 'outcomes' ? 'btn ghost danger' : 'btn ghost'} onClick={retire}>{table === 'outcomes' ? 'Delete' : f.active === false ? 'Restore' : 'Archive'}</button>}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save}>Save</button>
@@ -166,9 +166,9 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
         }}>Delete</button>}
         {!isNew && (f.active !== false
           ? <button className="btn ghost" onClick={async () => {
-            if (await confirmAction({ title: `Archive ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Show archived brings it back into view.', action: 'Archive' })) save({ active: false });
+            if (await confirmAction({ title: `Archive ${f.name}?`, body: 'It stops showing and stops being entered. Its history stays, and Archived on its list shows it again, with Restore.', action: 'Archive' })) save({ active: false });
           }}>Archive</button>
-          : <button className="btn ghost" onClick={() => save({ active: true })}>Bring it back</button>)}
+          : <button className="btn ghost" onClick={() => save({ active: true })}>Restore</button>)}
         {!isNew && ctx.org?.execute_enabled && <AskForInputButton item={measureAsItem(measure)} onClose={onClose} />}
         <FootErr err={err} />
         <button className="btn ghost" onClick={onClose}>Cancel</button>

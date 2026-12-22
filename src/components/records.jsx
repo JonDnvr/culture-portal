@@ -11,14 +11,14 @@ import { fmtDay } from '../lib/dates.js';
 
 /**
  * Edit, publish and delete for the four kinds of record people make: stories,
- * recognition, sessions (ritual and system runs) and Value awards.
+ * recognition, sessions (ritual and system runs) and awards.
  *
  * Who may: the person who made it, and the culture champion, admins and the
  * super admin for anything published. The database enforces the same rule;
  * these helpers only decide which buttons to show.
  */
 
-export const NOUN = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'Value award' };
+export const NOUN = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award' };
 const OWNER = {
   story: (r) => r.author_id,
   recognition: (r) => r.author_id,
@@ -173,7 +173,7 @@ export function draftSummary(ctx, kind, r) {
     const bs = (r.behaviors ?? []).map((b) => `${String(b.number).padStart(2, '0')}. ${b.title}`).join(', ');
     return bs ? `${src} · ${bs}` : src;
   }
-  return `${r.award?.name ?? 'Value award'} for ${r.recipient_name}`;
+  return `${r.award?.name ?? 'Award'} for ${r.recipient_name}`;
 }
 
 export const draftDate = (kind, r) =>

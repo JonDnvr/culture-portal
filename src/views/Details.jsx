@@ -4,7 +4,7 @@ import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, copyLink } from '../components/ui.jsx';
+import { Tag, BNum, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
@@ -174,21 +174,21 @@ export function MakeFrom({ ctx, from, recipientId = null, behaviorId = null, tex
   const canAward = award && (ctx.awardTypes ?? []).some((a) => a.active !== false) && ctx.canLead;
   return (
     <div className="btnrow shellmake">
-      {from.kind !== 'story' && <button type="button" className="btn ghost small" onClick={() => setOpen('story')}>Write the story</button>}
-      {canAward && <button type="button" className="btn ghost small" onClick={() => setOpen('award')}>Give a Value award</button>}
+      {from.kind !== 'story' && <button type="button" className="capadd" onClick={() => setOpen('story')}>+ Story</button>}
+      {canAward && <button type="button" className="capadd" onClick={() => setOpen('award')}>+ Award</button>}
       {open === 'story' && <PostForm ctx={ctx} kind="story" seed={{ from, behaviorId, body: text }} toast={toast} onClose={() => setOpen(null)} onDone={() => { setOpen(null); ctx.reload?.(); }} />}
       {open === 'award' && <GiveAward ctx={ctx} seed={{ from, recipientId, citation: text }} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />}
     </div>
   );
 }
 
-/** A Value award as its own page, in the same shell as every record. */
+/** An award as its own page, in the same shell as every record. */
 export function AwardPage({ ctx, id }) {
   const [grant, reload] = useRecord(getAwardGrant, id);
   if (grant === undefined) return <div className="empty">Loading…</div>;
   if (!grant) return <div className="empty">That award is no longer here.</div>;
   return (
-    <RecordShell ctx={ctx} kind="award" id={id} date={grant.granted_at} title={grant.award?.name ?? 'Value award'}
+    <RecordShell ctx={ctx} kind="award" id={id} date={grant.granted_at} title={grant.award?.name ?? 'Award'}
       actions={<RecordTools ctx={ctx} kind="award" row={grant} reload={reload} extra={!grant.is_draft && <AwardEmail ctx={ctx} grant={grant} />} />}
       extraRelated={!grant.is_draft && <MakeFrom ctx={ctx} from={{ kind: 'award', id }} text={grant.citation} />}>
       <AwardBody ctx={ctx} grant={grant} />
@@ -443,7 +443,7 @@ function SessionRun({ ctx, it, reload, roomLater = false }) {
                   {k ? <button className="xlink strong" onClick={() => ctx.openRecord('iteration', k.id)}>{x.ritual.name}</button> : <span>{x.ritual.name}</span>}
                   <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                   {k ? <span className="statechip st-good">Done</span> : <span className="statechip st-open">Open</span>}
-                  {!k && ctx.canLead && !it.is_draft && <button className="btn small" onClick={() => setRun(x.ritual)}>Run It Here</button>}
+                  {!k && ctx.canLead && !it.is_draft && <RunMenu here={() => setRun(x.ritual)} />}
                   {rhythm && ctx.canLead && !it.is_draft && <button className="btn ghost small" onClick={() => setMailing(x)}>Email it</button>}
                 </li>
               );
@@ -501,7 +501,7 @@ function SessionItems({ ctx, iteration }) {
     <div className="sessitems">
       <div className="sectionhead">
         <h2 className="small">What came out of it</h2>
-        <span className="note"><button className="btn small" onClick={() => setOpen({ seed })}>Add an item</button></span>
+        <span className="note"><button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button></span>
       </div>
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
@@ -549,7 +549,7 @@ function RunList({ ctx, runs, title }) {
             </div>
           ))}
         </div>
-      ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Never run.'}</div>}
+      ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Never run. Run, at the top, records the first.'}</div>}
     </section>
   );
 }
@@ -585,11 +585,8 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         {ritual.archived && <Tag type="warn">Archived</Tag>}
       </>}
       actions={<>
-        {ctx.canLead && !ritual.archived && <>
-          <button className="btn small" onClick={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}>Start Live</button>
-          <button className="btn ghost small" onClick={() => setPracticing(true)}>Run It Here</button>
-          <button className="btn ghost small" title="Open it until a deadline for each person to answer on their own time" onClick={() => setAsyncing(true)}>Run Async</button>
-        </>}
+        {ctx.canLead && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
+          here={() => setPracticing(true)} async={() => setAsyncing(true)} />}
         {mayEdit && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
         <MoreMenu items={[
           { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },
@@ -676,9 +673,9 @@ export function PlacementPage({ ctx, id }) {
     <article className="record">
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker="System" title={sys?.name ?? p.system}
         actions={<>
-          <button className="btn small" onClick={() => setModal('run')}>Run It Here</button>
+          <RunMenu here={() => setModal('run')} />
           {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}><Icon name="pencil" size={14} /> Edit</button>}
-          <MoreMenu items={[ctx.canEdit && { label: 'Delete', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
+          <MoreMenu items={[ctx.canEdit && { label: 'Remove', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
         </>} />
       <p className="recordbody">{p.artifact}</p>
       <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>

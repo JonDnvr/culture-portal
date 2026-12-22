@@ -129,7 +129,7 @@ export function GoldStar({ size = 40 }) {
   );
 }
 
-/** A Value award from a leader. One pip on the chief band per Value it stands for. */
+/** An award from a leader. One pip on the chief band per Value it stands for. */
 export function Crest({ height = 50, pips = 1 }) {
   const gap = 11, start = 33 - ((pips - 1) * gap) / 2;
   return (

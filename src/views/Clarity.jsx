@@ -10,7 +10,7 @@ import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '..
 import { useToast } from '../components/ui.jsx';
 // The add form loads only when an admin opens it.
 const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
-import { ListSocial, RowViewSwitch, sendThread, clickOpen } from '../components/ListSocial.jsx';
+import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
@@ -80,14 +80,11 @@ export default function Clarity({ ctx }) {
           { label: 'System', value: system, set: setSystem, always: true,
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
+        rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}
         shown={list.length} total={behaviors.length} />
-      <div className="execfilter">
-        <RowViewSwitch />
-        {ctx.canEdit && <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => setAdding(true)}>+ {term.One}</button>}
-      </div>
       {adding && (
         <Suspense fallback={null}>
-          <BehaviorForm title={`Add a ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
+          <BehaviorForm title={`New ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
             onClose={() => setAdding(false)}
             onSave={async (fields) => {
               const b = await createBehavior(ctx.org.id, fields);

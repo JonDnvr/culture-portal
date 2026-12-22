@@ -75,7 +75,7 @@ const EXAMPLE = {
       body: 'Example. A project lead said in week two that the deadline was not going to hold. We moved scope instead of finding out in week eight.'
     }
   },
-  // A Value award in the catalog, and one given to an example team, so the
+  // An award in the catalog, and one given to an example team, so the
   // Awards page shows what a crest looks like. The team has nobody on it.
   award: {
     team: 'Example team',

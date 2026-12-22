@@ -1,6 +1,6 @@
 /**
  * Streaks, badges and trophies, worked out from records the portal already
- * keeps: iterations, recognition, stories, fluency marks, value award grants
+ * keeps: iterations, recognition, stories, fluency marks, award grants
  * and the pulse. Nothing here is stored, so a badge can never fall out of
  * step with the activity behind it, and both backends get identical results.
  *

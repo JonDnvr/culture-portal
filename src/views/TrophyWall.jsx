@@ -47,12 +47,12 @@ export default function TrophyWall({ ctx }) {
         <div className="btnrow" style={{ marginTop: 0 }}>
           <button type="button" className="capadd" onClick={() => setModal({ kind: 'recognize' })}>+ Recognition</button>
           {canLead && (
-            <button className="btn small" onClick={() => setModal({ kind: 'give' })}>Give a Value award</button>
+            <button type="button" className="capadd" onClick={() => setModal({ kind: 'give' })}>+ Award</button>
           )}
         </div>
       </div>
       <p className="lede">What has been earned, and where the streaks stand.</p>
-      <DraftsPanel ctx={ctx} kind="award" title="Your draft Value awards" />
+      <DraftsPanel ctx={ctx} kind="award" title="Your draft awards" />
 
       <div className="tabs">
         <button className="tab" aria-pressed={scope === 'me'} onClick={() => setScope('me')}>Me</button>
@@ -130,8 +130,8 @@ function CrestTrophy({ ctx, g, setModal }) {
   return (
     <Trophy key={g.id}
       art={<Crest height={50} pips={Math.max(1, names.length)} />}
-      kicker={`${g.is_example ? 'Example · ' : ''}${names.join(' · ') || 'Value award'}`}
-      title={g.award?.name ?? 'Value award'}
+      kicker={`${g.is_example ? 'Example · ' : ''}${names.join(' · ') || 'Award'}`}
+      title={g.award?.name ?? 'Award'}
       meta={<>Conferred on {g.recipient_name} by {g.granted_by_name} · {fmt(g.granted_at)}</>}
       files={g.attachments}
       onClick={() => ctx.openRecord('award', g.id)} />
@@ -160,7 +160,7 @@ function MyWall({ ctx, setModal }) {
           Nothing here yet. Recognition someone gives you lands here as a gold star.
         </div>
       )}
-      <Section title="Value awards">
+      <Section title="Awards">
         {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
       </Section>
 
@@ -230,7 +230,7 @@ function GroupWall({ ctx, team, setModal }) {
 
   return (
     <>
-      <Section title="Value awards">
+      <Section title="Awards">
         {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
       </Section>
 
@@ -263,12 +263,12 @@ function GroupWall({ ctx, team, setModal }) {
       <Section title="Survey">
         {d.cairn?.completed > 0 && (
           <Trophy art={<CairnDone size={44} rounds={d.cairn.completed} />} kicker="Survey progress"
-            title={d.cairn.completed === 1 ? 'First pulse round complete' : `${d.cairn.completed} pulse rounds complete`}
+            title={d.cairn.completed === 1 ? 'First survey round complete' : `${d.cairn.completed} survey rounds complete`}
             meta={`${d.cairn.done} of ${d.cairn.target} people finished toward the next`}
             onClick={() => setModal({ kind: 'info', title: 'Survey progress', kicker: 'Survey',
               art: <CairnDone size={56} rounds={d.cairn.completed} />,
               status: `${d.cairn.completed} round${d.cairn.completed === 1 ? '' : 's'} complete · round ${d.cairn.round} under way`,
-              how: `A pulse round is complete when ${d.cairn.pct}% of the organization's active members have each rated every ${ctx.term.one}, or when an admin closes it. The cairn on the home page fills from the bottom as people finish; each finished round adds one to the number on the base stone.` })} />
+              how: `A survey round is complete when ${d.cairn.pct}% of the organization's active members have each rated every ${ctx.term.one}, or when an admin closes it. The cairn on the home page fills from the bottom as people finish; each finished round adds one to the number on the base stone.` })} />
         )}
         {!team && d.gap.earned && (
           <Trophy art={<Medal size={44} solid><Converge size={22} /></Medal>} kicker="Trust view"
@@ -276,13 +276,13 @@ function GroupWall({ ctx, team, setModal }) {
             onClick={() => setModal({ kind: 'info', title: 'Gap Closed', kicker: 'Survey · trust view',
               art: <Medal size={56} solid><Converge size={28} /></Medal>,
               status: `Average spread ${d.gap.from.toFixed(1)} → ${d.gap.to.toFixed(1)}, round ${d.gap.round}`,
-              how: `The distance between the highest and lowest pulse scores narrowed from one finished round to the next. Spread is the signal: a narrowing gap means people are experiencing the ${ctx.term.many} more alike.` })} />
+              how: `The distance between the highest and lowest survey scores narrowed from one finished round to the next. Spread is the signal: a narrowing gap means people are experiencing the ${ctx.term.many} more alike.` })} />
         )}
       </Section>
 
       {!d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length
         && !ex.promise.earned && !ex.rocks.length && !ex.issues.earned && (
-        <div className="empty" style={{ marginTop: 20 }}>No trophies for {name} yet. The first seal comes after a month of unbroken practice.</div>
+        <div className="empty" style={{ marginTop: 20 }}>No awards or badges for {name} yet. Recognize someone on the team, or practice for a month without a gap to earn the first seal.</div>
       )}
 
       <section className="wallsection">
@@ -455,7 +455,7 @@ function GivenList({ ctx, onClose }) {
 }
 
 /**
- * A leader confers a named Value award on a person or a team. The award's
+ * A leader confers a named award on a person or a team. The award's
  * own rules decide which, and how many a leader may give per period; the
  * database enforces both.
  */
@@ -523,7 +523,7 @@ export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone })
   if (initial) {
     const names0 = valueNames(ctx, award);
     return (
-      <Modal title={mode === 'draft' ? 'Draft Value award' : 'Edit Value award'} onClose={onClose} wide
+      <Modal title={mode === 'draft' ? 'Draft award' : 'Edit award'} onClose={onClose} wide
         footer={<FormButtons mode={mode} busy={busy} onCancel={onClose} onSave={save} publishLabel="Confer the award" />}>
         {initial.granted_by !== userId && (
           <p className="notice">You are editing an award {initial.granted_by_name} gave.</p>
@@ -532,7 +532,7 @@ export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone })
           <span className="badgeart"><Crest height={46} pips={Math.max(1, names0.length)} /></span>
           <span>
             <span className="kicker2">{names0.join(' · ')}</span>
-            <span className="badgestatus">{award?.name ?? 'Value award'} for {initial.recipient_name}</span>
+            <span className="badgestatus">{award?.name ?? 'Award'} for {initial.recipient_name}</span>
           </span>
         </div>
         <p className="meta">The award and who receives it stay as they are. To change either, delete this one and give a new one.</p>
@@ -549,15 +549,15 @@ export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone })
 
   if (!active.length) {
     return (
-      <Modal title="Give a Value award" onClose={onClose}
+      <Modal title="Give an award" onClose={onClose}
         footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
-        <div className="empty">No Value awards are set up yet. An admin creates them in Admin, under Value awards.</div>
+        <div className="empty">No awards are set up yet. An admin creates them in Admin, under Awards.</div>
       </Modal>
     );
   }
 
   return (
-    <Modal title="Give a Value award" onClose={onClose} wide
+    <Modal title="Give an award" onClose={onClose} wide
       footer={<FormButtons mode="new" busy={busy} onCancel={onClose} onSave={save} publishLabel="Confer the award" />}>
       <label className="fl">Award</label>
       <select className="field" value={f.awardId} onChange={(e) => setF({ ...f, awardId: e.target.value })}>

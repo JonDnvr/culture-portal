@@ -15,7 +15,7 @@ import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usag
 import { TOOLS, SEARCH_TOOL, resolveTool, editRules } from './tools.ts';
 import { SKILLS, autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
-import { occurrences, addDays } from '../_shared/rhythm.js';
+import { occurrences, addDays, clock } from '../_shared/rhythm.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -489,7 +489,7 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
   for (const r of R) {
     const sys = S.find((s: any) => s.id === r.system_category_id);
     const team = T.find((t: any) => t.id === r.team_id);
-    L.push(`- ${r.name}: ${sys?.name ?? 'a system'}, ${r.repeats}${r.starts_at ? ` at ${String(r.starts_at).slice(0, 5)}` : ''}, for ${team ? `team ${team.name}` : r.audience === 'org' ? 'everyone' : 'chosen people'}${r.paused_at ? ', paused' : `, next ${nextOf(r) ?? 'none scheduled'}`}`);
+    L.push(`- ${r.name}: ${sys?.name ?? 'a system'}, ${r.repeats}${r.starts_at ? ` at ${clock(r.starts_at)}` : ''}, for ${team ? `team ${team.name}` : r.audience === 'org' ? 'everyone' : 'chosen people'}${r.paused_at ? ', paused' : `, next ${nextOf(r) ?? 'none scheduled'}`}`);
   }
   L.push('', 'TEAMS: ' + (T.map((t: any) => `${t.name}${t.archived ? ' (archived)' : ''} (${(members.data ?? []).filter((m: any) => m.team_id === t.id && !m.left_on).length})`).join(', ') || 'none'));
 

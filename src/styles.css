@@ -1389,8 +1389,15 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .liveblockhead .liveclock{margin-left:auto;font-size:18px}
 .livectl{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
 .rate10{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.livenow{margin:0 0 14px}
-.livenowrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--flag);border-radius:6px;padding:8px 12px;margin-bottom:6px}
+/* Reminders at the top of the page: one format for the survey, live and async runs. */
+.reminder{display:flex;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--flag);border-radius:8px;padding:8px 8px 8px 14px;margin:0 0 8px;font-family:"Archivo";font-size:14px}
+.reminder + :not(.reminder){margin-top:14px}
+.remindertext{flex:1;min-width:0;line-height:1.6}
+.remindertext .livedot{margin-right:4px;white-space:nowrap}
+.reminder .btn{flex:0 0 auto}
+.dismissx{flex:0 0 auto;background:none;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:6px 8px}
+.dismissx:hover{color:var(--ink)}
+.pulsebar .dismissx{margin-left:auto}
 .mainhandle{display:none}
 @media (max-width:760px){
   /* Phone: the agenda on top, the block in the bottom half (drag its bar to resize), its title and clock kept in view. */
@@ -1553,7 +1560,7 @@ body.in-session .milespanel{top:0;z-index:53}
 .mcomment{margin:0 0 6px;font-size:15px;white-space:pre-wrap;border-left:3px solid var(--line);padding-left:10px}
 .mcard .mdiff{white-space:pre-wrap}
 .teamdot{display:inline-flex;width:18px;justify-content:center;color:var(--spruce);font-size:11px}
-.livenowrow .aboutname{font-weight:400}
+.reminder .aboutname{font-weight:400}
 .formpart{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--spruce);margin:16px 0 2px;border-top:1px solid var(--line);padding-top:10px}
 .rhsentence{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:8px 10px 10px}
 .rhsentence .fl{margin-top:0}
@@ -1772,7 +1779,6 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .shellmiles .recaphead .milesmini{vertical-align:-4px;margin-right:4px}
 .threadroundq{flex-basis:100%;font-size:14px;color:var(--ink);padding:2px 0 4px}
 .threadroundready{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:rgba(168,122,22,.12);border-radius:6px;padding:6px 10px;margin:2px 0 4px}
-.pulsecard{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:8px;background:var(--card);padding:10px 14px;margin:0 0 14px;font-family:"Archivo";font-size:14px}
 .waitstack{display:flex;flex-direction:column;gap:8px;margin:0 0 18px}
 .waitstack .waitrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 14px;font-family:"Archivo";font-size:14px}
 .jumpscrim{place-items:start center;padding-top:12vh}
@@ -1873,8 +1879,6 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 /* Practice cards follow the row size too: compact keeps the name; pills and social show expanded (R10.10). */
 .rv-compact .placement .fcardsocial,.rv-compact .placement>.tagrow,.rv-compact .placement>.btnrow{display:none}
 .rv-compact .placement:hover .fcardsocial,.rv-compact .placement:focus-within .fcardsocial{display:flex}
-.livedismiss{margin-left:auto;background:none;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}
-.livedismiss:hover{color:var(--ink)}
 /* Sidebar Tied to and Related: the same kind pills as the lists (R10.11). */
 .shellrel .kindtag{flex:0 0 auto;align-self:center}
 .kindtag.k-theme,.kindtag.k-system{color:var(--t-system)}
@@ -1882,3 +1886,27 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .kindtag.k-behavior{color:var(--t-category)}
 .kindtag.k-value{color:var(--t-value)}
 .kindtag.k-story,.kindtag.k-recognition,.kindtag.k-award{color:var(--gold)}
+.rowadd{margin-left:auto}
+.runmenu .menupop{right:auto;width:300px;max-width:calc(100vw - 24px)}
+.runmenu .mi small{display:block;font-size:12px;color:var(--muted);margin-top:1px;white-space:normal;line-height:1.35}
+.runway{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-family:"Archivo";font-size:14px;cursor:pointer}
+.runway input{margin-top:3px}
+.runway small{display:block;font-size:12.5px;color:var(--muted)}
+.phonesearch,.phonesort{display:none}
+@media (max-width:760px){.phonesearch{display:inline-flex}}
+/* Phones: an item table's rows are cards, each cell named, instead of a table to scroll sideways. */
+@media (max-width:540px){
+  .phonesort{display:inline-block}
+  .itemtable,.itemtable tbody,.itemtable tr,.itemtable td{display:block;width:auto;min-width:0}
+  .itemtable thead{display:none}
+  .tablewrap:has(>.itemtable){border:0;background:none;padding:0;overflow:visible}
+  .itemtable tr{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;margin:0 0 8px}
+  .itemtable tr>td{border:0;padding:2px 0;font-size:13.5px;white-space:normal}
+  .itemtable tr>td.name{font-size:15px;padding-bottom:4px}
+  .itemtable tr>td:not(.name){display:flex;gap:8px;align-items:baseline}
+  .itemtable tr>td:not(.name)::before{content:attr(data-label);flex:0 0 96px;font-family:"Archivo";font-size:12px;color:var(--muted)}
+  .itemtable tr>td:not(.name):has(>.gap:only-child){display:none}
+  .rv-expanded .itemtable tr:has(.rowmore)>td{padding-bottom:2px}
+  .rv-expanded .itemtable td .rowmore{position:static;padding:4px 0 0}
+}
+@media (hover:none){.jumpfoot{display:none}}

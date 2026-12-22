@@ -11,7 +11,7 @@ import RocksView from './Rocks.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import { score, zone, fmtNum, CODES } from '../lib/periods.js';
 import { currentOf, fiscalOf, versionName, latestIn, trendPair, EMPTY_DATA } from '../lib/versions.js';
-// The ritual form lives with Practice; it loads when + Create ritual is used.
+// The ritual form lives with Practice; it loads when Save as ritual is used.
 const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RitualForm })));
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
@@ -83,15 +83,15 @@ export default function Execute({ ctx }) {
     const kind = { themes: 'theme', measures: 'measure', rocks: 'rock' }[tab] ?? tab;
     if (['theme', 'measure'].includes(kind) && !canStrategy) return null;
     const seed = kind === 'rock' ? { kind, level: 'org', version_id: qv?.id, due_on: quarter.end } : { kind, level: 'org' };
-    return <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => newItem(seed)}>+ {labels[kind].one}</button>;
+    return <button type="button" className="capadd" onClick={() => newItem(seed)}>+ {labels[kind].one}</button>;
   };
 
-  // "+ Create ritual": a new ritual whose filter is this list, as it is set now.
+  // "Save as ritual": a new ritual whose filter is this list, as it is set now.
   const RITUAL_FILTER = { measures: 'measures', rocks: 'rocks', issue: 'issues', decision: 'headlines', commitment: 'commitments' };
   const ritualLink = r8 && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
-    ? (v) => <button className="xlink" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
+    ? (v) => <button className="xlink" title="Make a ritual that shows this list as it is set now" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
         view: { tab, q: v.q || '', filters: Object.fromEntries(Object.entries(v.filters ?? {}).filter(([, x]) => x)), sort: v.sort,
-          scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>+ Create ritual</button>
+          scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>Save as ritual</button>
     : null;
 
   return (
@@ -110,10 +110,8 @@ export default function Execute({ ctx }) {
           {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length})
         </button>
       </div>}
-      {/* The list's + button above its filters; each list's own Owner dropdown does what the old All box did. */}
-      {!['measures', 'rocks'].includes(tab) && <div className="execfilter">{newButton()}</div>}
       {tab === 'themes' && (
-        <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows
+        <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows add={newButton()}
           picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
             options: [['mine', 'Mine'], ...owners.map((p) => [p.user_id, p.display_name])] }]}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]}
@@ -139,14 +137,19 @@ export default function Execute({ ctx }) {
         const toggles = tab === 'issue'
           ? [{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]
           : [{ label: 'Closed', on: showClosed, set: setShowClosed }];
-        return <>
-          <div className="seg small" role="group" aria-label="Show" style={{ marginBottom: 8 }}>
+        const kinds = (
+          <div className="seg small" role="group" aria-label="Show">
             <button type="button" aria-pressed={tab === 'issue'} onClick={() => goTab('issue')}>{labels.issue.many}</button>
             <button type="button" aria-pressed={tab === 'decision'} onClick={() => goTab('decision')}>{labels.decision.many} ({mineOrAll.filter((i) => i.kind === 'decision' && isOpen(i)).length})</button>
             {tab === 'commitment' && <button type="button" aria-pressed>{labels.commitment.many}</button>}
           </div>
+        );
+        return <>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
-          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink}
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink} lead={kinds} add={newButton()}
+            empty={{ issue: `No ${labels.issue.many.toLowerCase()} yet. Raise one when something is in the way, so someone owns solving it.`,
+              decision: `No ${labels.decision.many.toLowerCase()} yet. Write one down when it is made, so everyone works from the same answer.`,
+              commitment: `No ${labels.commitment.many.toLowerCase()} yet. Add one when someone promises something by a date.` }[tab]}
             onTied={(t) => t.item ? setOpen(t.item) : t.measure ? setMeasureEdit(t.measure) : t.initiative ? setEditing({ table: 'initiatives', row: t.initiative }) : setEditing({ table: 'themes', row: t.theme })} />
         </>;
       })()}
@@ -217,7 +220,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
       <div className="empty">
         <p>No {labels.theme.many.toLowerCase()} yet. {(s => s[0].toUpperCase() + s.slice(1))(aAn(labels.theme.one.toLowerCase()))} is a destination about three years out, such as Go to Market or Financial. Most orgs have three to seven.</p>
         {canStrategy
-          ? <button className="btn small" onClick={() => onEdit('themes', { title: '' })}>Add the first {labels.theme.one.toLowerCase()}</button>
+          ? <button type="button" className="capadd" onClick={() => onEdit('themes', { title: '' })}>+ {labels.theme.one}</button>
           : <p>Leaders, champions and admins set them. Ask Miles to help draft them.</p>}
       </div>
     );
