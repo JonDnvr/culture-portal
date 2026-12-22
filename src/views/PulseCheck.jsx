@@ -154,6 +154,10 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
           Everyone gets a different handful, so the whole list gets covered without anyone
           filling in a long survey. <button className="linkbtn" onClick={() => setGuide(true)}>What do the ratings mean?</button>
         </p>
+        <p className="meta">
+          Your name is never shown with your answers. Leaders see scores once 3 people have answered, and each
+          person's answers without names once the round closes. In a small group, someone may still guess.
+        </p>
 
         {assignment.behaviors.map((b) => (
           <div key={b.id} className="pulseitem">

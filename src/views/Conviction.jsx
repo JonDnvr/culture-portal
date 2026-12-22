@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  getPulse, getCoverage, listPulseRounds
+  getPulse, getPulseSheets, getCoverage, listPulseRounds
 } from '../lib/api.js';
 import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
@@ -28,6 +28,7 @@ export default function Conviction({ ctx }) {
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
+        <button className="tab" aria-pressed={tab === 'answers'} onClick={() => setTab('answers')}>Individual answers</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
@@ -37,12 +38,16 @@ export default function Conviction({ ctx }) {
       {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
         onOpen={(n) => { setRoundNo(n); setTab('detail'); }} />}
       {tab === 'rhythm' && <RhythmIterations ctx={ctx} />}
+      {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'coverage' && <Coverage ctx={ctx} />}
     </>
   );
 }
 
 /* ------------------------------------------------------------- pulse rounds */
+
+/** The fewest people a score is made from. The database holds back the rest. */
+const MIN = 3;
 
 const day = (iso) => (iso ? fmtDay(iso) : '');
 const roundLabel = (r) => (r.is_open ? `Round ${r.round}, open now` : `Round ${r.round}, closed ${day(r.closed_at)}`);
@@ -79,7 +84,7 @@ function PulseRounds({ ctx, rounds, onOpen }) {
     <section>
       <div className="sectionhead">
         <h2>Survey rounds</h2>
-        <span className="note">A round is dated when it closes. Open one to see its scores.</span>
+        <span className="note">A round is dated when it closes. Scores need answers from {MIN} people.</span>
       </div>
       <div className="tablewrap">
         <table>
@@ -152,7 +157,7 @@ function Summary({ ctx, rounds, round, onPick }) {
           <div className="metric"><div className="n">{avg ?? '—'}</div><div className="l">Average, out of 5</div></div>
           <div className="metric">
             <div className="n">{widest ? Number(widest.spread).toFixed(1) : '—'}</div>
-            <div className="l">{widest ? <>Widest split: <N n={widest.number} /> {widest.title}</> : 'No responses yet'}</div>
+            <div className="l">{widest ? <>Widest split: <N n={widest.number} /> {widest.title}</> : `Shows once ${MIN} people rate a ${term.one}`}</div>
           </div>
           <div className="metric">
             <div className="n">{people?.n ?? '—'}</div>
@@ -220,6 +225,7 @@ function DetailScores({ ctx, rounds, round, onPick }) {
 
   const scored = pulse.filter((p) => p.responses > 0).sort((a, b) => a.avg_score - b.avg_score);
   const unscored = pulse.filter((p) => !p.responses);
+  const some = pulse.some((p) => p.answers > 0);
   const perSignin = org.pulse_per_signin ?? 2;
 
   return (
@@ -241,17 +247,118 @@ function DetailScores({ ctx, rounds, round, onPick }) {
         </div>
       )) : (
         <div className="empty">
-          {round && !round.is_open
-            ? `No responses in round ${round.round}.`
+          {some ? `Not enough answers yet. A score shows once ${MIN} people have rated a ${term.one}.`
+            : round && !round.is_open ? `No responses in round ${round.round}.`
             : `No responses yet. Each person is asked about ${term.count(perSignin)} when they sign in, so the
                first numbers arrive as people come through.`}
         </div>
       )}
 
+      {round?.is_open && scored.length > 0 && (
+        <p className="meta">While a round is open, a score updates each time {MIN} more people have answered. That way no one can work out a single person's answer.</p>
+      )}
+
       {unscored.length > 0 && scored.length > 0 && (
         <div className="notice">
-          {round && !round.is_open ? `Not scored in round ${round.round}` : 'Not yet scored this round'}: <NumList items={unscored} />.
+          Fewer than {MIN} people have rated: <NumList items={unscored} />.
         </div>
+      )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------ individual answers */
+
+/** A cell a spreadsheet reads as text, never as a formula. */
+const csvCell = (v) => `"${String(v ?? '').replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+
+/**
+ * Each person's answers in one closed round, side by side and without names.
+ * The columns are ordered by the answers themselves, so a column says nothing
+ * about who it is, and isn't the same person from one round to the next.
+ */
+function Answers({ ctx, rounds, round, onPick }) {
+  const { org, behaviors, openBehavior, term } = ctx;
+  const closed = rounds.filter((r) => !r.is_open);
+  const shown = closed.find((r) => r.round === round?.round) ?? closed[0] ?? null;
+  const [rows, setRows] = useState(null);
+  const [titles, setTitles] = useState([]);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!shown) return undefined;
+    let on = true;
+    setRows(null); setErr('');
+    // The titles come with the scores, so a behavior archived since still has its name.
+    Promise.all([getPulseSheets(org.id, shown.round), getPulse(org.id, shown.round)])
+      .then(([a, p]) => { if (on) { setRows(a); setTitles(p); } })
+      .catch((e) => { if (on) setErr(e.message); });
+    return () => { on = false; };
+  }, [org.id, shown?.round]);
+
+  const privacy = 'No names, times or teams are shown with these. In a small group, someone may still guess, so please don\u2019t try to work out who said what.';
+  if (!shown) {
+    return (
+      <section>
+        <div className="sectionhead"><h2>Individual answers</h2></div>
+        <div className="empty">Each person's answers show here, without names, once a round closes. {ctx.canEdit ? 'You can close the open round in Admin.' : 'An admin can close the open round.'}</div>
+      </section>
+    );
+  }
+
+  const sheets = [...new Set((rows ?? []).map((r) => r.sheet))].sort((a, b) => a - b);
+  const at = new Map((rows ?? []).map((r) => [`${r.behavior_id}:${r.sheet}`, r.score]));
+  const list = titles.filter((p) => p.responses > 0);
+  const held = titles.filter((p) => !p.responses && p.answers > 0);
+  const known = new Set(behaviors.map((b) => b.id));
+
+  function download() {
+    const lines = [['#', term.One, 'Average', 'Spread', ...sheets.map((n) => `Person ${n}`)],
+      ...list.map((p) => [p.number, p.title, p.avg_score, p.spread, ...sheets.map((n) => at.get(`${p.behavior_id}:${n}`) ?? '')])];
+    const url = URL.createObjectURL(new Blob(['\ufeff', lines.map((l) => l.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `survey-round-${shown.round}-answers.csv` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return (
+    <section>
+      <RoundPicker rounds={closed} round={shown} onPick={onPick} />
+      <div className="sectionhead">
+        <h2>Individual answers</h2>
+        <span className="note">One column per person, lowest average first</span>
+        {sheets.length > 0 && <button className="btn ghost small" onClick={download}>Download CSV</button>}
+      </div>
+      <p className="meta">{privacy} A person's column number changes from round to round.</p>
+      {err ? <div className="empty">{err}</div> : !rows ? <p className="meta">Loading…</p> : !sheets.length ? (
+        <div className="empty">Fewer than {MIN} people rated any one {term.one} in round {shown.round}, so its answers stay hidden.</div>
+      ) : (
+        <div className="tablewrap">
+          <table className="answers">
+            <thead>
+              <tr><th>#</th><th>{term.One}</th><th>Average</th><th>Spread</th>
+                {sheets.map((n) => <th key={n} className="ccell" title={`Person ${n}`}>{n}</th>)}</tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.behavior_id}>
+                  <td className="name"><span className="bnum">{pad(p.number)}</span></td>
+                  <td className="name">{known.has(p.behavior_id)
+                    ? <button className="linkbtn" onClick={() => openBehavior(p.behavior_id)}>{p.title}</button> : p.title}</td>
+                  <td>{Number(p.avg_score).toFixed(1)}</td>
+                  <td>{Number(p.spread).toFixed(1)}</td>
+                  {sheets.map((n) => {
+                    const s = at.get(`${p.behavior_id}:${n}`);
+                    return <td key={n} className={`ccell${s ? ` ans${s}` : ''}`}>{s ?? <span className="gap">&mdash;</span>}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {held.length > 0 && sheets.length > 0 && (
+        <div className="notice">Left out, with fewer than {MIN} answers: <NumList items={held} />.</div>
       )}
     </section>
   );

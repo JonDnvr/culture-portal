@@ -231,6 +231,7 @@ export const createRecognition = (...a) => impl.createRecognition(...a);
 
 /* measurement */
 export const getPulse = (...a) => impl.getPulse(...a);
+export const getPulseSheets = (...a) => impl.getPulseSheets(...a);
 export const getCoverage = (...a) => impl.getCoverage(...a);
 export const submitPulse = (...a) => impl.submitPulse(...a);
 export const getPulseSpreadByRound = (...a) => impl.getPulseSpreadByRound(...a);

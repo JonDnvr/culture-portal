@@ -1789,9 +1789,20 @@ export async function createRecognition(orgId, { behaviorId, recipient, recipien
 
 /* ------------------------------------------------------------- measurement */
 
-/** Average and spread per behavior for one round; the open round when none is given. */
+/**
+ * Average and spread per behavior for one round; the open round when none is
+ * given. `responses` are the answers in the score, 0 until 3 people have
+ * answered; `answers` is how many have.
+ */
 export async function getPulse(orgId, round = null) {
   const { data, error } = await supabase.rpc('pulse_results', { p_org: orgId, p_round: round });
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** One closed round: each person's set of answers, numbered, with nothing to say whose. */
+export async function getPulseSheets(orgId, round) {
+  const { data, error } = await supabase.rpc('pulse_answer_sheets', { p_org: orgId, p_round: round });
   if (error) throw error;
   return data ?? [];
 }
