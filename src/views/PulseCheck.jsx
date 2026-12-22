@@ -133,7 +133,7 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
 
   if (folded) {
     return (
-      <Reminder tag="Quick survey" title={`Rate ${term.count(shown)}`} note={`${howLong}${moreLeft ? ` · ${assignment.mine_left} left for you this round` : ''}`}
+      <Reminder survey tag="Quick survey" title={term.count(shown)} note={`${howLong}${moreLeft ? ` · ${assignment.mine_left} left for you this round` : ''}`}
         action="Rate now" onAction={() => setFolded(false)} onDismiss={skip} />
     );
   }

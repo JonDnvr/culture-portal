@@ -679,13 +679,15 @@ export function RunMenu({ live = null, here = null, async: own = null, small = t
 
 /**
  * A reminder at the top of the page: what kind it is, what it's about, one
- * button that does it, and × to dismiss it until you next sign in. The quick
- * survey, live sessions, unfinished runs and async runs all use it.
+ * button that does it, and × to dismiss it until you next sign in. Live
+ * sessions, unfinished runs and async runs carry a red label; the quick survey
+ * (`survey`) is a plain line with a gold edge, so it doesn't read as a session.
  */
-export function Reminder({ tag, title, note, action, onAction, onDismiss }) {
+export function Reminder({ tag, title, note, action, onAction, onDismiss, survey = false }) {
   return (
-    <div className="reminder" role="region" aria-label={tag}>
-      <span className="remindertext"><span className="livedot">{tag}</span> <b>{title}</b> <span className="meta">{note}</span></span>
+    <div className={survey ? 'reminder survey' : 'reminder'} role="region" aria-label={tag}>
+      <span className="remindertext">{survey ? <><b>{tag}</b> · {title}, {note}</>
+        : <><span className="livedot">{tag}</span> <b>{title}</b> <span className="meta">{note}</span></>}</span>
       <button type="button" className="btn small" onClick={onAction}>{action}</button>
       <DismissX onClick={onDismiss} />
     </div>

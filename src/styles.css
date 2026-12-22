@@ -1389,8 +1389,9 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .liveblockhead .liveclock{margin-left:auto;font-size:18px}
 .livectl{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
 .rate10{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-/* Reminders at the top of the page: one format for the survey, live and async runs. */
+/* Reminders at the top of the page: the same button and × on each; the survey has its own gold look. */
 .reminder{display:flex;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--flag);border-radius:8px;padding:8px 8px 8px 14px;margin:0 0 8px;font-family:"Archivo";font-size:14px}
+.reminder.survey{border-left-color:#9C7A3C;margin-bottom:14px}
 .reminder + :not(.reminder){margin-top:14px}
 .remindertext{flex:1;min-width:0;line-height:1.6}
 .remindertext .livedot{margin-right:4px;white-space:nowrap}
