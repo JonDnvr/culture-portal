@@ -218,8 +218,8 @@ function TeamsTab({ ctx, only, onShowAll }) {
                 <span className="tnrow">
                   <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
                   {(ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
+                  {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}
                 </span>
-                {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}
                 {t.archived && <Tag type="warn">Archived</Tag>}
                 {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
                 {t.purpose && <p className="meta">{t.purpose}</p>}
@@ -229,13 +229,13 @@ function TeamsTab({ ctx, only, onShowAll }) {
                 </div>
                 <div className="tf">
                   <span className="meta">{people.length} {people.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
+                  <span className="teamacts">
+                  <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
                   {!ctx.isSuper && (me
                     ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(t.id),
                         (how) => (how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}.`))}>Leave</button>
                     : !t.private && !t.closed && !t.archived && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}
-                </div>
-                <div className="btnrow">
-                  <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
+                  </span>
                 </div>
               </div>
             );

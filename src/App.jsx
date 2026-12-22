@@ -826,7 +826,7 @@ function App() {
           ))}
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
-          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><Icon name="search" size={18} /></button>
+          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
           <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
@@ -838,7 +838,7 @@ function App() {
           <nav className="mainnav" aria-label="Sections">
             {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={section === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
-          <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><Icon name="search" size={15} /> Jump to… <kbd>Ctrl K</kbd></button>
+          <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={15} /></span> Jump to… <kbd>Ctrl K</kbd></button>
           <button type="button" className="railtoggle" onClick={toggleRail} aria-pressed={railMin} aria-label={railMin ? 'Expand the menu' : 'Collapse the menu'} title={railMin ? 'Expand the menu' : 'Collapse the menu'}>
             <span aria-hidden="true">{railMin ? '»' : '«'}</span><span className="railtoggletext">Collapse</span>
           </button>

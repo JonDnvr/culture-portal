@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { Modal, useToast, Tag, CheckOption } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
-import { addToTeam, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
+import { addToTeam, askToJoin, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
 import { AddPeople, TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, newTeamRows } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
@@ -69,7 +69,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
 
   const Row = ({ t, sub, children, extra }) => (
     <div className="row wrap">
-      <div><div className="t">{t.name}{t.private && <> <Tag>Private</Tag></>}</div><div className="s">{sub}</div></div>
+      <div><div className="t">{t.name}{t.id && <> {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}</>}</div><div className="s">{sub}</div></div>
       <div className="rowactions">{children}</div>
       {extra}
     </div>
@@ -115,6 +115,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
                 <Row key={m.id} t={t} sub={`${nameOf(m.added_by)} added you on ${fmt(m.joined_on)} · ${countOn(t.id)} people`}>
                   <span className="teamacts">
                     <button className="btn small" disabled={busy} onClick={() => run(() => keepTeam(m.id), `You're on ${t.name}.`)}>Keep</button>
+                    <button className="btn ghost small" onClick={() => ctx.openTeam(t.id)}>Open</button>
                     <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
                   </span>
                 </Row>
@@ -132,9 +133,9 @@ export default function YourTeams({ ctx, section = null, onClose }) {
             return (
               <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'notice' : 'notices'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
                 <span className="teamacts">
-                  <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
                   {addBtn(t)}
                   {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}><Icon name="pencil" size={14} /> Edit</button>}
+                  <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
                   <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
                 </span>
               </Row>
@@ -155,7 +156,10 @@ export default function YourTeams({ ctx, section = null, onClose }) {
             <Row key={t.id} t={t} sub={`${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
               <span className="teamacts">
                 {addBtn(t)}
-                <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(org.id, t.id, userId), `You joined ${t.name}.`)}>Join</button>
+                <button className="btn ghost small" onClick={() => ctx.openTeam(t.id)}>Open</button>
+                {t.closed
+                  ? <button className="btn small" disabled={busy} onClick={() => run(() => askToJoin(org.id, t.id), `You asked to join ${t.name}.`)}>Ask to join</button>
+                  : <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(org.id, t.id, userId), `You joined ${t.name}.`)}>Join</button>}
               </span>
             </Row>
           ))}

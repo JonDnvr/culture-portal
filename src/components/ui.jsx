@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
 
@@ -560,15 +560,24 @@ export function ItemHead({ back, backLabel, marker, actions = null, title, pills
  */
 export function MoreMenu({ items }) {
   const { open, setOpen, box } = useMenu();
+  const pop = useRef(null);
+  const [right, setRight] = useState(0);
   const list = (items ?? []).filter(Boolean);
+  // On a phone the button can wrap to the left edge: slide the menu right so all of it shows.
+  const flip = () => { setRight(0); setOpen(!open); };
+  useLayoutEffect(() => {
+    if (!open || !pop.current) return;
+    const { left } = pop.current.getBoundingClientRect();
+    if (left < 8) setRight(left - 8);
+  }, [open]);
   if (!list.length) return null;
   return (
     <span className="moremenu" ref={box}>
-      <button type="button" className="btn ghost small" aria-expanded={open} aria-haspopup="menu" aria-label="More actions" title="More actions" onClick={() => setOpen(!open)}>
+      <button type="button" className="btn ghost small" aria-expanded={open} aria-haspopup="menu" aria-label="More actions" title="More actions" onClick={flip}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <div className="menupop" role="menu" onClick={() => setOpen(false)}>
+        <div className="menupop" role="menu" ref={pop} style={{ right }} onClick={() => setOpen(false)}>
           {list.map((it, i) => (it.href
             ? <a key={i} className="mi" role="menuitem" href={it.href}>{it.label}</a>
             : <button key={i} type="button" className="mi" role="menuitem" style={it.danger ? { color: 'var(--flag)' } : undefined} onClick={it.onClick}>{it.label}</button>))}
