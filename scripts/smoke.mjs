@@ -48,13 +48,15 @@ try {
   page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console error: ${m.text()}`); });
   page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'networkidle0', timeout: 30000 });
-  const html = await page.$eval('#root', (el) => el.innerHTML.length).catch(() => 0);
+  const size = async (path, root) => { await page.goto(`http://localhost:${PORT}${path}`, { waitUntil: 'networkidle0', timeout: 30000 }); return page.$eval(root, (el) => el.innerHTML.length).catch(() => 0); };
+  const html = await size('/', '#root');
+  const checks = await size('/checks', '#hlg-pact-root');
   // The sign-in call to Supabase may be refused without a session; that is not the page failing to start.
   const real = errors.filter((e) => !/supabase\.co|Failed to load resource|net::ERR/i.test(e));
   if (!html) real.push('#root is empty');
+  if (checks < 1000) real.push('/checks did not start');
   await browser.close();
-  if (real.length) { console.error(real.join('\n')); code = 1; } else console.log(`page loads: #root has ${html} characters, no console errors`);
+  if (real.length) { console.error(real.join('\n')); code = 1; } else console.log(`page loads: #root has ${html} characters, /checks has ${checks}, no console errors`);
 } catch (e) { console.error(e); code = 1; }
 server.kill();
 if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { shell: true });

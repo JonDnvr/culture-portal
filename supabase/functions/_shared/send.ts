@@ -1,0 +1,41 @@
+// One short email with a button, through Resend, for account links and invitations.
+export const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? 'https://culture-portal.horizonlinegroup.com').replace(/\/+$/, '');
+
+export const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** Words someone typed, safe to put in an email to a stranger: one line, no links. */
+export const plain = (t: unknown, max = 80) => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S*/gi, '')
+  .replace(/\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|ru|cn|info|biz|xyz|top|link|site|online|app|dev)\b\S*/gi, '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+export async function sendNote(to: string, subject: string, lines: string[], button: { label: string; url: string }, foot = ''): Promise<{ sent: boolean; reason?: string }> {
+  const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
+  if (!key || !from) return { sent: false, reason: 'Email is not set up' };
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;line-height:1.55;color:#1F2A37;font-size:15px">
+${lines.map((l) => `<p>${esc(l)}</p>`).join('')}
+<p style="margin:22px 0"><a href="${esc(button.url)}" style="background:#1F75AE;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px;display:inline-block">${esc(button.label)}</a></p>
+${foot ? `<p style="font-size:13px;color:#5B6570">${esc(foot)}</p>` : ''}<p style="font-size:12px;color:#5B6570">Horizon Line Group</p></div>`;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], subject, html, text: `${lines.join('\n\n')}\n\n${button.label}: ${button.url}${foot ? `\n\n${foot}` : ''}\n\nHorizon Line Group` })
+    });
+    if (res.ok) return { sent: true };
+    let reason = `The email service refused it (${res.status})`;
+    try { reason = (await res.json())?.message ?? reason; } catch { /* keep the status */ }
+    return { sent: false, reason };
+  } catch (e) { return { sent: false, reason: e instanceof Error ? e.message : String(e) }; }
+}
+
+/**
+ * An email that proves the address and lets its owner choose a password. The link opens a page of ours and is used
+ * only when they press the button there, so a mail scanner that opens links can't use it up.
+ */
+// deno-lint-ignore no-explicit-any
+export async function sendPasswordLink(admin: any, o: { email: string; name?: string; existing: boolean; next?: 'portal' | 'checks'; subject: string; lines: string[]; button: string; foot?: string }) {
+  const type = o.existing ? 'recovery' : 'invite';
+  const { data, error } = await admin.auth.admin.generateLink({ type, email: o.email, ...(o.existing ? {} : { options: { data: { display_name: o.name || o.email.split('@')[0] } } }) });
+  if (error) return { id: null, mail: { sent: false, reason: error.message } };
+  const url = `${APP_URL}/checks?k=${encodeURIComponent(data.properties.hashed_token)}&kt=${type}${o.next === 'portal' ? '&next=portal' : ''}`;
+  const mail = await sendNote(o.email, o.subject, o.lines, { label: o.button, url }, o.foot ?? 'The link works once, for about an hour. If you didn’t ask for this, ignore it.');
+  return { id: data.user?.id ?? null, mail };
+}

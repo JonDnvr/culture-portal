@@ -1,11 +1,14 @@
 // supabase/functions/signup/index.ts
-// The two public entry points: standing up a new portal, and asking to join
-// an existing one. Both need the service role, so neither can run in a
-// browser, and both are deliberately narrow about what they will do.
+// The public entry points: a free account, standing up a new portal, and asking
+// to join an existing one. All need the service role, so none can run in a
+// browser, and all are deliberately narrow about what they will do. One account
+// works in the portal and the surveys app, so someone signed in is recognized
+// here and never asked for a second one.
 //
 //   supabase functions deploy signup --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { plain, sendPasswordLink } from '../_shared/send.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -186,6 +189,38 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const { action } = body;
+    // Signed in already? Then the account is theirs, whatever the form says.
+    const { data: { user: caller } } = await admin.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')).catch(() => ({ data: { user: null } }));
+    const lookup = async (e: string) => ((await admin.rpc('account_by_email', { p_email: e })).data ?? [])[0] ?? null;
+    const inOrg = async (id: string) => !!(await admin.from('memberships').select('org_id').eq('user_id', id).maybeSingle()).data;
+    const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
+    const within = async (e: string) => (await admin.rpc('within_limit', { p_key: `link:${e}`, p_max: 5, p_window: '1 hour' })).data === true
+      && (await admin.rpc('within_limit', { p_key: `linkip:${ip}`, p_max: 30, p_window: '1 hour' })).data === true;
+    const HAVE_ONE = 'That email already has an account. Sign in with it first, or choose Forgot password.';
+
+    /* ------------------------------------------------- a free account */
+    // The answer is the same whether or not the email has an account; only its inbox learns which.
+    if (action === 'create-account') {
+      const email = String(body.email ?? '').trim().toLowerCase();
+      const name = plain(body.name, 80);
+      if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
+      if (!(await within(email))) return json({ error: 'Too many tries. Wait an hour, then ask again.' }, 429);
+      const next = body.next === 'portal' ? 'portal' as const : 'checks' as const;
+      const has = await lookup(email);
+      const { id, mail } = has?.confirmed
+        ? await sendPasswordLink(admin, { email, existing: true, next, subject: 'You already have an account', button: 'Choose a new password',
+          lines: ['Someone, probably you, asked for a Horizon Line Group account with this email. You already have one, and it works for both the surveys and the Culture Portal.', 'Sign in with your password as usual, or choose a new one here.'] })
+        : await sendPasswordLink(admin, { email, name, existing: false, next, subject: 'Finish setting up your account', button: 'Choose a password',
+          lines: [`${name ? `${name}, one` : 'One'} step left. Confirm this is your email by choosing a password.`, 'One free account works for the surveys and the Culture Portal. It doesn’t open any organization’s portal until someone there adds you.'] });
+      if (!mail.sent) return json({ error: 'We could not send the email. Try again in a few minutes.' }, 502);
+      // A result taken before the account existed waits there for whoever proves the email is theirs.
+      const a = body.answers;
+      if (id && !has?.confirmed && Array.isArray(a) && a.length === 24 && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
+        await admin.from('check_results').delete().eq('user_id', id);
+        await admin.from('check_results').insert({ user_id: id, answers: a, comment: String(body.comment ?? '').slice(0, 500) });
+      }
+      return json({ ok: true });
+    }
 
     /* ---------------------------------------------- a brand new portal */
     if (action === 'create-portal') {
@@ -197,12 +232,17 @@ Deno.serve(async (req) => {
       const trialEnds = new Date(Date.now() + 29 * 86400000).toISOString().slice(0, 10);
       const { data: platform } = await admin.from('platform_settings').select('rates').eq('id', 1).maybeSingle();
       const r = platform?.rates;
-      const email = String(championEmail ?? '').trim().toLowerCase();
+      const email = caller ? caller.email!.toLowerCase() : String(championEmail ?? '').trim().toLowerCase();
 
       if (!orgName?.trim()) return json({ error: 'Name the organization' }, 400);
       if (!championName?.trim()) return json({ error: 'Give the culture champion a name' }, 400);
       if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
-      if (!password || String(password).length < 8) return json({ error: 'Choose a password of at least eight characters' }, 400);
+      if (caller) {
+        if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
+      } else {
+        if (!password || String(password).length < 8) return json({ error: 'Choose a password of at least eight characters' }, 400);
+        if (await lookup(email)) return json({ error: HAVE_ONE }, 400);
+      }
 
       const { data: org, error: orgErr } = await admin.from('organizations').insert({
         slug: `${orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID().slice(0, 6)}`,
@@ -221,19 +261,26 @@ Deno.serve(async (req) => {
       }).select().single();
       if (orgErr) return json({ error: orgErr.message }, 400);
 
-      const { data: created, error: userErr } = await admin.auth.admin.createUser({
+      // email_unproven: they land in their portal at once, so nobody has shown the address is theirs yet.
+      const { data: created, error: userErr } = caller ? { data: { user: caller }, error: null } : await admin.auth.admin.createUser({
         email, password, email_confirm: true,
-        user_metadata: { display_name: championName.trim() }
+        user_metadata: { display_name: championName.trim() }, app_metadata: { email_unproven: true }
       });
       if (userErr) {
         await admin.from('organizations').delete().eq('id', org.id);
         return json({ error: userErr.message }, 400);
       }
 
-      await admin.from('memberships').insert({
+      const { error: memErr } = await admin.from('memberships').insert({
         org_id: org.id, user_id: created.user.id, role: 'champion',
         display_name: championName.trim(), email
       });
+      if (memErr) {
+        await admin.from('organizations').delete().eq('id', org.id);
+        if (!caller) await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: memErr.message }, 400);
+      }
+      await admin.from('access_requests').update({ status: 'cancelled' }).eq('user_id', created.user.id).eq('status', 'pending');
 
       // Example content, all flagged so the app can mark and later clear it.
       const { data: values } = await admin.from('values_').insert(
@@ -343,39 +390,43 @@ Deno.serve(async (req) => {
       }
 
       // Hand the browser a session so the champion lands inside their portal.
+      if (caller) return json({ org, session: null });
       const { data: session } = await admin.auth.signInWithPassword({ email, password });
       return json({ org, session: session?.session ?? null });
     }
 
     /* ------------------------------------------- asking to join one */
     if (action === 'request-access') {
-      const { name, email, orgName, password, note } = body;
-      const clean = String(email ?? '').trim().toLowerCase();
-      if (!name?.trim()) return json({ error: 'Give your name' }, 400);
+      const { orgName, note } = body;
+      const clean = caller ? caller.email!.toLowerCase() : String(body.email ?? '').trim().toLowerCase();
+      const name = plain(body.name, 80) || (caller ? String((await admin.rpc('account_name', { p_user: caller.id })).data ?? '') : '');
+      if (!name) return json({ error: 'Give your name' }, 400);
       if (!isEmail(clean)) return json({ error: 'That email address does not look right' }, 400);
-      if (!password || String(password).length < 8) return json({ error: 'Choose a password of at least eight characters' }, 400);
+      if (!(await within(clean))) return json({ error: 'Too many tries. Wait an hour, then ask again.' }, 429);
 
       const { data: org } = await admin.from('organizations')
         .select('id, name').ilike('name', String(orgName ?? '').trim()).maybeSingle();
       if (!org) return json({ error: 'We could not find that organization. Check the name with your culture champion.' }, 404);
 
-      const { data: waiting } = await admin.from('access_requests')
-        .select('id').eq('email', clean).eq('status', 'pending').maybeSingle();
-      if (waiting) return json({ error: 'You already have a request waiting.' }, 400);
-
-      // The password is held by Stripe-free means: an auth user is created
-      // without a membership, so it cannot sign in until a request is approved.
-      const { data: created, error: userErr } = await admin.auth.admin.createUser({
-        email: clean, password, email_confirm: true,
-        user_metadata: { display_name: name.trim(), pending_org: org.id }
-      });
-      if (userErr && !userErr.message.includes('already registered')) {
-        return json({ error: userErr.message }, 400);
+      let userId = caller?.id ?? null;
+      if (caller) {
+        if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
+      } else {
+        const has = await lookup(clean);
+        if (has?.confirmed) return json({ error: HAVE_ONE }, 400);
+        // A new account with no password yet: the email proves the address and lets them choose one.
+        const { id, mail } = await sendPasswordLink(admin, { email: clean, name, existing: false, next: 'portal', subject: `Confirm your email to join ${plain(org.name)}`, button: 'Choose a password',
+          lines: [`${name}, your request to join ${plain(org.name)} has gone to an admin there.`, 'Confirm this is your email by choosing a password. You can sign in as soon as they approve you.'] });
+        if (!id || !mail.sent) return json({ error: 'We could not send the email. Try again in a few minutes.' }, 502);
+        userId = id;
       }
 
+      const { data: waiting } = await admin.from('access_requests')
+        .select('id').eq('email', clean).eq('status', 'pending').limit(1).maybeSingle();
+      if (waiting) return json({ error: 'You already have a request waiting.' }, 400);
+
       const { error } = await admin.from('access_requests').insert({
-        org_id: org.id, name: name.trim(), email: clean,
-        user_id: created?.user?.id ?? null, note: note?.trim() ?? null, status: 'pending'
+        org_id: org.id, name, email: clean, user_id: userId, note: String(note ?? '').trim().slice(0, 500) || null, status: 'pending'
       });
       if (error) return json({ error: error.message }, 400);
 

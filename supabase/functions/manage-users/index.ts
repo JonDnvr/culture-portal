@@ -6,6 +6,7 @@
 //   supabase functions deploy manage-users
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { APP_URL, plain, sendNote, sendPasswordLink } from '../_shared/send.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -120,10 +121,24 @@ Deno.serve(async (req) => {
       const wantWelcome = body.sendWelcome !== false;   // defaults to yes
       assertCanManage(orgId);
       if (!isEmail(String(email ?? ''))) return json({ error: 'That email address does not look right' }, 400);
-      if (!password || String(password).length < 8) return json({ error: 'Set a starting password of at least eight characters' }, 400);
       if (role === 'owner' && !isSuper) return json({ error: 'Only the super user can assign the owner role' }, 403);
 
       const clean = String(email).trim().toLowerCase();
+      // One account works in the portal and the surveys app. Someone who has one is invited, and says yes themselves.
+      const has = ((await admin.rpc('account_by_email', { p_email: clean })).data ?? [])[0];
+      if (has?.org_id === orgId) return json({ error: 'That person is already in this organization.' }, 400);
+      if (has) {
+        const { data: to } = await admin.from('organizations').select('name').eq('id', orgId).single();
+        await admin.from('org_invites').delete().eq('org_id', orgId).eq('email', clean);
+        const { data: inv, error: invErr } = await admin.from('org_invites')
+          .insert({ org_id: orgId, email: clean, name: plain(name), role: role ?? 'member', team_id: body.teamId || null, created_by: caller.id }).select('token').single();
+        if (invErr) return json({ error: invErr.message }, 400);
+        const mail = await sendNote(clean, `Join the ${plain(to?.name)} Culture Portal`,
+          [`You’ve been invited to join ${plain(to?.name)} on the Culture Portal.`, 'You already have an account with this email, so sign in with it and accept. Your own survey results stay private to you.'],
+          { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.');
+        return json({ invited: true, email: clean, welcome: mail });
+      }
+      if (!password || String(password).length < 8) return json({ error: 'Set a starting password of at least eight characters' }, 400);
 
       const { data: created, error: createErr } = await admin.auth.admin.createUser({
         email: clean,
@@ -161,10 +176,11 @@ Deno.serve(async (req) => {
       // The account already exists, without a membership; approving gives it one.
       let userId = reqRow.user_id;
       if (!userId) {
-        const { data: list } = await admin.auth.admin.listUsers();
-        userId = list.users.find((u) => u.email?.toLowerCase() === reqRow.email)?.id ?? null;
+        userId = ((await admin.rpc('account_by_email', { p_email: reqRow.email })).data ?? [])[0]?.id ?? null;
       }
       if (!userId) return json({ error: 'That account no longer exists' }, 404);
+      const { data: already } = await admin.from('memberships').select('org_id').eq('user_id', userId).maybeSingle();
+      if (already) return json({ error: 'They have since joined an organization. A person can be in one at a time.' }, 400);
 
       const { error: memErr } = await admin.from('memberships').insert({
         org_id: reqRow.org_id, user_id: userId, role: role ?? 'member',
@@ -205,9 +221,17 @@ Deno.serve(async (req) => {
 
     if (action === 'reset-password') {
       const { userId, password } = body;
-      const { data: target } = await admin.from('memberships').select('org_id').eq('user_id', userId).maybeSingle();
+      const { data: target } = await admin.from('memberships').select('org_id, email').eq('user_id', userId).maybeSingle();
       if (!target) return json({ error: 'No such person' }, 404);
       assertCanManage(target.org_id);
+      // Whoever sets a password can sign in with it. Survey results are private, so their owner resets it themselves.
+      const { data: priv, error: privErr } = await admin.rpc('has_private_checks', { p_user: userId });
+      if (privErr) return json({ error: privErr.message }, 400);
+      if (priv && userId !== caller.id) {
+        const { mail } = await sendPasswordLink(admin, { email: target.email, existing: true, next: 'portal', subject: 'Choose a new password', button: 'Choose a new password',
+          lines: ['An admin in your organization asked us to help you reset your password.', 'Your account also holds your own survey results, so only you can choose the new one.'] });
+        return mail.sent ? json({ ok: true, emailed: true }) : json({ error: `We could not send the reset link: ${mail.reason}` }, 502);
+      }
       if (!password || String(password).length < 8) return json({ error: 'Use at least eight characters' }, 400);
 
       const { error } = await admin.auth.admin.updateUserById(userId, { password });
@@ -222,9 +246,8 @@ Deno.serve(async (req) => {
       if (!target) return json({ error: 'No such person' }, 404);
       assertCanManage(target.org_id);
 
-      // Stories and recognition stay in the record; the account goes.
-      await admin.from('memberships').delete().eq('user_id', userId);
-      const { error } = await admin.auth.admin.deleteUser(userId);
+      // They leave this organization and keep their account, which also works in the surveys app.
+      const { error } = await admin.rpc('leave_org', { p_org: target.org_id, p_user: userId });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });
     }

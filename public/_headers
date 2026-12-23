@@ -18,3 +18,7 @@
 # The entry point must not be cached, or a deploy takes hours to reach people.
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
+
+# The surveys app's page.
+/checks
+  Cache-Control: public, max-age=0, must-revalidate

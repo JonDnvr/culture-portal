@@ -148,7 +148,7 @@ export default function Admin({ ctx }) {
   }
 
   async function drop(userId, who) {
-    if (!(await confirmAction({ title: `Remove ${who}?`, body: 'They lose access. Their stories and recognition stay in the record.', action: 'Remove' }))) return;
+    if (!(await confirmAction({ title: `Remove ${who}?`, body: 'They lose access to this portal. Their stories and recognition stay in the record, and open work they owned has no owner. They keep their sign-in, which also works for the surveys.', action: 'Remove' }))) return;
     try { await removeUser(userId); toast('Person removed.'); loadMembers(); }
     catch (e) { toast(e.message); }
   }
@@ -943,8 +943,14 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
   async function save() {
     setBusy(true);
     try {
-      const { teamId, ...rest } = f;
-      const res = await createUser(ctx.org.id, rest);
+      const { teamId } = f;
+      const res = await createUser(ctx.org.id, f);
+      // They already have an account, so they get an invitation and join when they accept it.
+      if (res?.invited) {
+        toast(res.welcome?.sent ? `${f.name || f.email} already has an account. We emailed them an invitation to join.` : `The invitation did not go out: ${res.welcome?.reason ?? 'try again'}`, 9000);
+        onDone();
+        return;
+      }
       // The team is set right after the account exists, so the account
       // service needs no change.
       if (res?.id && teamId) await addToTeam(ctx.org.id, teamId, res.id);
@@ -960,7 +966,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Adding…' : 'Add person'}</button>
       </>}>
-      <p className="quiet">They join {ctx.org.name} and see only this organization's data.</p>
+      <p className="quiet">They join {ctx.org.name} and see only this organization's data. Someone who already has an account gets an invitation instead, and needs no password from you.</p>
       <label className="fl">Email</label>
       <input type="text" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
       <label className="fl">Name</label>
@@ -1000,7 +1006,7 @@ function SetPassword({ member, onClose, toast }) {
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={async () => {
-          try { await resetUserPassword(member.user_id, pw); toast('Password reset.'); onClose(); }
+          try { const res = await resetUserPassword(member.user_id, pw); toast(res?.emailed ? 'Their account holds private survey results, so we emailed them a link to choose the password themselves.' : 'Password reset.', res?.emailed ? 9000 : undefined); onClose(); }
           catch (e) { toast(e.message); }
         }}>Set password</button>
       </>}>

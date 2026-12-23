@@ -24,7 +24,14 @@ const startMode = () => {
 };
 const fullUrl = (mode) => `${window.location.origin}${window.location.pathname}?mode=${mode}`;
 
-export default function SignIn() {
+/** The free surveys. The Team Culture Check runs here; the two leader checks are on the website. */
+const CHECKS = [
+  { name: 'Team Culture', text: 'See where your team stands on heart and head. Take it yourself, or run it with your team.', href: `${window.location.origin}/checks` },
+  { name: 'Inspirational Leadership', text: 'See how you inspire others. 18 questions.', href: 'https://horizonlinegroup.com/leadership-centeredness/' },
+  { name: 'Leadership Maturity', text: 'See where your energy goes: doing, managing or leading. 10 questions.', href: 'https://horizonlinegroup.com/leadership-maturity-assessment/' }
+];
+
+export default function SignIn({ invite = null }) {
   const [mode, setMode] = useState(startMode);
   const go = (m) => {
     setMode(m);
@@ -84,6 +91,14 @@ export default function SignIn() {
               Drafts behaviors, agendas, and recaps what the record says.</li>
           </ul>
 
+          <h2 className="hlg-youget">Start with a free check</h2>
+          <ul className="hlg-four hlg-checks">
+            {CHECKS.map((c) => (
+              <li key={c.name}><a href={c.href} target="_top"><strong>{c.name}</strong></a> {c.text}</li>
+            ))}
+          </ul>
+          <p className="hlg-members">You don't need an account or a portal to take one.</p>
+
           <p className="hlg-members">
             <strong>Already part of a portal?</strong> Sign in with the account set up for you or
             request access from your company.
@@ -109,6 +124,9 @@ export default function SignIn() {
                 <button className="tab" aria-pressed={mode === 'request'} onClick={() => setMode('request')}>Request access</button>
               </div>
 
+              {invite && !invite.used && !invite.expired && (
+                <p className="hlg-invite" role="status"><strong>You're invited to join {invite.orgName}.</strong> Sign in as {invite.email} to accept.</p>
+              )}
               {mode === 'signin' && <SignInForm onForgot={() => setMode('forgot')} />}
               {mode === 'create' && <CreatePortal />}
               {mode === 'request' && <RequestAccess onDone={() => setMode('signin')} />}
@@ -166,7 +184,8 @@ function SignInForm({ onForgot }) {
         {err && <p className="err">{err}</p>}
       </div>
       <p className="meta" style={{ marginTop: 12 }}>
-        Your organization and your role are assigned by your culture champion or administrator.
+        Your organization and your role are assigned by your culture champion or administrator. The account you use
+        for the Team Culture Check works here too.
       </p>
     </>
   );
@@ -227,7 +246,7 @@ function CreatePortal() {
 }
 
 function RequestAccess({ onDone }) {
-  const [f, setF] = useState({ name: '', email: '', orgName: '', password: '', note: '' });
+  const [f, setF] = useState({ name: '', email: '', orgName: '', note: '' });
   const [orgs, setOrgs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -251,8 +270,8 @@ function RequestAccess({ onDone }) {
         <p className="lede">Your request has gone to {sent}.</p>
         <div className="panel" style={{ maxWidth: 480 }}>
           <p>
-            An admin there sees it as a tentative member and turns it on. You will get a welcome
-            email when they do, and the password you just chose will work.
+            Check your inbox now for a link that confirms your email and lets you choose a password. An
+            admin there still has to approve you, and you get a welcome email when they do.
           </p>
           <div className="btnrow"><button className="btn ghost" onClick={onDone}>Back to sign in</button></div>
         </div>
@@ -276,9 +295,6 @@ function RequestAccess({ onDone }) {
           <input type="text" value={f.orgName} onChange={set('orgName')}
             placeholder="Type the name as your champion gave it to you" />
         )}
-        <label className="fl">Choose a password</label>
-        <PasswordInput autoComplete="new-password" value={f.password} onChange={set('password')} />
-        <p className="meta">It starts working once an admin approves you.</p>
         <Field label="Anything they should know, optional" value={f.note} onChange={set('note')} />
         <div className="btnrow">
           <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Request access'}</button>

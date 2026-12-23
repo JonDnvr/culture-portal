@@ -24,6 +24,11 @@ export const listAllOrganizations = (...a) => impl.listAllOrganizations(...a);
 
 /* three ways in: sign up, ask to join, reset a password */
 export const createPortal = (...a) => impl.createPortal(...a);
+export const getMyRequest = (...a) => impl.getMyRequest(...a);
+export const cancelMyRequest = (...a) => impl.cancelMyRequest(...a);
+export const orgInviteInfo = (...a) => impl.orgInviteInfo(...a);
+export const acceptOrgInvite = (...a) => impl.acceptOrgInvite(...a);
+export const listTeamChecks = (...a) => impl.listTeamChecks(...a);
 export const listOrganizationNames = (...a) => impl.listOrganizationNames(...a);
 export const requestAccess = (...a) => impl.requestAccess(...a);
 export const listAccessRequests = (...a) => impl.listAccessRequests(...a);

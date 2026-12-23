@@ -10,10 +10,12 @@ const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
 const Execute = lazy(() => import('./views/Execute.jsx'));
+const NoOrg = lazy(() => import('./views/NoOrg.jsx'));
+const JoinInvite = lazy(() => import('./views/JoinInvite.jsx'));
 // (Execute, the trophy wall and Commitments are also fetched when idle; see SCREENS.)
 const MyCommitments = lazy(() => import('./views/Commitments.jsx'));
 import {
-  getSession, onAuthChange, signOut,
+  getSession, onAuthChange, signOut, orgInviteInfo,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
@@ -287,6 +289,11 @@ const UNDO_ID = (() => {
   try { return new URLSearchParams(window.location.search).get('undo'); } catch { return null; }
 })();
 
+// An emailed invitation to join an organization, for someone who already has an account: ?join=<token>.
+const JOIN = (() => {
+  try { return new URLSearchParams(window.location.search).get('join'); } catch { return null; }
+})();
+
 /** Undoes one change a reply made, signed in or not, and says what happened. */
 function UndoPage({ id }) {
   const [res, setRes] = useState(null);
@@ -364,6 +371,12 @@ function OpenLink({ ctx }) {
 function App() {
   const [session, setSession] = useState(null);
   const [orgs, setOrgs] = useState([]);
+  const [orgsReady, setOrgsReady] = useState(false);
+  const [join, setJoin] = useState(JOIN ? { token: JOIN } : null); // { token, info } while an invitation is open
+  useEffect(() => {
+    if (!JOIN) return;
+    orgInviteInfo(JOIN).then((info) => setJoin((j) => j && { ...j, info: info ?? null })).catch(() => setJoin((j) => j && { ...j, info: null }));
+  }, []);
   const [org, setOrg] = useState(null);
   const [data, setData] = useState(null);
   const [view, setView] = useState('home');
@@ -451,10 +464,10 @@ function App() {
   }, [session]);
 
   useEffect(() => {
-    if (!session) { setOrgs([]); setOrg(null); setData(null); setView('home'); setBehaviorId(null); setDetail(null); setHistory([]); return; }
+    if (!session) { setOrgs([]); setOrgsReady(false); setOrg(null); setData(null); setView('home'); setBehaviorId(null); setDetail(null); setHistory([]); return; }
     listMyOrganizations()
       .then((list) => {
-        setOrgs(list);
+        setOrgs(list); setOrgsReady(true);
         setOrg((current) => {
           if (current) return list.find((o) => o.id === current.id) ?? null;
           // A super user picks which organization to work in rather than
@@ -652,7 +665,7 @@ function App() {
   }, [org, refreshHistory]);
 
   if (UNDO_ID) return <UndoPage id={UNDO_ID} />;
-  if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn /></Suspense><ConfirmHost /></>; }
+  if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn invite={join?.info ?? null} /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
     <Suspense fallback={null}><SetNewPassword onDone={() => {
       setRecovering(false);
@@ -666,15 +679,24 @@ function App() {
       <div className="btnrow"><button className="btn ghost" onClick={() => { setError(null); signOut(); }}>Sign out</button></div>
     </div>
   );
+  if (join) {
+    if (join.info === undefined) return <div className="pad"><p className="empty">Loading…</p></div>;
+    return (
+      <Suspense fallback={null}><JoinInvite info={join.info} token={join.token} email={session.user?.email} onDone={async (joined) => {
+        window.history.replaceState(null, '', '/');
+        if (joined) { const list = await listMyOrganizations(); setOrgs(list); setOrg(list[0] ?? null); }
+        setJoin(null);
+      }} /></Suspense>
+    );
+  }
   if (!org && orgs.length > 1) {
     navRef.current = null;
     return (<><ChooseOrg orgs={orgs} onPick={(o) => { setOrg(o); setView(o.isSuper ? 'admin' : 'home'); }} /><ConfirmHost /></>);
   }
+  if (!org && !orgsReady) return <div className="pad"><p className="empty">Loading…</p></div>;
   if (!org) return (
-    <div className="pad">
-      <p className="empty">Your account is not attached to an organization yet. Your administrator assigns that.</p>
-      <div className="btnrow"><button className="btn ghost" onClick={signOut}>Sign out</button></div>
-    </div>
+    <Suspense fallback={null}><NoOrg email={session.user?.email} name={session.user?.user_metadata?.display_name}
+      onJoined={async () => { const list = await listMyOrganizations(); setOrgs(list); setOrg(list[0] ?? null); }} /><ConfirmHost /></Suspense>
   );
   if (!data) return <div className="pad"><p className="empty">Loading…</p></div>;
 

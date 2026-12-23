@@ -262,8 +262,8 @@ async function manageUsers(action, payload) {
   return invokeFunction('manage-users', { action, ...payload });
 }
 
-export const createUser = (orgId, { email, name, role, password, sendWelcome = true }) =>
-  manageUsers('create', { orgId, email, name, role, password, sendWelcome });
+export const createUser = (orgId, { email, name, role, password, sendWelcome = true, teamId = null }) =>
+  manageUsers('create', { orgId, email, name, role, password, sendWelcome, teamId });
 
 /** Sends, or re-sends, the welcome note to someone already in the organization. */
 export const sendWelcomeEmail = (userId) => manageUsers('send-welcome', { userId });
@@ -1276,6 +1276,20 @@ export async function requestAccess(fields) {
   const data = await invokeFunction('signup', { action: 'request-access', ...fields });
   return data;
 }
+
+/** My own request to join an organization, while it waits. */
+export async function getMyRequest() {
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data, error } = await supabase.from('access_requests').select('id, org_id').eq('user_id', user?.id).eq('status', 'pending').limit(1);
+  if (error) throw error;
+  return data[0] ?? null;
+}
+const rpcOrThrow = async (name, args) => { const { data, error } = await supabase.rpc(name, args); if (error) throw error; return data; };
+export const cancelMyRequest = () => rpcOrThrow('cancel_my_request');
+export const orgInviteInfo = (token) => rpcOrThrow('org_invite_info', { p_token: token });
+export const acceptOrgInvite = (token) => rpcOrThrow('accept_org_invite', { p_token: token });
+/** Combined Team Culture Check results shared with this organization, for leaders and admins. */
+export const listTeamChecks = (orgId) => rpcOrThrow('team_checks', { p_org: orgId });
 
 export async function listAccessRequests(orgId) {
   const { data, error } = await supabase

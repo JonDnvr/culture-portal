@@ -40,7 +40,9 @@ export default defineConfig(({ command }) => {
     // split the screens, and Rollup shares what they have in common. Hand-made
     // groups of the portal's own modules once imported each other in a loop,
     // which made a production build fail to start (npm run smoke checks for it).
+    // Two pages: the portal, and the surveys app that Cloudflare serves at /checks.
     rollupOptions: {
+      input: { index: 'index.html', checks: 'checks.html' },
       output: {
         manualChunks(id) {
           const p = id.split('\\').join('/');

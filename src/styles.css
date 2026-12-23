@@ -1757,7 +1757,8 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadmode{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media (max-width:760px){.itempage{padding:20px 16px 60px;left:0!important}.threadside{max-width:none}}
 .rowcount{display:inline-flex;align-items:center;gap:4px}
-.rowqb{display:inline-grid;place-items:center;width:28px;height:26px;padding:0;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);cursor:pointer}
+.rowqb{display:inline-grid;place-items:center;width:31px;height:29px;padding:0;background:none;border:1px solid var(--line);border-radius:8px;color:var(--ink-soft);cursor:pointer}
+.rowqb svg{transform:scale(1.1)}
 .rowqb:hover{background:var(--paper);color:var(--ink)}.rowqb[aria-pressed="true"]{color:var(--accent)}
 .goldbanner{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:10px 0 14px;padding:10px 14px;border:1px solid var(--gold-bright,#C9A227);border-radius:8px;background:rgba(168,122,22,.12)}
 .rowsocial{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:2px}
@@ -1792,7 +1793,7 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .threadchoose .closeoptions .checkoption:first-child{margin-top:6px}
 /* R10.8: the same social row everywhere; actions show on hover, always on touch screens. */
 .hasquick:hover .rowquick,.hasquick:focus-within .rowquick,.showquick .rowquick,.themecard:hover .rowquick,.bigcard:hover .rowquick,.card:hover .rowquick{display:inline-flex}
-.fcardsocial.hasquick{min-height:28px}
+.fcardsocial.hasquick{min-height:31px}
 .rowsocial.hasquick{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .xlink.themetitle{font:inherit;color:inherit;text-decoration:none;text-align:left}
 .xlink.themetitle:hover{text-decoration:underline}
@@ -2108,3 +2109,18 @@ td .rowlink + .pickit{margin-left:8px}
   .hladd{flex-wrap:wrap}
   .hladd .field{flex:1 1 180px}
 }
+.hlg-checks{grid-template-columns:repeat(3,1fr)}
+.hlg-checks li:last-child:nth-child(odd){grid-column:auto}
+.hlg-checks a{color:var(--hlg-navy)}
+.hlg-invite{border:1px solid var(--hlg-sky);border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.noorg{max-width:640px;margin:0 auto}
+.noorg .panel{margin-bottom:16px}
+.noorg .panel h2{margin:0 0 6px}
+@media (max-width:760px){.hlg-checks{grid-template-columns:1fr}}
+.noorg a.btn,.teamchecks a.btn{text-decoration:none;text-align:center}
+.teamchecks .panel{margin-bottom:16px}
+.teamchecks h4{margin:14px 0 4px}
+.tclow{list-style:none;margin:0 0 8px;padding:0}
+.tclow li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:6px 0;border-top:1px solid var(--line)}
+.tclow li:first-child{border-top:0}
+.tclow span{flex:1 1 180px}

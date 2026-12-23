@@ -8,6 +8,7 @@ import { fmtDay } from '../lib/dates.js';
 import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { aAn } from '../lib/itemCore.js';
 // The run window lives with Practice; it loads when a run is recorded from here.
+const TeamChecks = lazy(() => import('./TeamChecks.jsx'));
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
 export default function Conviction({ ctx }) {
@@ -35,6 +36,7 @@ export default function Conviction({ ctx }) {
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
+        <button className="tab" aria-pressed={tab === 'team'} onClick={() => setTab('team')}>Team Culture Check</button>
       </div>
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
       {tab === 'detail' && <DetailScores ctx={ctx} {...pick} />}
@@ -44,6 +46,7 @@ export default function Conviction({ ctx }) {
       {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'coverage' && <Coverage ctx={ctx} />}
+      {tab === 'team' && <Suspense fallback={<p className="meta">Loading…</p>}><TeamChecks ctx={ctx} /></Suspense>}
     </>
   );
 }
