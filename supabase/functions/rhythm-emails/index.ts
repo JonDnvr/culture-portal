@@ -838,9 +838,9 @@ async function teamCards(org: Row, now: string, preview: boolean) {
 
 /* ------------------------------------------------------------ R10.2: Decide Async */
 
-const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal', measure: 'Measure', theme: 'Theme', behavior: 'Behavior', ritual: 'Ritual', system: 'System', rhythm: 'Rhythm' };
+const KIND_ONE: Row = { rock: 'Rock', issue: 'Issue', commitment: 'Commitment', decision: 'Decision', goal: 'Goal', measure: 'Measure', theme: 'Theme', behavior: 'Behavior', ritual: 'Ritual', system: 'System', rhythm: 'Rhythm', value: 'Value' };
 /** Records changed by adopting a proposal. Nobody owns them: an admin or champion adopts, or whoever runs the rhythm. */
-const PRACTICE = ['behavior', 'ritual', 'system', 'rhythm'];
+const PRACTICE = ['behavior', 'ritual', 'system', 'rhythm', 'value'];
 const kindWord = (org: Row, k: string) => org.item_labels?.[k]?.[0] || KIND_ONE[k] || 'Item';
 const plain = (h: string | null) => String(h ?? '').replace(/<(br|\/p|\/li|\/div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
@@ -860,7 +860,8 @@ async function aboutRow(kind: string, id: string, db: Row = admin) {
   }
   if (PRACTICE.includes(kind)) {
     const [table, cols] = ({ behavior: ['behaviors', 'id, org_id, title, description, archived'], ritual: ['rituals', 'id, org_id, name, practice, description, archived'],
-      system: ['system_categories', 'id, org_id, name, description, archived'], rhythm: ['rhythms', 'id, org_id, name, archived'] } as Record<string, string[]>)[kind];
+      system: ['system_categories', 'id, org_id, name, description, archived'], rhythm: ['rhythms', 'id, org_id, name, archived'],
+      value: ['values_', 'id, org_id, name, description'] } as Record<string, string[]>)[kind];
     const { data: r } = await db.from(table).select(cols).eq('id', id).maybeSingle();
     if (!r) return null;
     const { data: owner } = await admin.rpc('round_owner', { p_kind: kind, p_id: id });
@@ -996,7 +997,7 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
     props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : tk ? '' : '<p>No comments came in.</p>') +
     (issue
       ? tk
-        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : PRACTICE.includes(item.kind) ? 'the change is saved as a draft' : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
+        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : item.kind === 'value' ? 'the value changes at once' : PRACTICE.includes(item.kind) ? 'the change is saved, not yet published' : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
         : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
       : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);
@@ -1026,7 +1027,7 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string, comment: s
     const p0 = got?.[0];
     if (!p0) return [];
     return people.map((p) => itemMail(org, p, name, `Adopted: ${item.title}`,
-      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}${concerns}<p>The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
+      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}${concerns}<p>${item.kind === 'value' ? 'The value reads this way now.' : `The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.`}</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
       null, `you were asked for your input on ${item.title}`));
   }
   return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
@@ -1153,7 +1154,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', system: 'system', rhythm: 'rhythm', team: 'team' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', system: 'system', rhythm: 'rhythm', team: 'team', value: 'value' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {

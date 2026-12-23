@@ -15,6 +15,8 @@ import {
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
+import { ValueForm } from './Value.jsx';
+import { isDraftText } from '../lib/drafts.js';
 import { Rotation } from './Cadence.jsx';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
 import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput, Switch, CheckOption } from '../components/ui.jsx';
@@ -583,7 +585,7 @@ export default function Admin({ ctx }) {
           onDone={async () => { setModal(null); await refreshOrgs(); reload(); }} />
       )}
       {modal?.kind === 'value' && (
-        <ValueForm value={modal.v} term={term} categories={ctx.categories} onClose={() => setModal(null)} toast={toast}
+        <ValueForm value={modal.v} term={term} keepable={isDraftText(org, modal.v)} onClose={() => setModal(null)} toast={toast}
           onSave={async (fields) => {
             if (modal.v) await updateValue(modal.v.id, fields);
             else await createValue(org.id, fields);
@@ -901,28 +903,6 @@ function PurposeForm({ org, onClose, onDone, toast }) {
       <textarea rows={3} value={f.vision} onChange={(e) => setF({ ...f, vision: e.target.value })} />
       <label className="fl">Creed, the line on Home</label>
       <textarea rows={3} value={f.creed} onChange={(e) => setF({ ...f, creed: e.target.value })} />
-    </Modal>
-  );
-}
-
-function ValueForm({ value, term, categories = [], onSave, onClose, toast }) {
-  const [f, setF] = useState({ name: value?.name ?? '', description: value?.description ?? '', category: value?.category ?? '' });
-  return (
-    <Modal title={value ? `Edit ${value.name}` : 'New value'} onClose={onClose}
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={() => {
-          if (!f.name.trim()) return toast('Name the value first.');
-          onSave({ name: f.name.trim(), description: f.description.trim() });
-        }}>Save value</button>
-      </>}>
-      <label className="fl">Name</label>
-      <input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <label className="fl">What it means here</label>
-      <textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
-      <p className="meta" style={{ marginTop: 8 }}>
-        Attach it to {term.many} from each {term.one}'s edit form. A value with no {term.one} under it is a poster.
-      </p>
     </Modal>
   );
 }

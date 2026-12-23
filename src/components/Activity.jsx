@@ -26,7 +26,7 @@ export function AnsweredConcerns({ id }) {
  * sit above it, in the social bar and the action bar.
  */
 
-export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure' };
+export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
 const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
@@ -34,6 +34,7 @@ export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: '
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
   if (PRACTICE_KINDS.includes(rec.kind)) return !rec.archived;
+  if (rec.kind === 'value') return true;
   if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
   if (rec.kind === 'measure') return (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
@@ -134,7 +135,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead
       <div className="threadactbar" role="toolbar" aria-label="Actions on this record">
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
-        {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
+        {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />{rec.kind === 'value' ? 'Propose a change' : 'Propose'}</button>}
         {on('practice') && <RunMenu look="act" label="Practice It" icon={<Icon name="play" />} {...practiceWays(rec.id, canLead)} />}
         {on('run') && run && <RunMenu look="act" label="Run" icon={<Icon name="play" />} {...run} />}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
@@ -162,10 +163,11 @@ const FIELD = {
   created: () => 'created it',
   body: () => 'edited the text', notes: () => 'edited the notes', citation: () => 'edited the citation', description: () => 'reworded it',
   title: (e) => `renamed it from "${e.from_val ?? ''}"`,
+  name: (e) => `renamed it from "${e.from_val ?? ''}"`,
   category: () => 'moved it to another category',
   recipient: (e) => `changed who it recognizes from ${e.from_val || 'nobody'} to ${e.to_val || 'nobody'}`,
   behavior_id: () => 'changed the behavior', tie: () => "changed what it's about", value_id: () => 'changed the value', theme_id: () => 'changed the theme',
-  is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'made it a draft'),
+  is_draft: (e) => (e.to_val === 'false' ? 'published it' : 'marked it not published'),
   archived: (e) => (e.to_val === 'true' ? 'archived it' : 'restored it'),
   status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
   held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
@@ -206,7 +208,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [editing, setEditing] = useState(null);
   const [reply, setReply] = useState(null);
   const isB = rec.kind === 'behavior';
-  const isR = PRACTICE_KINDS.includes(rec.kind) && !isB;
+  const isR = (PRACTICE_KINDS.includes(rec.kind) && !isB) || rec.kind === 'value';
   // One switch: Comment, or what to propose. A behavior has two kinds of proposal.
   const proposeAs = isB ? 'change' : isR ? 'change' : 'solution';
   // Proposing has its own box above (R10.10, Proposals); this one is for comments.
@@ -247,7 +249,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         if (top) window.dispatchEvent(new CustomEvent('cp-choose', { detail: { recId: rec.id, proposalId: top.id } }));
         else document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       }
-      if (action === 'propose_new') openPropose('new_behavior');
+      if (action === 'propose_new') openPropose(rec.kind === 'value' ? 'new_value' : 'new_behavior');
       if (action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };
     const pending = window.__cpPending;
@@ -263,7 +265,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const hist = rec.history ?? [];
   // The proposal events: who proposed what, and what was chosen or adopted.
   const propEvents = (rec.proposals ?? []).flatMap((p) => [
-    { id: `pp-${p.id}`, at: p.at, who: p.name, text: `proposed “${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
+    { id: `pp-${p.id}`, at: p.at, who: p.name, text: `proposed ${p.type === 'new_value' ? 'a new value, ' : ''}“${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
     ...(p.state === 'chosen' && p.chosen_at ? [{ id: `pc-${p.id}`, at: p.chosen_at, who: p.chosen_by_name ?? personName(ctx, p.chosen_by) ?? "The owner", text: `${isB || isR ? 'adopted' : 'chose'} “${p.short ?? String(p.body).slice(0, 80)}”`, via: 'portal', chosen: p.id }] : [])
   ]);
   const histShown = hist.filter((e) => !['proposal', 'proposal_chosen', 'adopted'].includes(e.field ?? e.kind));

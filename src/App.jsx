@@ -69,6 +69,7 @@ const RecognitionPage = detailPage('RecognitionPage');
 const IterationPage = detailPage('IterationPage');
 const AwardPage = detailPage('AwardPage');
 const TiedPage = detailPage('TiedPage');
+const ValuePage = lazy(() => import('./views/Value.jsx').then((m) => ({ default: m.ValuePage })));
 const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const RhythmRecord = lazy(() => import('./views/Rhythms.jsx').then((m) => ({ default: m.RhythmRecord })));
@@ -221,7 +222,7 @@ const NAV = [
 
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', inbox: 'Inbox', admin: 'Admin' };
-const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm', value: 'value' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
 // keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
@@ -233,6 +234,7 @@ function pathOf(view, behaviorId, detail) {
   if (window.__cpItemId) return `/item/${window.__cpItemId}`;
   if (view === 'behavior' && behaviorId) return `/behavior/${behaviorId}`;
   if (view === 'record' && detail?.kind === 'tied' && detail.tie) return `/tied/${detail.tie.kind}/${detail.tie.id}`;
+  if (view === 'record' && detail?.kind === 'value') return `/value/${detail.id}`;
   if (view === 'record' && detail?.id) return `/record/${detail.kind}/${detail.id}`;
   if (view === 'execute' && window.__cpExecTab && EXEC_SLUG[window.__cpExecTab]) return `/execute/${EXEC_SLUG[window.__cpExecTab]}`;
   if (!view || view === 'home') return '/';
@@ -335,6 +337,7 @@ function OpenLink({ ctx }) {
       const [seg, a, b] = START_PATH.split('/').filter(Boolean);
       if (!seg) return;
       if (seg === 'behavior' && UUID.test(a ?? '')) ctx.openBehavior(a);
+      else if (seg === 'value' && UUID.test(a ?? '')) ctx.openRecord('value', a);
       else if (seg === 'record' && a && UUID.test(b ?? '')) ctx.openRecord(a, b);
       else if (seg === 'tied' && a && UUID.test(b ?? '')) ctx.openTied({ kind: a, id: b, name: null });
       else if (seg === 'item' && UUID.test(a ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: a } })), 0);
@@ -350,7 +353,7 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (['ritual', 'theme', 'measure', 'system', 'team'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
+    else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
@@ -927,6 +930,7 @@ function App() {
             {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'award' && <AwardPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'tied' && <TiedPage key={detail.id} ctx={ctx} tie={detail.tie} />}
+            {view === 'record' && detail?.kind === 'value' && <ValuePage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'ritual' && <RitualPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'placement' && <PlacementPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'rhythm' && <RhythmRecord key={detail.id} ctx={ctx} id={detail.id} />}
@@ -981,7 +985,7 @@ function LiveNow({ ctx, onJoin }) {
   // A Decide Async names its item: "Decide Async: Portal colors for the…"
   const aboutOf = (it) => {
     const a = roundAbout(it);
-    const lists = { item: ctx.items, measure: ctx.measures, theme: ctx.strategy?.themes, behavior: ctx.behaviors, ritual: ctx.allRituals ?? ctx.rituals, system: ctx.allSystems ?? ctx.systems, rhythm: ctx.rhythms };
+    const lists = { item: ctx.items, measure: ctx.measures, theme: ctx.strategy?.themes, behavior: ctx.behaviors, ritual: ctx.allRituals ?? ctx.rituals, system: ctx.allSystems ?? ctx.systems, rhythm: ctx.rhythms, value: ctx.values };
     const rec = a && (lists[a.kind] ?? []).find((x) => x.id === a.id);
     const t = rec ? rec.title ?? rec.name : null;
     // 30 characters, or up to 40 for an open async run rather than cut a few short.
@@ -1012,7 +1016,7 @@ function LiveNow({ ctx, onJoin }) {
 }
 
 // The section of the menu a page belongs to, so it stays lit on a record or an item.
-const RECORD_SECTION = { ritual: 'cadence', system: 'cadence', placement: 'cadence', rhythm: 'cadence', iteration: 'cadence', story: 'connection', recognition: 'connection', award: 'wall' };
+const RECORD_SECTION = { ritual: 'cadence', system: 'cadence', placement: 'cadence', rhythm: 'cadence', iteration: 'cadence', story: 'connection', recognition: 'connection', award: 'wall', value: 'home' };
 const TIED_SECTION = { value: 'clarity', behavior: 'clarity', team: 'cadence' };
 function sectionOf(view, detail) {
   if (window.__cpItemId) return view === 'mine' ? 'mine' : 'execute';

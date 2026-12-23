@@ -9,6 +9,7 @@ import CategoryPractices from '../components/CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { myWeek, dismissNotice } from '../lib/api.js';
 import { labelsFor, aAn } from '../lib/itemCore.js';
+import { tagWord } from '../lib/drafts.js';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
@@ -59,16 +60,18 @@ export default function Home({ ctx }) {
       </section>
 
       <section>
-        <div className="sectionhead"><h2>Values</h2><span className="note">Each one carried by {term.many}</span></div>
+        <div className="sectionhead"><h2>Values</h2><span className="note">Each one carried by {term.many}
+          {values.length > 0 && <>{' '}<button type="button" className="capadd" onClick={() => { ctx.openRecord('value', values[0].id); sendThread('value', values[0].id, 'propose_new'); }}>+ Propose a value</button></>}</span></div>
         <div className="vgrid">
           {values.map((v) => {
             const carried = behaviors.filter((b) => b.values.some((x) => x.id === v.id));
             const open = openValue === v.id;
             return (
               <div key={v.id} className="vcard boxed">
-                <h3>{v.name}</h3>
-                {v.is_example && <div className="tagrow"><Tag type="warn">Example</Tag></div>}
+                <h3><button type="button" className="xlink themetitle" onClick={() => ctx.openRecord('value', v.id)}>{v.name}</button></h3>
+                {v.is_example && <div className="tagrow"><Tag type="warn">{tagWord(org)}</Tag></div>}
                 <p>{v.description}</p>
+                <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="value" id={v.id} title={v.name} /></div>
                 <button className="cnt linkbtn" aria-expanded={open}
                   onClick={() => setOpenValue(open ? null : v.id)}>
                   {term.Many} ({carried.length}) {open ? '▴' : '▾'}

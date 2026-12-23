@@ -21,6 +21,8 @@ import { fmtDay } from '../lib/dates.js';
 
 const PREVIEW = 260;
 
+import { tagWord } from '../lib/drafts.js';
+
 const byIdExample = (ctx, id) => !!ctx.behaviors.find((b) => b.id === id)?.is_example;
 
 /** The tag for what a story is about: its behavior, or the Purpose, Vision, a value or a theme. */
@@ -127,7 +129,7 @@ export function Stories({ ctx }) {
               <div className="recmore">
               <Attachments files={s.story_attachments ?? []} compact />
               {(byIdExample(ctx, s.behavior_id) || s.archived) && <div className="tagrow">
-                {byIdExample(ctx, s.behavior_id) && <Tag type="warn">Example</Tag>}
+                {byIdExample(ctx, s.behavior_id) && <Tag type="warn">{tagWord(ctx.org)}</Tag>}
                 {s.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
@@ -281,7 +283,7 @@ function Recognition({ ctx }) {
               <div className="recmore">
               <Attachments files={r.attachments ?? []} compact />
               {(byIdExample(ctx, r.behavior_id) || r.archived) && <div className="tagrow">
-                {byIdExample(ctx, r.behavior_id) && <Tag type="warn">Example</Tag>}
+                {byIdExample(ctx, r.behavior_id) && <Tag type="warn">{tagWord(ctx.org)}</Tag>}
                 {r.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
@@ -485,7 +487,7 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
             {behaviors.map((b) => (
               <button key={b.id} type="button" className="pill" role="radio" aria-checked={f.behaviorId === b.id} aria-pressed={f.behaviorId === b.id}
                 onClick={() => setF({ ...f, behaviorId: b.id })}>
-                <N n={b.number} /> {b.title}{b.is_example ? ' (example)' : ''}
+                <N n={b.number} /> {b.title}{b.is_example ? ` (${tagWord(ctx.org).toLowerCase()})` : ''}
               </button>
             ))}
           </div>

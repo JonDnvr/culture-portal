@@ -31,6 +31,7 @@ import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { BehaviorForm } from './Behavior.jsx';
+import { tagWord } from '../lib/drafts.js';
 import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
@@ -543,7 +544,7 @@ function ThisWeek({ ctx }) {
           <div className="tagrow">
             {week.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
             {categoriesOf(week).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-            {week.is_example && <Tag type="warn">Example</Tag>}
+            {week.is_example && <Tag type="warn">{tagWord(ctx.org)}</Tag>}
           </div>
           <p className="desc">{week.description}</p>
           <div className="rulebox"><div className="lbl">Try this</div><div className="val">{week.quick_tip}</div></div>
@@ -733,7 +734,7 @@ export function Rotation({ ctx }) {
                   {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
                   {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
                   {b.id === org.weekly_behavior_id && <Tag type="live">Featured now</Tag>}
-                  {b.is_example && <Tag type="warn">Example</Tag>}
+                  {b.is_example && <Tag type="warn">{tagWord(ctx.org)}</Tag>}
                 </div>
               </div>
               <div className="rowactions">

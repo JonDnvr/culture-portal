@@ -1053,7 +1053,7 @@ async function milesSort(orgId: string, userId: string, title: string, body: str
  * word. Each change is kept so the reply's Undo can take it back.
  */
 async function threadReply(orgId: string, userId: string, kind: string, id: string, body: string, dry: boolean, keep: Keep | null = null): Promise<Row> {
-  const practice = ['behavior', 'ritual', 'system', 'rhythm'].includes(kind);
+  const practice = ['behavior', 'ritual', 'system', 'rhythm', 'value'].includes(kind);
   let canPropose = practice;
   let title = '';
   if (kind === 'item') {

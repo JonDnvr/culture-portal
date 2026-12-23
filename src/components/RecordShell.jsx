@@ -34,7 +34,7 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { team: 'Team', item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure', system: 'System', rhythm: 'Rhythm' };
+export const KIND = { team: 'Team', item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure', system: 'System', rhythm: 'Rhythm', value: 'Value' };
 const ROLE = { owner: 'Owner', facilitator: 'Facilitator', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
@@ -113,7 +113,7 @@ function StatusChip({ rec, kind }) {
   if (!rec) return null;
   return (
     <>
-      {rec.draft && <Tag type="warn">Draft</Tag>}
+      {rec.draft && <Tag type="warn">{kind === 'behavior' ? 'Not published yet' : 'Draft'}</Tag>}
       {rec.archived && <Tag type="warn">Archived</Tag>}
       {['live', 'open', 'missed', 'decided'].includes(rec.status) && kind !== 'item' && <Tag type={rec.status === 'live' ? 'live' : 'plain'}>{rec.status === 'open' ? 'Open for input' : STATUS[rec.status]}</Tag>}
     </>
@@ -405,7 +405,7 @@ export function TiedPage({ ctx, tie }) {
   const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
-  const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
+  const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'value' && (ctx.values ?? []).some((v) => v.id === tie.id) ? () => ctx.openRecord('value', tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
   const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items and sessions show here once they name it.</div> : (
     <>
       <div className="tagrow" style={{ margin: '8px 0 12px' }}>

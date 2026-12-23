@@ -24,6 +24,7 @@ const PROPOSABLE = offers(['react', 'comment', 'propose', 'follow', 'send']);
 const RUNNABLE = offers(['react', 'comment', 'propose', 'run', 'follow', 'send']);
 const KINDS = {
   behavior: offers(['react', 'comment', 'propose', 'practice', 'story', 'recognize', 'follow', 'send'], ['seen']),
+  value: PROPOSABLE,
   ritual: RUNNABLE,
   iteration: offers(['react', 'comment', 'raise', 'follow', 'send'], ['issues']),
   recognition: offers(['react', 'comment', 'tostory', 'follow', 'send']),

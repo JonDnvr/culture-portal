@@ -148,10 +148,31 @@ export async function createValue(orgId, { name, description, position = 99 }) {
 }
 
 export async function updateValue(valueId, fields) {
+  const { keepDraft, ...rest } = fields;
   const { data, error } = await supabase
-    .from('values_').update(fields).eq('id', valueId).select().single();
+    .from('values_').update(rest).eq('id', valueId).select().single();
   if (error) throw error;
+  if (keepDraft) await keepAsDraft('values_', valueId);
   return data;
+}
+
+/** Changing the wording clears a Draft tag (a database trigger); "Keep as draft" puts it back. */
+async function keepAsDraft(table, id) {
+  const { error } = await supabase.from(table).update({ is_example: true }).eq('id', id);
+  if (error) throw error;
+}
+
+/** Every remaining Draft tag in the organization, in one step. */
+export async function finishDrafts(orgId) {
+  const { data, error } = await supabase.rpc('finish_drafts', { p_org: orgId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** One behavior or value is no longer a draft. */
+export async function makeFinal(kind, id) {
+  const { error } = await supabase.rpc('make_final', { p_kind: kind, p_id: id });
+  if (error) throw new Error(error.message);
 }
 
 export async function deleteValue(valueId) {
@@ -185,10 +206,11 @@ export async function listArchivedBehaviors(orgId) {
 }
 
 export async function updateBehavior(behaviorId, fields) {
-  const { valueIds, categories, category: _old, ...rest } = fields;
+  const { valueIds, categories, category: _old, keepDraft, ...rest } = fields;
   const { data, error } = await supabase
     .from('behaviors').update(rest).eq('id', behaviorId).select().single();
   if (error) throw error;
+  if (keepDraft) await keepAsDraft('behaviors', behaviorId);
   if (valueIds) await setBehaviorValues(behaviorId, valueIds);
   if (categories) await setBehaviorCategories(behaviorId, categories);
   return data;
@@ -531,7 +553,7 @@ export async function saveAnswer(iterationId, ritualId, answer) {
  * Decide Async (R10.2): an async run about one item, for the people asked and
  * its owner, who leads it and, for an issue, decides. Anyone can start one.
  */
-const ABOUT_COLUMN = { measure: 'about_measure_id', theme: 'about_theme_id', behavior: 'about_behavior_id', ritual: 'about_ritual_id', system: 'about_system_id', rhythm: 'about_rhythm_id' };
+const ABOUT_COLUMN = { measure: 'about_measure_id', theme: 'about_theme_id', behavior: 'about_behavior_id', ritual: 'about_ritual_id', system: 'about_system_id', rhythm: 'about_rhythm_id', value: 'about_value_id' };
 export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
   const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
   if (e1) throw new Error(e1.message);
@@ -2240,6 +2262,14 @@ export async function adoptRitualProposal(id, { cadence = null, practice = null,
   return data;
 }
 
+/** An admin adopts a change to a value, in the name and words they settle on. It applies at once. */
+export async function adoptValueProposal(id, { name, description, comment = null, keepDraftId = null } = {}) {
+  const { data, error } = await supabase.rpc('adopt_value_proposal', { p_id: id, p_name: name, p_description: description, p_comment: comment });
+  if (error) throw new Error(error.message);
+  if (keepDraftId) await keepAsDraft('values_', keepDraftId);
+  return data;
+}
+
 /** Adopts a proposal on a system or rhythm: its words wait as a change to make with Edit. */
 export async function adoptPracticeProposal(id, { body = null, comment = null } = {}) {
   const { data, error } = await supabase.rpc('adopt_practice_proposal', { p_id: id, p_body: body, p_comment: comment });
@@ -2263,9 +2293,10 @@ export async function publishBehavior(id) {
   if (error) throw new Error(error.message);
 }
 
-export async function publishBehaviorChange(id, discard = false) {
+export async function publishBehaviorChange(id, discard = false, keepDraftId = null) {
   const { error } = await supabase.rpc('publish_behavior_change', { p_change: id, p_discard: discard });
   if (error) throw new Error(error.message);
+  if (keepDraftId && !discard) await keepAsDraft('behaviors', keepDraftId);
 }
 
 /** Mentions of you, replies to you, and activity on what you follow. */

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, decideSummary, saveItem, proposalConcerns, answerConcerns } from '../lib/api.js';
+import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, adoptValueProposal, decideSummary, saveItem, proposalConcerns, answerConcerns } from '../lib/api.js';
 import { offerNext } from './NextStep.jsx';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
+import { isDraftText } from '../lib/drafts.js';
 import { Tag, useToast } from './ui.jsx';
 import { viaWord, canProposeOn, AnsweredConcerns } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
@@ -70,16 +71,22 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
   const isR = rec.kind === 'ritual';
   // Systems and rhythms: the adopted words wait, and someone makes the change with Edit.
   const isP = rec.kind === 'system' || rec.kind === 'rhythm';
-  const adopts = isB || isR || isP;
+  // A value: adopting applies the settled name and description at once.
+  const isV = rec.kind === 'value';
+  const adopts = isB || isR || isP || isV;
   const tm = rec.kind === 'theme' || rec.kind === 'measure';
   const ik = tm ? (labelsFor(ctx.org)[rec.kind]?.one ?? rec.kind).toLowerCase() : (ctx.items ?? []).find((x) => x.id === rec.id)?.kind;
   // Goals, rocks, themes and measures are taken on with an action item; only an issue gets a decision.
   const forced = tm || ik === 'goal' || ik === 'rock';
-  const canAct = isB || isR ? !!ctx.canEdit : !!rec.can_choose;
+  const canAct = isB || isR || isV ? !!ctx.canEdit : !!rec.can_choose;
   const issue = (ctx.items ?? []).find((x) => x.id === rec.id);
   const bnum = (ctx.behaviors ?? []).find((b) => b.id === rec.id)?.number;
   const behaviorNums = (issue?.behavior_ids ?? []).map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)?.number).filter((n) => n != null);
-  const startChoose = (p) => (isP ? { id: p.id, comment: '', body: p.body } : isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
+  const value = isV ? (ctx.values ?? []).find((v) => v.id === rec.id) : null;
+  const startChoose = (p) => (isV ? (p.type === 'new_value'
+    // A name on the first line, then what it means; one line is both, for the admin to settle.
+    ? { id: p.id, comment: '', name: String(p.body).split('\n')[0].slice(0, 60), description: String(p.body).split('\n').slice(1).join(' ').trim() || p.body }
+    : { id: p.id, comment: '', name: value?.name ?? rec.title ?? '', description: p.body }) : isP ? { id: p.id, comment: '', body: p.body } : isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
     : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true }
       : { id: p.id, comment: '', b: [], d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
   useEffect(() => {
@@ -158,6 +165,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
           <div className="meta threadpropmeta">
             <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
             {(isR || isP) && <Tag type="plain">Change</Tag>}
+            {isV && <Tag type="plain">{p.type === 'new_value' ? 'New value' : 'Change'}</Tag>}
             {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
             {p.state === 'chosen' && <Tag type="ritual">{adopts ? 'Adopted' : 'Chosen'}</Tag>}
             {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
@@ -165,6 +173,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
           </div>
           <div className="shellcommentbody">{p.body}</div>
+          {p.result_kind === 'value' && p.result_id && (ctx.values ?? []).some((v) => v.id === p.result_id) && (
+            <button type="button" className="xlink" onClick={() => ctx.openRecord('value', p.result_id)}>Open the new value</button>
+          )}
           {t && (t.support + t.concern > 0) && (
             <div className="threadsplit" aria-hidden="true"><i style={{ width: `${(100 * t.support) / (t.support + t.concern)}%` }} /><s style={{ width: `${(100 * t.concern) / (t.support + t.concern)}%` }} /></div>
           )}
@@ -194,7 +205,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
             </div>
           )}
-          {choosing?.id === p.id && (isP ? practiceForm(p) : isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
+          {choosing?.id === p.id && (isV ? valueForm(p) : isP ? practiceForm(p) : isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
         </div>
       </div>
     );
@@ -261,6 +272,41 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
     );
   }
 
+  function valueForm(p) {
+    const set = (patch) => setChoosing({ ...choosing, ...patch });
+    const isNew = p.type === 'new_value';
+    const draft = !isNew && isDraftText(ctx.org, value)
+      && (choosing.name.trim() !== value.name || choosing.description.trim() !== (value.description ?? ''));
+    async function go() {
+      if (!choosing.name.trim()) return toast('Give the value a name.');
+      try {
+        const miss = await answerFirst(p, choosing);
+        if (miss) return toast(miss);
+        await tellAsked(await adoptValueProposal(p.id, { ...choosing, keepDraftId: draft && choosing.keep ? rec.id : null }));
+        toast(isNew ? 'Adopted. The new value is on Home.' : 'Adopted. The value reads this way now.');
+        setChoosing(null); await ctx.reload?.(); reload();
+      } catch (e) { toast(e.message); }
+    }
+    return (
+      <div className="threadchoose">
+        <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
+        <label className="fl" htmlFor={`vn-${p.id}`}>Name</label>
+        <input id={`vn-${p.id}`} type="text" className="field" value={choosing.name} onChange={(e) => set({ name: e.target.value })} />
+        <label className="fl" htmlFor={`vd-${p.id}`}>What it means here</label>
+        <textarea id={`vd-${p.id}`} rows={3} value={choosing.description} onChange={(e) => set({ description: e.target.value })} />
+        <label className="fl" htmlFor={`vm-${p.id}`}>A comment, optional</label>
+        <textarea id={`vm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {draft && <label className="checkline"><input type="checkbox" checked={!!choosing.keep} onChange={(e) => set({ keep: e.target.checked })} /><span>Keep as draft</span></label>}
+        <p className="meta">{!isNew ? 'This applies at once. The old wording stays in the history.'
+          : ctx.org.has_example_content ? 'This adds a new value at once.' : 'This adds a new value at once, as a draft. This one stays as it is.'}</p>
+        <div className="btnrow">
+          <button className="btn small" onClick={go}>Adopt it</button>
+          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
   function adoptForm(p) {
     const set = (patch) => setChoosing({ ...choosing, ...patch });
     const isNew = p.type === 'new_behavior';
@@ -289,7 +335,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         {p.user_id !== ctx.userId && (
           <label className="checkoption"><input type="checkbox" checked={choosing.award} onChange={(e) => set({ award: e.target.checked })} /><span>Give {p.name ?? 'them'} the Proposal Adopted award</span></label>
         )}
-        <p className="meta">{isNew ? 'This makes a draft behavior under the same values.' : 'This makes a draft change to this behavior.'} Nobody sees it until you publish it.</p>
+        <p className="meta">{isNew ? 'This makes a new behavior under the same values, not published yet.' : 'This makes a change to this behavior, not published yet.'} Nobody sees it until you publish it.</p>
         <p className="meta">{isNew
           ? `Once it's published, ${p.name ?? 'they'} is Fully Fluent on it: an adopted proposal counts like a story.`
           : `${p.name ?? 'They'} becomes Fully Fluent on ${bnum != null ? String(bnum).padStart(2, '0') : 'it'}: an adopted proposal counts like a story.`}</p>
@@ -335,8 +381,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
       {canPropose && (composing ? (
         <div className="threadcompose proposecompose">
           {composing === 'new_behavior' && <label className="fl">Propose a new {ctx.term?.one ?? 'behavior'}</label>}
+          {composing === 'new_value' && <label className="fl">Propose a new value</label>}
           <textarea ref={pbox} rows={1} value={ptext} onChange={(e) => setPtext(e.target.value)} aria-label="Your proposal"
-            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
+            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isV ? (composing === 'new_value' ? 'Name it on the first line, then say what it means' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) propose(); if (e.key === 'Escape') setComposing(null); }} />
           <div className="threadtools">
             <span className="meta">People can support it or raise a concern. Everyone following hears.</span>

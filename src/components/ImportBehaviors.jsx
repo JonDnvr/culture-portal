@@ -221,7 +221,7 @@ export default function ImportBehaviors({ ctx, onClose }) {
       )}
       {list && (
         <>
-          <p className="meta">Nothing is saved until you press Save. {term.Many} are saved as drafts only admins see; you publish each one from Name.</p>
+          <p className="meta">Nothing is saved until you press Save. {term.Many} are saved unpublished, for admins only; you publish each one from Name.</p>
           {cut && <p className="formwarn" role="status">There was more than Miles could write at once, so the end may be missing. Save these, then try the rest of the document.</p>}
           {list.map((s) => <Suggestion key={s.key} s={s} ctx={ctx} set={(p) => set(s.key, p)} />)}
         </>

@@ -17,6 +17,8 @@ import { plainText } from '../lib/format.js';
 import { fmtDay } from '../lib/dates.js';
 import { clickOpen } from '../components/ListSocial.jsx';
 import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
+import { isDraftText } from '../lib/drafts.js';
+import { makeFinal } from '../lib/api.js';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -71,6 +73,11 @@ export default function Behavior({ ctx, id }) {
     catch (e) { toast(e.message); }
   }
 
+  async function finish() {
+    try { await makeFinal('behavior', b.id); toast(`This ${term.one} is final now.`); await reload(); }
+    catch (e) { toast(e.message); }
+  }
+
   // Archive takes it off Name and its lists; its stories, recognition and history stay (R10.10).
   async function archive() {
     if (!(await confirmAction({ title: `Archive ${pad(b.number)}. ${b.title}?`, body: 'It leaves Name and the lists. Its stories, recognition and history stay, and Name\'s Archived list can restore it.', action: 'Archive' }))) return;
@@ -89,12 +96,13 @@ export default function Behavior({ ctx, id }) {
       <BehaviorThread ctx={ctx} b={b} head={(ask) => <>
       <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={term.One}
         title={<><BNum n={b.number} /> {b.title}</>}
-        pills={b.is_example && <Tag type="warn">Example, edit it to make it yours</Tag>}
+        pills={b.is_example && <Tag type="warn">{org.has_example_content ? 'Example, edit it to make it yours' : 'Draft, edit it to make it final'}</Tag>}
         actions={<>
           {ask}
           {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/behavior/${b.id}`) },
+            canEdit && isDraftText(org, b) && { label: 'Make final', onClick: finish },
             canEdit && { label: 'Archive', onClick: archive },
             canEdit && { label: 'Delete', danger: true, onClick: drop }
           ]} />
@@ -264,7 +272,7 @@ export default function Behavior({ ctx, id }) {
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} behaviorIds={modal.behaviorIds ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (
         <BehaviorForm behavior={b} values={values} categories={categories} toast={toast} wide term={term}
-          title={`Edit ${term.one}`}
+          title={`Edit ${term.one}`} keepable={isDraftText(org, b)}
           onClose={() => setModal(null)}
           onSave={async (fields) => { await updateBehavior(b.id, fields); toast(`${term.One} updated.`); setModal(null); reload(); }} />
       )}
@@ -373,8 +381,18 @@ function List({ title, items }) {
   );
 }
 
+/** Shown when editing a Draft. Unticked, saving new wording makes it final. */
+export function KeepDraft({ checked, onChange }) {
+  return (
+    <label className="checkline" style={{ marginTop: 12 }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>Keep as draft</span>
+    </label>
+  );
+}
+
 /** One form for creating and editing a behavior; lists are one item per line. */
-export function BehaviorForm({ behavior, values, categories, onSave, onClose, toast, wide, term = DEFAULT_TERM, title = `Edit ${term.one}` }) {
+export function BehaviorForm({ behavior, values, categories, onSave, onClose, toast, wide, term = DEFAULT_TERM, title = `Edit ${term.one}`, keepable = false }) {
   const [f, setF] = useState({
     number: behavior?.number ?? '',
     title: behavior?.title ?? '',
@@ -390,6 +408,9 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
     valueIds: (behavior?.values ?? []).map((v) => v.id)
   });
   const [busy, setBusy] = useState(false);
+  const [keepDraft, setKeepDraft] = useState(false);
+  // Only the title and description make a draft final.
+  const reworded = !!behavior && (f.title.trim() !== behavior.title || f.description.trim() !== behavior.description);
 
   const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
   const toggleCat = (name) => setF({
@@ -416,7 +437,8 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
         questions: lines(f.questions),
         failure_state: f.failure_state.trim(),
         hard_rule: f.hard_rule.trim(),
-        valueIds: f.valueIds
+        valueIds: f.valueIds,
+        ...(keepable && keepDraft ? { keepDraft: true } : {})
       });
     } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
@@ -460,6 +482,7 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
       <textarea rows={2} value={f.failure_state} onChange={(e) => setF({ ...f, failure_state: e.target.value })} />
       <label className="fl">The rule that makes it real</label>
       <textarea rows={2} value={f.hard_rule} onChange={(e) => setF({ ...f, hard_rule: e.target.value })} />
+      {keepable && reworded && <KeepDraft checked={keepDraft} onChange={setKeepDraft} />}
     </Modal>
   );
 }

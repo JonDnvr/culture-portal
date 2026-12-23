@@ -13,7 +13,7 @@ export const themeAsItem = (t) => ({ id: t.id, kind: 'theme', title: t.title, bo
 export const practiceAsItem = (kind, r) => ({ id: r.id, kind, title: r.title ?? r.name, body: '', owner_id: null, state: r.archived ? 'done' : 'open' });
 const isPractice = (item) => PRACTICE_KINDS.includes(item?.kind);
 const PRACTICE_LIST = {
-  behavior: (ctx) => ctx.behaviors, ritual: (ctx) => ctx.allRituals ?? ctx.rituals, system: (ctx) => ctx.allSystems ?? ctx.systems, rhythm: (ctx) => ctx.rhythms
+  behavior: (ctx) => ctx.behaviors, ritual: (ctx) => ctx.allRituals ?? ctx.rituals, system: (ctx) => ctx.allSystems ?? ctx.systems, rhythm: (ctx) => ctx.rhythms, value: (ctx) => ctx.values
 };
 
 /** What a run is about, in an item's shape; null when it isn't about one. */
@@ -70,7 +70,8 @@ const ASK_HINT = {
   behavior: 'For example: is the wording clear, and does it match how we work?',
   ritual: 'For example: what should we change about how this runs?',
   system: 'For example: what should we drop from this agenda?',
-  rhythm: 'For example: should we still meet every week?'
+  rhythm: 'For example: should we still meet every week?',
+  value: 'For example: does this say what we mean by it?'
 };
 
 /**
@@ -81,7 +82,8 @@ const ASK_HINT = {
 export function AskForm({ ctx, rec, onCancel, onDone }) {
   const toast = useToast();
   const item = aboutOfRun(ctx, { about_kind: rec.kind, about_id: rec.id }) ?? practiceAsItem(rec.kind, rec);
-  const practice = isPractice(item);
+  // A value takes changes too, and nobody owns it.
+  const practice = isPractice(item) || item.kind === 'value';
   const [note, setNote] = useState('');
   const [all, setAll] = useState(false);
   const [ids, setIds] = useState([]);
@@ -94,7 +96,8 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
   const add = (u) => setIds((xs) => (xs.includes(u) || !allowed(u) ? xs : [...xs, u]));
   const everyone = everyoneOn(ctx, item).map((p) => p.user_id).filter((u) => u !== item.owner_id && u !== ctx.userId);
   const asked = all ? everyone : ids.filter((u) => u !== item.owner_id);
-  const after = !practice ? (item.kind === 'issue' ? `The ${labels.issue.one.toLowerCase()} then closes with a ${labels.decision.one.toLowerCase()}.` : 'An action item follows, to take it on.')
+  const after = item.kind === 'value' ? 'A change applies as soon as someone adopts it.'
+    : !practice ? (item.kind === 'issue' ? `The ${labels.issue.one.toLowerCase()} then closes with a ${labels.decision.one.toLowerCase()}.` : 'An action item follows, to take it on.')
     : item.kind === 'behavior' || item.kind === 'ritual' ? 'The change waits until someone publishes it.' : 'The change waits until someone makes it with Edit.';
 
   // The prompts and who to ask come back separately, so each shows as soon as it's ready.

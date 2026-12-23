@@ -209,6 +209,9 @@ export const updateValue = (...a) => impl.updateValue(...a);
 export const deleteValue = (...a) => impl.deleteValue(...a);
 export const createBehavior = (...a) => impl.createBehavior(...a);
 export const updateBehavior = (...a) => impl.updateBehavior(...a);
+export const finishDrafts = (...a) => impl.finishDrafts(...a);
+export const makeFinal = (...a) => impl.makeFinal(...a);
+export const adoptValueProposal = (...a) => impl.adoptValueProposal(...a);
 export const listArchivedBehaviors = (...a) => impl.listArchivedBehaviors(...a);
 export const deleteBehavior = (...a) => impl.deleteBehavior(...a);
 

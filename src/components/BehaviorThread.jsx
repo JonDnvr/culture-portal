@@ -8,6 +8,7 @@ import Section from './Section.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, finishPracticeChange, deleteBehavior, updateBehavior } from '../lib/api.js';
 import { FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { fmtDay } from '../lib/dates.js';
+import { isDraftText } from '../lib/drafts.js';
 const BehaviorForm = lazy(() => import('../views/Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
 
 /**
@@ -19,10 +20,12 @@ const BehaviorForm = lazy(() => import('../views/Behavior.jsx').then((m) => ({ d
 /** Adopted changes waiting to be published (admins only). */
 export function ChangesWaiting({ ctx, rec, reload }) {
   const toast = useToast();
+  const [keep, setKeep] = useState(false);
   const list = rec?.changes ?? [];
   if (!list.length) return null;
+  const draft = isDraftText(ctx.org, (ctx.behaviors ?? []).find((b) => b.id === rec.id));
   async function go(c, discard) {
-    try { await publishBehaviorChange(c.id, discard); toast(discard ? 'Change dropped.' : 'Published. The old wording stays in the history.'); await ctx.reload?.(); reload(); } catch (e) { toast(e.message); }
+    try { await publishBehaviorChange(c.id, discard, draft && keep ? rec.id : null); toast(discard ? 'Change dropped.' : 'Published. The old wording stays in the history.'); await ctx.reload?.(); reload(); } catch (e) { toast(e.message); }
   }
   return (
     <>
@@ -32,6 +35,7 @@ export function ChangesWaiting({ ctx, rec, reload }) {
           {c.fields ? <ImportedFields ctx={ctx} f={c.fields} /> : <><p><b>{c.title}</b></p><p>{c.description}</p></>}
           {c.source && <p className="impsource">“{c.source}”</p>}
           <p className="meta">{c.fields ? `From a document or your own AI, added by ${c.name ?? 'someone'} ${fmtDay(c.at)}` : `Proposed by ${c.name ?? 'someone'} · adopted ${fmtDay(c.at)}`}. Nobody sees it until you publish.</p>
+          {draft && (!c.fields || c.fields.title || c.fields.description) && <label className="checkline"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Keep as draft</span></label>}
           <div className="btnrow">
             <button className="btn small" onClick={() => go(c, false)}>Publish the change</button>
             <button className="btn ghost small" onClick={() => go(c, true)}>Drop it</button>
@@ -115,22 +119,22 @@ export function DraftBehavior({ ctx, b }) {
     try { await publishBehavior(b.id); toast(`Published. Everyone sees this ${term.one} now.`); await reload(); } catch (e) { toast(e.message); }
   }
   async function discard() {
-    if (!(await confirmAction({ title: `Discard this draft ${term.one}?`, body: b.proposal_id ? 'Nothing is lost from the proposal it came from.' : 'The document it came from is not kept here, so you would start again.', action: 'Discard' }))) return;
-    try { await deleteBehavior(b.id); toast('Draft discarded.'); await reload(); goto('clarity'); } catch (e) { toast(e.message); }
+    if (!(await confirmAction({ title: `Discard this unpublished ${term.one}?`, body: b.proposal_id ? 'Nothing is lost from the proposal it came from.' : 'The document it came from is not kept here, so you would start again.', action: 'Discard' }))) return;
+    try { await deleteBehavior(b.id); toast('Discarded.'); await reload(); goto('clarity'); } catch (e) { toast(e.message); }
   }
   const [editing, setEditing] = useState(false);
   return (
     <>
       {editing && (
         <Suspense fallback={null}>
-          <BehaviorForm behavior={b} title={`Edit draft ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
+          <BehaviorForm behavior={b} title={`Edit unpublished ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
             onClose={() => setEditing(false)}
-            onSave={async (fields) => { await updateBehavior(b.id, fields); toast('Draft saved.'); setEditing(false); await reload(); }} />
+            onSave={async (fields) => { await updateBehavior(b.id, fields); toast('Saved. Not published yet.'); setEditing(false); await reload(); }} />
         </Suspense>
       )}
-      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`${term.One}, draft`}
+      <ItemHead back={() => goto('clarity')} backLabel="Back to Name" marker={`${term.One}, not published yet`}
         title={<><BNum n={b.number} /> {b.title}</>}
-        pills={<Tag type="warn">{b.proposal_id ? 'Draft, from a proposal' : 'Draft'}</Tag>}
+        pills={<Tag type="warn">{b.proposal_id ? 'Not published yet, from a proposal' : 'Not published yet'}</Tag>}
         actions={ctx.canEdit && <>
           <button className="btn small" onClick={publish}>Publish</button>
           <button className="btn ghost small" onClick={() => setEditing(true)}>Edit</button>
@@ -139,7 +143,7 @@ export function DraftBehavior({ ctx, b }) {
       <p className="lede">{b.description}</p>
       <ImportedFields ctx={ctx} f={{ ...b, title: null, description: null, value_ids: (b.values ?? []).map((v) => v.id), categories: ctx.showCats ? b.categories : null }} />
       {b.draft_source && <p className="impsource">“{b.draft_source}”</p>}
-      <p className="meta">{b.proposal_id ? 'Adopted from a proposal.' : 'Added as a draft.'} Only admins see it until it is published.</p>
+      <p className="meta">{b.proposal_id ? 'Adopted from a proposal.' : 'Added from a document or your own AI.'} Only admins see it until it is published.</p>
       <BehaviorThread ctx={ctx} b={b} />
     </>
   );
