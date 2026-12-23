@@ -4,8 +4,19 @@ import { auth } from './core.js';
 
 const kind = new URLSearchParams(window.location.search).get('check');
 const root = document.getElementById('hlg-pact-root');
+
+/** Someone who followed an old website link, and isn't signed in, hears where their saved work went. */
+function movedNote() {
+  if (new URLSearchParams(window.location.search).get('from') !== 'site' || auth.current()) return;
+  const p = document.createElement('p');
+  p.className = 'hlg-moved';
+  p.textContent = 'Our surveys moved here. Saved results from the website are kept by email address: create a free account with the same email and choose a password once. If you already have an account, use “Forgot password” once.';
+  root.before(p);
+  // Each screen scrolls to the top of the app, so leave room for this above it.
+  root.style.scrollMarginTop = `${p.offsetHeight + 32}px`;
+}
 const page = ['inspire', 'maturity'].includes(kind)
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })
   : import('./team.js').then((m) => () => m.start(root));
-Promise.all([page, auth.start()]).then(([start]) => start())
+Promise.all([page, auth.start()]).then(([start]) => { movedNote(); return start(); })
   .catch(() => { root.innerHTML = '<p class="hlg-wait">This page didn’t load. Check your connection, then refresh.</p>'; });

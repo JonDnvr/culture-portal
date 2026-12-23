@@ -18,6 +18,8 @@ const listeners = [];
 async function load(session) {
   const u = session?.user;
   if (!u) return null;
+  // Website results waiting for this address are handed over before anything lists them.
+  try { await supabase.rpc('claim_site_results'); } catch { /* the next visit tries again */ }
   let org = null; let name = u.user_metadata?.display_name || '';
   try {
     const { data } = await supabase.from('memberships').select('role, display_name, organizations(id, name)').eq('user_id', u.id).maybeSingle();
