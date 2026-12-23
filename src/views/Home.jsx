@@ -301,7 +301,12 @@ function WaitingStack({ ctx }) {
       close: () => close(`thank:item:${x.id}`, { thank: w.thank.filter((y) => y.id !== x.id) }) })),
     w.pattern && { key: 'p', soft: true, text: w.pattern.kind === 'rock' ? <><b>{w.pattern.title}</b> has been at risk {w.pattern.n} weeks running. Worth raising?</> : <>The date on <b>{w.pattern.title}</b> has moved {w.pattern.n} times. Worth raising?</>,
       label: `Raise ${aAn(labels.issue.one.toLowerCase())}`, go: () => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', parent_id: w.pattern.id } }),
-      close: () => close(`pattern:${w.pattern.id}`, { pattern: null }) }
+      close: () => close(`pattern:${w.pattern.id}`, { pattern: null }) },
+    ...(w.more ?? []).map((x) => ({ key: x.key, soft: true,
+      text: x.kind === 'issue' ? <><b>{x.title}</b> has come up in {x.n} sessions and is still open.</> : <><b>{x.title}</b> hasn't been practiced in {x.n} weeks.</>,
+      label: x.kind === 'issue' ? 'Open it' : 'See how to practice it',
+      go: () => (x.kind === 'issue' ? open(x.id) : ctx.openBehavior(x.id)),
+      close: () => close(x.key, { more: w.more.filter((y) => y.key !== x.key) }) }))
   ].filter(Boolean);
   if (!rows.length) return null;
   return (

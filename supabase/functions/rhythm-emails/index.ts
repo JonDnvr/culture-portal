@@ -1284,7 +1284,7 @@ async function answeredConcerns(item: Row, since: string) {
 function weekMail(org: Row, p: Row, w: Row, addr: string | null) {
   const n = (k: string) => (w[k] ?? []).length;
   const waiting = n('weigh') + n('choose') + n('check');
-  if (!waiting && !n('due') && !n('thank') && !w.pattern) return null;
+  if (!waiting && !n('due') && !n('thank') && !w.pattern && !n('more')) return null;
   const word = (k: string) => kindWord(org, k).toLowerCase();
   const day = (d: string) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   const row = (text: string, label: string, open: string) => `<li style="margin:0 0 10px">${text}<br><a href="${esc(link(open))}" style="font-family:Arial,sans-serif;font-size:13px;color:#3F5951">${esc(label)}</a></li>`;
@@ -1299,9 +1299,12 @@ function weekMail(org: Row, p: Row, w: Row, addr: string | null) {
     part(late ? `Due by Sunday, ${late} overdue` : 'Due by Sunday', (w.due ?? []).slice(0, 8).map((x: Row) => row(`<b>${esc(x.title)}</b>, ${esc(word(x.kind))}, ${x.late ? '<span style="color:#8E3B2F">was due' : '<span>due'} ${esc(day(x.due))}</span>`, 'Open it', `item:${x.id}`))),
     n('due') > 8 ? `<p>And ${n('due') - 8} more. ${button('Open your list', link('mine'))}</p>` : '',
     part('Someone to thank', (w.thank ?? []).map((x: Row) => row(x.kind === 'issue' ? `<b>${esc(x.name)}</b> solved the ${esc(word('issue'))} you raised, ${esc(x.title)}` : `<b>${esc(x.name)}</b> finished what you asked for, ${esc(x.title)}`, 'Recognize them', `thank:${x.id}:${x.who}`))),
-    w.pattern ? part('A pattern worth raising', [row(w.pattern.kind === 'rock' ? `<b>${esc(w.pattern.title)}</b> has been at risk ${w.pattern.n} weeks running` : `The date on <b>${esc(w.pattern.title)}</b> has moved ${w.pattern.n} times`, `Raise it as ${/^[aeiou]/i.test(word('issue')) ? 'an' : 'a'} ${word('issue')}`, `raise:${w.pattern.id}`)]) : ''
+    w.pattern ? part('A pattern worth raising', [row(w.pattern.kind === 'rock' ? `<b>${esc(w.pattern.title)}</b> has been at risk ${w.pattern.n} weeks running` : `The date on <b>${esc(w.pattern.title)}</b> has moved ${w.pattern.n} times`, `Raise it as ${/^[aeiou]/i.test(word('issue')) ? 'an' : 'a'} ${word('issue')}`, `raise:${w.pattern.id}`)]) : '',
+    part('Also worth a look', (w.more ?? []).map((x: Row) => (x.kind === 'issue'
+      ? row(`<b>${esc(x.title)}</b> has come up in ${x.n} sessions and is still open`, 'Open it', `item:${x.id}`)
+      : row(`<b>${esc(x.title)}</b> hasn't been practiced in ${x.n} weeks`, 'See how to practice it', `behavior:${x.id}`))))
   ].join('');
-  const bits = [waiting ? `${waiting} waiting` : '', n('due') ? `${n('due')} due` : '', n('thank') ? `${n('thank')} ${n('thank') === 1 ? 'person' : 'people'} to thank` : '', !waiting && !n('due') && !n('thank') ? 'a pattern worth raising' : ''].filter(Boolean);
+  const bits = [waiting ? `${waiting} waiting` : '', n('due') ? `${n('due')} due` : '', n('thank') ? `${n('thank')} ${n('thank') === 1 ? 'person' : 'people'} to thank` : '', !waiting && !n('due') && !n('thank') ? 'a pattern worth a look' : ''].filter(Boolean);
   const box = addr ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words. Say what's done or moved, or who you want to thank and what for. Miles saves the changes to your items and drafts the thank-you for you to post. You get an email back listing each one, with Undo.</p>` : '';
   const m = itemMail(org, p, 'Your week', `Your week: ${bits.join(', ')}`, html + box, addr, 'My week is on in your email preferences');
   m.html = m.html.replace('turns these emails off.', 'turns this Monday email off.');

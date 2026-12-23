@@ -2137,6 +2137,22 @@ td .rowlink + .pickit{margin-left:8px}
 .fold .fold{margin-top:14px}
 .fold .stepbox{margin-top:0}
 .foldtools{display:flex;justify-content:flex-end;margin-bottom:8px}
+.fold.lasttime{margin:0 0 16px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.fold.lasttime .foldhead{border:0;margin:0;padding:0}
+.fold.lasttime .plainlist{margin:6px 0 2px;font-size:14.5px}
+.fold.lasttime li{margin:5px 0}
+.checkup{width:100%;border-collapse:collapse;font-size:14.5px}
+.checkup th{font-family:"Archivo";font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:4px 8px 4px 0}
+.checkup td{border-top:1px solid var(--line);padding:7px 8px 7px 0;vertical-align:top;overflow-wrap:anywhere}
+.checkup .over{font-weight:700;border-bottom:2px solid var(--accent)}
+@media (max-width:600px){
+  .checkup,.checkup tbody,.checkup tr{display:block;width:100%;min-width:0}
+  .checkup thead{display:none}
+  .checkup tr{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:2px 16px}
+  .checkup td{display:block;border:0;padding:0;white-space:normal}
+  .checkup td:first-child{flex:0 0 100%;font-weight:600}
+  .checkup td[data-h]::before{content:attr(data-h) ' ';font-family:"Archivo";font-size:11px;text-transform:uppercase;color:var(--muted)}
+}
 .rail .railsearch{flex:0 0 auto}
 .rail.min .railsearch{justify-content:center;padding:8px 0}
 

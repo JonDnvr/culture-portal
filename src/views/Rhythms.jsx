@@ -1,4 +1,5 @@
 import Section from '../components/Section.jsx';
+import Checkup from '../components/Checkup.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails,
@@ -378,6 +379,10 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           ))}
         </div>
       ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet. Run, at the top, starts the first.'}</div>)}
+      </Section>
+
+      <Section k="rhythm.checkup" title="Check-up">
+        <Checkup ctx={ctx} sessions={sessions} agenda={agenda} />
       </Section>
 
       <Section k="rhythm.attendance" title="Attendance">

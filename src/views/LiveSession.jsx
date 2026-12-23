@@ -6,6 +6,7 @@ import { CaptureBar, fmtClock } from './Cadence.jsx';
 import { agendaOf, isOneToOne } from '../lib/agenda.js';
 import { SessionRun } from '../lib/sessionRun.js';
 import { saveItem } from '../lib/execute.js';
+import Section from '../components/Section.jsx';
 import { labelsFor, isOpen, personName } from '../components/items.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
@@ -569,6 +570,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
         <main className="livemain">
           {/* On a phone the block sits in the bottom half; drag this bar to give it more or less room. */}
           <div className="mainhandle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the block" onPointerDown={startDrag} />
+          {!ended && <FromLastTime ctx={ctx} it={it} />}
           {ended ? <p className="meta">The session has ended. Opening the recap…</p> : block ? (
             <>
               <div className="liveblockhead">
@@ -727,27 +729,37 @@ function PartsCovered({ ctx, blocks, past }) {
   );
 }
 
+/** What the last session raised, above the agenda's first block. */
+function FromLastTime({ ctx, it }) {
+  const last = earlierSessions(ctx, it)[0];
+  if (!last) return null;
+  const labels = labelsFor(ctx.org);
+  const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice' && !i.archived);
+  if (!raised.length) return null;
+  const open = raised.filter((i) => i.kind !== 'decision' && isOpen(i)).length;
+  return (
+    <Section k="live.last" level={4} className="lasttime" title={`From last time, ${fmtDay(last.held_at)} (${raised.length}${open ? `, ${open} still open` : ''})`}>
+      <ul className="plainlist">
+        {raised.map((i) => (
+          <li key={i.id}>
+            <span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title}
+            <span className="meta">{i.owner_id ? ` · ${personName(ctx, i.owner_id)}` : ''}{i.kind !== 'decision' ? (isOpen(i) ? ' · still open' : ' · done') : ''}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function LastSession({ ctx, it }) {
   const [notes, setNotes] = useState(false);
   const last = earlierSessions(ctx, it)[0];
   // An older session comes without its notes; ask for them.
   useEffect(() => { if (last?.slim) ctx.ensure?.('history').catch(() => {}); }, [last?.slim]);
-  if (!last) return null;
-  const labels = labelsFor(ctx.org);
-  const raised = (ctx.items ?? []).filter((i) => i.source_iteration_id === last.id && i.kind !== 'notice');
+  if (!last?.notes) return null;
   return (
     <div className="lastsession">
       <div className="partlabel" style={{ marginTop: 16 }}>Last session · {fmtDay(last.held_at)}</div>
-      {raised.length ? (
-        <ul className="plainlist">
-          {raised.map((i) => (
-            <li key={i.id}>
-              <span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title}
-              <span className="meta">{i.owner_id ? ` · ${personName(ctx, i.owner_id)}` : ''}{i.kind !== 'decision' ? (isOpen(i) ? ' · still open' : ' · done') : ''}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="meta">Nothing was raised in it.</p>}
       {last.notes && (
         <>
           <button type="button" className="xlink" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? 'Hide its notes ▴' : 'Its notes ▾'}</button>
