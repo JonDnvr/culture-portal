@@ -87,8 +87,8 @@ export function BehaviorThread({ ctx, b, head = null, intro = null, top = null, 
     <>
     {head?.(<AskButton ctx={ctx} rec={rec} reload={reload} />)}
     <div className="recordshell">
-      <Proposals ctx={ctx} rec={rec} reload={reload} />
       {intro}
+      <Proposals ctx={ctx} rec={rec} reload={reload} />
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} canLead={ctx.canLead} />
       <div className="threadcols">
         <div className="threadmain">

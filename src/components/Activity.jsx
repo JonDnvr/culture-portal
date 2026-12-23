@@ -85,7 +85,7 @@ function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
-export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead = false }) {
+export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead = false, run = null }) {
   const cfg = socialFor(rec.kind, sub);
   const on = (a) => cfg.actions.includes(a);
   const toast = useToast();
@@ -136,6 +136,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
         {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
         {on('practice') && <RunMenu look="act" label="Practice It" icon={<Icon name="play" />} {...practiceWays(rec.id, canLead)} />}
+        {on('run') && run && <RunMenu look="act" label="Run" icon={<Icon name="play" />} {...run} />}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
         {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="star" />Recognize</button>}
         {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id, rec.kind)}><Icon name="flag" />Raise an issue</button>}

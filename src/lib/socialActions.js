@@ -4,6 +4,8 @@
  * pages. Each opens the app's own form through an event, so any screen can
  * offer it without loading the form.
  */
+import { agendaOf } from './agenda.js';
+
 const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
 export const tellStory = (behaviorId, from = null, body = '') => fire('cp-post', { kind: 'story', seed: { behaviorId, from, body } });
@@ -15,6 +17,15 @@ export const practiceWays = (behaviorId, canLead) => ({
   here: () => practiceIt(behaviorId, 'here'),
   async: canLead ? () => practiceIt(behaviorId, 'async') : null
 });
+/** The ways this person can run a ritual, system or rhythm, for RunMenu; none when there is nothing to run. */
+export function runWays(ctx, kind, id) {
+  const x = ({ ritual: ctx.allRituals ?? ctx.rituals, system: ctx.allSystems ?? ctx.systems, rhythm: ctx.rhythms }[kind] ?? []).find((y) => y.id === id);
+  const sys = kind === 'system' ? id : kind === 'rhythm' ? x?.system_category_id : null;
+  if (!x || x.archived || (kind === 'rhythm' && !ctx.canLead)) return {};
+  if (kind !== 'ritual' && !agendaOf(ctx, sys).some((s) => s.part === 'meeting')) return {};
+  const go = (way) => () => fire('cp-run', { kind, id, way });
+  return { live: ctx.canLead ? go('live') : null, here: go('here'), async: ctx.canLead ? go('async') : null };
+}
 export const recognizeFor = (behaviorId) => fire('cp-recognize', { seed: { behaviorId } });
 // An issue raised from a session, a measure or a rock starts linked to it.
 export const raiseIssue = (id, kind = 'iteration') => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', ...(kind === 'measure' ? { measure_id: id } : kind === 'item' ? { parent_id: id } : { source_iteration_id: id }) } });

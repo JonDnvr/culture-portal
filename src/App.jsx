@@ -78,6 +78,7 @@ const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) =>
 const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.DoneDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
+const ImportBehaviors = lazy(() => import('./components/ImportBehaviors.jsx'));
 const AsyncStart = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
@@ -133,11 +134,27 @@ function ShareHost({ ctx }) {
       try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
     };
     window.addEventListener('cp-practice', practice);
+    // Run a ritual, system or rhythm from its play icon, the way you pick; a rhythm's run counts for its next date.
+    const run = async (e) => {
+      const c = ctxRef.current;
+      const { kind, id, way } = e.detail;
+      const rhythm = kind === 'rhythm' ? (c.rhythms ?? []).find((r) => r.id === id) : null;
+      const { nextOccurrence } = await import('./lib/rhythm.js');
+      const what = { ritual: kind === 'ritual' ? (c.allRituals ?? c.rituals).find((r) => r.id === id) : null, rhythm,
+        system: kind === 'ritual' ? null : (c.allSystems ?? c.systems).find((s) => s.id === (rhythm?.system_category_id ?? id)),
+        date: rhythm ? nextOccurrence(rhythm, undefined, c.activity?.iterations ?? []) ?? null : null };
+      if (!what.ritual && !what.system) return;
+      if (way === 'async') { setOpen({ kind: 'async-start', ...what }); return; }
+      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
+    };
+    window.addEventListener('cp-run', run);
+    const source = () => setOpen({ kind: 'source' });
+    window.addEventListener('cp-source', source);
     const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
     const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-run', run); window.removeEventListener('cp-source', source); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   const answer = (ok) => { setAsk(null); ask.resolve?.(ok); };
   return (
@@ -171,7 +188,8 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
-  if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} ritual={open.ritual} behaviorIds={open.behaviorIds} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'source') return <Suspense fallback={null}><ImportBehaviors ctx={ctx} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} system={open.system ?? null} ritual={open.ritual} rhythm={open.rhythm ?? null} date={open.date ?? null} behaviorIds={open.behaviorIds ?? null} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }

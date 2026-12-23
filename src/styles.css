@@ -976,7 +976,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .mileshead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:14px 16px 12px;border-bottom:1px solid var(--line)}
 .milestitle{font-family:"Archivo";font-weight:700;font-size:16px}
 .milessub{font-family:"Archivo";font-size:12px;color:var(--muted)}
-.milestools{display:flex;gap:4px}
+.milestools{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .btn.small{padding:4px 9px;font-size:12.5px}
 .milespast{border-bottom:1px solid var(--line);max-height:40vh;overflow-y:auto;padding:6px}
 .milespast .mi{display:flex;justify-content:space-between;gap:10px}
@@ -1843,10 +1843,11 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .rv-expanded tr:has(.rowmore){position:relative}
 .rv-expanded tr:has(.rowmore)>td{padding-bottom:calc(var(--rm-lines,2) * 19px + 10px)}
 .rv-expanded td .rowmore{position:absolute;left:10px;right:10px;bottom:6px;padding:0}
-/* Name cards: compact keeps the title, badge and practice chips only; the quick actions show when you point at the card. */
-.rv-compact .fcard .fcardsocial,.rv-compact .fcard>.tagrow{display:none}
-.rv-compact .fcard:hover .fcardsocial,.rv-compact .fcard:focus-within .fcardsocial{display:flex}
-@media (hover:none){.rv-compact .fcard .fcardsocial{display:flex}}
+/* Name cards: compact keeps the title, badge and practice chips only; pointing at one shows it as if expanded, as Practice cards do. */
+.rv-compact .fcard>.fcardsocial,.rv-compact .fcard>.tagrow{max-height:0;min-height:0;margin-top:0;margin-bottom:0;overflow:hidden;visibility:hidden}
+.rv-compact .fcard:hover>.fcardsocial,.rv-compact .fcard:focus-within>.fcardsocial,.rv-compact .fcard:hover>.tagrow,.rv-compact .fcard:focus-within>.tagrow{max-height:600px;margin-top:8px;overflow:visible;visibility:visible;transition:max-height 0s .25s,margin 0s .25s,visibility 0s .25s}
+.rv-compact .fcard:hover .rowcounts,.rv-compact .fcard:focus-within .rowcounts{display:inline-flex}
+@media (hover:none){.rv-compact .fcard>.fcardsocial{max-height:none;margin-top:8px;overflow:visible;visibility:visible}}
 /* Desktop: the side boxes stay at the side, with room for them. */
 @media (min-width:900px){
   .threadcols{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex-wrap:nowrap}
@@ -1972,7 +1973,8 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .threadroundq p{margin:0 0 6px}
 .recrow .t{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* It sits right under the title: keep the title in view when it is scrolled to. */
-.shellpart.threadprops{margin-bottom:16px;scroll-margin-top:170px}
+.shellpart.threadprops{margin:14px 0 16px;scroll-margin-top:170px}
+.threadprops>.capadd{margin:0 14px 14px}
 /* Your commitments: the icons keep their place while hidden, so pointing at or tapping a row never moves its buttons. */
 .itemrow.actrow{display:block}
 .actmain{min-width:0}

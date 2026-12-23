@@ -80,10 +80,10 @@ function missing(s, ctx) {
   return !s.on ? 'Choose the ritual or system it was.' : !s.date ? 'Needs a date.' : !s.notes.trim() ? 'Needs notes.' : null;
 }
 
-export default function ImportBehaviors({ ctx, how: first = 'document', onClose }) {
+export default function ImportBehaviors({ ctx, onClose }) {
   const toast = useToast();
   const { term, org } = ctx;
-  const [how, setHow] = useState(first);
+  const [how, setHow] = useState('document');
   const [want, setWant] = useState(['new', 'update']);
   const [file, setFile] = useState(null);
   const [text, setText] = useState('');
@@ -175,13 +175,16 @@ export default function ImportBehaviors({ ctx, how: first = 'document', onClose 
 
   const ready = how === 'document' ? !!(file || text.trim()) && want.length > 0 : !!answer.trim();
   return (
-    <Modal wide title={list ? 'Review the suggestions' : how === 'document' ? 'Start from a document' : 'Use your own AI'} onClose={leave} asksOnLeave={!list}
+    <Modal wide title={list ? 'Review the suggestions' : 'From your source'} onClose={leave} asksOnLeave={!list}
       footer={list ? <>
         <button type="button" className="btn ghost" disabled={!!busy} onClick={() => { setList(null); setProblem(null); }}>Back</button>
         <button type="button" className="btn" disabled={!!busy || !kept.length || stuck.length > 0} onClick={save}>{busy ? 'Saving…' : `Save ${kept.length}`}</button>
-      </> : how === 'document'
-        ? <button type="button" className="btn" disabled={!!busy || !ready} onClick={read}>{busy ? 'Miles is reading…' : 'Suggest from this'}</button>
-        : <button type="button" className="btn" disabled={!ready} onClick={() => review(answer, null, false)}>Review</button>}>
+      </> : <>
+        <button type="button" className="btn ghost" onClick={leave}>Cancel</button>
+        {how === 'document'
+          ? <button type="button" className="btn" disabled={!!busy || !ready} onClick={read}>{busy ? 'Miles is reading…' : 'Suggest from this'}</button>
+          : <button type="button" className="btn" disabled={!ready} onClick={() => review(answer, null, false)}>Review</button>}
+      </>}>
       {!list && (
         <>
           <div className="chips" role="group" aria-label="How">

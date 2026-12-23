@@ -10,7 +10,6 @@ import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '..
 import { useToast } from '../components/ui.jsx';
 // The add form loads only when an admin opens it.
 const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
-const ImportBehaviors = lazy(() => import('../components/ImportBehaviors.jsx'));
 import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
@@ -64,7 +63,6 @@ export default function Clarity({ ctx }) {
       - ((cnt(a.id)?.comments ?? 0) + (cnt(a.id)?.reactions ?? 0) + (cnt(a.id)?.seen30 ?? 0) + (cnt(a.id)?.proposals ?? 0)) || a.number - b.number);
   const openProps = behaviors.reduce((n, b) => n + (cnt(b.id)?.proposals ?? 0), 0);
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(null);
   const toast = useToast();
   const clear = () => { setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
@@ -82,9 +80,7 @@ export default function Clarity({ ctx }) {
           { label: 'System', value: system, set: setSystem, always: true,
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
-        rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>} addMore={ctx.canEdit && <>
-          <button type="button" className="capadd" onClick={() => setImporting('document')}>From a document</button>
-          <button type="button" className="capadd" onClick={() => setImporting('own')}>With your own AI</button></>}
+        rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}
         shown={list.length} total={behaviors.length} />
       {adding && (
         <Suspense fallback={null}>
@@ -99,8 +95,6 @@ export default function Clarity({ ctx }) {
             }} />
         </Suspense>
       )}
-
-      {importing && <Suspense fallback={null}><ImportBehaviors ctx={ctx} how={importing} onClose={() => setImporting(null)} /></Suspense>}
 
       {openProps > 0 && (
         <div className="goldbanner" role="status">

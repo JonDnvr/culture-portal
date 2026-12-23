@@ -593,7 +593,6 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
         {!editing && f.kind === 'decision' && f.check_result && f.check_result !== 'keep' && f.check_note && (
           <div className="didworkpast"><b>{CHECK_RESULT[f.check_result]} {fmtDay(f.checked_at)}:</b> {f.check_note}</div>
         )}
-        {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
         {!editing && (
           <div className="recorddesc">
             {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
@@ -601,6 +600,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
             {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
           </div>
         )}
+        {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
         {!editing && f.kind === 'issue' && ctx.org?.execute_enabled && (
           <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
             onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />

@@ -4,6 +4,7 @@
  *
  *   counts   reactions, comments, proposals, following, round, seen, issues
  *   actions  react, comment, propose, story, recognize, follow, send,
+ *            practice (a behavior), run (a ritual, system or rhythm),
  *            raise (an issue from a session), revisit (a decision),
  *            done (an action item), tostory (a recognition)
  */
@@ -20,15 +21,16 @@ const ITEM = {
   rock: PLANNED
 };
 const PROPOSABLE = offers(['react', 'comment', 'propose', 'follow', 'send']);
+const RUNNABLE = offers(['react', 'comment', 'propose', 'run', 'follow', 'send']);
 const KINDS = {
   behavior: offers(['react', 'comment', 'propose', 'practice', 'story', 'recognize', 'follow', 'send'], ['seen']),
-  ritual: PROPOSABLE,
+  ritual: RUNNABLE,
   iteration: offers(['react', 'comment', 'raise', 'follow', 'send'], ['issues']),
   recognition: offers(['react', 'comment', 'tostory', 'follow', 'send']),
   measure: PLANNED,
   theme: PLANNED,
-  system: PROPOSABLE,
-  rhythm: PROPOSABLE
+  system: RUNNABLE,
+  rhythm: RUNNABLE
 };
 
 export function socialFor(kind, sub = null) {

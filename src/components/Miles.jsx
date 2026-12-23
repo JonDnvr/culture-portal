@@ -337,7 +337,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     listMilesThreads().then(setThreads).catch(() => {});
     getAiUsage(ctx.org.id).then(setUsage).catch(() => {});
     inputRef.current?.focus();
-    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.scrim')) onClose(); };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, []);
@@ -449,6 +449,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
           {threads.length > 0 && (
             <button className="btn ghost small" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>Past</button>
           )}
+          {ctx.canEdit && <button className="btn ghost small" title="Suggest behaviors from a document, or with your own AI" onClick={() => { if (window.matchMedia('(max-width:540px)').matches) onClose(); window.dispatchEvent(new CustomEvent('cp-source')); }}>From your source</button>}
           {messages.length > 0 && <button className="btn ghost small" onClick={fresh}>New</button>}
           <button className="btn ghost small" onClick={onClose} aria-label={`Close ${name}`}>✕</button>
         </div>

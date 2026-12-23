@@ -11,6 +11,7 @@ import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink }
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
+import { runWays } from '../lib/socialActions.js';
 import { RoundMenu } from './Round.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
@@ -89,11 +90,11 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         </>}
         actions={actions} />
       <div className="shellbody recorddesc">{children}</div>
+      {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
       {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
-          {rec && <><Proposals ctx={ctx} rec={rec} reload={reload} />
-            <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} /></>}
+          {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
         </div>
         {rec && (
           <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
@@ -119,7 +120,7 @@ function StatusChip({ rec, kind }) {
 
 /**
  * A Practice record's page in the item layout (R10.11): its header, what it
- * is, the social bar, then Proposals, the kind's own lists and Activity, with
+ * is, Proposals, the social bar, then the kind's own lists and Activity, with
  * Details, Tied to, Miles, Related and Following in the sidebar.
  */
 export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, children = null, after = null }) {
@@ -127,9 +128,9 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
   return (
     <article className="record recordshell">
       {typeof head === 'function' ? head(rec, reload) : head}
-      {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
       {desc && <div className="shellbody recorddesc">{desc}</div>}
-      {rec && <SocialBar rec={rec} reload={reload} sub={kind} canPropose={canProposeOn(ctx, rec)} />}
+      {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
+      {rec && <SocialBar rec={rec} reload={reload} sub={kind} run={runWays(ctx, kind, id)} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
           {typeof children === 'function' ? children(rec, reload) : children}
@@ -457,8 +458,8 @@ export function TiedPage({ ctx, tie }) {
             )}
             <MoreMenu items={[{ label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/tied/${tie.kind}/${tie.id}`) }]} />
           </>} />
-        {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
         <div className="shellbody recorddesc">{desc}</div>
+        {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">

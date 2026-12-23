@@ -87,7 +87,7 @@ export const Check = ({ on, set, children }) => (
  * size switch at the far left (`rows`), `lead` beside it, and `add` (the
  * list's + button) at the far right.
  */
-export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '', rows = false, lead = null, add = null, addMore = null }) {
+export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = null, right = null, onClear, shown, total, unit = '', rows = false, lead = null, add = null }) {
   const allOf = (p) => p.all ?? ALL;
   const changed = !!q || picks.some((p) => p.value !== allOf(p)) || shows.some((s) => !!s.on !== !!s.def) || !!onClear?.extra;
   const clear = () => { setQ?.(''); picks.forEach((p) => p.set(allOf(p))); shows.forEach((s) => s.set(!!s.def)); onClear?.(); };
@@ -109,7 +109,7 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
       {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
       {total !== undefined && <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
     </div>
-    {(rows || lead || add) && <div className="execfilter">{rows && <RowViewSwitch />}{lead}{add && <span className="rowadd">{add}{addMore}</span>}</div>}
+    {(rows || lead || add) && <div className="execfilter">{rows && <RowViewSwitch />}{lead}{add && <span className="rowadd">{add}</span>}</div>}
     </>
   );
 }
