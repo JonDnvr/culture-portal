@@ -1042,9 +1042,12 @@ export function shapeHistory(raw, { behaviors, rituals, systems }) {
   };
 }
 
+// Name the link: a session also points at the ritual or system its proposals are about, and a bare embed is refused as ambiguous.
+const RITUAL_RAN = 'rituals!iterations_ritual_id_fkey';
+const SYSTEM_RAN = 'system_categories!iterations_system_category_id_fkey';
 const ITERATION_SELECT =
-  '*, rituals ( id, name, cadence, owner, description, practice, applies_to_all ), ' +
-  'system_categories ( id, name ), iteration_attachments ( * )';
+  `*, ${RITUAL_RAN} ( id, name, cadence, owner, description, practice, applies_to_all ), ` +
+  `${SYSTEM_RAN} ( id, name ), iteration_attachments ( * )`;
 
 /** `since` keeps recent sessions, plus any draft or unfinished one whatever its date; `before` the older ones. */
 export async function listIterations(orgId, { behaviorId, ritualId, since = null, before = null, behaviors = null } = {}) {
@@ -1079,7 +1082,7 @@ async function attachParents(rows) {
   const missing = [...new Set(rows.map((r) => r.parent_id).filter((id) => id && !byId[id]))];
   if (missing.length) {
     const { data } = await supabase.from('iterations')
-      .select('id, held_at, system_categories ( id, name )').in('id', missing);
+      .select(`id, held_at, ${SYSTEM_RAN} ( id, name )`).in('id', missing);
     for (const p of data ?? []) byId[p.id] = { ...p, system: p.system_categories };
   }
   for (const r of rows) {
@@ -1092,7 +1095,7 @@ async function attachParents(rows) {
 export async function getIteration(id) {
   const { data, error } = await supabase
     .from('iterations')
-    .select('*, rituals ( * ), system_categories ( id, name ), iteration_attachments ( * )')
+    .select(`*, ${RITUAL_RAN} ( * ), ${SYSTEM_RAN} ( id, name ), iteration_attachments ( * )`)
     .eq('id', id).single();
   if (error) throw error;
   const [row] = await attachBehaviors([{ ...data, ritual: data.rituals, system: data.system_categories,
@@ -1111,7 +1114,7 @@ export async function getIteration(id) {
   // session knows which session it was part of.
   if (row.system) {
     const { data: kids } = await supabase.from('iterations')
-      .select('id, ritual_id, run_seconds, held_at, created_at, rituals ( id, name )').eq('parent_id', row.id);
+      .select(`id, ritual_id, run_seconds, held_at, created_at, ${RITUAL_RAN} ( id, name )`).eq('parent_id', row.id);
     row.included = (kids ?? []).map((k) => ({ id: k.id, ritualId: k.ritual_id, name: k.rituals?.name ?? 'Ritual', runSeconds: k.run_seconds, createdAt: k.created_at }));
   } else if (row.parent_id) {
     await attachParents([row]);
