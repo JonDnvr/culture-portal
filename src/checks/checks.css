@@ -2,34 +2,26 @@
 /* HLG Core: shared chrome (member bar, login panel, modal).
    The login panel inherits its accent from whichever app it sits in:
    each app sets --hlg-accent on its own root (LM navy, PACT blue). */
-.hlg-bar{max-width:860px;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;color:#33414D;padding:0 4px;border-bottom:1px solid #D9DCDF}
-.hlg-bar-l{display:flex;align-items:flex-end;gap:2px;flex-wrap:wrap}
-.hlg-bar-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:8px}
-.hlg-app{padding:10px 18px 9px;border-radius:8px 8px 0 0;text-decoration:none;color:#5B6570;font-weight:600;border:1px solid transparent;border-bottom:none;margin-bottom:-1px;position:relative}
-.hlg-app:hover{background:#F0F2F4;color:#1F2A37}
-.hlg-app.on{background:#fff;color:#1F2A37;border-color:#D9DCDF;box-shadow:inset 0 3px 0 #1F75AE}
-.hlg-who{font-weight:600;margin-right:4px}
-.hlg-who em{font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:#F4E2C2;color:#7A5518;padding:2px 8px;border-radius:20px;margin-left:4px}
 .hlg-link{background:none;border:none;color:#5B6570;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:4px 6px}
-.hlg-link:hover{color:var(--hlg-accent,#1F75AE)}
+.hlg-link:hover{color:var(--hlg-accent,#0E3A52)}
 .hlg-auth{font-family:inherit;color:inherit}
 .hlg-auth .hlg-tabs{display:flex;gap:4px;margin:6px 0 14px;border-bottom:1px solid var(--line,#E4E4E0)}
 .hlg-auth .hlg-tab{padding:8px 14px;font-size:13px;font-weight:600;color:var(--muted,#5B6570);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
-.hlg-auth .hlg-tab.on{color:var(--hlg-accent,#1F75AE);border-bottom-color:var(--hlg-accent,#1F75AE)}
+.hlg-auth .hlg-tab.on{color:var(--hlg-accent,#0E3A52);border-bottom-color:var(--hlg-accent,#0E3A52)}
 .hlg-auth .hlg-fg{margin-bottom:12px}
 .hlg-auth label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}
 .hlg-auth input[type=text],.hlg-auth input[type=email],.hlg-auth input[type=password]{width:100%;font-family:inherit;font-size:14px;padding:10px 12px;border:1.5px solid var(--line,#E4E4E0);border-radius:9px;background:#fff;color:inherit;box-sizing:border-box}
-.hlg-auth input:focus-visible,.hlg-modal input:focus-visible{outline:2px solid var(--hlg-accent,#1F75AE);outline-offset:2px}
+.hlg-auth input:focus-visible,.hlg-modal input:focus-visible{outline:2px solid var(--hlg-accent,#0E3A52);outline-offset:2px}
 .hlg-auth .hlg-pw{position:relative}
-.hlg-auth .hlg-pwt{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:12px;color:var(--hlg-accent,#1F75AE);cursor:pointer;font-weight:600;font-family:inherit}
+.hlg-auth .hlg-pwt{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:12px;color:var(--hlg-accent,#0E3A52);cursor:pointer;font-weight:600;font-family:inherit}
 .hlg-auth .hlg-hint{font-size:11.5px;color:var(--muted,#5B6570);margin:-4px 0 12px}
-.hlg-btn{font-family:inherit;font-size:14px;font-weight:600;border-radius:9px;padding:11px 20px;cursor:pointer;border:none;background:var(--hlg-accent,#1F75AE);color:#fff;text-decoration:none;display:inline-block}
+.hlg-btn{font-family:inherit;font-size:14px;font-weight:600;border-radius:9px;padding:11px 20px;cursor:pointer;border:none;background:var(--hlg-accent,#0E3A52);color:#fff;text-decoration:none;display:inline-block}
 .hlg-btn:hover{filter:brightness(.92)}
 .hlg-btn:disabled{opacity:.45;cursor:not-allowed}
 .hlg-auth .hlg-err,.hlg-modal .hlg-err{color:#B3261E;font-size:13px;margin-top:10px}
 .hlg-auth .hlg-ok,.hlg-modal .hlg-ok{color:#2C6B3C;font-size:13px;margin-top:10px}
-.hlg-modal-ov{position:fixed;inset:0;background:rgba(20,26,34,.5);z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px;overflow:auto;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
-.hlg-modal{--hlg-accent:#1F75AE;background:#fff;border-radius:14px;max-width:460px;width:100%;padding:22px 24px;position:relative;color:#1F2A37;box-shadow:0 14px 40px rgba(0,0,0,.25);line-height:1.5}
+.hlg-modal-ov{position:fixed;inset:0;background:rgba(20,26,34,.5);z-index:99999;display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px;overflow:auto;font-family:'Archivo',system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
+.hlg-modal{--hlg-accent:#0E3A52;background:#fff;border-radius:14px;max-width:460px;width:100%;padding:22px 24px;position:relative;color:#1F2A37;box-shadow:0 14px 40px rgba(0,0,0,.25);line-height:1.5}
 .hlg-modal h3{font-size:18px;margin:0 28px 6px 0}
 .hlg-x{position:absolute;right:12px;top:8px;background:none;border:none;font-size:26px;line-height:1;cursor:pointer;color:#5B6570}
 .hlg-modal .hlg-hint{font-size:12px;color:#5B6570}
@@ -43,7 +35,7 @@
 .hlg-inv-row input{flex:1;min-width:180px;font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line,#E4E4E0);border-radius:7px;background:#fff;color:inherit}
 .hlg-inv-k{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted,#5B6570);min-width:84px}
 .hlg-inv code{background:#fff;border:1px solid var(--line,#E4E4E0);border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600}
-.hlg-mini{font-family:inherit;font-size:12px;font-weight:600;padding:6px 11px;border-radius:8px;border:1px solid var(--line,#E4E4E0);background:#fff;color:var(--hlg-accent,#1F75AE);cursor:pointer}
+.hlg-mini{font-family:inherit;font-size:12px;font-weight:600;padding:6px 11px;border-radius:8px;border:1px solid var(--line,#E4E4E0);background:#fff;color:var(--hlg-accent,#0E3A52);cursor:pointer}
 .hlg-mini:hover{background:var(--hlg-wash,#F7F7F5)}
 .hlg-inv-sum{margin:10px 0 2px;color:var(--muted,#5B6570);font-size:13px}
 .hlg-inv-sum b{color:inherit}
@@ -58,16 +50,9 @@
    Palette sampled from "Heart and Head Model" PDF.
    Scoped under #hlg-pact-root so it can be dropped into a WordPress page. */
 :where(#hlg-pact-root) *{box-sizing:border-box;margin:0;padding:0}
-#hlg-pact-root{--blue:#1F75AE;--blue-d:#175A87;--blue-b:#278ED1;--blue-l:#3E99D2;--blue-wash:#DEE9F0;--green:#4E9055;--green-d:#3A7242;--green-wash:#E2F0E3;--gold:#A1742C;--gold-l:#D5AF66;--gold-wash:#F4E2C2;--cream:#F4F1EA;--tan:#ECE2D6;--tan-d:#8A7355;--ink:#1F2A37;--muted:#5B6570;--line:#E4E1DA;--paper:#FFFFFF;--err:#B3261E;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:var(--ink);line-height:1.6;background:var(--cream);max-width:860px;margin:0 auto;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-#hlg-pact-root .hd{background:var(--blue);padding:28px 32px;color:#fff}
-#hlg-pact-root .hd .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-l);font-weight:700}
-#hlg-pact-root .hd h1{font-size:28px;font-weight:800;margin-top:6px;letter-spacing:-.02em;line-height:1.15}
-#hlg-pact-root .hd p{color:#E3EFF7;font-size:14px;margin-top:10px;max-width:620px}
-#hlg-pact-root .horizon{height:3px;background:linear-gradient(90deg,var(--green),var(--gold-l),var(--blue-l))}
+#hlg-pact-root{--blue:#0E3A52;--blue-d:#0A2C3F;--blue-b:#278ED1;--blue-l:#3E99D2;--blue-wash:#DEE9F0;--green:#4E9055;--green-d:#3A7242;--green-wash:#E2F0E3;--gold:#A1742C;--gold-l:#D5AF66;--gold-wash:#F4E2C2;--cream:#F4F1EA;--tan:#ECE2D6;--tan-d:#8A7355;--ink:#1F2A37;--muted:#5B6570;--line:#E4E1DA;--paper:#FFFFFF;--err:#B3261E;font-family:'Archivo',system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:var(--ink);line-height:1.6}
 #hlg-pact-root .body{padding:28px 32px;background:var(--paper)}
-#hlg-pact-root .foot{padding:12px 32px;font-size:12px;color:var(--muted);background:var(--cream);border-top:2px solid var(--gold-wash);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
-#hlg-pact-root .foot a{color:var(--blue);text-decoration:none;font-weight:600}
-#hlg-pact-root .btn{font-family:inherit;font-size:14px;font-weight:600;border-radius:9px;padding:12px 22px;cursor:pointer;border:none;transition:transform .08s,background .15s;display:inline-flex;align-items:center;gap:8px}
+#hlg-pact-root .btn{font-family:inherit;font-size:14px;font-weight:600;border-radius:5px;padding:12px 22px;cursor:pointer;border:none;transition:transform .08s,background .15s;display:inline-flex;align-items:center;gap:8px}
 #hlg-pact-root .btn:active{transform:translateY(1px)}
 #hlg-pact-root .btn-p{background:var(--blue);color:#fff}
 #hlg-pact-root .btn-p:hover{background:var(--blue-d)}
@@ -148,9 +133,7 @@
 #hlg-pact-root .rrow .s{font-size:12px;color:var(--muted);margin-top:2px}
 #hlg-pact-root .pill{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 11px;border-radius:20px;color:#fff;white-space:nowrap}
 @media (max-width:620px){
-#hlg-pact-root .hd,#hlg-pact-root .body,#hlg-pact-root .foot{padding-left:18px;padding-right:18px}
-#hlg-pact-root .hd h1{font-size:23px}
-#hlg-pact-root .four{grid-template-columns:1fr}
+#hlg-pact-root .body{padding-left:18px;padding-right:18px}
 #hlg-pact-root .anchors{grid-template-columns:1fr;gap:8px}
 #hlg-pact-root .res-h{font-size:23px}
 }
@@ -183,9 +166,13 @@
 }
 @media print{
 body{padding:0!important}
-#hlg-pact-root{border:none;max-width:none;border-radius:0}
+#hlg-pact-root{background:none;min-height:0}
+#hlg-pact-root .hlg-top,#hlg-pact-root .hlg-foot{display:none}
+#hlg-pact-root .hlg-inner{max-width:none;padding:0}
+#hlg-pact-root .hd h1{color:#0E3A52}
+#hlg-pact-root .hd p{color:#3F5561}
+#hlg-pact-root .body{border:0;padding:0}
 #hlg-pact-root .noprint,#hlg-pact-root .save-box,#hlg-pact-root .tabs,#hlg-pact-root .btn{display:none!important}
-#hlg-pact-root .hd{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #hlg-pact-root .rbar-fill,#hlg-pact-root .rng,#hlg-pact-root svg,#hlg-pact-root .sumbox,#hlg-pact-root .track,#hlg-pact-root .callout{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #hlg-pact-root .rcard,#hlg-pact-root .focus-card,#hlg-pact-root .matrix-wrap{break-inside:avoid}
 }
@@ -232,7 +219,6 @@ body{padding:0!important}
 #hlg-pact-root .closed-opts{display:grid;gap:12px;margin-top:14px}
 #hlg-pact-root .closed-opt{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 #hlg-pact-root .closed-opt span{font-size:13px;color:var(--muted);flex:1;min-width:200px}
-#hlg-pact-root .mx-logo{float:right;width:112px;height:103px;margin:2px 0 8px 16px}
 #hlg-pact-root .code-entry{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 /* ── legend under plots, variation, and the You / Others-Avg table ── */
 #hlg-pact-root .radar-legend{display:flex;gap:18px;justify-content:center;font-size:12px;color:var(--muted);margin-top:2px;flex-wrap:wrap}
@@ -285,14 +271,62 @@ body{padding:0!important}
 #hlg-pact-root .blk-rng{position:absolute;top:0;height:100%;background:rgba(31,42,55,.28);border-radius:4px}
 #hlg-pact-root .blk-rg{font-size:11px;color:#9AA3AB;font-weight:500}
 #hlg-pact-root .own-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
-/* the page around it, and what differs from the website's version */
-body{margin:0;background:#F4F1EA;padding:14px 12px 40px}
+/* the page around it: front.css has the header and layout it shares with the portal's home page */
+body{margin:0;background:var(--hlg-sand)}
+#hlg-pact-root .hlg-who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hlg-pact-root .hlg-acct .hlg-link{color:var(--hlg-soft);white-space:nowrap;min-height:32px}
+#hlg-pact-root .hlg-acct .hlg-signin{padding:6px 13px;font-size:13px;color:var(--hlg-navy);border-color:var(--hlg-navy)}
+#hlg-pact-root .hlg-acct .hlg-signin:hover{background:var(--hlg-sky)}
+#hlg-pact-root .hlg-inner{max-width:860px;margin:0 auto;padding:20px 24px 12px}
+#hlg-pact-root .hd{margin-bottom:14px}
+#hlg-pact-root .hd h1{font-size:26px;font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--hlg-navy)}
+#hlg-pact-root .hd p{font-size:14.5px;color:var(--hlg-soft);margin-top:4px;max-width:64ch}
+#hlg-pact-root .body{border:1px solid var(--line);border-radius:8px}
+/* A landing page follows the device's light or dark setting; the screens after it stay a light card. */
+#hlg-pact-root .hlg-grid{--ink:var(--hlg-ink);--muted:var(--hlg-soft);--line:var(--hlg-line);--blue:var(--hlg-navy);--blue-b:var(--hlg-navy);--cream:var(--hlg-wash);--navy:var(--hlg-navy);--err:var(--hlg-err);--hlg-accent:var(--hlg-navy);color:var(--hlg-ink)}
+#hlg-pact-root .hlg-h1{margin:0}
+#hlg-pact-root .hlg-lede{margin:12px 0 22px}
+#hlg-pact-root .hlg-youget{margin:0 0 10px}
+#hlg-pact-root .hlg-foot{padding-top:10px}
+#hlg-pact-root .body > .part-band:first-child,#hlg-pact-root .body > :first-child > .part-band:first-child{margin-top:0}
+#hlg-pact-root .hlg-grid .lede{font-size:15px;color:var(--hlg-soft);max-width:66ch;margin:16px 0 0}
+#hlg-pact-root .hlg-grid .lede strong{color:var(--hlg-ink)}
+#hlg-pact-root .hlg-panel .panel{padding:22px}
+#hlg-pact-root .startrow .btn{width:100%;justify-content:center;padding:15px 22px;font-size:17px}
+#hlg-pact-root .startrow p{margin-top:10px;font-size:13.5px;font-weight:600;text-align:center;color:var(--hlg-ink)}
+#hlg-pact-root .hlg-panel .axis-note{margin:12px 0 0;font-size:13.5px}
+#hlg-pact-root .hlg-panel .code-entry{margin:14px 0 0;padding-top:14px}
+#hlg-pact-root .hlg-panel .lookup-row input{min-width:0}
+#hlg-pact-root .hlg-panel .lookup-row{flex-wrap:nowrap}
+#hlg-pact-root .hlg-panel .lookup-row .btn{padding:10px 14px;white-space:nowrap}
+#hlg-pact-root .hlg-panel .meta{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;gap:2px 8px}
+#hlg-pact-root .hlg-panel .btn-link{color:var(--hlg-navy);text-align:left}
+#hlg-pact-root .hlg-panel .save-box{margin-top:14px;padding:14px 16px;background:var(--hlg-wash);border-color:var(--line)}
+#hlg-pact-root .hlg-panel .save-box h3{color:var(--hlg-navy)}
+#hlg-pact-root .hlg-panel .save-box p{color:var(--hlg-soft)}
+#hlg-pact-root .hlg-grid .hlg-panel input{border-color:var(--hlg-line);border-radius:5px;background:var(--hlg-card);color:var(--hlg-ink)}
+#hlg-pact-root .hlg-panel .hlg-btn{color:var(--hlg-on-navy)}
+#hlg-pact-root .hlg-panel .hlg-err{color:var(--hlg-err)}
+#hlg-pact-root .hlg-panel .btn-p{background:var(--hlg-navy);color:var(--hlg-on-navy)}
+#hlg-pact-root .quad{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--hlg-soft)}
+#hlg-pact-root .quad-y{writing-mode:vertical-rl;transform:rotate(180deg);text-align:center}
+#hlg-pact-root .quad-x{grid-column:2;text-align:center}
+#hlg-pact-root .quad .four{margin:0;font-weight:400;letter-spacing:0;text-transform:none}
+#hlg-pact-root .qcell h3{font-size:15px;font-weight:700}
+#hlg-pact-root .hlg-more .insp{margin:0;background:#fff;border-color:var(--hlg-sky);border-radius:8px;color:#13262F;--muted:#3F5561}
+#hlg-pact-root .hlg-more .insp h3{font-size:16px;margin:0 0 6px}
+@media (max-width:540px){
+#hlg-pact-root .hlg-inner{padding:14px 12px 8px}
+#hlg-pact-root .hd h1{font-size:21px}
+#hlg-pact-root .hlg-lede{margin:8px 0 0}
+#hlg-pact-root .qcell{padding:11px 12px}
+#hlg-pact-root .hlg-acct .hlg-link{min-height:40px}
+#hlg-pact-root .hlg-who{display:none}
+}
+.hlg-moved{box-sizing:border-box;max-width:1072px;margin:0 auto;font-family:'Archivo',system-ui,sans-serif;padding:12px 16px;border:1px solid var(--hlg-sky);border-top:0;border-radius:0 0 8px 8px;background:var(--hlg-card);color:var(--hlg-ink);font-size:14px;line-height:1.5}
 .hlg-wait{padding:40px;text-align:center;color:#5B6570}
+.hlg-auth .hlg-msg + .hlg-hint{margin-top:10px}
 .hlg-auth .hlg-tab{background:none;border:0;border-bottom:2px solid transparent;font-family:inherit}
 .hlg-h2{font-size:22px;letter-spacing:-.01em}
 .hlg-inv-d{font-size:13px;margin:10px 0}.hlg-inv-d summary{cursor:pointer;font-weight:600}.hlg-inv-d p{margin:6px 0;overflow-wrap:anywhere}
-#hlg-pact-root .hlg-bar{max-width:none;margin:0;padding:8px 12px 0;background:#F4F1EA}
-@media (max-width:620px){#hlg-pact-root .hlg-bar{align-items:center;padding:6px 8px 0}#hlg-pact-root .hlg-app{padding:7px 9px 6px;font-size:12.5px}}
-@media print{#hlg-pact-root .hlg-bar{display:none}}
 
-.hlg-moved { max-width: 720px; margin: 16px auto 0; font-family: Inter, system-ui, sans-serif; padding: 12px 16px; border: 1px solid currentColor; border-radius: 8px; font-size: 14px; line-height: 1.5; }

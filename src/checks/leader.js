@@ -2,7 +2,7 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. Everything here is
 // private to the leader. The only thing that can leave is one focus, when they add it to their action items.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, topBar, validEmail, PORTAL, SITE, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
 
@@ -321,16 +321,12 @@ export function start(root, kind) {
   function isRater(){ return RATER_SCREENS.indexOf(S.screen)>=0; }
   function go(screen){ S.screen=screen; if(screen!=='results'&&screen!=='account') S.shareOpen=false; render(); }
   function render(){
-    root.innerHTML='';
+    var landing=S.screen==='intro';
     var sub = isRater() ? fill('Share your honest view of [Name]’s leadership. It takes about '+MINUTES[CHECK]+' minutes and your answers carry no name.',raterName())
-                        : (IS_CEN?'Find out how you inspire and how steady you are under pressure, and where to focus next to grow your impact as a leader.':'Find out where your time and energy actually go, and where to focus next to grow your impact as a leader.');
-    topBar(root,kind,S.screen==='results'?keepResult:null);
-    root.appendChild(el('<div class="hd"><div class="eyebrow">Horizon Line Group · HLBS</div><h1>'+CHECK_NAME[CHECK]+'</h1><p>'+esc(sub)+'</p></div>'));
-    root.appendChild(el('<div class="horizon"></div>'));
-    var body=el('<div class="body"></div>'); root.appendChild(body);
-    root.appendChild(el('<div class="foot"><span>Horizon Line Group · '+CHECK_NAME[CHECK]+'</span><span><a href="'+PORTAL+'">Culture Portal</a> · <a href="'+SITE.home+'">horizonlinegroup.com</a></span></div>'));
+      : !landing ? '' : IS_CEN?'Find out how you inspire and how steady you are under pressure, and where to focus next to grow your impact as a leader.':'Find out where your time and energy actually go, and where to focus next to grow your impact as a leader.';
+    var f=frame(root,{ here:kind, title:CHECK_NAME[CHECK], sub:sub, landing:landing, keep:S.screen==='results'?keepResult:null }), body=f.body;
     var sc=S.screen;
-    if(sc==='intro') renderIntro(body);
+    if(sc==='intro') renderIntro(f.panel,f.more);
     else if(sc==='survey'||sc==='rSurvey') renderSurvey(body);
     else if(sc==='mixed') renderMixed(body);
     else if(sc==='results') renderResults(body);
@@ -361,7 +357,7 @@ export function start(root, kind) {
   function matLogo(){
     function arrow(pts,col,edge,word,x,y,a){
       return '<polygon points="'+pts+'" fill="'+col+'" fill-opacity=".92" stroke="'+edge+'" stroke-width="2"/>'+
-        '<text transform="translate('+x+','+y+') rotate('+a+')" text-anchor="middle" dominant-baseline="central" font-size="34" font-weight="800" font-family="Inter,sans-serif" fill="#fff">'+word+'</text>';
+        '<text transform="translate('+x+','+y+') rotate('+a+')" text-anchor="middle" dominant-baseline="central" font-size="34" font-weight="800" fill="#fff">'+word+'</text>';
     }
     return '<svg viewBox="0 0 831 742" style="max-width:82%;margin:0 auto" role="img" aria-label="Leadership maturity: Do, Manage, Lead">'+
       '<rect x="3" y="4" width="825" height="735" fill="#fff" stroke="#1F3055" stroke-width="2"/>'+
@@ -374,19 +370,21 @@ export function start(root, kind) {
       '</svg>';
   }
   /* ─── INTRO ────────────────────────────────────────────────────── */
-  function renderIntro(body){
+  /* body is the panel that starts the check; more is what the check is about */
+  function renderIntro(body,more){
     var started=S.answers.some(function(v){return v>0;});
+    more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
     if(IS_CEN){
-      body.appendChild(el('<div class="insp">'+hexLogo()+'<div><div class="k">How you inspire</div><h4>Six Cs, one steady center</h4><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
-      body.appendChild(el('<p class="lede">This check shows how you inspire today: your strongest C, any gap to shore up, and how steady you are when pressure hits. It ends with where to focus to grow your impact most.</p>'));
+      more.appendChild(el('<div class="insp">'+hexLogo()+'<div><h3>Six Cs, one steady center</h3><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
+      more.appendChild(el('<p class="lede">This check shows how you inspire today: your strongest C, any gap to shore up, and how steady you are when pressure hits. It ends with where to focus to grow your impact most.</p>'));
     } else {
-      body.appendChild(el('<div class="insp">'+matLogo()+'<div><div class="k">Where your energy goes</div><h4>Doing, Managing, Leading</h4><p>The more of your time goes to setting direction and developing others, the more the business can run without you.</p></div></div>'));
-      body.appendChild(el('<p class="lede">Great leaders move their energy up over time: from <strong>doing</strong> the work, to <strong>managing</strong> it, to <strong>leading</strong> people and vision. This check shows your stage today and how to grow your impact.</p>'));
+      more.appendChild(el('<div class="insp">'+matLogo()+'<div><h3>Doing, managing, leading</h3><p>The more of your time goes to setting direction and developing others, the more the business can run without you.</p></div></div>'));
+      more.appendChild(el('<p class="lede">Great leaders move their energy up over time: from <strong>doing</strong> the work, to <strong>managing</strong> it, to <strong>leading</strong> people and vision. This check shows your stage today and how to grow your impact.</p>'));
     }
-    var start=el('<div class="meta" style="margin-top:0"><button class="btn btn-p" id="go">'+(started?'Continue your check':'Start your Check')+'</button><span>'+NA+' questions · about '+({cen:'7',mat:'4'})[CHECK]+' minutes · no sign-in needed</span></div>');
+    var start=el('<div class="startrow"><button class="btn hlg-gold" id="go">'+(started?'Continue your check':'Start your check')+'</button><p>'+NA+' questions · about '+({cen:'7',mat:'4'})[CHECK]+' minutes · no sign-in needed</p></div>');
     start.querySelector('#go').onclick=function(){ S.idx=firstOpen(); go('survey'); };
     body.appendChild(start);
-    body.appendChild(el('<p class="axis-note" style="margin-top:14px">'+(IS_CEN?'Answer from what you have done in the last three months, not what you intend. Scores stay hidden until your results.':'Rate yourself honestly, based on your default behavior and what you think most others in your business would say they see.')+'</p>'));
+    body.appendChild(el('<p class="axis-note">'+(IS_CEN?'Answer from what you have done in the last three months, not what you intend. Scores stay hidden until your results.':'Rate yourself honestly, based on your default behavior and what you think most others in your business would say they see.')+'</p>'));
 
     var acc=STORE.getAccount();
     if(acc){

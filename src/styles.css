@@ -839,98 +839,15 @@ td.ccell,.answers th.ccell{text-align:center}
 .choice span{font-size:12px;color:var(--muted)}
 .choice[aria-pressed="true"]{border:2px solid var(--hlg-navy,#0E3A52);padding:8px 10px;background:var(--hlg-wash,#EEF4F7)}
 
-/* =========================================== the sign-on page, Horizon Line */
-:root{
-  --hlg-navy:#0E3A52; --hlg-gold:#E8A820; --hlg-on-gold:#1D1603; --hlg-sky:#B9D5E1; --hlg-sea:#5C8BA9;
-  --hlg-sand:#F4F1EA; --hlg-wash:#EEF4F7; --hlg-ink:#13262F; --hlg-soft:#3F5561;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --hlg-navy:#9CC7DD; --hlg-gold:#E8A820; --hlg-on-gold:#1D1603; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC;
-    --hlg-sand:#0E171C; --hlg-wash:#15252E; --hlg-ink:#E6EEF2; --hlg-soft:#AFC2CC;
-  }
-}
-:root[data-theme="dark"]{
-  --hlg-navy:#9CC7DD; --hlg-gold:#E8A820; --hlg-on-gold:#1D1603; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC;
-  --hlg-sand:#0E171C; --hlg-wash:#15252E; --hlg-ink:#E6EEF2; --hlg-soft:#AFC2CC;
-}
-.hlg{min-height:100vh;background:linear-gradient(180deg,var(--hlg-wash) 0,var(--hlg-sand) 420px);color:var(--hlg-ink)}
-.hlg.framed{min-height:0;background:var(--hlg-sand)}
-.hlg-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1120px;margin:0 auto;
-  padding:18px 24px 6px}
-.hlg-mark{display:flex;align-items:center;gap:10px;color:var(--hlg-navy);text-decoration:none;
-  font-family:"Newsreader",Georgia,serif;font-size:21px;font-weight:500;letter-spacing:.01em}
-.hlg-product{font-family:"Archivo";font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--hlg-soft)}
-.hlg-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:36px;max-width:1120px;margin:0 auto;
-  padding:14px 24px 20px;align-items:start}
-.hlg-hero{display:block;width:100%;height:auto;border-radius:10px;margin-bottom:22px;
-  box-shadow:0 1px 0 rgba(0,0,0,.04)}
-.hlg-h1{font-size:42px;line-height:1.08;letter-spacing:-.015em;color:var(--hlg-navy)}
-.hlg-lede{font-size:19px;color:var(--hlg-soft);margin:12px 0 18px;max-width:58ch}
-.hlg-four{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
-.hlg-four li{font-size:15px;line-height:1.5;color:var(--hlg-soft);border-top:2px solid var(--hlg-sky);padding-top:8px}
-.hlg-four strong{display:block;font-family:"Archivo";font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--hlg-navy);margin-bottom:2px}
-.hlg-trial{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;
-  border:1px solid var(--hlg-gold);border-left-width:6px;border-radius:8px;background:var(--card);padding:14px 18px}
-.hlg-trial h2{font-size:21px;color:var(--hlg-navy)}
-.hlg-trial p{margin:4px 0 0;font-size:15px;color:var(--hlg-soft);max-width:46ch}
-.btn.hlg-gold{background:var(--hlg-gold);border-color:var(--hlg-gold);color:var(--hlg-on-gold);font-weight:700;text-decoration:none}
-.btn.hlg-gold:hover{filter:brightness(1.05)}
-.hlg-members{font-size:15px;color:var(--hlg-soft);margin:16px 0 0}
-.hlg-members strong{color:var(--hlg-ink)}
-.hlg-panel{position:sticky;top:16px}
-.hlg-panel .panel{width:100%;border-radius:8px}
-.hlg-panelh{font-size:22px;color:var(--hlg-navy);margin-bottom:6px}
-.hlg-tabs{margin:0 0 10px}
-.hlg-tabs .tab[aria-pressed="true"]{background:var(--hlg-navy);border-color:var(--hlg-navy);color:#fff}
-.hlg .btn:not(.ghost):not(.hlg-gold){background:var(--hlg-navy);border-color:var(--hlg-navy);color:#fff}
-.hlg a.btn{text-decoration:none;display:inline-flex;align-items:center}
-.hlg-foot{max-width:1120px;margin:0 auto;padding:6px 24px 28px;font-family:"Archivo";font-size:12px;color:var(--hlg-soft)}
-.hlg-foot a{color:var(--hlg-navy)}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .hlg .btn:not(.ghost):not(.hlg-gold){color:#0B1C26} }
-:root[data-theme="dark"] .hlg .btn:not(.ghost):not(.hlg-gold){color:#0B1C26}
-@media (max-width:860px){
-  .hlg-grid{grid-template-columns:1fr;gap:22px}
-  .hlg-panel{position:static}
-}
-@media (max-width:540px){
-  .hlg-bar{padding:14px 16px 4px}
-  .hlg-mark{font-size:18px}
-  .hlg-product{font-size:10.5px}
-  .hlg-grid{padding:10px 16px 16px}
-  .hlg-hero{margin-bottom:16px}
-  .hlg-h1{font-size:30px}
-  .hlg-lede{font-size:16.5px}
-  .hlg-four{grid-template-columns:1fr}
-  .hlg-foot{padding:4px 16px 22px}
-}
-
 /* the 5C switch: off hides every category tag and filter */
 .hide-cats .tag.tg-category{display:none}
 .orgcard .orglogo{margin-bottom:10px}
 .placement.sys{border:2px solid var(--t-system);border-radius:7px}
 .placement.sys .psys{color:var(--t-system)}
-.hlg-product{display:flex;align-items:center;gap:14px}
-.hlg-product .btn{letter-spacing:0;text-transform:none;font-size:13px}
-
-/* R4.1: the sign-on page in Horizon Line's sans, with the HLG oval */
-.hlg,.hlg *{font-family:"Archivo",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif !important}
-.hlg-mark{font-family:"Archivo",system-ui,sans-serif;font-weight:800;font-size:19px;letter-spacing:.07em;
-  text-transform:uppercase;gap:12px}
-.hlg-logo{height:46px;width:auto;display:block}
-.hlg-h1{font-weight:700;letter-spacing:-.02em;font-size:40px}
-.hlg-lede{font-size:18px}
-.hlg-trial{margin-bottom:22px}
-.hlg-trial h2{font-weight:700;font-size:19px}
-.hlg-youget{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--hlg-sea);margin:0 0 10px}
-.hlg-four li:last-child:nth-child(odd){grid-column:1 / -1}
-.hlg-panelh{font-weight:700;font-size:20px}
-@media (max-width:540px){.hlg-logo{height:30px}.hlg-mark{font-size:15px;gap:8px}.hlg-h1{font-size:29px}}
 .settinggrid.two{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .tagbtn{background:none;border:0;padding:0;cursor:pointer}
 .tagbtn:hover .tag{filter:brightness(.9);text-decoration:underline}
 .cadrow{margin-top:10px}
-@media (max-width:540px){.hlg-product{font-size:0;gap:0}.hlg-product .btn{font-size:13px;white-space:nowrap}}
 .pricebox{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
 .pricebox div{border:1px solid var(--line);border-radius:6px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;background:var(--card)}
 .pricebox strong{font-size:14px}
@@ -952,11 +869,6 @@ td.ccell,.answers th.ccell{text-align:center}
 .rotline{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .rotdesc{font-family:"Archivo";font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
 
-/* the sign-on page body text, one size smaller */
-.hlg-lede{font-size:17px}
-.hlg-four li{font-size:14px}
-.hlg-trial p,.hlg-members{font-size:14px}
-@media (max-width:540px){.hlg-lede{font-size:15.5px}}
 /* password box with Show / Hide */
 .pwbox{position:relative}
 .pwbox input{padding-right:64px}
@@ -2108,14 +2020,9 @@ td .rowlink + .pickit{margin-left:8px}
   .hladd{flex-wrap:wrap}
   .hladd .field{flex:1 1 180px}
 }
-.hlg-checks{grid-template-columns:repeat(3,1fr)}
-.hlg-checks li:last-child:nth-child(odd){grid-column:auto}
-.hlg-checks a{color:var(--hlg-navy)}
-.hlg-invite{border:1px solid var(--hlg-sky);border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:15px}
 .noorg{max-width:640px;margin:0 auto}
 .noorg .panel{margin-bottom:16px}
 .noorg .panel h2{margin:0 0 6px}
-@media (max-width:760px){.hlg-checks{grid-template-columns:1fr}}
 .noorg a.btn,.teamchecks a.btn{text-decoration:none;text-align:center}
 .teamchecks .panel{margin-bottom:16px}
 .teamchecks h4{margin:14px 0 4px}

@@ -1,4 +1,5 @@
 // The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a leader check.
+import '../front.css';
 import './checks.css';
 import { auth } from './core.js';
 

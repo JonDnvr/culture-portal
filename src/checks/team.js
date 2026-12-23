@@ -2,7 +2,7 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. What differs is where
 // answers are kept (see the 2027-01-06 migration) and that one account works here and in the portal.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, topBar, PORTAL, SITE, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, PORTAL, CHECK_URL } from './core.js';
 import { comparePanel } from './compare.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
 
@@ -250,18 +250,14 @@ export function start(root) {
 
   /* ─── SHELL / ROUTER ───────────────────────────────────────────── */
   function shell(){
-    root.innerHTML='';
-    topBar(root,'team',S.screen==='results'?keepEntry:null);
-    root.appendChild(el('<div class="hd"><div class="eyebrow">Horizon Line Group · HLBS</div><h1>Team Culture Check</h1><p>Find out where your team stands on heart and head, and where to focus next so you get high performance for the right reasons.</p></div>'));
-    root.appendChild(el('<div class="horizon"></div>'));
-    var body=el('<div class="body"></div>'); root.appendChild(body);
-    root.appendChild(el('<div class="foot"><span>Horizon Line Group · Team Culture Check</span><span><a href="'+PORTAL+'">Culture Portal</a> · <a href="'+SITE.home+'">horizonlinegroup.com</a></span></div>'));
-    return body;
+    var landing=S.screen==='intro';
+    return frame(root,{ here:'team', title:'Team Culture Check', landing:landing, keep:S.screen==='results'?keepEntry:null,
+      sub:landing?'Find out where your team stands on heart and head, and where to focus next so you get high performance for the right reasons.':'' });
   }
   function go(screen){ S.screen=screen; render(); }
   function render(){
-    var body=shell(), sc=S.screen;
-    if(sc==='intro') renderIntro(body);
+    var f=shell(), body=f.body, sc=S.screen;
+    if(sc==='intro') renderIntro(f.panel,f.more);
     else if(sc==='survey') renderSurvey(body);
     else if(sc==='results') renderResults(body);
     else if(sc==='done') renderDone(body);
@@ -280,32 +276,32 @@ export function start(root) {
   function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:'team',answers:en.r.answers,comment:en.comment}:null; }
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
-  /* PACT matrix mark: Heart up, Head across; the four quadrant colors with the Elite dot. */
-  function matrixLogo(){
-    return '<svg class="mx-logo" viewBox="-14 0 98 90" role="img" aria-label="PACT matrix"><rect x="10" y="4" width="32" height="32" rx="3" fill="'+QUAD['Soulful'].light+'"/><rect x="44" y="4" width="32" height="32" rx="3" fill="'+QUAD['Elite'].fill+'"/><rect x="10" y="38" width="32" height="32" rx="3" fill="'+QUAD['Decline'].light+'" stroke="#EBD3D3"/><rect x="44" y="38" width="32" height="32" rx="3" fill="'+QUAD['Mercenary'].light+'"/><circle cx="64" cy="22" r="6" fill="#fff" stroke="#175A87" stroke-width="2"/><text x="26" y="82" text-anchor="middle" font-size="7.5" font-weight="800" fill="#5B6570">HEAD →</text><text x="4" y="40" font-size="7.5" font-weight="800" fill="#5B6570" transform="rotate(-90 4 40)" text-anchor="middle">HEART →</text></svg>';
-  }
   /* ─── INTRO ────────────────────────────────────────────────────── */
-  function renderIntro(body){
-    var started = S.answers.some(function(v){return v>0;});
-    body.appendChild(el(matrixLogo()));
-    body.appendChild(el('<p class="lede">Most teams trade between heart and head. PACT creates both. <strong>Heart</strong> is how it feels to be on this team: People First = Connecting, Belonging, and Coaching Care. <strong>Head</strong> is how the team gets things done: Coaching Challenge, Accountability, and Transparency.</p>'));
+  /* The four kinds of team where they sit: Heart up, Head across. */
+  function matrixFigure(){
     var four='<div class="four">';
     ['Soulful','Elite','Decline','Mercenary'].forEach(function(n){ var q=QUAD[n], hi=n==='Elite';
-      four+='<div class="qcell" style="background:'+(hi?q.fill:q.light)+';color:'+(hi?'#fff':q.ink)+(q.pale?';border:1px solid #EBD3D3':'')+'"><h4>'+n+'</h4><p style="'+(hi?'':'color:#5B6570')+'">'+q.tag+'</p></div>'; });
-    body.appendChild(el(four+'</div>'));
-    var row=el('<div class="meta" style="margin-top:0"><button class="btn btn-p" id="go">'+(started?'Continue your check':'Start your Check')+'</button><span>24 questions · rate each 1 to 5 · about 8 minutes · no sign-in needed</span></div>');
+      four+='<div class="qcell" style="background:'+(hi?q.fill:q.light)+';color:'+(hi?'#fff':q.ink)+(q.pale?';border:1px solid #EBD3D3':'')+'"><h3>'+n+'</h3><p style="'+(hi?'':'color:#5B6570')+'">'+q.tag+'</p></div>'; });
+    return '<div class="quad"><span class="quad-y">Heart →</span>'+four+'</div><span class="quad-x">Head →</span></div>';
+  }
+  /* body is the panel that starts the check; more is what the check is about */
+  function renderIntro(body,more){
+    var started = S.answers.some(function(v){return v>0;});
+    more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
+    more.appendChild(el(matrixFigure()));
+    more.appendChild(el('<p class="lede">Most teams trade between heart and head. PACT creates both. <strong>Heart</strong> is how it feels to be on this team: People First = Connecting, Belonging, and Coaching Care. <strong>Head</strong> is how the team gets things done: Coaching Challenge, Accountability, and Transparency.</p>'));
+    var row=el('<div class="startrow"><button class="btn hlg-gold" id="go">'+(started?'Continue your check':'Start your check')+'</button><p>24 questions · about 8 minutes · no sign-in needed</p></div>');
     row.querySelector('#go').onclick=function(){ var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
-    if(S.codeClosed) row.style.display='none';
-    body.appendChild(row);
-    if(S.codeError){ body.appendChild(el('<div class="callout" style="margin-top:14px"><b>That survey code was not found.</b> Check the link or code with your team leader. You can still take the check on your own.</div>')); }
+    if(S.codeError){ body.appendChild(el('<div class="callout"><b>That survey code was not found.</b> Check the link or code with your team leader. You can still take the check on your own.</div>')); }
     else if(S.code && S.codeClosed){
-      body.appendChild(el('<div class="callout" style="margin-top:14px"><b>This survey code is closed.</b> Your team leader has stopped collecting responses for <b>'+esc(S.label||S.code)+'</b>, so a team survey cannot be started from it. Check with your team leader if you think this is a mistake.</div>'));
+      body.appendChild(el('<div class="callout"><b>This survey code is closed.</b> Your team leader has stopped collecting responses for <b>'+esc(S.label||S.code)+'</b>, so a team survey cannot be started from it. Check with your team leader if you think this is a mistake.</div>'));
       var cr=el('<div class="closed-opts"><div class="closed-opt"><button class="btn btn-p" disabled>Start Team Survey</button><span>Not available: this code is closed.</span></div><div class="closed-opt"><button class="btn btn-p" id="sp">Start Personal Survey</button><span>Take the check on your own. You see your own results; nothing is added to the team.</span></div></div>');
       cr.querySelector('#sp').onclick=function(){ S.code=''; S.label=''; S.codeClosed=false; S.codeError=''; S.inviteToken=''; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
       body.appendChild(cr);
     }
-    else if(S.code){ body.appendChild(el('<div class="callout" style="margin-top:14px">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</div>')); }
-    body.appendChild(el('<p class="axis-note" style="margin-top:14px">Score the team, not yourself alone. If you are the only person showing up this way, score it lower.</p>'));
+    else if(S.code){ body.appendChild(el('<div class="callout">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</div>')); }
+    if(!S.codeClosed) body.appendChild(row);
+    body.appendChild(el('<p class="axis-note">Score the team, not yourself alone. If you are the only person showing up this way, score it lower.</p>'));
 
     var acc=API.current();
     if(acc){

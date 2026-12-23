@@ -3,6 +3,7 @@ import stone from '../assets/horizon-stone.webp';
 import hlgLogo from '../assets/hlg-logo.webp';
 import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
+import { CHECK_PAGES } from '../lib/checkPages.js';
 import {
   signIn, signOut, createPortal, requestAccess, requestPasswordReset, resetPassword,
   listOrganizationNames, getPlatformPricing
@@ -24,12 +25,31 @@ const startMode = () => {
 };
 const fullUrl = (mode) => `${window.location.origin}${window.location.pathname}?mode=${mode}`;
 
-/** The free surveys, in the surveys app. */
-const CHECKS = [
-  { name: 'Team Culture', text: 'See where your team stands on heart and head. Take it yourself, or run it with your team.', href: `${window.location.origin}/checks` },
-  { name: 'Inspirational Leadership', text: 'See how you inspire others. 18 questions.', href: `${window.location.origin}/checks?check=inspire` },
-  { name: 'Leadership Maturity', text: 'See where your energy goes: doing, managing or leading. 10 questions.', href: `${window.location.origin}/checks?check=maturity` }
-];
+/** The header the free checks also have, so moving between them feels like one site. */
+function FrontHeader({ onSignIn }) {
+  return (
+    <header className="hlg-top">
+      <div className="hlg-bar">
+        <a className="hlg-mark" href="https://horizonlinegroup.com" target="_top" rel="noopener">
+          <img className="hlg-logo" src={hlgLogo} alt="" />
+          <span>Horizon Line Group</span>
+        </a>
+        <div className="hlg-acct">
+          {FRAMED
+            ? <a className="btn small" href={fullUrl('signin')} target="_top">Sign in</a>
+            : <button className="btn small" onClick={onSignIn}>Sign in</button>}
+        </div>
+      </div>
+      <nav className="hlg-nav" aria-label="Culture Portal and free checks">
+        <a href="/" target="_top" aria-current="page"><span className="lg">Culture Portal</span><span className="sm">Portal</span></a>
+        <span className="hlg-navk">Free checks</span>
+        {CHECK_PAGES.map((c) => (
+          <a key={c.kind} href={c.href} target="_top"><span className="lg">{c.name}</span><span className="sm">{c.short}</span></a>
+        ))}
+      </nav>
+    </header>
+  );
+}
 
 export default function SignIn({ invite = null }) {
   const [mode, setMode] = useState(startMode);
@@ -40,18 +60,7 @@ export default function SignIn({ invite = null }) {
 
   return (
     <div className={FRAMED ? 'hlg framed' : 'hlg'}>
-      <header className="hlg-bar">
-        <a className="hlg-mark" href="https://horizonlinegroup.com" target="_top" rel="noopener">
-          <img className="hlg-logo" src={hlgLogo} alt="" />
-          <span>Horizon Line Group</span>
-        </a>
-        <span className="hlg-product">
-          Culture Portal
-          {FRAMED
-            ? <a className="btn small" href={fullUrl('signin')} target="_top">Sign in</a>
-            : <button className="btn small" onClick={() => go('signin')}>Sign in</button>}
-        </span>
-      </header>
+      <FrontHeader onSignIn={() => go('signin')} />
 
       <div className="hlg-grid">
         <section className="hlg-pitch" aria-labelledby="hlg-h1">
@@ -63,7 +72,9 @@ export default function SignIn({ invite = null }) {
             the follow-through where those behaviors show up, with a coach that keeps the record. A few
             minutes a week is enough.
           </p>
+        </section>
 
+        <section className="hlg-more" aria-label="What you get">
           <div className="hlg-trial">
             <div>
               <h2>Try it free for 30 days</h2>
@@ -91,21 +102,13 @@ export default function SignIn({ invite = null }) {
               Drafts behaviors, agendas, and recaps what the record says.</li>
           </ul>
 
-          <h2 className="hlg-youget">Start with a free check</h2>
-          <ul className="hlg-four hlg-checks">
-            {CHECKS.map((c) => (
-              <li key={c.name}><a href={c.href} target="_top"><strong>{c.name}</strong></a> {c.text}</li>
-            ))}
-          </ul>
-          <p className="hlg-members">You don't need an account or a portal to take one.</p>
-
           <p className="hlg-members">
             <strong>Already part of a portal?</strong> Sign in with the account set up for you or
             request access from your company.
           </p>
         </section>
 
-        <section className="hlg-panel" aria-label="Sign in or start a portal">
+        <section className="hlg-panel" aria-label="Sign in, or take a free check">
           {FRAMED ? (
             <div className="panel hlg-framed">
               <h2 className="hlg-panelh">Open the portal</h2>
@@ -133,6 +136,17 @@ export default function SignIn({ invite = null }) {
               {mode === 'forgot' && <ForgotPassword onDone={() => setMode('signin')} />}
             </>
           )}
+
+          <div className="hlg-try">
+            <h2 className="hlg-youget">Free checks, no account needed</h2>
+            <ul>
+              {CHECK_PAGES.map((c) => (
+                <li key={c.kind}><a href={c.href} target="_top">
+                  <span><strong>{c.name}</strong>{c.blurb}</span><span className="go">{c.minutes} min →</span>
+                </a></li>
+              ))}
+            </ul>
+          </div>
         </section>
       </div>
 
@@ -185,7 +199,7 @@ function SignInForm({ onForgot }) {
       </div>
       <p className="meta" style={{ marginTop: 12 }}>
         Your organization and your role are assigned by your culture champion or administrator. The account you use
-        for the Team Culture Check works here too.
+        for the free checks works here too.
       </p>
     </>
   );

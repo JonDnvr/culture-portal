@@ -1,12 +1,14 @@
 // What the surveys share: who is signed in, the sign-in window, invitations and spreadsheets.
 // Ported from the Horizon Line Group website's survey plugin; Supabase does the work WordPress did.
 import { supabase, rpc, call } from './client.js';
+import { CHECK_PAGES } from '../lib/checkPages.js';
+import stone from '../assets/horizon-stone.webp';
+import logo from '../assets/hlg-logo.webp';
 
 export const PORTAL = '/';
 export const SITE = { home: 'https://horizonlinegroup.com/' };
 /** Where each check lives. */
-export const CHECK_URL = { team: '/checks', inspire: '/checks?check=inspire', maturity: '/checks?check=maturity' };
-const CHECK_LINKS = [['team', 'Team Culture'], ['inspire', 'Inspirational Leadership'], ['maturity', 'Leadership Maturity']];
+export const CHECK_URL = Object.fromEntries(CHECK_PAGES.map((c) => [c.kind, c.href]));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -195,13 +197,29 @@ export function choosePassword(host, { token, type, next }) {
   };
 }
 
-/** The bar on top of every check. keep() holds a result just taken for whoever creates an account. */
-export function topBar(root, here, keep) {
+/** The portal's home page has this header too. keep() holds a result just taken for whoever creates an account. */
+function header(here, keep) {
   const u = auth.current();
-  const bar = el(`<nav class="hlg-bar" aria-label="Surveys"><div class="hlg-bar-l"><a class="hlg-app" href="${PORTAL}">${u?.org ? `← ${esc(u.org.name)} portal` : 'Culture Portal'}</a>${CHECK_LINKS.map(([k, name]) => `<a class="hlg-app${k === here ? ' on' : ''}" href="${CHECK_URL[k]}"${k === here ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div><div class="hlg-bar-r">${u ? `<span class="hlg-who">${esc(u.name || u.email)}</span><button class="hlg-link">Sign out</button>` : '<button class="hlg-link">Sign in or create account</button>'}</div></nav>`);
-  bar.querySelector('button').onclick = u ? () => auth.logout()
+  const tab = (href, name, short, on) => `<a href="${href}"${on ? ' aria-current="page"' : ''}><span class="lg">${esc(name)}</span><span class="sm">${esc(short)}</span></a>`;
+  const top = el(`<header class="hlg-top"><div class="hlg-bar"><a class="hlg-mark" href="${SITE.home}"><img class="hlg-logo" src="${logo}" alt="" /><span>Horizon Line Group</span></a>
+    <div class="hlg-acct">${u ? `<span class="hlg-who">${esc(u.name || u.email)}</span><button class="hlg-link">Sign out</button>` : '<button class="btn btn-ghost hlg-signin">Sign in</button>'}</div></div>
+    <nav class="hlg-nav" aria-label="Culture Portal and free checks">${tab(PORTAL, u?.org ? `${u.org.name} portal` : 'Culture Portal', 'Portal')}<span class="hlg-navk">Free checks</span>${CHECK_PAGES.map((c) => tab(c.href, c.name, c.short, c.kind === here)).join('')}</nav></header>`);
+  top.querySelector('button').onclick = u ? () => auth.logout()
     : () => modal('Sign in or create an account', (b, close) => authPanel(b, { modes: ['signin', 'create', 'reset'], mode: 'signin', check: here, keep, onDone: close }));
-  root.appendChild(bar);
+  return top;
+}
+
+/**
+ * The page every check sits in. A landing page is laid out like the portal's home page, with starting the check
+ * where signing in is there: fill panel and more. Every other screen is one card: fill body.
+ */
+export function frame(root, { here, title, sub, keep, landing }) {
+  const page = landing
+    ? el(`<div class="hlg-grid"><section class="hlg-pitch" aria-labelledby="hlg-h1"><img class="hlg-hero" src="${stone}" width="1400" height="283" alt="A stone with a single white line across it, the sea behind." /><h1 id="hlg-h1" class="hlg-h1">${esc(title)}</h1><p class="hlg-lede">${esc(sub)}</p></section><section class="hlg-panel" aria-label="Take the check"><div class="panel"></div></section><section class="hlg-more" aria-label="What it shows"></section></div>`)
+    : el(`<div class="hlg-inner"><div class="hd"><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div><div class="body"></div></div>`);
+  root.innerHTML = '';
+  root.append(header(here, keep), page, el(`<footer class="hlg-foot">Built to drive high performing culture: name the behaviors, practice them with rhythm, and integrate them into how you already run. <a href="${SITE.home}">horizonlinegroup.com</a></footer>`));
+  return { body: page.querySelector('.body'), panel: page.querySelector('.panel'), more: page.querySelector('.hlg-more') };
 }
 
 /* ------------------------------------------------------------ inviting people */
