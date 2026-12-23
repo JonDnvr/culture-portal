@@ -8,7 +8,8 @@ import { labelsFor, isOpen } from './items.jsx';
 import { MeasureDialog, StrategyDialog } from './StrategyForms.jsx';
 import MeasuresView from '../views/Measures.jsx';
 import RocksView from '../views/Rocks.jsx';
-
+import { ItemDialog } from './items.jsx';
+import { useToast } from './ui.jsx';
 
 // Several rituals in one session can each show measures or rocks; they share
 // one fetch of the org's period data for half a minute. A save refetches.
@@ -26,24 +27,56 @@ export default function PeriodList({ ctx, k, st, ownerOk = () => true }) {
   const [data, setData] = useState(EMPTY_DATA);
   const [measure, setMeasure] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [rock, setRock] = useState(null);
   const labels = labelsFor(ctx.org);
   const reload = (fresh = true) => periodData(ctx.org.id, fresh).then(setData).catch(() => setData(EMPTY_DATA));
   useEffect(() => { reload(false); }, [ctx.org.id]);
   const view = st.view ?? null;
   const whose = (o, c) => ownerOk(o) && (!view?.scope || view.scope === 'all' || o === ctx.userId || c === ctx.userId);
+  // One theme, or every theme with its name in the table.
+  const inTheme = (r) => !st.theme_id || r.theme_id === st.theme_id;
+  const byTheme = view ?? (st.by_theme || st.all_themes ? { sort: { key: 'theme', dir: 1 }, cols: ['theme'] } : null);
+  // Planning ahead shows next quarter as soon as it is open.
+  const next = (scope) => versionsOf(data, scope, 'quarter').find((v) => v.status === 'ahead') ?? null;
+  const ahead = !!st.plan_ahead;
+  const planning = ahead && k === 'strategy';
+  const measures = (
+    <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasure} view={byTheme} whose={whose} rowFilter={inTheme} ahead={ahead} />
+  );
+  const rocks = (
+    <RocksView ctx={ctx} data={data} reload={reload} view={byTheme} whose={whose} ahead={ahead}
+      onEdit={(table, row) => setEditing({ table, row })}
+      newButton={ahead && next('rocks') ? <button type="button" className="capadd" onClick={() => setRock({ kind: 'rock', level: 'org', version_id: next('rocks').id, due_on: next('rocks').ends_on })}>+ {labels.rock.one}</button> : null}
+      rowFilter={(r) => inTheme(r) && (st.open_only === false || isOpen(r) || r.state === 'done')} />
+  );
   return (
     <>
-      {k === 'measures' && <MeasuresView ctx={ctx} data={data} reload={reload} onMeasure={setMeasure} view={view} whose={whose} />}
-      {k === 'rocks' && <RocksView ctx={ctx} data={data} reload={reload} view={view ?? (st.by_theme ? { sort: { key: 'theme', dir: 1 } } : null)} whose={whose}
-        onEdit={(table, row) => setEditing({ table, row })}
-        rowFilter={(r) => st.open_only === false || isOpen(r) || r.state === 'done'} />}
+      {ahead && <OpenNext ctx={ctx} missing={['rocks', 'measures'].filter((s) => (planning || k === s) && data !== EMPTY_DATA && !next(s))} onDone={reload} />}
+      {k === 'measures' && measures}
+      {k === 'rocks' && rocks}
       {k === 'strategy' && <Strategy ctx={ctx} />}
+      {planning && <><h4 className="recaphead">{labels.rock.many}</h4>{rocks}<h4 className="recaphead">{labels.measure.many}</h4>{measures}</>}
       {k === 'quarter_review' && <QuarterReview ctx={ctx} data={data} onMeasure={setMeasure} />}
       {measure && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measure} canEdit={ctx.canLead}
         onClose={() => setMeasure(null)} onSaved={() => ctx.refreshItems()} />}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
+      {rock && <ItemDialog ctx={ctx} item={null} seed={rock} strategy={ctx.strategy} items={ctx.items} onClose={() => setRock(null)} onSaved={() => ctx.refreshItems()} />}
     </>
   );
+}
+
+/** Next quarter isn't open for planning yet: open it, for whoever may. */
+function OpenNext({ ctx, missing, onDone }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!missing.length) return null;
+  if (!ctx.canLead) return <p className="meta">Next quarter isn't open yet. A leader opens it for planning.</p>;
+  const go = async () => {
+    setBusy(true);
+    try { for (const scope of missing) await planAhead(ctx.org.id, scope, 'quarter'); await onDone(); } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return <div className="opennext"><span>Next quarter isn't open for planning yet.</span> <button type="button" className="btn small" disabled={busy} onClick={go}>{busy ? 'Opening…' : 'Open next quarter'}</button></div>;
 }
 
 /**

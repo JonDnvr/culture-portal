@@ -4,6 +4,7 @@ import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js'
 import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { ListSocial } from '../components/ListSocial.jsx';
+import PickIt from '../components/PickIt.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
@@ -17,7 +18,7 @@ import {
  * the left: weeks in a quarter, the last four quarter closes in a year, the
  * last three year closes in a 3-year view.
  */
-export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton, view, right, compact }) {
+export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton, view, right, compact, ahead = false, rowFilter = () => true }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -25,7 +26,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   const [showArchived, setShowArchived] = useState(false);
   const [openItem, setOpenItem] = useState(null);
   const all = versionsOf(data, 'measures', kind);
-  const v = all.find((x) => x.id === versionId) ?? currentOf(data, 'measures', kind);
+  const v = all.find((x) => x.id === versionId) ?? (ahead ? all.find((x) => x.status === 'ahead') : null) ?? currentOf(data, 'measures', kind);
   const prior = priorOf(data, v);
   const open = v && v.status !== 'closed';
 
@@ -103,7 +104,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     return { vals, latest, goal, pv, tp,
       z: goal && latest ? zone(latest.value, goal, m.direction) : null, s: goal && latest ? score(latest.value, goal, m.direction) : null };
   };
-  const rows = measures.filter((m) => (only?.ids?.length ? only.ids.includes(m.id) : whose(m.owner_id, m.created_by))).map((m) => ({ ...m, title: m.name, _: facts(m) }));
+  const rows = measures.filter((m) => (only?.ids?.length ? only.ids.includes(m.id) : whose(m.owner_id, m.created_by) && rowFilter(m))).map((m) => ({ ...m, title: m.name, _: facts(m) }));
 
   // Year and 3-year views: this quarter (or year) and the four before it, each
   // summed up from its own weeks by the measure's sum type.
@@ -207,7 +208,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       return <>{c.show(r)}
         {issue
           ? <button className="xlink rowlink issue" onClick={() => setOpenItem(issue)}>{labels.issue.one}: {issue.title} ↗</button>
-            : null}</>;
+            : null}<PickIt ctx={ctx} kind="measure" row={r} /></>;
     } };
   });
 
@@ -227,7 +228,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       {v && (
         <DataTable cols={cols} rows={rows} noun={labels.measure.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
           search={(r) => [r.name, r.note, themeTitle(r), personName(ctx, r.owner_id)].join(' ')}
-          initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
+          initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right} showing={view?.cols}
           rowOpen={onMeasure} rowProps={(r) => ({ id: `measure-${r.id}`, className: `${r.active === false ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />

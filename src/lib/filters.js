@@ -5,6 +5,7 @@
 export const FILTERS = [
   { key: 'discussion', name: 'Discussion guide', group: 'Talk and culture', about: 'The practice leads the discussion; notes and the capture bar.' },
   { key: 'behavior_week', name: 'Behavior of the week', group: 'Talk and culture', about: "The current fundamental, its rule and question, and how to run it." },
+  { key: 'highlights', name: 'Highlights', group: 'Talk and culture', about: 'One highlight each, good news or bad. Most just get noted; one can become a recognition, a story, an issue or an idea.' },
   { key: 'awards', name: 'Awards', group: 'Talk and culture', about: 'Recognize people for behaviors; each award posts as soon as it is added.' },
   { key: 'check_in', name: 'Written check-in', group: 'Talk and culture', about: 'Each person answers the prompts; a Blocked answer can become an issue.' },
   { key: 'measures', name: 'Measures', group: 'Execute', about: "This week's numbers and zones, as on the Measures tab." },

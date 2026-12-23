@@ -14,6 +14,7 @@ import { RecordShell, PracticeFrame, SideBox, TiedBox } from '../components/Reco
 import { AskButton } from '../components/DecideAsync.jsx';
 import { clickOpen } from '../components/ListSocial.jsx';
 import { RitualChanges } from '../components/BehaviorThread.jsx';
+import { HighlightList } from '../components/Highlights.jsx';
 export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
@@ -241,6 +242,7 @@ export function IterationPage({ ctx, id }) {
       {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
         <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
       )}
+      {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
       <SessionItems ctx={ctx} iteration={it} />
       {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
       {it.async_until && <SessionAnswers ctx={ctx} it={it} />}

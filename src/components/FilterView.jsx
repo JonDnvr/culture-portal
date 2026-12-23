@@ -8,6 +8,10 @@ import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
 import { PostForm } from '../views/Connection.jsx';
 import { EXECUTE_FILTERS, filterName, filterAbout } from '../lib/filters.js';
+import { useSessionRun } from '../lib/sessionRun.js';
+import { IssueBoard } from './IssueWork.jsx';
+import Highlights from './Highlights.jsx';
+import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 
 // Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
 const PeriodList = lazy(() => import('./FilterPeriod.jsx'));
@@ -32,11 +36,11 @@ export function filterOf(ctx, ritual) {
  * On the others it is a strip at the top: its first paragraph, and Show for the
  * rest. The ritual says whether it starts open, collapsed or hidden.
  */
-export function PracticeStrip({ ritual, whole = false }) {
+export function PracticeStrip({ ritual, whole = false, prompted = false }) {
   const text = String(ritual?.practice ?? '').trim();
   const start = whole ? 'open' : ritual?.practice_shows ?? 'collapsed';
   const [shows, setShows] = useState(start);
-  if (!text) return whole ? <p className="quiet">No practice written yet.</p> : null;
+  if (!text) return whole && !prompted ? <p className="quiet">No practice written yet.</p> : null;
   if (whole) return <div className="practicewhole"><Rich text={text} /></div>;
   // Closed, it shows the practice's first line; Show, at the far right, opens the rest.
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -54,6 +58,13 @@ export function PracticeStrip({ ritual, whole = false }) {
   );
 }
 
+/** The questions a block works through, in order. A written check-in answers its own instead. */
+function Prompts({ list }) {
+  const lines = (list ?? []).map((x) => String(x).trim()).filter(Boolean);
+  if (!lines.length) return null;
+  return <ol className="prompts">{lines.map((x) => <li key={x}>{x}</li>)}</ol>;
+}
+
 /**
  * What a ritual shows when it runs, in the portal: the practice, then its
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
@@ -61,9 +72,11 @@ export function PracticeStrip({ ritual, whole = false }) {
  */
 export default function RitualScreen({ ctx, ritual, onNotes, initial = null, people = null, behaviorId = null, onBehavior = null, live = null, added = [], onRate = null }) {
   const f = filterOf(ctx, ritual);
+  const prompts = f.key === 'check_in' ? null : f.settings.prompts;
   return (
     <div className="ritualscreen">
-      {f.key === 'discussion' ? <PracticeStrip ritual={ritual} whole /> : <PracticeStrip ritual={ritual} />}
+      {f.key === 'discussion' ? <PracticeStrip ritual={ritual} whole prompted={!!prompts?.length} /> : <PracticeStrip ritual={ritual} />}
+      <Prompts list={prompts} />
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
@@ -102,9 +115,12 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBe
   if (key === 'decide_async') return <AboutItem ctx={ctx} it={live?.it} />;
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
+  if (key === 'highlights') return <Highlights ctx={ctx} onNotes={onNotes} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
   if (key === 'quarter_review') return <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} /></Suspense>;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
+  // What came out of these sessions belongs to the people in them already: no owners to pick.
+  if (key === 'commitments' && st.from === 'sessions') return <SessionItems ctx={ctx} k={key} st={st} />;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) return <Owners people={people} st={st}>{(ok) => <SessionItems ctx={ctx} k={key} st={st} ownerOk={ok} />}</Owners>;
   if (key === 'wrap_up') return <RateRecap ctx={ctx} st={st} onNotes={onNotes} live={live} added={added} onRate={onRate} />;
   if (key === 'rsvp') return <Links st={st} />;
@@ -266,6 +282,7 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
         </ul>
       ) : <p className="quiet">Nothing raised in this session yet. The + buttons add it here.</p>}
       {awards > 0 && <p className="meta">{awards} {awards === 1 ? 'award' : 'awards'} given.</p>}
+      {live?.tell && <WhoHears ctx={ctx} live={live} usual={st.tell} />}
       {!live && (
         <>
           <label className="fl" htmlFor="wu-tell">Who else needs to hear</label>
@@ -301,6 +318,52 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
   );
 }
 
+/** The people a saved name stands for: a team, a rhythm, or everyone in the rhythms that run a system. */
+function peopleOf(ctx, name) {
+  const same = (x) => String(x?.name ?? '').trim().toLowerCase() === String(name ?? '').trim().toLowerCase();
+  if (!name?.trim()) return [];
+  const teamOf = (id) => (ctx.teamMembers ?? []).filter((m) => m.team_id === id && !m.left_on).map((m) => m.user_id);
+  const team = (ctx.teams ?? []).find(same);
+  if (team) return teamOf(team.id);
+  const sys = (ctx.systems ?? []).find(same);
+  const rhythms = (ctx.rhythms ?? []).filter((r) => !r.archived && (same(r) || (sys && r.system_category_id === sys.id)));
+  return [...new Set(rhythms.flatMap((r) => (r.audience === 'team' ? teamOf(r.team_id) : (r.people ?? []).map((p) => p.user_id))))];
+}
+
+/**
+ * Who else needs to hear, picked by whoever leads. When the session ends they
+ * are named in a comment on its recap, so it reaches their Inbox.
+ */
+function WhoHears({ ctx, live, usual }) {
+  const t = live.it.tell ?? {};
+  const people = t.people ?? [];
+  const [note, setNote] = useState(t.note ?? '');
+  const put = (patch) => live.tell({ people, note, ...patch });
+  const add = (ids) => put({ people: [...new Set([...people, ...ids])].filter((x) => x !== ctx.userId) });
+  const others = peopleOf(ctx, usual).filter((x) => x !== ctx.userId && !people.includes(x));
+  return (
+    <>
+      <h4>Who else needs to hear</h4>
+      {people.length > 0 && (
+        <div className="tagrow">
+          {people.map((id) => <button key={id} type="button" className="pill small" title="Take off" aria-label={`Take off ${live.nameOf(id)}`} onClick={() => put({ people: people.filter((x) => x !== id) })}>{live.nameOf(id)} ✕</button>)}
+        </div>
+      )}
+      <div className="btnrow">
+        <PersonPicker ctx={ctx} exclude={[...people, ctx.userId]} onPick={(p) => add([p.user_id])} teams={pickableTeams(ctx)} onTeam={(x) => add(x.ids)} placeholder="Add a person or a team…" label="Who else needs to hear" />
+        {others.length > 0 && <button type="button" className="btn ghost small" onClick={() => add(others)}>Add {usual} ({others.length})</button>}
+      </div>
+      {people.length > 0 && (
+        <>
+          <label className="fl" htmlFor="wh-note">What to tell them, optional</label>
+          <input id="wh-note" type="text" className="field" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => put({})} />
+          <p className="meta">When the session ends, a comment on its recap names them, so it's in their Inbox.</p>
+        </>
+      )}
+    </>
+  );
+}
+
 function Links({ st }) {
   const links = (st.links ?? []).filter((l) => l.url);
   return (
@@ -316,8 +379,14 @@ function Links({ st }) {
 /** Issues, commitments, decisions: the same lists as the Execute tabs. */
 function SessionItems({ ctx, k, st, ownerOk = () => true }) {
   const [open, setOpen] = useState(null);
+  const run = useSessionRun();
+  const ours = k === 'commitments' && st.from === 'sessions' && !!run;
+  const [src, setSrc] = useState('sessions');
+  useEffect(() => { if (ours) ctx.ensure?.('history')?.catch?.(() => {}); }, [ours]);
   const labels = labelsFor(ctx.org);
   const view = st.view ?? null;
+  // The saved sort, unless a whole saved view comes with its own.
+  const sorted = view ?? (k === 'issues' ? { sort: st.high_first === false ? { key: 'created_at', dir: 1 } : { key: 'priority', dir: 1 } } : null);
   const day = today();
   const items = (ctx.items ?? []).filter((i) => !i.archived && ownerOk(i.owner_id));
   const mine = (i) => i.owner_id === ctx.userId || i.created_by === ctx.userId;
@@ -326,14 +395,19 @@ function SessionItems({ ctx, k, st, ownerOk = () => true }) {
   let rows = [];
   if (k === 'issues') {
     rows = items.filter((i) => i.kind === 'issue' && scoped(i) && (isOpen(i) || (view?.showSolved && i.state === 'solved') || (view?.showDropped && i.state === 'dropped')))
-      .filter((i) => !st.type || (i.issue_type ?? 'blocker') === st.type)
+      .filter((i) => !st.type?.length || [st.type].flat().includes(i.issue_type ?? 'blocker'))
+      .filter((i) => !st.theme_id || i.theme_id === st.theme_id)
       .filter((i) => st.raised !== 'today' || String(i.created_at ?? '').slice(0, 10) === day);
   } else if (k === 'commitments' || k === 'status_request') {
     kind = 'commitment';
     const weekAgo = new Date(Date.now() - 7 * DAY).toISOString().slice(0, 10);
     // Due since the last session: the week to today, done or not, so the room
     // can say which were kept. Due today: today or overdue, still open.
-    rows = items.filter((i) => i.kind === 'commitment' && scoped(i))
+    rows = ours ? items.filter((i) => i.kind === 'commitment' && (src === 'sessions'
+      // What these sessions made and is still open, or was finished since the last one.
+      ? run.fromSessions(i) && (isOpen(i) || !run.lastAt || String(i.closed_at ?? '') >= String(run.lastAt))
+      : isOpen(i) && (!run.pair || run.people.has(i.owner_id))))
+      : items.filter((i) => i.kind === 'commitment' && scoped(i))
       .filter((i) => view ? (view.showClosed || isOpen(i))
         : k === 'status_request' ? mine(i) && isOpen(i)
           : st.due === 'today' ? isOpen(i) && i.due_on && i.due_on <= day
@@ -354,10 +428,19 @@ function SessionItems({ ctx, k, st, ownerOk = () => true }) {
       {k === 'items_owned'
         ? (rows.length ? <ul className="plainlist">{rows.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind].one}</span> {i.title} <span className="meta">· {personName(ctx, i.owner_id)}</span></li>)}</ul>
           : <p className="quiet">Nothing new owned today yet. What people take on in this session shows here.</p>)
-        : <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={view} />}
+        : k === 'issues' ? <IssueBoard ctx={ctx} rows={rows} st={st} onOpen={setOpen} table={<ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={sorted} />} />
+          : ours ? (
+            <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen}
+              lead={<div className="seg small" role="group" aria-label={`Which ${labels.commitment.many.toLowerCase()}`}>
+                <button type="button" aria-pressed={src === 'sessions'} onClick={() => setSrc('sessions')}>{run.pair ? 'From our one-to-ones' : 'From these sessions'}</button>
+                <button type="button" aria-pressed={src === 'all'} onClick={() => setSrc('all')}>{run.pair ? 'All of ours' : 'All open'}</button>
+              </div>}
+              add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: run.pair ? 'person' : 'org', requested_by: run.pair ?? null, title: '' } })}>+ {labels.commitment.one}</button>}
+              empty={src === 'sessions' ? `Nothing yet from ${run.pair ? 'your one-to-ones' : 'these sessions'}. Add what you each promise here, and it's on this list next time.` : undefined} />
+          ) : <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={view} />}
       {open && (
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
+          onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
       )}
     </>
   );

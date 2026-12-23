@@ -5,6 +5,7 @@ import { CLOSED } from '../lib/itemCore.js';
 import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { RowSocial } from '../components/ListSocial.jsx';
+import PickIt from '../components/PickIt.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
@@ -16,7 +17,7 @@ import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from
  * quarter closes; a 3-year period's themes with the current year and the last
  * three year closes. A closed version shows each final status as it closed.
  */
-export default function RocksView({ ctx, only, whose = () => true, data, reload, onEdit, focus, filters, newButton, view, right, rowFilter = () => true }) {
+export default function RocksView({ ctx, only, whose = () => true, data, reload, onEdit, focus, filters, newButton, view, right, rowFilter = () => true, ahead = false }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const [kind, setKind] = useState('quarter');
@@ -25,7 +26,7 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
   const [counted, setCounted] = useState(null);
   const [showArchived, setShowArchived] = useState(false);     // { ids, label, versionId } from a Year or 3-year count
   const all = versionsOf(data, 'rocks', kind);
-  const v = all.find((x) => x.id === versionId) ?? currentOf(data, 'rocks', kind);
+  const v = all.find((x) => x.id === versionId) ?? (ahead ? all.find((x) => x.status === 'ahead') : null) ?? currentOf(data, 'rocks', kind);
   const rocks = (ctx.items ?? []).filter((i) => i.kind === 'rock');
   const liveRocks = rocks.filter((r) => !r.archived);
 
@@ -142,7 +143,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
           {r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
           {issue
             ? <button className="xlink rowlink issue" onClick={() => onOpen(issue)}>{labels.issue.one}: {issue.title} ↗</button>
-            : null}</>;
+            : null}<PickIt ctx={ctx} kind="rock" row={r} /></>;
       } },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },
@@ -169,7 +170,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
     <>
       <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
         search={(r) => [r.title, r.done_means, themeOf(ctx, r.theme_id)?.title, initOf(ctx, r.initiative_id)?.title, personName(ctx, r.owner_id)].join(' ')}
-        initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right}
+        initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right} showing={view?.cols}
         rowOpen={onOpen} rowProps={(r) => ({ id: `rock-${r.id}`, className: `${(CLOSED.has(r.state) && r.state !== 'done') || r.archived ? 'retired' : ''}${focus === r.id ? ' focused' : ''}` })}
         empty={`No ${labels.rock.many.toLowerCase()} in ${versionName(v, ctx.org)} yet.`}
         shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />

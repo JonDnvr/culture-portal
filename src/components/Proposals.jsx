@@ -60,7 +60,8 @@ async function answerFirst(p, choosing) {
 
 const openItem = (id) => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
 
-export function Proposals({ ctx, rec, reload, onChosen = null }) {
+/** `bare`: the caller shows the ways to add one, so the box doesn't repeat them (an issue's five steps). */
+export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
   const toast = useToast();
   const [concern, setConcern] = useState(null);
   const [choosing, setChoosing] = useState(null);
@@ -105,7 +106,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
   const tellAsked = (res) => (res?.run_id ? sendDecided(res.run_id).catch(() => null) : null);
   const show = (as = null) => {
     if (!canPropose || rec.draft) return;
-    if (rec.round || as === 'new_behavior') { setAsking(false); setComposing(as ?? proposeAs); } else { setComposing(null); setAsking(true); }
+    if (rec.round || as) { setAsking(false); setComposing(as ?? proposeAs); } else { setComposing(null); setAsking(true); }
     setTimeout(() => {
       const el = document.getElementById(`proposals-${rec.id}`);
       el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
@@ -343,7 +344,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
             <button type="button" className="btn small threadpost" disabled={pbusy || !ptext.trim()} onClick={propose}>{pbusy ? 'Posting…' : 'Propose'}</button>
           </div>
         </div>
-      ) : !asking && (
+      ) : !asking && !bare && (
         <button type="button" className="capadd" onClick={() => show()}>{rec.round ? '+ Propose' : 'Ask for proposals'}</button>
       ))}
     </section>

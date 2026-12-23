@@ -319,7 +319,7 @@ export async function createSystemCategory(orgId, name, position = 99) {
 
 /** R9: a system with a description, made by an admin, champion or leader. */
 export async function saveSystem(orgId, sys) {
-  const fields = { name: sys.name, description: sys.description ?? null };
+  const fields = { name: sys.name, description: sys.description ?? null, ...('rules' in sys ? { rules: sys.rules || null } : {}) };
   const q = sys.id ? supabase.from('system_categories').update(fields).eq('id', sys.id)
     : supabase.from('system_categories').insert({ org_id: orgId, position: 99, ...fields });
   const { data, error } = await q.select().single();
@@ -581,6 +581,37 @@ export async function liveSet(id, current, blocks = null, end = false) {
   if (error) throw new Error(error.message);
 }
 
+/* R11.1: what a session keeps while it runs. The database says who may. */
+const sessionCall = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+/** Puts an issue on the session's list for today, or takes it off. Returns the list, in order. */
+export const sessionPick = (id, itemId, on = true) => sessionCall('session_pick', { p_iteration: id, p_item: itemId, p_on: on });
+/** The one issue being worked and its step, on every screen; null puts it away. */
+export const sessionFocus = (id, itemId, step = null) => sessionCall('session_focus', { p_iteration: id, p_item: itemId, p_step: step });
+/** Who else hears about it when it ends: { people: [ids], note }. */
+export const sessionTell = (id, tell) => sessionCall('session_tell', { p_iteration: id, p_tell: tell });
+
+/** Highlights from a session, oldest first. */
+export async function listHighlights(id) {
+  const { data, error } = await supabase.from('session_highlights').select('*').eq('iteration_id', id).order('created_at');
+  if (error) throw error;
+  return data;
+}
+export async function addHighlight(orgId, id, tone, body) {
+  const { data, error } = await supabase.from('session_highlights').insert({ org_id: orgId, iteration_id: id, tone, body: body.trim() }).select().single();
+  if (error) throw new Error(/row-level|policy/i.test(error.message) ? "You can add a highlight while the session is running and you're in it." : error.message);
+  return data;
+}
+export async function deleteHighlight(id) {
+  const { error } = await supabase.from('session_highlights').delete().eq('id', id);
+  if (error) throw error;
+}
+/** What a highlight became: a recognition, a story, an issue or an idea. */
+export const highlightBecame = (id, kind, ref = null) => sessionCall('highlight_became', { p_id: id, p_kind: kind, p_ref: ref });
+
 /** Joining marks you in the room (late, after the first minutes). */
 export async function joinLive(id, late) {
   const user = await localUser();
@@ -625,12 +656,13 @@ export async function closeRating(id) {
  * who's in the room, ratings, and items and codes anywhere in the org.
  * Presence says who has it open right now. Returns a function to stop.
  */
-export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPresence, onAnswers }) {
+export function subscribeLive(id, orgId, me, { onSession, onRoom, onItems, onPresence, onAnswers, onHighlights }) {
   const ch = supabase.channel(`live:${id}`, { config: { presence: { key: me } } })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'iterations', filter: `id=eq.${id}` }, (p) => onSession?.(p.new))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_people', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_ratings', filter: `iteration_id=eq.${id}` }, () => onRoom?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'session_answers', filter: `iteration_id=eq.${id}` }, () => onAnswers?.())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'session_highlights' }, () => onHighlights?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'items', filter: `org_id=eq.${orgId}` }, () => onItems?.())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'item_weeks', filter: `org_id=eq.${orgId}` }, () => onItems?.())
     .on('presence', { event: 'sync' }, () => onPresence?.(Object.keys(ch.presenceState())))

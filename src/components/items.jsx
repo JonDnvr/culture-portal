@@ -8,6 +8,7 @@ import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } fr
 import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
+import { StepsOnPage } from './IssueWork.jsx';
 import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
@@ -231,7 +232,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <label className="fl" htmlFor="it-title">{L.one}</label>
       <input id="it-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus={isNew}
         placeholder={{ commitment: 'What, in a few words', rock: 'A milestone due this quarter', goal: 'A target on a measure',
-          issue: 'What is in the way, or worth deciding', decision: 'What was decided' }[f.kind]} />
+          issue: 'Start with "How to" or "I wish"', decision: 'What was decided' }[f.kind]} />
 
       <div className="grid2">
         <div>
@@ -602,6 +603,10 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
               : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
             {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
           </div>
+        )}
+        {!editing && f.kind === 'issue' && ctx.org?.execute_enabled && (
+          <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
+            onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />
         )}
         {!editing && shared && <Ties ctx={away} rec={shared} />}
         {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}

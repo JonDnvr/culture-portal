@@ -3,7 +3,8 @@ import { Avatar, Tag, useToast, confirmAction, Modal, CheckOption, Emailed } fro
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { CaptureBar, fmtClock } from './Cadence.jsx';
-import { agendaOf } from '../lib/agenda.js';
+import { agendaOf, isOneToOne } from '../lib/agenda.js';
+import { SessionRun } from '../lib/sessionRun.js';
 import { saveItem } from '../lib/execute.js';
 import { labelsFor, isOpen, personName } from '../components/items.jsx';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
@@ -11,7 +12,7 @@ import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
   closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange,
-  listRhythmAnswers
+  listRhythmAnswers, sessionPick, sessionFocus, sessionTell, addComment
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import { offerNext } from '../components/NextStep.jsx';
@@ -190,6 +191,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
         // Items change often in a session; one refetch after a quiet moment.
         onItems: () => { clearTimeout(itemsTimer.current); itemsTimer.current = setTimeout(() => ctx.refreshItems?.(), 500); },
         onPresence: (ids) => setOnline(ids),
+        onHighlights: () => window.dispatchEvent(new Event('cp-highlights')),
         onAnswers: () => loadAnswers()
       });
     })();
@@ -293,6 +295,39 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     if (sawOpen.current && !it.about_id) offerNext({ session: { id: it.id, name: title } });
   }, [ended, it?.id]);
 
+  // What the lists in it work with (R11.1): today's picks, the issue being worked, and what came of earlier sessions.
+  const [mineFocus, setMineFocus] = useState(null);   // async, or looking ahead on your own: { item, step }
+  const picks = it?.picks ?? [];
+  const mayMove = !ended && (isAsync || isLead);
+  const focus = mineFocus ?? (isAsync ? null : it?.focus ?? null);
+  const pick = async (itemId, on = true) => {
+    const id = await ensureRow();
+    const next = await sessionPick(id, itemId, on);
+    setIt((cur) => ({ ...cur, picks: next, focus: !on && cur.focus?.item === itemId ? null : cur.focus }));
+    if (!on && mineFocus?.item === itemId) setMineFocus(null);
+  };
+  const focusOn = async (itemId, stepKey = null) => {
+    const f = itemId ? { item: itemId, step: stepKey ?? 'how_to' } : null;
+    if (isAsync || !isLead) { setMineFocus(f); return; }
+    const was = it.focus ?? null;
+    setIt((cur) => ({ ...cur, focus: f }));
+    try { const id = await ensureRow(); await sessionFocus(id, itemId, f?.step ?? null); }
+    catch (e) { toast(e.message); setIt((cur) => ({ ...cur, focus: was })); }
+  };
+  const tell = async (t) => {
+    setIt((cur) => ({ ...cur, tell: t }));
+    try { const id = await ensureRow(); await sessionTell(id, t); } catch (e) { toast(e.message); }
+  };
+  const inIt = useMemo(() => new Set([...invited, ...room.map((p) => p.user_id), ctx.userId].filter(Boolean)), [invited, room, ctx.userId]);
+  // A one-to-one: what it makes starts out between the two people.
+  const oneToOne = isOneToOne(system);
+  const pair = oneToOne && inIt.size === 2 && inIt.has(ctx.userId) ? [...inIt].find((u) => u !== ctx.userId) : null;
+  const past = useMemo(() => earlierSessions(ctx, it), [ctx.activity, it?.id, it?.rhythm_id, it?.system_category_id]);
+  const pastIds = useMemo(() => new Set(past.map((x) => x.id)), [past]);
+  // Under a rhythm its sessions say it all; without one, the same system with these people in it.
+  const fromSessions = (i) => !!i.source_iteration_id && (i.source_iteration_id === it?.id || (pastIds.has(i.source_iteration_id)
+    && (!!it?.rhythm_id || (inIt.has(i.owner_id) && [i.created_by, i.requested_by].some((u) => u && inIt.has(u))))));
+
   const move = async (ritualId, nextBlocks = null) => {
     // The block being left keeps the time it ran.
     const kept = (nextBlocks ?? it.live_blocks).map((b) => (b.ritual_id === current
@@ -324,10 +359,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     next.splice(Math.max(0, idx) + 1, 0, { ritual_id: rid, min: r?.minutes ?? null, added: true });
     move(current, next); setAdding(false);
   };
+  const tellNames = () => (it.tell?.people ?? []).map((u) => ctx.people.find((p) => p.user_id === u)?.display_name).filter(Boolean);
   const end = async () => {
+    const hear = tellNames();
+    const told = hear.length ? ` ${hear.join(', ')} ${hear.length === 1 ? 'is' : 'are'} told in their Inbox.` : '';
     if (!(await confirmAction(isHere
-      ? { title: 'End the session?', body: 'It saves anything not yet saved, then the recap opens.', action: 'End session', danger: false }
-      : { title: 'End the session for everyone?', body: 'The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.', action: 'End session', danger: false }))) return;
+      ? { title: 'End the session?', body: `It saves anything not yet saved, then the recap opens.${told}`, action: 'End session', danger: false }
+      : { title: 'End the session for everyone?', body: `The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.${told}`, action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
       const id = isHere ? await ensureRow() : it.id;
@@ -336,6 +374,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
       if (!isAsync) await Promise.all(invited.filter((u) => !room.some((p) => p.user_id === u)).map((u) => setRoomStatus(id, u, 'absent').catch(() => {})));
       await liveSet(id, current, done, true);
       if (ratings.length) await closeRating(id).catch(() => {});
+      // Who else needs to hear: named in a comment on the recap, so it reaches their Inbox.
+      const hear = tellNames();
+      if (hear.length) await addComment(ctx.org.id, 'iteration', id, `${hear.map((n) => `@${n}`).join(' ')} ${it.tell.note?.trim() || `This is for you, from ${title}.`}`).catch((e) => toast(`They weren't told: ${e.message}`));
       // A system session credits each block that ran, as a run of its ritual.
       if (it.system_category_id) {
         const ran = done.filter((b) => !b.skipped && (b.seconds || b.ritual_id === current));
@@ -371,6 +412,25 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     setAdded((a) => [...a, x]);
     if (x.kind !== 'award') { try { const id = isHere ? await ensureRow() : it.id; await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays; only the link is missing */ } }
   };
+  // An issue raised by Pick it: saved, and tied to this session.
+  const raise = async (x) => {
+    const id = await ensureRow();
+    const saved = await saveItem(ctx.org.id, { state: 'open', ...x, ...(pair ? { level: 'person', requested_by: pair } : {}), source_iteration_id: id });
+    setAdded((a) => [...a, { id: saved.id, kind: saved.kind, title: saved.title, ritualId: block?.ritual_id ?? null }]);
+    await ctx.refreshItems?.();
+    return saved;
+  };
+  const session = {
+    id: it?.id ?? null, lead: isLead, running: !!it && !ended, people: inIt, pair, picks, pick, focus, focusOn, mayMove,
+    looking: !!mineFocus && !isAsync && !isLead, follow: () => setMineFocus(null), ensure: ensureRow, raise, fromSessions, lastAt: past[0]?.held_at ?? null,
+    added: (x) => onAdded({ id: x.id, kind: x.kind, title: x.title, ritualId: block?.ritual_id ?? null })
+  };
+  const issuesBlock = blocks.find((b) => !b.skipped && filterOf(ctx, b.ritual).key === 'issues');
+  // From the list beside the agenda: everyone goes to the issues block with that one open.
+  const work = (i) => { if (isAsync) setLook(issuesBlock.ritual_id); else if (issuesBlock.ritual_id !== current) move(issuesBlock.ritual_id); else setLook(null); focusOn(i.id, i.work?.step); };
+  // Only people who can open this session can be told about it.
+  const openToAll = !rhythm || rhythm.visibility === 'org' || !rhythm.visibility;
+
   const rate = async () => {
     setRateErr(null);
     if (!mine.rating) return setRateErr('Pick a number from 1 to 10.');
@@ -428,6 +488,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             : 'Nothing has been saved yet. Discard it, or keep running.'}</p>
         </Modal>
       )}
+      <SessionRun.Provider value={session}>
       <div className="livebody" ref={bodyRef} style={mainH ? { '--mainh': `${mainH}px` } : undefined}>
         <aside className="liveagenda">
           <div className="partlabel">In the session</div>
@@ -452,6 +513,14 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             </select>
           ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
+
+          {system?.rules && (
+            <div className="siderules">
+              <div className="partlabel">Rules to keep in view</div>
+              <ul>{system.rules.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+          )}
+          {picks.length > 0 && <PickedSide ctx={ctx} picks={picks} focus={focus} onWork={mayMove && issuesBlock ? work : null} hasBlock={!!issuesBlock} />}
 
           <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
           {isLead && !ended && !isHere && (
@@ -483,6 +552,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               );
             })}
           </ul>
+          {oneToOne && (invited.length ? invited : [...inIt]).includes(ctx.userId) && <PartsCovered ctx={ctx} blocks={blocks} past={past} />}
           <LastSession ctx={ctx} it={it} />
           <SentAhead ctx={ctx} it={it} nameOf={nameOf} />
         </aside>
@@ -505,7 +575,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={isAsync ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
                 initial={isAsync ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
-                live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf,
+                live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               {isAsync && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
@@ -535,7 +605,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} pair={pair} />
               {!isAsync && (notesOpen || notes) && (
                 <div className="livenotes">
                   <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>
@@ -569,6 +639,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           ) : <p className="empty">This session has no blocks.</p>}
         </main>
       </div>
+      </SessionRun.Provider>
     </div>
   );
 }
@@ -600,12 +671,53 @@ function SentAhead({ ctx, it, nameOf }) {
   );
 }
 
+/** The sessions before this one, newest first: of the same rhythm, or the same system. */
+function earlierSessions(ctx, it) {
+  if (!it) return [];
+  const same = (x) => (it.rhythm_id ? x.rhythm_id === it.rhythm_id : it.system_category_id ? x.system_category_id === it.system_category_id : x.ritual_id === it.ritual_id);
+  return (ctx.activity?.iterations ?? [])
+    .filter((x) => x.id !== it.id && !x.parent_id && !x.is_draft && x.status !== 'live' && same(x) && String(x.held_at) < String(it.started_at ?? it.held_at))
+    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
+}
+
+/** Today's picks beside the agenda, so they stay in view from block to block. */
+function PickedSide({ ctx, picks, focus, onWork, hasBlock }) {
+  const items = picks.map((id) => (ctx.items ?? []).find((x) => x.id === id)).filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <div className="pickedside">
+      <div className="partlabel">Picked for today ({items.length})</div>
+      <ol>
+        {items.map((i) => (
+          <li key={i.id} className={[isOpen(i) ? '' : 'done', focus?.item === i.id ? 'cur' : ''].join(' ').trim()}>
+            {onWork && isOpen(i) ? <button type="button" className="xlink" onClick={() => onWork(i)}>{i.title}</button> : i.title}
+          </li>
+        ))}
+      </ol>
+      {!hasBlock && <p className="meta">Nothing on this agenda works through {labelsFor(ctx.org).issue.many.toLowerCase()}. They stay open for next time.</p>}
+    </div>
+  );
+}
+
+/** How often each part of a one-to-one was covered lately. Only the people in it see this. */
+function PartsCovered({ ctx, blocks, past }) {
+  const last = past.slice(0, 6);
+  if (last.length < 2) return null;
+  const ids = new Set(last.map((x) => x.id));
+  const kids = (ctx.activity?.iterations ?? []).filter((x) => ids.has(x.parent_id));
+  const rows = blocks.map((b) => ({ b, n: new Set(kids.filter((k) => k.ritual_id === b.ritual_id).map((k) => k.parent_id)).size }));
+  return (
+    <div className="partscovered">
+      <div className="partlabel" style={{ marginTop: 16 }}>Covered in the last {last.length}</div>
+      <ul className="plainlist">{rows.map(({ b, n }) => <li key={b.ritual_id}><span>{b.ritual.name}</span> <span className={n * 2 < last.length ? 'meta low' : 'meta'}>{n} of {last.length}</span></li>)}</ul>
+      <p className="meta">Only the people in this one-to-one see this.</p>
+    </div>
+  );
+}
+
 function LastSession({ ctx, it }) {
   const [notes, setNotes] = useState(false);
-  const same = (x) => (it.rhythm_id ? x.rhythm_id === it.rhythm_id : it.system_category_id ? x.system_category_id === it.system_category_id : x.ritual_id === it.ritual_id);
-  const last = (ctx.activity?.iterations ?? [])
-    .filter((x) => x.id !== it.id && !x.parent_id && !x.is_draft && x.status !== 'live' && same(x) && String(x.held_at) < String(it.started_at ?? it.held_at))
-    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)))[0];
+  const last = earlierSessions(ctx, it)[0];
   // An older session comes without its notes; ask for them.
   useEffect(() => { if (last?.slim) ctx.ensure?.('history').catch(() => {}); }, [last?.slim]);
   if (!last) return null;

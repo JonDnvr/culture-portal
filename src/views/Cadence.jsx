@@ -39,6 +39,7 @@ import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { ISSUE_TYPE } from '../lib/itemCore.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -1174,14 +1175,15 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 
 /** A slot's suggested run time, as words. */
 const minWords = (m) => (m ? `${m} min` : '');
-/** The six seeded systems, from the Rhythm Meeting Cheat Sheets. */
+/** The seeded systems, from the Rhythm Meeting Cheat Sheets. */
 export const SYSTEM_LIBRARY = [
-  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 85 minutes: the scorecard, rocks, to-dos and issues.' },
+  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 50 minutes. The direct report leads.' },
   { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
   { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
-  { key: 'strategy_refresh', name: 'Strategy Refresh', about: 'Quarterly half or full day; yearly one or two day offsite.' }
+  { key: 'strategy_refresh', name: 'Strategy Refresh', about: 'Quarterly half or full day; yearly one or two day offsite.' },
+  { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' }
 ];
 
 /** Add a seeded system back, or restore an archived one. */
@@ -1271,7 +1273,7 @@ function RitualPicker({ ctx, value, onPick }) {
  * how many days before or after belong to a rhythm, not to the system.
  */
 function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
-  const [meta, setMeta] = useState({ name: system.name ?? '', description: system.description ?? '' });
+  const [meta, setMeta] = useState({ name: system.name ?? '', description: system.description ?? '', rules: system.rules ?? '' });
   const [rows, setRows] = useState(() => agendaOf(ctx, system.id).map((x) => ({
     key: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes, minutes: x.min ?? ''
   })));
@@ -1305,8 +1307,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
     const ordered = [...rows].sort((a, b) => PART_ORDER[a.part] - PART_ORDER[b.part]);
     const pos = {};
     try {
-      if (meta.name.trim() !== system.name || (meta.description.trim() || null) !== (system.description ?? null)) {
-        await saveSystem(ctx.org.id, { id: system.id, name: meta.name.trim(), description: meta.description.trim() || null });
+      if (meta.name.trim() !== system.name || (meta.description.trim() || null) !== (system.description ?? null) || meta.rules.trim() !== (system.rules ?? '').trim()) {
+        await saveSystem(ctx.org.id, { id: system.id, name: meta.name.trim(), description: meta.description.trim() || null, rules: meta.rules.trim() || null });
       }
       await setSystemAgenda(system.id, ordered.map((r) => {
         const m = r.minutes === '' || r.minutes == null ? null : Math.max(0, Number(r.minutes) || 0);
@@ -1329,6 +1331,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       <input id="sysed-name" type="text" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} />
       <label className="fl" htmlFor="sysed-desc">What it's for</label>
       <input id="sysed-desc" type="text" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
+      <label className="fl" htmlFor="sysed-rules">Rules to keep in view, one a line, optional</label>
+      <textarea id="sysed-rules" rows={meta.rules ? 4 : 2} value={meta.rules} onChange={(e) => setMeta({ ...meta, rules: e.target.value })} placeholder="They stay beside the agenda while it runs." />
       <label className="fl">The agenda</label>
       <p className="meta" style={{ marginTop: 0 }}>Drag a ritual up or down, or into another section.</p>
       {['before', 'meeting', 'after'].map((part) => (
@@ -1503,7 +1507,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           <p className="meta savedview">Shows the list as it was set in Execute{st.view.q ? `, searching "${st.view.q}"` : ''}{Object.keys(st.view.filters ?? {}).length ? `, with ${Object.entries(st.view.filters).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}.{' '}
             <button type="button" className="xlink" onClick={() => { const { view, ...rest } = st; set('settings', rest); }}>Clear the saved view</button></p>
         )}
-        <FilterSettings filter={f.filter} st={st} setting={setting} labels={labelsFor(ctx.org)} />
+        <FilterSettings ctx={ctx} filter={f.filter} st={st} setting={setting} labels={labelsFor(ctx.org)} />
         <div className="tworow">
           <div>
             <label className="fl" htmlFor="rit-min">Suggested run time, minutes</label>
@@ -1572,7 +1576,7 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
           <button key={k} type="button" className="ftile" aria-pressed={f.base === k} title={filterAbout(k, labelsFor(ctx.org))} onClick={() => setF({ ...f, base: k })}>{filterName(k, labelsFor(ctx.org))}</button>
         ))}
       </div>
-      <FilterSettings filter={f.base} st={f.settings} setting={setting} labels={labelsFor(ctx.org)} />
+      <FilterSettings ctx={ctx} filter={f.base} st={f.settings} setting={setting} labels={labelsFor(ctx.org)} />
       {EXECUTE_LIST.has(f.base) && (
         <>
           <label className="fl" htmlFor="flt-q">Only rows that mention, optional</label>
@@ -1588,33 +1592,89 @@ const EXECUTE_LIST = new Set(['measures', 'rocks', 'issues', 'commitments', 'hea
 
 const linesOf = (text) => String(text ?? '').split('\n');
 
-/** The few settings each filter keeps on its ritual. */
-function FilterSettings({ filter, st, setting, labels }) {
+/** The few settings each filter keeps on its ritual. Each one changes what the ritual shows when it runs. */
+function FilterSettings({ ctx, filter, st, setting, labels }) {
   const room = (
-    <select className="field inline" value={st.owners ?? (st.owners_in_room === false ? 'all' : 'room')} onChange={(e) => setting('owners', e.target.value)} aria-label="Whose rows, in a session from a rhythm">
+    <select className="field inline" value={st.owners ?? (st.owners_in_room ? 'room' : 'all')} onChange={(e) => setting('owners', e.target.value)} aria-label="Whose rows, in a session with people invited">
       <option value="all">Everyone's</option><option value="invited">Owners invited</option><option value="room">Owners in the room</option>
     </select>
   );
-  if (['rocks', 'measures', 'commitments', 'status_request'].includes(filter)) {
+  const themes = (ctx?.strategy?.themes ?? []).filter((t) => t.active || t.id === st.theme_id);
+  const theme = themes.length > 0 && (
+    <select className="field inline" value={st.theme_id ?? ''} onChange={(e) => setting('theme_id', e.target.value || null)} aria-label={labels.theme.one}>
+      <option value="">Every {labels.theme.one.toLowerCase()}</option>
+      {themes.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+    </select>
+  );
+  const prompts = (
+    <>
+      <label className="fl" htmlFor="rit-ask">Questions to work through, one a line, optional</label>
+      <textarea id="rit-ask" rows={3} value={(st.prompts ?? []).join('\n')} onChange={(e) => setting('prompts', linesOf(e.target.value))} />
+    </>
+  );
+  if (filter === 'discussion') return prompts;
+  if (filter === 'strategy') return <div className="tagrow"><CheckOption on={!!st.plan_ahead} set={(v) => setting('plan_ahead', v)}>Plan next quarter: its {labels.rock.many.toLowerCase()} and {labels.measure.many.toLowerCase()} show under the strategy</CheckOption></div>;
+  if (['rocks', 'measures', 'status_request'].includes(filter)) {
+    const col = filter === 'rocks' ? 'by_theme' : 'all_themes';
     return (
-      <div className="tagrow">{room}
-        {filter === 'rocks' && <CheckOption on={st.open_only !== false} set={(v) => setting('open_only', v)}>Open rocks only</CheckOption>}
-        {filter === 'commitments' && (
-          <select className="field inline" value={st.due ?? 'since_last'} onChange={(e) => setting('due', e.target.value)} aria-label={`Which ${labels.commitment.many.toLowerCase()}`}>
-            <option value="since_last">Due since the last session</option><option value="today">Due today or overdue</option><option value="open">Every open one</option>
-          </select>
+      <>
+        <div className="tagrow">{room}{filter !== 'status_request' && theme}</div>
+        {filter !== 'status_request' && (
+          <div className="tagrow">
+            {filter === 'rocks' && <CheckOption on={st.open_only !== false} set={(v) => setting('open_only', v)}>Open {labels.rock.many.toLowerCase()} only</CheckOption>}
+            <CheckOption on={!!st[col]} set={(v) => setting(col, v)}>Show the {labels.theme.one.toLowerCase()} column</CheckOption>
+            <CheckOption on={!!st.plan_ahead} set={(v) => setting('plan_ahead', v)}>Start on next quarter</CheckOption>
+          </div>
         )}
-      </div>
+        {filter === 'rocks' && prompts}
+      </>
+    );
+  }
+  if (filter === 'commitments') {
+    return (
+      <>
+        <div className="tagrow">
+          <select className="field inline" value={st.from === 'sessions' ? 'sessions' : st.due ?? 'since_last'} aria-label={`Which ${labels.commitment.many.toLowerCase()}`}
+            onChange={(e) => { const v = e.target.value; setting('from', v === 'sessions' ? v : null); setting('due', v === 'sessions' ? 'open' : v); }}>
+            <option value="since_last">Due since the last session</option><option value="today">Due today or overdue</option><option value="open">Every open one</option>
+            <option value="sessions">Made in these sessions</option>
+          </select>
+          {st.from !== 'sessions' && room}
+        </div>
+        {prompts}
+      </>
     );
   }
   if (filter === 'issues') {
+    const all = ['blocker', 'idea', 'insight'];
+    const types = [st.type ?? []].flat().filter(Boolean);
+    const flip = (t, on) => { const next = all.filter((x) => (x === t ? on : (types.length ? types : all).includes(x))); setting('type', next.length === all.length ? [] : next.length ? next : types); };
     return (
-      <div className="tagrow">
-        <select className="field inline" value={st.type ?? ''} onChange={(e) => setting('type', e.target.value)} aria-label="Issue type">
-          <option value="">Every type</option><option value="blocker">Blockers</option><option value="idea">Ideas</option><option value="insight">Insights</option>
-        </select>
-        <CheckOption on={st.high_first !== false} set={(v) => setting('high_first', v)}>High first</CheckOption>
-      </div>
+      <>
+        <div className="tagrow">
+          {all.map((t) => <CheckOption key={t} on={!types.length || types.includes(t)} set={(v) => flip(t, v)}>{ISSUE_TYPE[t]}s</CheckOption>)}
+        </div>
+        <div className="tagrow">
+          <select className="field inline" value={st.pick === 'today' ? 'today' : 'all'} onChange={(e) => setting('pick', e.target.value)} aria-label="What it starts with">
+            <option value="today">Starts with what's picked today</option><option value="all">Starts with every open one</option>
+          </select>
+          <label className="meta">Time for <input type="number" min="1" max="20" className="field inline" style={{ width: 64 }} value={st.limit ?? ''} placeholder="3" onChange={(e) => setting('limit', e.target.value ? Number(e.target.value) : null)} aria-label="How many there is time for" /></label>
+          <select className="field inline" value={st.high_first === false ? 'old' : 'high'} onChange={(e) => setting('high_first', e.target.value === 'high')} aria-label="Order">
+            <option value="high">High priority first</option><option value="old">Oldest first</option>
+          </select>
+        </div>
+        <div className="tagrow">{room}{theme}
+          <CheckOption on={st.raised === 'today'} set={(v) => setting('raised', v ? 'today' : null)}>Only ones raised today</CheckOption>
+        </div>
+      </>
+    );
+  }
+  if (filter === 'wrap_up') {
+    return (
+      <>
+        <label className="fl" htmlFor="rit-tell">Who usually needs to hear, optional</label>
+        <input id="rit-tell" type="text" value={st.tell ?? ''} onChange={(e) => setting('tell', e.target.value)} placeholder="The name of a team, a rhythm or a system" />
+      </>
     );
   }
   if (filter === 'check_in') {
@@ -1654,7 +1714,7 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
  * from it, open its notes, or ask Miles. Items save as soon as they're added
  * and are tied to the run when it's saved.
  */
-export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) {
+export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, pair = null }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();
@@ -1684,7 +1744,7 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen }) 
         </ul>
       )}
       {open && open.kind !== 'award' && (
-        <ItemDialog ctx={ctx} item={null} seed={{ kind: open.kind, level: 'org', behavior_ids: behaviorIds, title: '' }}
+        <ItemDialog ctx={ctx} item={null} seed={{ kind: open.kind, level: pair ? 'person' : 'org', ...(pair ? { requested_by: pair } : {}), behavior_ids: behaviorIds, title: '' }}
           strategy={ctx.strategy} items={ctx.items} onClose={() => setOpen(null)}
           onSaved={(saved) => { if (saved?.id) onAdded({ id: saved.id, kind: saved.kind, title: saved.title, ritualId: ritual?.id ?? null }); ctx.refreshItems?.(); }} />
       )}

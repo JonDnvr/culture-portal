@@ -790,12 +790,12 @@ async function sessionFor(r: Row, at: Date) {
 
 /**
  * Whether a rhythm takes transcripts and meeting summaries: Capture on, and for a
- * PACT one-to-one, each of its people has said yes too.
+ * one-to-one (PACT, Same Page), each of its people has said yes too.
  */
 async function captureOn(r: Row | null) {
   if (!r?.capture) return false;
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
-  if (sys?.seeded_from !== 'pact') return true;
+  if (!['pact', 'same_page'].includes(sys?.seeded_from)) return true;
   const { data: ppl } = await admin.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);
   const team = r.team_id ? (await admin.from('team_members').select('user_id').eq('team_id', r.team_id).is('left_on', null)).data ?? [] : [];
   const ids = [...new Set([...(ppl ?? []), ...team].map((x: Row) => x.user_id))];

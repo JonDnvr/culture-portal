@@ -5,6 +5,7 @@ import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose }
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
 import { ListBar, Check } from './listTools.jsx';
+import PickIt from './PickIt.jsx';
 import { Empty } from './ui.jsx';
 
 /**
@@ -13,7 +14,7 @@ import { Empty } from './ui.jsx';
  * filter?, num?, main?, th?, td? }. Used by every list in Execute.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
-  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true, lead = null, add = null }) {
+  rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true, lead = null, add = null, showing = null }) {
   // Columns marked `optional` (Theme, Initiative) start hidden to save space;
   // each person's choice is kept in this browser, per list.
   const showKey = `cp.cols.${noun}`;
@@ -23,7 +24,8 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
     setShowCols(next); try { localStorage.setItem(showKey, JSON.stringify(next)); } catch { /* private mode */ }
   };
   const optional = allCols.filter((c) => c.optional);
-  const cols = allCols.filter((c) => !c.optional || showCols.includes(c.key));
+  // `showing`: optional columns a ritual's settings turn on, whatever this browser remembers.
+  const cols = allCols.filter((c) => !c.optional || showCols.includes(c.key) || showing?.includes(c.key));
   const [sort, setSort] = useState(initialSort ?? { key: cols[0].key, dir: 1 });
   const [q, setQ] = useState(initialQ ?? '');
   const [filters, setFilters] = useState(initialFilters);
@@ -76,9 +78,9 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
               {cols.flatMap((c) => [[1, '↑'], [-1, '↓']].map(([d, a]) => <option key={c.key + d} value={`${c.key} ${d}`}>Sort: {c.label} {a}</option>))}
             </select>
           )}
-          {optional.length > 0 && (
+          {optional.some((c) => !showing?.includes(c.key)) && (
             <span className="colshow"><span className="meta">Columns</span>
-              {optional.map((c) => <Check key={c.key} on={showCols.includes(c.key)} set={() => toggleCol(c.key)}>{c.label}</Check>)}
+              {optional.filter((c) => !showing?.includes(c.key)).map((c) => <Check key={c.key} on={showCols.includes(c.key)} set={() => toggleCol(c.key)}>{c.label}</Check>)}
             </span>
           )}
         </>}
@@ -152,7 +154,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
   const items = ctx.items ?? [];
   const parentTitle = (i) => items.find((x) => x.id === i.parent_id)?.title ?? '';
   const title = { key: 'title', label: labels[kind].one, value: (i) => i.title, main: true,
-    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></> };
+    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div><PickIt ctx={ctx} kind={kind} row={i} /></> };
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
@@ -200,7 +202,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
         {d
           ? <button className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>
           : !['solved', 'dropped'].includes(i.state) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>}
-        <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div></>;
+        <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div><PickIt ctx={ctx} kind="issue" row={i} /></>;
     } };
     return [
       issueTitle,

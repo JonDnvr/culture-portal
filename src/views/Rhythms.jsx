@@ -18,7 +18,7 @@ import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen } from '../lib/itemCore.js';
-import { agendaOf, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
@@ -442,7 +442,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   };
   const setBrief = (on) => change(() => updateRhythm(r.id, { brief: on }), on ? "Miles's brief is on." : "Miles's brief is off.");
   // A one-to-one captures only once both people say yes; the switch is your own yes.
-  const pact = (ctx.systems ?? []).find((x) => x.id === r.system_category_id)?.seeded_from === 'pact';
+  const pact = isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id));
   const captureOn = !!r.capture && (!pact || (r.capture_ok ?? []).includes(ctx.userId));
   // The address shows while Capture is on (made on first ask).
   useEffect(() => {
@@ -624,12 +624,13 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
 
 /** What a seeded system already knows about its rhythm: how often, and how long. */
 export const SYSTEM_DEFAULTS = {
-  leadership_team: { repeats: 'weekly', minutes: 85 },
+  leadership_team: { repeats: 'weekly', minutes: 90 },
   standup: { repeats: 'weekdays', minutes: 15 },
   pact: { repeats: 'weekly', minutes: 50 },
   leadership_council: { repeats: 'monthly', minutes: 60 },
   team_council: { repeats: 'monthly', minutes: 60 },
-  strategy_refresh: { repeats: 'quarterly', minutes: 240 }
+  strategy_refresh: { repeats: 'quarterly', minutes: 240 },
+  same_page: { repeats: 'monthly', minutes: 180 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
 export function systemMinutes(ctx, sys) {
@@ -665,8 +666,9 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
     ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '',
     // No longer asked for; an older rhythm keeps what it had.
     facilitator_id: initial?.facilitator_id ?? null, scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? null,
-    visibility: initial?.visibility ?? 'org',
-    audience: initial?.audience ?? (presetTeamId || ctx.myTeamId ? 'team' : 'people'),
+    // A one-to-one starts out seen by its two people.
+    visibility: initial?.visibility ?? (isOneToOne(firstSys) ? 'attendees_only' : 'org'),
+    audience: initial?.audience ?? (presetTeamId || (ctx.myTeamId && !isOneToOne(firstSys)) ? 'team' : 'people'),
     team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? '',
     calendar_uid: initial?.calendar_uid ?? null
   }));
@@ -701,8 +703,14 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
   const byWeek = ['monthly', 'quarterly'].includes(f.repeats) && !!f.on_week;
   const onWeek = byWeek ? Number(f.on_week) : null;
 
-  // A system picked: its usual cadence comes with it, for a new rhythm.
-  const pickSystem = (id) => setF((x) => ({ ...x, system_category_id: id, repeats: initial ? x.repeats : SYSTEM_DEFAULTS[systems.find((s) => s.id === id)?.seeded_from]?.repeats ?? x.repeats }));
+  // A system picked: its usual cadence comes with it, for a new rhythm, and a one-to-one is just its people.
+  const pickSystem = (id) => setF((x) => {
+    const to = systems.find((s) => s.id === id);
+    const was = isOneToOne(systems.find((s) => s.id === x.system_category_id));
+    const swap = !initial && isOneToOne(to) !== was;
+    return { ...x, system_category_id: id, repeats: initial ? x.repeats : SYSTEM_DEFAULTS[to?.seeded_from]?.repeats ?? x.repeats,
+      ...(swap ? { visibility: was ? 'org' : 'attendees_only', audience: was && ctx.myTeamId ? 'team' : 'people' } : {}) };
+  });
 
   /** Puts what Miles read (or a calendar invite held) into the form. */
   function apply(v) {

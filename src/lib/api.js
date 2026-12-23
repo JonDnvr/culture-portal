@@ -262,6 +262,13 @@ export const archiveTeam = (...a) => impl.archiveTeam(...a);
 export const startLive = (...a) => impl.startLive(...a);
 export const getLiveSession = (...a) => impl.getLiveSession(...a);
 export const liveSet = (...a) => impl.liveSet(...a);
+export const sessionPick = (...a) => impl.sessionPick(...a);
+export const sessionFocus = (...a) => impl.sessionFocus(...a);
+export const sessionTell = (...a) => impl.sessionTell(...a);
+export const listHighlights = (...a) => impl.listHighlights(...a);
+export const addHighlight = (...a) => impl.addHighlight(...a);
+export const deleteHighlight = (...a) => impl.deleteHighlight(...a);
+export const highlightBecame = (...a) => impl.highlightBecame(...a);
 export const joinLive = (...a) => impl.joinLive(...a);
 export const setRoomStatus = (...a) => impl.setRoomStatus(...a);
 export const rateSession = (...a) => impl.rateSession(...a);
@@ -304,7 +311,7 @@ export const decisionMeasure = (...a) => impl.decisionMeasure(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, deleteItem, listItemEvents, listItemEventsBetween, listMilesEvents,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, issueWork, deleteItem, listItemEvents, listItemEventsBetween, listMilesEvents,
   getFollowThrough, updateBehaviorField, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
 } from './execute.js';

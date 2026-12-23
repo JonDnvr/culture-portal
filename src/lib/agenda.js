@@ -25,6 +25,10 @@ function agendaIndex(rituals) {
   return m;
 }
 
+/** One-to-ones: what comes out of them starts out just between the two people, and so does a new rhythm. */
+const ONE_TO_ONE = new Set(['pact', 'same_page']);
+export const isOneToOne = (system) => ONE_TO_ONE.has(system?.seeded_from);
+
 /** A system's agenda: each ritual's slot, in section order then position. Read-only. */
 export function agendaOf(ctx, systemId) {
   const rituals = ctx.allRituals ?? ctx.rituals;

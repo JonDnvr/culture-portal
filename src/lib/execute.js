@@ -61,6 +61,17 @@ export async function saveItem(orgId, item) {
   return data;
 }
 
+/**
+ * One change to an issue's five steps (R11.1): ask, answer, unask, root, skip,
+ * step, howto or close. Two people writing at once both keep what they wrote.
+ * Returns the issue as it now is.
+ */
+export async function issueWork(id, what, data = {}) {
+  const { data: row, error } = await supabase.rpc('issue_work', { p_item: id, p_do: what, p_data: data });
+  if (error) throw new Error(error.message);
+  return row;
+}
+
 export async function deleteItem(id) {
   const { error } = await supabase.from('items').delete().eq('id', id);
   if (error) throw friendly(error, 'Only its creator or an admin can delete it.');
