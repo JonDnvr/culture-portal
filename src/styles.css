@@ -2161,5 +2161,6 @@ td .rowlink + .pickit{margin-left:8px}
 .view .record.recordshell{max-width:none}
 
 /* Back: filled with the organization's colour, so it reads as a button in light and dark. */
-.backlink,.crumbs button.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:6px 15px 6px 11px;font-family:"Archivo";font-size:13px;font-weight:600;color:var(--on-accent,#fff);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18)}
-.backlink:hover,.crumbs button.backlink:hover{background:var(--accent);color:var(--on-accent,#fff);filter:brightness(1.1);text-decoration:none}
+.backlink,.crumbs button.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 12px 1px 9px;line-height:18px;min-height:0;opacity:.5;font-family:"Archivo";font-size:12px;font-weight:600;color:var(--on-accent,#fff);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.backlink:hover,.crumbs button.backlink:hover{background:var(--accent);color:var(--on-accent,#fff);filter:brightness(1.1);opacity:1;text-decoration:none}
+.backlink:focus-visible,.crumbs button.backlink:focus-visible{opacity:1}
