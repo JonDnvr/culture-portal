@@ -3,7 +3,7 @@ import stone from '../assets/horizon-stone.webp';
 import hlgLogo from '../assets/hlg-logo.webp';
 import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
-import { CHECK_PAGES } from '../lib/checkPages.js';
+import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import {
   signIn, signOut, createPortal, requestAccess, requestPasswordReset, resetPassword,
   listOrganizationNames, getPlatformPricing
@@ -42,7 +42,7 @@ function FrontHeader({ onSignIn }) {
       </div>
       <nav className="hlg-nav" aria-label="Culture Portal and free checks">
         <a href="/" target="_top" aria-current="page"><span className="lg">Culture Portal</span><span className="sm">Portal</span></a>
-        <span className="hlg-navk">Free checks</span>
+        <a className="hlg-navk" href={ALL_CHECKS} target="_top"><span className="w">Free&nbsp;</span>checks</a>
         {CHECK_PAGES.map((c) => (
           <a key={c.kind} href={c.href} target="_top"><span className="lg">{c.name}</span><span className="sm">{c.short}</span></a>
         ))}
@@ -142,6 +142,7 @@ export default function SignIn({ invite = null }) {
             <ul>
               {CHECK_PAGES.map((c) => (
                 <li key={c.kind}><a href={c.href} target="_top">
+                  <span className="ico" dangerouslySetInnerHTML={{ __html: checkIcon(c.kind) }} />
                   <span><strong>{c.name}</strong>{c.blurb}</span><span className="go">{c.minutes} min →</span>
                 </a></li>
               ))}

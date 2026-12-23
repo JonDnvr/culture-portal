@@ -315,10 +315,34 @@ body{margin:0;background:var(--hlg-sand)}
 #hlg-pact-root .qcell h3{font-size:15px;font-weight:700}
 #hlg-pact-root .hlg-more .insp{margin:0;background:#fff;border-color:var(--hlg-sky);border-radius:8px;color:#13262F;--muted:#3F5561}
 #hlg-pact-root .hlg-more .insp h3{font-size:16px;margin:0 0 6px}
+/* every check on one page: the blues run from the team's to the leader's, in the menu's order */
+.hlg-all{max-width:1120px;margin:0 auto;padding:22px 24px 12px}
+.hlg-all .hlg-hero{height:120px;object-fit:cover}
+#hlg-pact-root .hlg-all .hlg-lede{max-width:74ch}
+.hlg-cards{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.hlg-block{position:relative;display:block;padding:22px 132px 22px 26px;border-radius:10px;color:#fff;text-decoration:none;background:#1F75AE}
+.hlg-block.inspire{background:#1E5885}
+.hlg-block.maturity{background:#1C3A5C}
+.hlg-block:hover{filter:brightness(1.08)}
+.hlg-block:focus-visible{outline:3px solid var(--hlg-gold);outline-offset:2px}
+.hlg-block .eb{font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.9}
+.hlg-block h2{margin:3px 0 5px;font-size:21px;font-weight:700;line-height:1.25;color:#fff}
+.hlg-block p{margin:0 0 12px;font-size:15.5px;line-height:1.5;max-width:76ch}
+.hlg-block .go{font-weight:700;font-size:15px}
+.hlg-block .hlg-ico{position:absolute;right:30px;top:50%;width:76px;height:76px;margin-top:-38px}
+.hlg-note{margin:14px 0 0;font-size:14px;line-height:1.55;color:var(--hlg-soft)}
 @media (max-width:540px){
 #hlg-pact-root .hlg-inner{padding:14px 12px 8px}
+.hlg-all{padding:16px 16px 8px}
+.hlg-all .hlg-hero{height:auto}
+.hlg-block{padding:18px 18px 18px}
+.hlg-block .eb,.hlg-block h2{display:block;padding-right:58px}
+.hlg-block h2{font-size:19px}
+.hlg-block p{font-size:15px}
+.hlg-block .hlg-ico{right:16px;top:16px;width:48px;height:48px;margin:0}
 #hlg-pact-root .hd h1{font-size:21px}
 #hlg-pact-root .hlg-lede{margin:8px 0 0}
+#hlg-pact-root .hlg-all .hlg-lede{margin-bottom:18px}
 #hlg-pact-root .qcell{padding:11px 12px}
 #hlg-pact-root .hlg-acct .hlg-link{min-height:40px}
 #hlg-pact-root .hlg-who{display:none}

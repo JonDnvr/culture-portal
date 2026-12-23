@@ -1,7 +1,7 @@
-// The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a leader check.
+// The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a leader check, or all of them on one page.
 import '../front.css';
 import './checks.css';
-import { auth } from './core.js';
+import { auth, startAll } from './core.js';
 
 const kind = new URLSearchParams(window.location.search).get('check');
 const root = document.getElementById('hlg-pact-root');
@@ -16,7 +16,8 @@ function movedNote() {
   // Each screen scrolls to the top of the app, so leave room for this above it.
   root.style.scrollMarginTop = `${p.offsetHeight + 32}px`;
 }
-const page = ['inspire', 'maturity'].includes(kind)
+const page = kind === 'all' ? Promise.resolve(() => { document.title = 'Free culture and leadership checks'; startAll(root); })
+  : ['inspire', 'maturity'].includes(kind)
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })
   : import('./team.js').then((m) => () => m.start(root));
 Promise.all([page, auth.start()]).then(([start]) => { movedNote(); return start(); })
