@@ -169,6 +169,26 @@ export async function finishDrafts(orgId) {
   return data;
 }
 
+/** One notice and one email each, asking everyone for practice ideas. */
+export async function inviteIdeas(orgId) {
+  const { data, error } = await supabase.rpc('invite_ideas', { p_org: orgId });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** An admin puts an idea on the behavior's list, in their words. */
+export async function addIdea(commentId, text) {
+  const { error } = await supabase.rpc('add_idea', { p_comment: commentId, p_text: text });
+  if (error) throw new Error(error.message);
+}
+
+/** A behavior's newest practice ideas, for the home card. */
+export async function behaviorIdeas(behaviorId) {
+  const { data, error } = await supabase.from('record_comments').select('id, user_id, part, body').eq('kind', 'behavior').eq('record_id', behaviorId).not('part', 'is', null).order('created_at', { ascending: false }).limit(10);
+  if (error) throw error;
+  return data ?? [];
+}
+
 /** One behavior or value is no longer a draft. */
 export async function makeFinal(kind, id) {
   const { error } = await supabase.rpc('make_final', { p_kind: kind, p_id: id });
@@ -2217,8 +2237,8 @@ export async function recordsTied(kind, id) {
   return data ?? [];
 }
 
-export async function addComment(orgId, kind, recordId, body, parentId = null, behaviorIds = null) {
-  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), ...(parentId ? { parent_id: parentId } : {}), ...(behaviorIds?.length ? { behavior_ids: behaviorIds } : {}) });
+export async function addComment(orgId, kind, recordId, body, parentId = null, behaviorIds = null, part = null) {
+  const { error } = await supabase.from('record_comments').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), ...(parentId ? { parent_id: parentId } : {}), ...(behaviorIds?.length ? { behavior_ids: behaviorIds } : {}), ...(part ? { part } : {}) });
   if (error) throw new Error(/row-level|policy|permission/i.test(error.message) ? "You can't comment on that." : error.message);
 }
 

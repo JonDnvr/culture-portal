@@ -6,6 +6,7 @@ import { Avatar, findPerson, useToast, undoToast, RunMenu } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
+import { PARTS } from '../lib/ideas.js';
 import { pickablePeople } from './PersonPicker.jsx';
 
 /** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
@@ -64,7 +65,7 @@ function RxStack({ sum }) {
 }
 
 /** React: one click is Agree (or takes yours back); hover for Thanks and Insightful. */
-function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
+export function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
   const toast = useToast();
   const mine = sum?.mine ?? null;
   const go = async (k) => {
@@ -250,6 +251,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         else document.getElementById(`proposals-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
       }
       if (action === 'propose_new') openPropose(rec.kind === 'value' ? 'new_value' : 'new_behavior');
+      if (action === 'idea') window.dispatchEvent(new CustomEvent('cp-idea', { detail: { id: rec.id } }));
       if (action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
     };
     const pending = window.__cpPending;
@@ -335,7 +337,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       <Avatar person={findPerson(ctx.people, { id: c.user_id, name: c.name })} name={c.name ?? personName(ctx, c.user_id)} size={nested ? 24 : 32} />
       <div className="threadcbox">
         <div className="meta">
-          <b>{c.name ?? personName(ctx, c.user_id) ?? 'Someone'}</b> · {fmtDayTime(c.at)}{c.via !== 'portal' ? ` · ${viaWord(c.via)}` : ''}{c.edited_at ? ' · edited' : ''}
+          <b>{c.name ?? personName(ctx, c.user_id) ?? 'Someone'}</b> · {fmtDayTime(c.at)}{c.via !== 'portal' ? ` · ${viaWord(c.via)}` : ''}{c.edited_at ? ' · edited' : ''}{PARTS[c.part] ? <> · <b>{PARTS[c.part].label}</b>{c.added_at ? ', on the list' : ''}</> : null}
         </div>
         {editing?.id === c.id ? (
           <>

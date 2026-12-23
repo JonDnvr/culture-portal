@@ -497,6 +497,23 @@ export default function Admin({ ctx }) {
             </p>
           </div>
 
+          <div className="panel">
+            <label className="fl">Daily digest</label>
+            <Switch on={!!org.digest_enabled} title="Send the daily digest" set={async (v) => {
+                  try {
+                    await updateOrganization(org.id, { digest_enabled: v });
+                    toast(v ? 'The daily digest is on. It starts with what happens from now.' : 'The daily digest is off.');
+                    await refreshOrgs();
+                  } catch (err) { toast(err.message); }
+                }}>
+              One morning email to each person about what is new on the things they follow.
+            </Switch>
+            <p className="meta">
+              People can turn it off for themselves in their email preferences.
+              {org.rhythm_emails_enabled ? '' : ' It only goes out once Rhythm emails are on for this organization; Horizon Line turns them on.'}
+            </p>
+          </div>
+
           <TermSetting ctx={ctx} toast={toast} />
           <ItemNames ctx={ctx} toast={toast} />
 

@@ -10,6 +10,9 @@ import { fmtDay } from '../lib/dates.js';
 import { myWeek, dismissNotice } from '../lib/api.js';
 import { labelsFor, aAn } from '../lib/itemCore.js';
 import { tagWord } from '../lib/drafts.js';
+import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
+import { behaviorIdeas } from '../lib/api.js';
+import { personName } from '../components/items.jsx';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
@@ -42,6 +45,7 @@ export default function Home({ ctx }) {
             <div className="kicker"><N n={week.number} dot={false} />{showCats && categoriesOf(week).length ? ` / ${categoriesOf(week).join(', ')}` : ''} / {week.values.map((v) => v.name).join(', ')}</div>
             <h2><button type="button" className="xlink themetitle" onClick={() => openBehavior(week.id)}>{week.title}</button></h2>
             <p className="desc">{week.description}</p>
+            {isFinal(week) && <WeekIdeas ctx={ctx} b={week} />}
             <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
               <RunMenu small={false} label="Practice It" {...practiceWays(week.id, ctx.canLead)} />
@@ -325,5 +329,26 @@ function WaitingStack({ ctx }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** The behavior of the week's newest ideas, one question, and the way to add one. */
+function WeekIdeas({ ctx, b }) {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    let live = true;
+    behaviorIdeas(b.id).then((x) => { if (live) setList(x); }).catch(() => {});
+    return () => { live = false; };
+  }, [b.id]);
+  const asked = list.find((x) => x.part === 'question');
+  const newest = list.filter((x) => x !== asked).slice(0, 3);
+  const question = asked?.body ?? questionOfWeek(b.questions);
+  const add = () => { ctx.openBehavior(b.id); sendThread('behavior', b.id, 'idea'); };
+  return (
+    <div className="weekideas">
+      {newest.length > 0 && <ul>{newest.map((x) => <li key={x.id}>{x.body} <span className="meta">{personName(ctx, x.user_id)}, {PARTS[x.part].one}</span></li>)}</ul>}
+      {question && <p><b>To talk about:</b> {question}</p>}
+      <button type="button" className="xlink" onClick={add}>Add an idea</button>
+    </div>
   );
 }

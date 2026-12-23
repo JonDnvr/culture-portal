@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { getInbox, inboxRead } from '../lib/api.js';
 import { fmtDayTime } from '../lib/dates.js';
+import { PARTS } from '../lib/ideas.js';
 
 /**
  * The Inbox (R10.7): mentions of you and replies to you, on a page of its own
@@ -8,6 +9,16 @@ import { fmtDayTime } from '../lib/dates.js';
  */
 
 const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wrote', asked: 'asked for your view' };
+/** What happened, between the name and the record's title. */
+function did(i) {
+  const idea = PARTS[i.part]?.one;
+  if (i.kind === 'idea_added') return `added your ${idea ?? 'idea'} to the list on`;
+  if (i.kind === 'final') return 'made final:';
+  if (i.kind === 'invite') return 'invites your ideas, starting with';
+  if (idea && i.kind === 'activity') return `added a ${idea} to`;
+  if (idea && i.kind === 'mention') return `mentioned you in a ${idea} on`;
+  return `${WORD[i.kind] ?? 'wrote'} on`;
+}
 
 // The top bar's count and the page show the same list: whichever loads it tells the other.
 const NONE = { unread: 0, items: [] };
@@ -109,7 +120,7 @@ export function InboxPage({ ctx }) {
         <div className="inboxlist">
           {shown.map((i) => (
             <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
-              <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {WORD[i.kind]} on {i.title || 'a record'}</span>
+              <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</span>
               {i.text && <span className="meta inboxtext">{i.text}</span>}
               <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
             </button>

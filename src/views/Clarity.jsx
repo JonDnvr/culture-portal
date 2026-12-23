@@ -6,7 +6,7 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
-import { react, listArchivedBehaviors, updateBehavior, createBehavior, finishDrafts } from '../lib/api.js';
+import { react, listArchivedBehaviors, updateBehavior, createBehavior, finishDrafts, inviteIdeas } from '../lib/api.js';
 import { tagWord, draftCounts } from '../lib/drafts.js';
 import { useToast, confirmAction } from '../components/ui.jsx';
 // The add form loads only when an admin opens it.
@@ -191,6 +191,7 @@ export default function Clarity({ ctx }) {
 function FinishDrafts({ ctx }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [invite, setInvite] = useState(false);
   if (ctx.org.has_example_content) return null;
   const n = draftCounts(ctx.behaviors, ctx.values);
   if (!n.behaviors && !n.values) return null;
@@ -199,12 +200,17 @@ function FinishDrafts({ ctx }) {
   async function finish() {
     if (!(await confirmAction({ title: 'Finish drafts?', body: `${line}. The Draft tag comes off all of them at once. The wording stays as it is.`, action: 'Finish drafts', danger: false }))) return;
     setBusy(true);
-    try { await finishDrafts(ctx.org.id); toast('Drafts finished.'); await ctx.reload(); } catch (e) { toast(e.message); }
+    try {
+      await finishDrafts(ctx.org.id);
+      if (invite) { const n = await inviteIdeas(ctx.org.id); toast(n ? `Drafts finished. ${n} ${n === 1 ? 'person is' : 'people are'} invited to add ideas.` : 'Drafts finished. Nobody new to invite.'); } else toast('Drafts finished.');
+      await ctx.reload();
+    } catch (e) { toast(e.message); }
     setBusy(false);
   }
   return (
     <div className="notice draftsline" role="status">
       <span>{line}.</span>
+      {n.behaviors > 0 && <label className="checkline"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /><span>Invite everyone to add ideas</span></label>}
       <button type="button" className="btn small" onClick={finish} disabled={busy}>Finish drafts</button>
     </div>
   );

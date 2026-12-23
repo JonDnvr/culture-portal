@@ -19,6 +19,7 @@ import { clickOpen } from '../components/ListSocial.jsx';
 import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
 import { isDraftText } from '../lib/drafts.js';
 import { makeFinal } from '../lib/api.js';
+import { PracticeList } from '../components/Ideas.jsx';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -133,12 +134,10 @@ export default function Behavior({ ctx, id }) {
         <NamesTag type="system" names={held.map((g) => g.system.name)} noun="Systems" behaviorId={b.id} none={<Tag type="warn">No system</Tag>} />
         {held.length === 1 && <Tag type="warn">Thin support</Tag>}
         <NamesTag type="ritual" names={appliedRituals.map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
-      </>} guide={
+      </>} guide={(rec, reloadRec) =>
       <Section k="behavior.guide" title="How to practice it">
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
-      <List title="Coaching tips" items={b.coaching_tips} />
-      <List title="Teaching points" items={b.teaching_points} />
-      <List title="Questions for discussion" items={b.questions} />
+      {['tip', 'point', 'question'].map((part) => <PracticeList key={part} ctx={ctx} b={b} rec={rec} reload={reloadRec} part={part} />)}
 
       <div className="block missbox">
         <h4>When we miss</h4><p>{b.failure_state}</p>

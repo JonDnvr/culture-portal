@@ -2076,3 +2076,18 @@ td .rowlink + .pickit{margin-left:8px}
 .draftsline{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:0 0 14px}
 .checkline{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer;margin:8px 0}
 .checkline input{width:auto;margin:0;flex:none}
+
+/* R11.8.2 practice ideas */
+.teamideas{margin-top:10px;border-left:3px solid var(--line);padding-left:12px}
+.teamideas ul{list-style:none;padding:0;margin:4px 0}
+.teamideas li.idea{margin:0 0 10px}
+.ideabody{white-space:pre-wrap;overflow-wrap:anywhere}
+.ideaform{margin:8px 0}
+.ideaform textarea{width:100%;margin:6px 0 0}
+.ideaadd{display:inline-block;margin-top:8px}
+.ideafrom{font-size:12px}
+.ideareplies{margin-top:6px}
+.ideareplies p{margin:6px 0;overflow-wrap:anywhere}
+.weekideas{margin:10px 0;font-size:14px;overflow-wrap:anywhere}
+.weekideas ul{margin:6px 0;padding-left:20px}
+.draftsline .checkline{margin:0}

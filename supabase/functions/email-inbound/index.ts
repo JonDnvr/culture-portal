@@ -301,8 +301,14 @@ async function whereOf(tok: Row): Promise<Where | null> {
   }
   if (tok.kind === 'comment') {
     // A reply to a comment email: it goes on that record's thread.
-    const a = (tok.about ?? [])[0];
+    let a = (tok.about ?? [])[0];
     if (!a) return null;
+    // An address for one practice idea: the reply goes under it.
+    if (a.idea) {
+      const { data: still } = await admin.from('record_comments').select('id').eq('id', a.idea).maybeSingle();
+      a = { kind: a.on, id: a.record, parent: still?.id ?? null };
+      tok.about = [a];
+    }
     const { data: rec } = await admin.rpc('get_record', { p_kind: a.kind, p_id: a.id });
     if (!rec) return null;
     return { kind: 'comment', it: null, r: null, date: null, name: String(rec.title ?? 'Comment').slice(0, 90), rituals: [], rsvp: false, open: link(`${a.kind}:${a.id}`) };
@@ -947,7 +953,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const onThread = tok.kind === 'comment' ? tok.about[0]
     : w.kind === 'async' && w.it?.about_id ? { kind: w.it.about_kind, id: w.it.about_id } : null;
   if (onThread) {
-    if (preview) return { status: 'applied', ...(await threadReply(tok.org_id, tok.user_id, onThread.kind, onThread.id, body, true)), on: onThread };
+    if (preview) return { status: 'applied', ...(await threadReply(tok.org_id, tok.user_id, onThread.kind, onThread.id, body, true, null, onThread.parent)), on: onThread };
     const undoKey = newId();
     const row = await inbound(null, 'received', { undo_key: undoKey });
     const kept: Row[] = [];
@@ -957,7 +963,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
       kept.push({ id: cid, ...c });
     };
     try {
-      const said = await threadReply(tok.org_id, tok.user_id, onThread.kind, onThread.id, body, false, keep);
+      const said = await threadReply(tok.org_id, tok.user_id, onThread.kind, onThread.id, body, false, keep, onThread.parent);
       await admin.from('inbound_emails').update({ status: 'applied', reason: said.miles ? 'miles sorted it' : null }).eq('id', row.id);
       if (said.miles && owner && kept.length) {
         const c = kept[0];
@@ -1052,7 +1058,7 @@ async function milesSort(orgId: string, userId: string, title: string, body: str
  * support or a concern only when it plainly is one, otherwise a comment, word for
  * word. Each change is kept so the reply's Undo can take it back.
  */
-async function threadReply(orgId: string, userId: string, kind: string, id: string, body: string, dry: boolean, keep: Keep | null = null): Promise<Row> {
+async function threadReply(orgId: string, userId: string, kind: string, id: string, body: string, dry: boolean, keep: Keep | null = null, parent: string | null = null): Promise<Row> {
   const practice = ['behavior', 'ritual', 'system', 'rhythm', 'value'].includes(kind);
   let canPropose = practice;
   let title = '';
@@ -1088,10 +1094,13 @@ async function threadReply(orgId: string, userId: string, kind: string, id: stri
   };
   const comment = async () => {
     if (dry) return;
-    const { data, error } = await admin.from('record_comments').insert({ org_id: orgId, kind, record_id: id, user_id: userId, body: body.slice(0, 8000), via: 'email' }).select('id').single();
+    const { data, error } = await admin.from('record_comments').insert({ org_id: orgId, kind, record_id: id, user_id: userId, body: body.slice(0, 8000), via: 'email', ...(parent ? { parent_id: parent } : {}) }).select('id').single();
     if (error) throw error;
     await keep?.({ kind: 'comment', label: 'Comment posted', before: null, after: { ...at, id: data.id } });
   };
+
+  // Under an idea, a reply is a reply: nothing to sort.
+  if (parent) { await comment(); return { comment: body }; }
 
   const pm = canPropose ? body.match(/^\s*propos(?:e|al)\s*:\s*([\s\S]+)/i) : null;
   if (pm) {

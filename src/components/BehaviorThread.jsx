@@ -5,6 +5,7 @@ import { Proposals } from './Proposals.jsx';
 import { AskButton } from './DecideAsync.jsx';
 import { RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
 import Section from './Section.jsx';
+import { IdeaOpener } from './Ideas.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, finishPracticeChange, deleteBehavior, updateBehavior } from '../lib/api.js';
 import { FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { fmtDay } from '../lib/dates.js';
@@ -86,13 +87,14 @@ export function SeenInAction({ ctx, rec }) {
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
 export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null, after = null, recent = null, tags = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return <>{head?.(null)}{intro}{guide}{recent}{after}</>;
+  if (!rec) return <>{head?.(null)}{intro}{guide?.(null, reload)}{recent}{after}</>;
   return (
     <>
     {head?.(<AskButton ctx={ctx} rec={rec} reload={reload} />)}
     <div className="recordshell">
       {intro}
-      {guide}
+      <IdeaOpener ctx={ctx} b={b} rec={rec} reload={reload} />
+      {guide?.(rec, reload)}
       <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
       <Proposals ctx={ctx} rec={rec} reload={reload} />
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} canLead={ctx.canLead} />
