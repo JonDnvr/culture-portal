@@ -1470,12 +1470,12 @@ export async function listRhythmSends(rhythmId) {
 export async function getMyEmailPrefs() {
   const user = await localUser();
   const { data: rows } = await supabase.from('memberships')
-    .select('email_opt_out, meeting_emails, brief_emails, async_emails, email_replies, reminders, digest_emails')
+    .select('email_opt_out, meeting_emails, brief_emails, async_emails, email_replies, reminders, digest_emails, week_emails')
     .eq('user_id', user?.id ?? '').limit(1);
   const m = rows?.[0] ?? {};
   return {
     shares: !m.email_opt_out, meetings: m.meeting_emails !== false, briefs: m.brief_emails !== false,
-    async: m.async_emails !== false, replies: m.email_replies !== false, reminders: m.reminders === true, digest: m.digest_emails !== false
+    async: m.async_emails !== false, replies: m.email_replies !== false, reminders: m.reminders === true, digest: m.digest_emails !== false, week: m.week_emails !== false
   };
 }
 
@@ -2449,6 +2449,41 @@ export const deleteAwardGrant = (id) => deleteRecord('award', id);
 export async function askMiles({ thread_id, message, page, org_id }) {
   return invokeFunction('ai-coach', { thread_id, message, page, org_id });
 }
+
+/** One sentence about what someone did, back as a filled-in Recognize form. Nothing is saved. */
+export async function draftRecognition(orgId, message) {
+  return invokeFunction('ai-coach', { draft: 'recognition', message, org_id: orgId });
+}
+
+/* ------------------------------------------------- one thing into the next (R11.3) */
+
+const call = async (fn, args) => {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+/** What is waiting on you: Home's list, and the Monday email. */
+export const myWeek = (orgId) => call('my_week', { p_org: orgId });
+/** A notice you close stays closed, on every device. */
+export const dismissNotice = (key) => call('dismiss_notice', { p_key: key });
+export async function isDismissed(key) {
+  const { data, error } = await supabase.from('notice_dismissals').select('key').eq('key', key).limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+/** A private link to your sessions, shown once. The database keeps only its fingerprint. */
+export async function makeCalendarLink(app) {
+  return `${URL}/functions/v1/calendar/${await call('make_calendar_link', { p_app: app })}.ics`;
+}
+export const myCalendar = () => call('my_calendar');
+export const resetCalendarLinks = () => call('reset_calendar_links');
+export const setWeekEmails = (on) => call('set_my_week_emails', { p_on: on });
+/** The concerns on a proposal, in words, never with a name. */
+export const proposalConcerns = (id) => call('proposal_concerns', { p_id: id });
+export const answerConcerns = (id, answers) => call('answer_concerns', { p_id: id, p_answers: answers });
+export const checkDecision = (id, result, { note = null, again = null, reopen = false } = {}) =>
+  call('check_decision', { p_id: id, p_result: result, p_note: note, p_again: again || null, p_reopen: reopen });
+export const decisionMeasure = (id) => call('decision_measure', { p_id: id });
 
 export async function listMilesThreads() {
   const { data, error } = await supabase.from('coach_threads')

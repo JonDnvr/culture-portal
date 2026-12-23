@@ -14,6 +14,7 @@ import {
   listRhythmAnswers
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
+import { offerNext } from '../components/NextStep.jsx';
 import { DecideDialog, KeepOpenDialog, aboutOfRun } from '../components/DecideAsync.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
@@ -284,7 +285,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     return undefined;
   }, [it?.id, it?.status, viewing]);
   // Once it ends, everyone lands on the recap.
-  useEffect(() => { if (ended) { onClose(); ctx.openRecord('iteration', it.id); } }, [ended]);
+  const sawOpen = useRef(false);
+  useEffect(() => {
+    if (!ended) { if (it) sawOpen.current = true; return; }
+    onClose(); ctx.openRecord('iteration', it.id);
+    // It ended while you were here, and it was a session, not a round of proposals.
+    if (sawOpen.current && !it.about_id) offerNext({ session: { id: it.id, name: title } });
+  }, [ended, it?.id]);
 
   const move = async (ritualId, nextBlocks = null) => {
     // The block being left keeps the time it ran.

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ListSocial, clickOpen } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
-  updateStory, updateRecognition, listTeamEmails
+  updateStory, updateRecognition, listTeamEmails, draftRecognition
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
@@ -322,6 +322,35 @@ function Recognition({ ctx }) {
   );
 }
 
+/** Say what you saw in a sentence; Miles fills in the form below. Nothing is posted until you post it. */
+function TellMiles({ ctx, toast, onDraft }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('Or fill it in yourself below.');
+  async function go() {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try {
+      const d = await draftRecognition(ctx.org.id, text.trim());
+      onDraft(d);
+      setSaid(d.recipientId ? 'Filled in below. Check it, then post it.' : 'Filled in below. Choose who it was, then post it.');
+      setText('');
+    } catch (e) { toast(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="tellmiles">
+      <label className="fl" htmlFor="tell-miles"><img className="milesmini" src="/miles.webp" alt="" /> Tell Miles what you saw</label>
+      <div className="milesask">
+        <input id="tell-miles" type="text" className="field" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
+          placeholder="Sam called the client before the date slipped" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
+        <button type="button" className="btn small" disabled={busy || !text.trim()} onClick={go}>{busy ? 'Drafting…' : 'Fill it in'}</button>
+      </div>
+      <span className="meta" role="status">{said}</span>
+    </div>
+  );
+}
+
 /*
  * One form for both, since they differ only by the recipient field. With
  * `initial` it edits that record; a draft can be saved again or published.
@@ -337,7 +366,7 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
       tie: initial.tie ?? '', valueId: initial.value_id ?? '', themeId: initial.theme_id ?? '' }
     : { behaviorId: isRecognition ? '' : behaviors[0]?.id, recipientId: '', title: '', body: '', files: [], notify: true, tie: '', valueId: '', themeId: '',
       // A suggestion (from a meeting transcript): who and what, for the person to finish and post.
-      ...(seed ? { recipientId: seed.recipientId ?? '', body: seed.body ?? '', behaviorId: seed.behaviorId ?? (isRecognition ? '' : behaviors[0]?.id) } : {}) });
+      ...(seed ? { recipientId: seed.recipientId ?? '', title: seed.title ?? '', body: seed.body ?? '', behaviorId: seed.behaviorId ?? (isRecognition ? '' : behaviors[0]?.id) } : {}) });
   // A story can be about a behavior, or the Purpose, the Vision, a value or a theme.
   const themes = (ctx.strategy?.themes ?? []).filter((t) => t.active || t.id === f.themeId);
   const ties = isRecognition ? [] : [
@@ -418,6 +447,9 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
         publishLabel={isRecognition ? 'Post recognition' : 'Post story'} />}>
       {initial && initial.author_id !== userId && (
         <p className="notice">You are editing {initial.author_name}'s {isRecognition ? 'recognition' : 'story'}.</p>
+      )}
+      {isRecognition && mode === 'new' && (
+        <TellMiles ctx={ctx} toast={toast} onDraft={(d) => setF((x) => ({ ...x, recipientId: d.recipientId || x.recipientId, title: d.title || x.title, body: d.body || x.body, behaviorId: d.behaviorId || x.behaviorId }))} />
       )}
       {isRecognition && (
         <>

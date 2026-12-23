@@ -9,6 +9,7 @@ import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { clickOpen, ListSocial } from '../components/ListSocial.jsx';
 import { AskButton } from '../components/DecideAsync.jsx';
+import { AddToCalendar } from '../components/CalendarLink.jsx';
 import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { PracticeFrame, SideBox, TiedBox } from '../components/RecordShell.jsx';
 import { Metronome, WeekMarks } from '../components/badges.jsx';
@@ -301,6 +302,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             </span>
           )}
         </div>
+        {next && !r.paused_at && invitedHere && <AddToCalendar ctx={ctx} />}
         {agenda.length > 0 ? (
           <button type="button" className="xlink" aria-expanded={agendaOpen} onClick={() => setAgendaOpen(!agendaOpen)}>
             {agendaOpen ? 'Hide the agenda ▴' : `Show the agenda ▾ · ${agenda.filter((x) => x.part === 'meeting').length} in the session${meetingMin ? `, ${meetingMin} min` : ''}`}

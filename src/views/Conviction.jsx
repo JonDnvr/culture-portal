@@ -1,10 +1,12 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  getPulse, getPulseSheets, getCoverage, listPulseRounds
+  getPulse, getPulseSheets, getCoverage, listPulseRounds, applyRitual
 } from '../lib/api.js';
-import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast } from '../components/ui.jsx';
+import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast, Modal } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
+import { practicedByBehavior, itemPractice, sessionRitualId } from '../lib/gamify.js';
+import { aAn } from '../lib/itemCore.js';
 // The run window lives with Practice; it loads when a run is recorded from here.
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
@@ -29,6 +31,7 @@ export default function Conviction({ ctx }) {
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
         <button className="tab" aria-pressed={tab === 'answers'} onClick={() => setTab('answers')}>Individual answers</button>
+        <button className="tab" aria-pressed={tab === 'saydo'} onClick={() => setTab('saydo')}>Say and do</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
@@ -38,6 +41,7 @@ export default function Conviction({ ctx }) {
       {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
         onOpen={(n) => { setRoundNo(n); setTab('detail'); }} />}
       {tab === 'rhythm' && <RhythmIterations ctx={ctx} />}
+      {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'coverage' && <Coverage ctx={ctx} />}
     </>
@@ -264,6 +268,136 @@ function DetailScores({ ctx, rounds, round, onPick }) {
         </div>
       )}
     </section>
+  );
+}
+
+/* -------------------------------------------------------------- say and do */
+
+const WEEKS = 12;
+/** What the two numbers say together: rated high is 4 or more, low under 3.5; on record is a share of the weeks. */
+function reading(score, share) {
+  const high = score >= 4;
+  const low = score < 3.5;
+  if (high && share <= 0.25) return { order: 0, tone: 'gap', text: 'People rate this high, but little is recorded. Is it happening off the record, or does it need a ritual?', act: true };
+  if (low && share >= 0.5) return { order: 1, tone: 'gap', text: "It's on record most weeks, but people don't rate it high. Is the practice doing what it should?" };
+  if (low && share <= 0.25) return { order: 2, tone: 'gap', text: 'Rated low, and little is recorded. A ritual is a good place to start.', act: true };
+  if (high && share >= 0.5) return { order: 4, tone: 'good', text: 'People say it, and the record shows it.' };
+  return { order: 3, tone: '', text: 'No big gap between the two.' };
+}
+
+/**
+ * What people said in a round beside what the record shows for the twelve
+ * weeks before it closed. It fills in by itself each time a round closes. For
+ * the whole organization only, never a person or a team.
+ */
+function SayAndDo({ ctx, rounds, round, onPick }) {
+  const { org, behaviors, rituals, people, openBehavior, term, canEdit } = ctx;
+  const closed = rounds.filter((r) => !r.is_open);
+  const shown = closed.find((r) => r.round === round?.round) ?? closed[0] ?? null;
+  const [pulse, setPulse] = useState(null);
+  const [link, setLink] = useState(null);
+  const [record, setRecord] = useState(null);
+  const toast = useToast();
+  useEffect(() => { ctx.ensure?.('activity'); }, []);
+  useEffect(() => {
+    if (!shown) return undefined;
+    let on = true;
+    setPulse(null);
+    getPulse(org.id, shown.round).then((p) => on && setPulse(p)).catch(() => on && setPulse([]));
+    return () => { on = false; };
+  }, [org.id, shown?.round]);
+
+  if (!shown) {
+    return (
+      <section>
+        <div className="sectionhead"><h2>Say and do</h2></div>
+        <div className="empty">What people say, beside what they do, fills in here each time a survey round closes. {canEdit ? 'You can close the open round in Admin.' : 'An admin can close the open round.'}</div>
+      </section>
+    );
+  }
+
+  const end = new Date(shown.closed_at);
+  // A portal younger than twelve weeks is judged on the weeks it has had.
+  const runs = [...(ctx.activity?.iterations ?? []), ...itemPractice(ctx.items, people)].filter((x) => !x.is_draft && new Date(x.held_at) <= end);
+  const recs = (ctx.activity?.recognitions ?? []).filter((x) => x.behavior_id && new Date(x.created_at) <= end);
+  const first = Math.min(...runs.map((x) => +new Date(x.held_at)), ...recs.map((x) => +new Date(x.created_at)), +end);
+  const of = Math.max(1, Math.min(WEEKS, Math.ceil((+end - first) / (7 * 86400000)) || 1));
+  const from = +end - of * 7 * 86400000;
+  const asRuns = recs.map((x) => ({ held_at: x.created_at, behavior_ids: [x.behavior_id], system_category_id: 'recognition' }));
+  const weeks = practicedByBehavior([...runs, ...asRuns], behaviors, sessionRitualId(rituals), null, of, end);
+  const thanked = (id) => recs.filter((x) => x.behavior_id === id && +new Date(x.created_at) > from).length;
+  const rows = (pulse ?? []).filter((p) => p.responses > 0 && weeks[p.behavior_id])
+    .map((p) => { const w = weeks[p.behavior_id]; return { ...p, count: w.count, n: thanked(p.behavior_id), read: reading(Number(p.avg_score), w.count / w.of) }; })
+    .sort((a, b) => a.read.order - b.read.order || b.avg_score - a.avg_score);
+  const known = (id) => behaviors.find((b) => b.id === id);
+  const already = (b) => {
+    const mine = (b.rituals ?? []).map((r) => rituals.find((x) => x.id === r.id)).filter((r) => r && !r.archived);
+    if (!mine.length) { toast(canEdit ? 'Add it to a ritual first, then record it there.' : 'It has no ritual to record it in yet. Propose one.'); return; }
+    if (mine.length === 1) setRecord({ b, ritual: mine[0] }); else setLink({ b, record: true, list: mine });
+  };
+
+  return (
+    <section>
+      <RoundPicker rounds={closed} round={shown} onPick={onPick} />
+      <div className="sectionhead">
+        <h2>Say and do</h2>
+      </div>
+      <p className="meta">What people said in round {shown.round}, beside what was recorded in the {of === 1 ? 'week' : `${of} weeks`} before it closed. It fills in each time a round closes.</p>
+      {pulse === null ? <div className="empty">Loading…</div> : !rows.length ? (
+        <div className="empty">Fewer than {MIN} people answered in round {shown.round}, so there is no score to compare.</div>
+      ) : (
+        <div className="saydo">
+          {rows.map((p) => (
+            <article key={p.behavior_id} className={`saydocard${p.read.tone ? ` sd-${p.read.tone}` : ''}`}>
+              <button type="button" className="xlink strong saydoname" onClick={() => openBehavior(p.behavior_id)}><span className="bnum">{pad(p.number)}.</span> {p.title}</button>
+              <div className="saydopair">
+                <div><span className="shelllabel">What people say</span><b>{Number(p.avg_score).toFixed(1)}</b><span className="meta">average of {p.responses} answers</span></div>
+                <div><span className="shelllabel">What the record shows</span><b>{p.count} of {of}</b><span className="meta">{of === 1 ? 'week' : 'weeks'} with it practiced or recognized{p.n ? ` · ${p.n} ${p.n === 1 ? 'recognition' : 'recognitions'}` : ''}</span></div>
+              </div>
+              <p>{p.read.text}</p>
+              {p.read.act && known(p.behavior_id) && (
+                <div className="btnrow">
+                  {canEdit
+                    ? <button type="button" className="btn small" onClick={() => setLink({ b: known(p.behavior_id) })}>Add it to a ritual</button>
+                    : <button type="button" className="btn small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: 'behavior', id: p.behavior_id, action: 'propose' } }))}>Ask for proposals</button>}
+                  <button type="button" className="btn ghost small" onClick={() => already(known(p.behavior_id))}>We do this already</button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+      <p className="meta">This compares the organization with itself, never a person or a team.</p>
+      {link && (
+        <RitualPick title={link.record ? 'Which ritual was it in?' : `Add ${aAn(term.one)} to a ritual`} b={link.b}
+          list={link.list ?? rituals.filter((r) => !r.archived && !r.applies_to_all && !(link.b.rituals ?? []).some((x) => x.id === r.id))}
+          onClose={() => setLink(null)}
+          onPick={async (r) => {
+            if (link.record) { setRecord({ b: link.b, ritual: r }); setLink(null); return; }
+            try { await applyRitual(link.b.id, r.id); toast(`${r.name} now practices it. Running it counts.`); setLink(null); await ctx.reload?.(); } catch (e) { toast(e.message); }
+          }} />
+      )}
+      {record && (
+        <Suspense fallback={null}><RecordIteration ctx={ctx} toast={toast} ritual={record.ritual} record preselect={[record.b.id]} readFor={[]}
+          onClose={() => setRecord(null)} onDone={() => { setRecord(null); ctx.refreshActivity(); }} /></Suspense>
+      )}
+    </section>
+  );
+}
+
+function RitualPick({ title, b, list, onPick, onClose }) {
+  return (
+    <Modal title={title} onClose={onClose} footer={<button className="btn ghost" onClick={onClose}>Cancel</button>}>
+      <p className="confirmbody"><N n={b.number} /> {b.title}</p>
+      {list.length ? (
+        <div className="rowlist">
+          {list.map((r) => (
+            <div key={r.id} className="row"><div><div className="t">{r.name}</div>{r.cadence && <div className="s">{r.cadence}</div>}</div>
+              <button type="button" className="btn small" onClick={() => onPick(r)}>Choose</button></div>
+          ))}
+        </div>
+      ) : <div className="empty">Every ritual already has it.</div>}
+    </Modal>
   );
 }
 

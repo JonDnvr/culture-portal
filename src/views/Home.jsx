@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { N, Tag } from '../components/ui.jsx';
 import HomeBadges from './HomeBadges.jsx';
 import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
 import { categoriesOf, inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
+import { myWeek, dismissNotice } from '../lib/api.js';
+import { labelsFor, aAn } from '../lib/itemCore.js';
+import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -263,29 +266,52 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
   w.document.close();
 }
 
-/** What is waiting on you, first on Home (R10.8): rounds you were asked to weigh in on, and proposals for you to choose. */
+/**
+ * Your week, first on Home (R11.3): what is waiting on you, what is due by
+ * Sunday, someone to thank, and one pattern worth raising. The Monday email
+ * says the same thing, from the same place. A × closes a row for good.
+ */
 function WaitingStack({ ctx }) {
-  const counts = ctx.counts ?? {};
-  const items = ctx.items ?? [];
-  const open = (id, action) => { window.__cpPending = { kind: 'item', id, action }; window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })); };
-  const asked = Object.entries(counts).filter(([, c]) => c.round?.asked && !c.round.mine)
-    .map(([id, c]) => ({ it: items.find((i) => i.id === id), c })).filter((x) => x.it);
-  const choose = items.filter((i) => i.owner_id === ctx.userId && i.state === 'open' && ['issue', 'goal', 'rock'].includes(i.kind)
-    && (counts[i.id]?.proposals ?? 0) > 0 && (!counts[i.id]?.round || new Date(counts[i.id].round.until).getTime() <= Date.now()));
-  if (!asked.length && !choose.length) return null;
+  const [w, setW] = useState(null);
+  const labels = labelsFor(ctx.org);
+  useEffect(() => {
+    let live = true;
+    const load = () => myWeek(ctx.org.id).then((x) => live && setW(x)).catch(() => live && setW(null));
+    // Items and counts often change together: read once for both.
+    const t = setTimeout(load, 250);
+    window.addEventListener('cp-week', load);
+    return () => { live = false; clearTimeout(t); window.removeEventListener('cp-week', load); };
+  }, [ctx.org.id, ctx.items, ctx.counts, ctx.activity?.recognitions]);
+  if (!w) return null;
+  const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const open = (id, action = null) => { if (action) window.__cpPending = { kind: 'item', id, action }; fire('cp-item', { id }); };
+  const close = (key, patch) => { setW({ ...w, ...patch }); dismissNotice(key).catch(() => {}); };
+  const late = w.due.filter((x) => x.late).length;
+  const rows = [
+    ...w.weigh.map((x) => ({ key: `w-${x.id}`, text: <>Weigh in on <b>{x.title}</b>{x.until ? ` by ${fmtDay(x.until)}` : ''}</>, label: 'Weigh in',
+      go: () => (x.kind === 'item' ? open(x.id, 'proposals') : fire('cp-open', { kind: x.kind, id: x.id, action: 'proposals' })) })),
+    ...w.choose.map((x) => ({ key: `c-${x.id}`, text: <>{x.n} {x.n === 1 ? 'proposal' : 'proposals'} on <b>{x.title}</b> {x.n === 1 ? 'is' : 'are'} waiting for you to choose</>, label: 'Choose', go: () => open(x.id, 'choose') })),
+    ...w.check.map((x) => ({ key: `k-${x.id}`, text: <>Did it work? You decided <b>{x.title}</b></>, label: 'Check it', go: () => open(x.id) })),
+    w.due.length === 1 && { key: 'due', text: <><b>{w.due[0].title}</b> {w.due[0].late ? 'was due' : 'is due'} {fmtDay(w.due[0].due)}</>, label: 'Open', go: () => open(w.due[0].id) },
+    w.due.length > 1 && { key: 'due', text: <><b>{w.due.length} of yours</b> are due by Sunday{late ? `, ${late} of them overdue` : ''}</>, label: 'See them', go: () => ctx.goto('mine') },
+    ...w.thank.map((x) => ({ key: `t-${x.id}`, soft: true, text: <><b>{x.name}</b> {x.kind === 'issue' ? `solved the ${labels.issue.one.toLowerCase()} you raised, ` : 'finished what you asked for, '}<b>{x.title}</b></>, label: 'Recognize',
+      go: () => fire('cp-recognize', { seed: thankSeed({ id: x.id, kind: x.kind, title: x.title, behavior_ids: x.behavior ? [x.behavior] : [] }, x.who) }),
+      close: () => close(`thank:item:${x.id}`, { thank: w.thank.filter((y) => y.id !== x.id) }) })),
+    w.pattern && { key: 'p', soft: true, text: w.pattern.kind === 'rock' ? <><b>{w.pattern.title}</b> has been at risk {w.pattern.n} weeks running. Worth raising?</> : <>The date on <b>{w.pattern.title}</b> has moved {w.pattern.n} times. Worth raising?</>,
+      label: `Raise ${aAn(labels.issue.one.toLowerCase())}`, go: () => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', parent_id: w.pattern.id } }),
+      close: () => close(`pattern:${w.pattern.id}`, { pattern: null }) }
+  ].filter(Boolean);
+  if (!rows.length) return null;
   return (
-    <section className="waitstack" aria-label="Waiting on you">
-      <div className="sectionhead"><h2>Waiting on you</h2></div>
-      {asked.map(({ it, c }) => (
-        <div key={`a-${it.id}`} className="waitrow">
-          <span>Weigh in on <b>{it.title}</b>{c.round.until ? ` by ${fmtDay(c.round.until)}` : ''}</span>
-          <button type="button" className="btn small" onClick={() => open(it.id, 'proposals')}>Weigh in</button>
-        </div>
-      ))}
-      {choose.map((it) => (
-        <div key={`c-${it.id}`} className="waitrow">
-          <span>{counts[it.id].proposals} {counts[it.id].proposals === 1 ? 'proposal' : 'proposals'} on <b>{it.title}</b> {counts[it.id].proposals === 1 ? 'is' : 'are'} waiting for you to choose</span>
-          <button type="button" className="btn small" onClick={() => open(it.id, 'choose')}>Choose</button>
+    <section className="waitstack" aria-label="Your week">
+      <div className="sectionhead"><h2>Your week</h2></div>
+      {rows.map((r) => (
+        <div key={r.key} className="waitrow">
+          <span>{r.text}</span>
+          <span className="waitacts">
+            <button type="button" className={`btn small${r.soft ? ' ghost' : ''}`} onClick={r.go}>{r.label}</button>
+            {r.close && <button type="button" className="dismissx" aria-label="Close, and don't show this again" title="Don't show this again" onClick={r.close}>×</button>}
+          </span>
         </div>
       ))}
     </section>

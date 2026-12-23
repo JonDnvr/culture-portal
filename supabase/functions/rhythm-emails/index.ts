@@ -186,8 +186,8 @@ function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, repl
     accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].subject,
     inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${hi}${body}${after}</div>`, foot
   });
-  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li>/g, '\n- ').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
+  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li[^>]*>/g, '\n- ').replace(/<\/(li|ul|ol)>/g, '\n').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
   const ics = parts.find((x) => x.ics)?.ics;
   return {
     from: FROM, to: [p.email], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}),
@@ -1019,17 +1019,18 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string, comment: s
     ? `<ul>${(kids ?? []).map((k: Row) => `<li><b>${esc(kindWord(org, k.kind))}</b> ${esc(k.title)}${k.kind === 'commitment' ? ` · ${esc(who[k.owner_id] ?? 'Someone')}${k.due_on ? ` · ${esc(k.due_on)}` : ''}` : ''}</li>`).join('')}</ul>`
     : '<p>It closed without a written decision.</p>';
   const name = aboutName(org, item);
+  const concerns = await answeredConcerns(item, it.started_at ?? it.held_at);
   if (PRACTICE.includes(item.kind)) {
     const { data: got } = await admin.from('proposals').select('short, body, chosen_comment').eq('kind', item.kind).eq('record_id', item.id).eq('state', 'chosen')
       .gte('chosen_at', it.started_at ?? it.held_at).order('chosen_at', { ascending: false }).limit(1);
     const p0 = got?.[0];
     if (!p0) return [];
     return people.map((p) => itemMail(org, p, name, `Adopted: ${item.title}`,
-      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}<p>The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
+      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}${concerns}<p>The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
       null, `you were asked for your input on ${item.title}`));
   }
   return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
-    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}${comment ? `<p style="white-space:pre-wrap">${esc(comment)}</p>` : ''}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
+    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}${comment ? `<p style="white-space:pre-wrap">${esc(comment)}</p>` : ''}${concerns}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
     null, `you were asked for your input on ${item.title}`));
 }
 
@@ -1257,6 +1258,76 @@ async function digest(org: Row, now: string, preview: boolean) {
   return out;
 }
 
+/** The concerns on the proposal just chosen, each with its answer and never a name: they go with the decision. */
+async function answeredConcerns(item: Row, since: string) {
+  const kind = ['theme', 'measure', ...PRACTICE].includes(item.kind) ? item.kind : 'item';
+  const { data: p } = await admin.from('proposals').select('id').eq('kind', kind).eq('record_id', item.id).eq('state', 'chosen').gte('chosen_at', since).order('chosen_at', { ascending: false }).limit(1);
+  if (!p?.length) return '';
+  const { data: v } = await admin.from('proposal_votes').select('concern_id, change_mind, answer').eq('proposal_id', p[0].id).eq('vote', 'concern').not('change_mind', 'is', null).not('answer', 'is', null).order('concern_id');
+  if (!v?.length) return '';
+  return `<p style="margin:14px 0 4px"><b>${v.length === 1 ? 'The concern raised, and the answer' : 'The concerns raised, and the answers'}</b></p><ul>${v.map((x: Row) => `<li style="margin:0 0 8px">${esc(x.change_mind)}<br><span style="color:#3E4A46"><b>Answer:</b> ${esc(x.answer)}</span></li>`).join('')}</ul>`;
+}
+
+/**
+ * Your week (R11.3): one email on Monday, at the org's send time, with what
+ * Home shows under Waiting on you. Nobody gets an empty one, nobody gets two,
+ * and My week in Email preferences turns it off. Like every meeting email it
+ * goes only while the org's Rhythm emails are on.
+ */
+function weekMail(org: Row, p: Row, w: Row, addr: string | null) {
+  const n = (k: string) => (w[k] ?? []).length;
+  const waiting = n('weigh') + n('choose') + n('check');
+  if (!waiting && !n('due') && !n('thank') && !w.pattern) return null;
+  const word = (k: string) => kindWord(org, k).toLowerCase();
+  const day = (d: string) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const row = (text: string, label: string, open: string) => `<li style="margin:0 0 10px">${text}<br><a href="${esc(link(open))}" style="font-family:Arial,sans-serif;font-size:13px;color:#3F5951">${esc(label)}</a></li>`;
+  const part = (title: string, rows: string[]) => (rows.length ? `<p style="margin:18px 0 4px"><b>${esc(title)}</b></p><ul style="margin:4px 0;padding-left:20px">${rows.join('')}</ul>` : '');
+  const late = (w.due ?? []).filter((x: Row) => x.late).length;
+  const html = [
+    part('Waiting on you', [
+      ...(w.weigh ?? []).map((x: Row) => row(`Weigh in on <b>${esc(x.title)}</b>${x.until ? ` by ${esc(deadline(x.until))}` : ''}`, 'Weigh in', `${x.kind}:${x.id}:proposals`)),
+      ...(w.choose ?? []).map((x: Row) => row(`${x.n} ${x.n === 1 ? 'proposal' : 'proposals'} on <b>${esc(x.title)}</b> for you to choose from`, 'Choose', `item:${x.id}:proposals`)),
+      ...(w.check ?? []).map((x: Row) => row(`Did it work? You decided <b>${esc(x.title)}</b>`, 'Keep, adjust or undo it', `item:${x.id}`))
+    ]),
+    part(late ? `Due by Sunday, ${late} overdue` : 'Due by Sunday', (w.due ?? []).slice(0, 8).map((x: Row) => row(`<b>${esc(x.title)}</b>, ${esc(word(x.kind))}, ${x.late ? '<span style="color:#8E3B2F">was due' : '<span>due'} ${esc(day(x.due))}</span>`, 'Open it', `item:${x.id}`))),
+    n('due') > 8 ? `<p>And ${n('due') - 8} more. ${button('Open your list', link('mine'))}</p>` : '',
+    part('Someone to thank', (w.thank ?? []).map((x: Row) => row(x.kind === 'issue' ? `<b>${esc(x.name)}</b> solved the ${esc(word('issue'))} you raised, ${esc(x.title)}` : `<b>${esc(x.name)}</b> finished what you asked for, ${esc(x.title)}`, 'Recognize them', `thank:${x.id}:${x.who}`))),
+    w.pattern ? part('A pattern worth raising', [row(w.pattern.kind === 'rock' ? `<b>${esc(w.pattern.title)}</b> has been at risk ${w.pattern.n} weeks running` : `The date on <b>${esc(w.pattern.title)}</b> has moved ${w.pattern.n} times`, `Raise it as ${/^[aeiou]/i.test(word('issue')) ? 'an' : 'a'} ${word('issue')}`, `raise:${w.pattern.id}`)]) : ''
+  ].join('');
+  const bits = [waiting ? `${waiting} waiting` : '', n('due') ? `${n('due')} due` : '', n('thank') ? `${n('thank')} ${n('thank') === 1 ? 'person' : 'people'} to thank` : '', !waiting && !n('due') && !n('thank') ? 'a pattern worth raising' : ''].filter(Boolean);
+  const box = addr ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words. Say what's done or moved, or who you want to thank and what for. Miles saves the changes to your items and drafts the thank-you for you to post. You get an email back listing each one, with Undo.</p>` : '';
+  const m = itemMail(org, p, 'Your week', `Your week: ${bits.join(', ')}`, html + box, addr, 'My week is on in your email preferences');
+  m.html = m.html.replace('turns these emails off.', 'turns this Monday email off.');
+  m.text = m.text.replace('turns these emails off:', 'turns this Monday email off:');
+  return m;
+}
+
+async function week(org: Row, now: string, preview: boolean) {
+  const today = now.slice(0, 10);
+  if (new Date(`${today}T12:00:00Z`).getUTCDay() !== 1 || now.slice(11, 16) < sendTime(org)) return [];
+  const { data: people } = await admin.from('memberships').select('user_id, display_name, email, email_replies, inactive').eq('org_id', org.id).eq('week_emails', true);
+  const { data: done } = await admin.from('week_sends').select('user_id').eq('org_id', org.id).eq('on_date', today);
+  const sent = new Set((done ?? []).map((x: Row) => x.user_id));
+  const out: string[] = [];
+  for (const p of (people ?? []).filter((x: Row) => x.email && !x.inactive && !sent.has(x.user_id))) {
+    try {
+      const { data: w, error } = await admin.rpc('week_for', { p_org: org.id, p_user: p.user_id });
+      if (error) throw error;
+      const addr = preview ? null : await replyToken(org, p, 'week', { on_date: today }, new Date(Date.now() + 6 * 86400000).toISOString());
+      const m = w ? weekMail(org, p, w, addr) : null;
+      if (!m) continue;
+      if (!preview) {
+        // Claimed before it goes, so two runs at once never send it twice.
+        const { error: taken } = await admin.from('week_sends').insert({ user_id: p.user_id, org_id: org.id, on_date: today });
+        if (taken) continue;
+        try { await deliver([m]); } catch (e) { await admin.from('week_sends').delete().match({ user_id: p.user_id, org_id: org.id, on_date: today }); throw e; }
+      }
+      out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} "${m.subject}"`);
+    } catch (e) { console.error(org.name, 'week', e); out.push(`${org.name}: a Monday email failed, ${e instanceof Error ? e.message : (e as Row)?.message ?? e}`); }
+  }
+  return out;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1271,6 +1342,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
     if (!event) done.push(...await digest(org, now, preview));
+    if (!event) done.push(...await week(org, now, preview));
     if (!event) done.push(...await teamCards(org, now, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);
@@ -1329,6 +1401,15 @@ Deno.serve(async (req) => {
     if (body.commentNotice) { try { return json(await commentNotice(String(body.commentNotice), !!body.preview)); } catch (e) { console.error('commentNotice', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // The last comment asked for just came in (a trigger on session_answers): tell the owner.
     if (body.allIn) { try { return json({ sent: await aboutReady(String(body.allIn), 'all', !!body.preview) }); } catch (e) { console.error('allIn', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
+    // One person's Monday email, made and never sent.
+    if (body.checkWeek && body.orgId) {
+      const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
+      const { data: p } = await admin.from('memberships').select('user_id, display_name, email, email_replies').eq('org_id', body.orgId).eq('user_id', body.checkWeek).single();
+      const { data: w, error } = await admin.rpc('week_for', { p_org: body.orgId, p_user: body.checkWeek });
+      if (error) return json({ error: error.message }, 500);
+      const m = weekMail(org, p, w, 'reply+preview@example.com');
+      return json({ week: w, subject: m?.subject ?? null, text: m?.text ?? null, html: m?.html ?? null });
+    }
     // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.
     if (body.teamCards && body.orgId) {
       const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();

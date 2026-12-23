@@ -46,7 +46,7 @@ export async function listItems(orgId) {
 
 const ITEM_FIELDS = ['kind', 'level', 'team_id', 'title', 'body', 'owner_id', 'requested_by', 'theme_id', 'initiative_id',
   'parent_id', 'issue_type', 'period_kind', 'quarter_start', 'measure_id', 'target', 'done_means', 'state', 'track',
-  'outcome_reason', 'due_on', 'priority', 'version_id', 'archived', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft'];
+  'outcome_reason', 'due_on', 'priority', 'version_id', 'archived', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft', 'check_on'];
 
 export async function saveItem(orgId, item) {
   const fields = {};
@@ -56,6 +56,8 @@ export async function saveItem(orgId, item) {
     : supabase.from('items').insert({ ...fields, org_id: orgId, created_by: await me() });
   const { data, error } = await q.select().single();
   if (error) throw friendly(error, "You can't change that item.");
+  // Finished: the portal offers to thank whoever was in it (NextStepHost).
+  if (item.id && ['done', 'solved'].includes(fields.state)) window.dispatchEvent(new CustomEvent('cp-next', { detail: { item: data } }));
   return data;
 }
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import PersonPicker from './PersonPicker.jsx';
 import { CheckOption, N } from './ui.jsx';
-import { labelsFor, aAn } from '../lib/itemCore.js';
+import { labelsFor, aAn, tomorrow } from '../lib/itemCore.js';
 
 /** Everyone who can own something, by name. */
 export function ownerChoices(ctx) {
@@ -36,10 +36,21 @@ export function BehaviorPick({ ctx, value = [], onChange, label = null, note = n
   );
 }
 
+/** An optional date to come back to a decision (R11.3): on every form that makes one. */
+export function CheckDate({ id, value, onChange }) {
+  return (
+    <div className="checkdate">
+      <label className="fl" htmlFor={id}>A date to check if it worked, optional</label>
+      <input id={id} type="date" className="field" min={tomorrow()} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      <span className="meta">That day you're asked to keep it, adjust it or undo it.</span>
+    </div>
+  );
+}
+
 /**
  * The two prompts every way of closing an issue shows: closing it, closing a
  * Decide Async round, and choosing a proposal. `d` is the decision
- * { on, title }, `a` the accountability { on, title, owner, due }.
+ * { on, title, check }, `a` the accountability { on, title, owner, due }.
  * `lockDecision` keeps the decision on: choosing a proposal is the decision.
  */
 export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close', b = null, setB = null }) {
@@ -49,6 +60,7 @@ export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDe
       {!noDecision && <CheckOption on={d.on} set={(v) => setD({ ...d, on: lockDecision || v })} disabled={lockDecision}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>}
       {!noDecision && d.on && <input id={`${idPrefix}-d`} type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" aria-label={labels.decision.one}
         value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus={!lockDecision} />}
+      {!noDecision && d.on && <CheckDate id={`${idPrefix}-check`} value={d.check} onChange={(check) => setD({ ...d, check })} />}
       <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
       {a.on && (
         <div className="tworow" style={{ marginTop: 6 }}>

@@ -1962,3 +1962,42 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .rv-compact .itemrow.actrow .rowmore{display:none}
 @media (hover:none){.rv-compact .itemrow.actrow .rowquick{visibility:visible!important}}
 @media (max-width:540px){.actfoot .rowactions{margin-left:0}}
+/* =============================================================== R11.3 next steps */
+.waitacts{display:inline-flex;align-items:center;gap:2px}
+.nextstep{position:fixed;right:20px;bottom:22px;z-index:45;width:min(380px,calc(100vw - 24px));background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold,#9C6F14);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 40px 12px 14px;font-family:"Archivo";font-size:14px;display:flex;flex-direction:column;gap:3px}
+.nextstep .dismissx{position:absolute;top:4px;right:4px}
+.nextstep .btnrow{margin-top:7px;gap:7px;align-items:center}
+.nextstep .btn{white-space:normal;text-align:left}
+.nextdid{font-weight:400;opacity:.85}
+@media (max-width:760px){.nextstep{right:12px;bottom:calc(74px + env(safe-area-inset-bottom))}}
+.calrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+.calrow .btnrow{margin-top:0;gap:7px;align-items:center}
+.checkdate{margin:8px 0 4px}
+.checkdate .field{width:auto;max-width:100%}
+.checkdate .meta{display:block;margin-top:3px}
+.didwork{border:1px solid var(--line);border-left:4px solid var(--gold,#9C6F14);border-radius:8px;background:var(--card);padding:12px 14px;margin:10px 0;font-family:"Archivo";font-size:14px}
+.didwork h4{font-size:18px}
+.didwork p{margin:4px 0}
+.didwork .btnrow{margin-top:8px;align-items:center}
+.didwork textarea{width:100%}
+.didwork input[type="date"]{width:auto}
+.didworkpast{border-left:3px solid var(--line);padding:4px 10px;margin:8px 0;font-size:15px}
+.concernbox{border:1px solid var(--line);border-left:4px solid var(--flag);border-radius:6px;background:var(--card);padding:10px 12px;margin:0 0 12px}
+.concernbox.answered{margin:8px 0 0;border-left-color:var(--line)}
+.concernrow blockquote{margin:6px 0 4px;padding:0;font-size:15.5px;line-height:1.45}
+.concernrow blockquote::before{content:"\201C"}
+.concernrow blockquote::after{content:"\201D"}
+.concernrow p{margin:0 0 6px;font-size:14.5px}
+.tellmiles{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:4px 12px 9px;margin-bottom:6px}
+.tellmiles .milesask{border:0;padding:0;margin:4px 0;align-items:center}
+.saydo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.saydocard{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.saydocard.sd-gap{border-left:4px solid var(--gold,#9C6F14)}
+.saydocard.sd-good{border-left:4px solid var(--ok)}
+.saydocard p{margin:0;font-size:15px;line-height:1.45}
+.saydocard .btnrow{margin-top:auto}
+.saydoname{text-align:left;font-size:15px}
+.saydopair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.saydopair>div{display:flex;flex-direction:column;font-family:"Archivo"}
+.saydopair b{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.saydopair .shelllabel{margin:0}

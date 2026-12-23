@@ -158,6 +158,8 @@ async function saveAction(ctx, a, refresh = true) {
   await after(ctx.refreshItems);
   return saved({ createdId: created?.id });
 }
+// Save all leaves a recognition alone: it opens as a form, for you to post.
+const savable = (a) => a.status === 'proposed' && a.type !== 'recognition_new';
 const needsReload = (a) => ['behavior', 'ritual', 'behavior_new', 'ritual_minutes', 'agenda_order', 'rhythm_new', 'team_new'].includes(a.type);
 
 /** One proposed change: Save makes it as you; Undo puts it back. */
@@ -172,6 +174,11 @@ function ActionCard({ ctx, action, onChange }) {
   const a = action;
 
   const apply = async () => {
+    // A recognition is the person's own to post: the card opens the form, filled in.
+    if (a.type === 'recognition_new') {
+      window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: a.seed } }));
+      return onChange({ ...a, status: 'used' });
+    }
     setBusy(true); setErr('');
     try { onChange(await saveAction(ctx, a)); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -205,6 +212,7 @@ function ActionCard({ ctx, action, onChange }) {
     : a.type === 'agenda_order' ? `Agenda order: ${a.label}`
     : a.type === 'rhythm_new' ? 'New rhythm'
     : a.type === 'team_new' ? 'New team'
+    : a.type === 'recognition_new' ? `Recognize ${a.label}`
       : `${a.label} · ${a.fieldName}`;
 
   return (
@@ -250,6 +258,13 @@ function ActionCard({ ctx, action, onChange }) {
           {a.after.map((n, i) => <li key={i}>{n}{a.before[i] !== n && <span className="meta"> (was {a.before.indexOf(n) + 1})</span>}</li>)}
         </ol>
       )}
+      {a.type === 'recognition_new' && (
+        <ul className="mchanges">
+          <li><b>{a.seed.title}</b></li>
+          <li>{a.seed.body}</li>
+          {a.behaviorName && <li><span className="meta">{ctx.term?.One ?? 'Behavior'}</span> {a.behaviorName}</li>}
+        </ul>
+      )}
       {(a.type === 'rhythm_new' || a.type === 'team_new') && (
         <ul className="mchanges">
           <li><b>{a.row.name}</b></li>
@@ -284,13 +299,13 @@ function ActionCard({ ctx, action, onChange }) {
             <button className="btn small" onClick={() => { ctx.draftTarget.fill(a.row); onChange({ ...a, status: 'used' }); }}
               title="Puts this into the form you have open. Nothing is saved until you press Save there.">Put in the form</button>
           )}
-          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{a.type === 'recognition_new' ? 'Open the form' : busy ? 'Saving…' : 'Save'}</button>
           <button className="btn ghost small" onClick={() => onChange({ ...a, status: 'declined' })} disabled={busy}>Not now</button>
         </>}
         {a.status === 'saved' && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
         {a.status === 'undone' && <span className="mstatus">Undone</span>}
         {a.status === 'declined' && <span className="mstatus">Not saved</span>}
-        {a.status === 'used' && <span className="mstatus ok">In the form. Check it, then Save there.</span>}
+        {a.status === 'used' && <span className="mstatus ok">{a.type === 'recognition_new' ? 'In the form. Check it, then post it there.' : 'In the form. Check it, then Save there.'}</span>}
       </div>
     </div>
   );
@@ -388,7 +403,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     const actions = [...(msg.actions ?? [])];
     const failed = [];
     for (let k = 0; k < actions.length; k++) {
-      if (actions[k].status !== 'proposed') continue;
+      if (!savable(actions[k])) continue;
       try { actions[k] = await saveAction(ctx, actions[k], false); } catch (e) { failed.push(`${actions[k].summary ?? 'A card'}: ${e.message}`); }
     }
     await Promise.all([ctx.refreshItems?.(), actions.some(needsReload) ? ctx.reload?.() : null]).catch(() => {});
@@ -466,10 +481,10 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
             {m.role === 'assistant' && (m.actions ?? []).map((a, k) => (
               <ActionCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
             ))}
-            {m.role === 'assistant' && (m.actions ?? []).filter((a) => a.status === 'proposed').length >= 2 && (
+            {m.role === 'assistant' && (m.actions ?? []).filter(savable).length >= 2 && (
               <div className="msaveall">
                 <button className="btn small" onClick={() => saveAll(m)} disabled={savingAll === m.id}>
-                  {savingAll === m.id ? 'Saving…' : `Save all (${m.actions.filter((a) => a.status === 'proposed').length})`}
+                  {savingAll === m.id ? 'Saving…' : `Save all (${m.actions.filter(savable).length})`}
                 </button>
                 <span className="meta">Each one can still be undone on its card.</span>
               </div>

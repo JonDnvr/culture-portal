@@ -29,7 +29,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyEmailPrefs, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyEmailPrefs, setWeekEmails, myCalendar, resetCalendarLinks, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -41,6 +41,7 @@ import { MilesButton } from './components/MilesButton.jsx';
 import { labelsFor, owedCount } from './lib/itemCore.js';
 import { fmtDayTime } from './lib/dates.js';
 import { InboxButton, InboxPage } from './components/Inbox.jsx';
+import { NextStepHost, thankSeed } from './components/NextStep.jsx';
 
 // Every other screen loads on first visit, and is fetched in the background
 // once the portal is idle, so moving between screens stays instant.
@@ -250,7 +251,8 @@ export default function AppWithBoundary() {
 /**
  * Links in emails end in ?open=story:<id>, recognition:<id>, billing or awards
  * (R7.2); and from a rhythm's emails, rhythm:<id>, run:<rhythm>:<ritual>:<date>,
- * rsvp:<rhythm>:<date>:<accepted|declined>, iteration:<id>, mine or emailprefs. The parameter is read once, kept through sign-in, and acted on as
+ * rsvp:<rhythm>:<date>:<accepted|declined>, iteration:<id>, mine or emailprefs;
+ * and from the Monday email, thank:<item>:<person> or raise:<item>. The parameter is read once, kept through sign-in, and acted on as
  * soon as an organization's data has loaded; then it leaves the address bar.
  */
 const PENDING_OPEN = (() => {
@@ -316,6 +318,9 @@ function OpenLink({ ctx }) {
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
+    // From the Monday email: thank someone, or raise a pattern. Each opens its form, filled in; nothing is saved until you post it.
+    else if (kind === 'thank' && UUID.test(id ?? '') && UUID.test(a ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: thankSeed((ctx.items ?? []).find((x) => x.id === id), a) } })), 0);
+    else if (kind === 'raise' && UUID.test(id ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-new-item', { detail: { seed: { kind: 'issue', level: 'org', parent_id: id } } })), 0);
     else if (kind === 'item' && id) {
       setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
       // A round's email lands on the item's Proposals.
@@ -889,6 +894,7 @@ function App() {
       <ConfirmHost />
       <TagActionsHost ctx={ctx} />
       <ShareHost ctx={ctx} />
+      <NextStepHost ctx={ctx} />
       <OpenLink ctx={ctx} />
       <Jump ctx={ctx} />
     </div>
@@ -1163,19 +1169,27 @@ function EmailPrefs({ onClose }) {
   const [reply, setReply] = useState(null);
   const [remind, setRemind] = useState(null);
   const [digest, setDigest] = useState(null);
+  const [week, setWeek] = useState(null);
+  // Null until known; true while a calendar reads your sessions, or you said it's on yours.
+  const [cal, setCal] = useState(null);
   const toast = useToast();
   useEffect(() => {
-    getMyEmailPrefs().catch(() => ({ shares: true, meetings: true, briefs: true, async: true, replies: true, reminders: false, digest: true })).then((p) => {
-      setOn(p.shares); setMeet(p.meetings); setBriefs(p.briefs); setOwn(p.async); setReply(p.replies); setRemind(p.reminders); setDigest(p.digest);
+    myCalendar().then((c) => setCal(c.links > 0 || c.hidden)).catch(() => {});
+    getMyEmailPrefs().catch(() => ({ shares: true, meetings: true, briefs: true, async: true, replies: true, reminders: false, digest: true, week: true })).then((p) => {
+      setOn(p.shares); setMeet(p.meetings); setBriefs(p.briefs); setOwn(p.async); setReply(p.replies); setRemind(p.reminders); setDigest(p.digest); setWeek(p.week);
     });
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); await setWeekEmails(week); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
+  }
+  async function calendarOff() {
+    if (!(await confirmAction({ title: 'Turn off your calendar link?', body: 'Your sessions stop updating on every calendar that uses it. You can add it again from any rhythm you are in.', action: 'Turn it off' }))) return;
+    try { await resetCalendarLinks(); setCal(false); toast('Your calendar link is off.'); } catch (e) { toast(e.message); }
   }
   return (
     <Modal title="Email preferences" onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || briefs === null || own === null || reply === null || remind === null || digest === null}>Save</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || briefs === null || own === null || reply === null || remind === null || digest === null || week === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition and awards someone emails you, and the weekly practice prompt.
       </Switch>
@@ -1194,9 +1208,13 @@ function EmailPrefs({ onClose }) {
       <Switch on={digest} set={setDigest} title="Items I follow">
         When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
+      <Switch on={week} set={setWeek} title="My week, on Mondays">
+        One email with what's waiting on you, what's due by Sunday, someone to thank and a pattern worth raising. The same list is on Home. Nothing is sent when there's nothing to say.
+      </Switch>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.
       </Switch>
+      {cal && <p className="meta">Your sessions are on your own calendar, from a private link. <button type="button" className="xlink" onClick={calendarOff}>Turn the link off</button></p>}
       <p className="meta">
         Off stops that group. Emails about your account, such as a password reset, still
         arrive, and so do plan and billing notices if you are the culture champion.

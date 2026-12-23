@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { RowSocial, clickOpen } from './ListSocial.jsx';
-import { ISSUE_TYPE } from '../lib/itemCore.js';
+import { ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem } from '../lib/api.js';
@@ -230,6 +230,9 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
   // earlier wording in its history.
   return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true },
     { key: 'decided', label: 'Decided', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
+    { key: 'worked', label: 'Did it work?', filter: true, value: (i) => (checkDue(i) ? 'Check now' : CHECK_RESULT[i.check_result] ?? (i.check_on ? 'Date set' : '')),
+      show: (i) => (checkDue(i) ? <button className="xlink strong" onClick={() => onOpen(i)}>Check now</button>
+        : i.check_result ? CHECK_RESULT[i.check_result] : i.check_on ? `Checking ${fmtDay(i.check_on)}` : <span className="gap">&mdash;</span>) },
     { key: 'versions', label: 'History', value: (i) => i.edit_count ?? 0, show: (i) => (i.edit_count ? <button className="xlink" onClick={() => onOpen(i)}>{i.edit_count} earlier {i.edit_count === 1 ? 'version' : 'versions'}</button> : <span className="gap">&mdash;</span>) },
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }

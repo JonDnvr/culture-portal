@@ -283,10 +283,24 @@ export const markFluency = (...a) => impl.markFluency(...a);
 
 /* Miles, the coach (server only) */
 export const askMiles = (...a) => impl.askMiles(...a);
+export const draftRecognition = (...a) => impl.draftRecognition(...a);
 export const listMilesThreads = (...a) => impl.listMilesThreads(...a);
 export const getMilesThread = (...a) => impl.getMilesThread(...a);
 export const rateMilesMessage = (...a) => impl.rateMilesMessage(...a);
 export const getAiUsage = (...a) => impl.getAiUsage(...a);
+
+/* one thing into the next (R11.3) */
+export const myWeek = (...a) => impl.myWeek(...a);
+export const dismissNotice = (...a) => impl.dismissNotice(...a);
+export const isDismissed = (...a) => impl.isDismissed(...a);
+export const makeCalendarLink = (...a) => impl.makeCalendarLink(...a);
+export const myCalendar = (...a) => impl.myCalendar(...a);
+export const resetCalendarLinks = (...a) => impl.resetCalendarLinks(...a);
+export const setWeekEmails = (...a) => impl.setWeekEmails(...a);
+export const proposalConcerns = (...a) => impl.proposalConcerns(...a);
+export const answerConcerns = (...a) => impl.answerConcerns(...a);
+export const checkDecision = (...a) => impl.checkDecision(...a);
+export const decisionMeasure = (...a) => impl.decisionMeasure(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {

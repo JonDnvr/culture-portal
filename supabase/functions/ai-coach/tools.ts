@@ -254,6 +254,22 @@ export const TOOLS = [
   }
 ];
 
+/** The person tells Miles what they saw; the card opens the Recognize form, filled in. They post it. */
+export const RECOGNIZE_TOOL = {
+  name: 'propose_recognition',
+  description: 'Draft a recognition for someone from what the person says they saw them do. Use when they say what a colleague did well, or ask to thank or recognize someone. It opens in the Recognize form for them to check and post; nothing is posted by you. Use only what they said, in their words.',
+  input_schema: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      to_name: { type: 'string', description: 'Who did it, exactly as in PEOPLE.' },
+      title: { type: 'string', description: 'What they did, in under 12 words.' },
+      body: { type: 'string', description: 'What happened and why it mattered, one to three short sentences, only from what the person said.' },
+      behavior_number: { type: 'integer', description: 'The number of the behavior it shows. Leave out if none clearly fits.' }
+    },
+    required: ['to_name', 'title', 'body']
+  }
+};
+
 /** Read-only: Miles looks up the org's history and gets the matching records back as text. */
 export const SEARCH_TOOL = {
   name: 'search_history',
@@ -271,6 +287,7 @@ export function editRules(ctx: any) {
     'change items they own or created (propose_item_update)',
     ctx.canEdit ? 'change any item in the org' : null,
     'create commitments, issues, rocks and decisions (propose_new_item)',
+    'draft a recognition for a colleague (propose_recognition)',
     ctx.canLead ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : null,
     ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
@@ -298,6 +315,18 @@ const short = (s: any) => { const t = String(s ?? ''); return t.length > 60 ? `$
 
 /** Turns one tool call into a card, or throws why it can't be one. */
 export function resolveTool(name: string, a: any, ctx: any) {
+  if (name === 'propose_recognition') {
+    const p = person(ctx, a.to_name);
+    if (!p) throw new Error('Say who it is for.');
+    if (p.user_id === ctx.userId) throw new Error('Recognition goes to someone else.');
+    const body = String(a.body ?? '').trim();
+    const title = String(a.title ?? '').trim().slice(0, 90);
+    if (!body || !title) throw new Error('It needs a title and what they did.');
+    const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(a.behavior_number));
+    return { type: 'recognition_new', seed: { recipientId: p.user_id, title, body, behaviorId: b?.id ?? null }, label: p.display_name, behaviorName: b ? `${String(b.number).padStart(2, '0')} ${b.title}` : null,
+      summary: `A recognition for ${p.display_name}: ${short(title)}`, status: 'proposed' };
+  }
+
   if (name === 'propose_behavior_edit') {
     if (!ctx.canEdit) throw new Error('Only a champion or admin can change behaviors.');
     const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(a.behavior_number));

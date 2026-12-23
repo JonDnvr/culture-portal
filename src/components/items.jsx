@@ -2,16 +2,17 @@ import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
-import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick } from './CloseOptions.jsx';
+import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { RoundMenu } from './Round.jsx';
+import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE } from '../lib/itemCore.js';
+import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -319,6 +320,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           <input id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />
         </>
       )}
+      {f.kind === 'decision' && f.state === 'open' && <CheckDate id="it-check" value={f.check_on} onChange={(v) => setF({ ...f, check_on: v || null })} />}
       {f.kind === 'goal' && (
         <div className="grid2">
           <div>
@@ -467,6 +469,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   };
   // The (...) menu. Its owner, its creator and editors can change an item; only editors delete (R8.10).
   const canChange = ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead);
+  const [checking, setChecking] = useState(false);
+  const showCheck = f.kind === 'decision' && canChange && !item.archived && (checking || checkDue({ ...item, ...f }));
   const mark = (state) => {
     const name = (STATES[f.kind] ?? []).find(([v]) => v === state)?.[1];
     return name && f.state !== state && { label: `Mark ${name.toLowerCase()}`, onClick: () => persist({ state }) };
@@ -475,6 +479,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     ...(canChange && !item.archived && f.kind !== 'decision'
       ? open ? ['working', 'done', 'solved', 'cancelled', 'dropped'].map(mark) : [{ label: 'Reopen', onClick: () => persist({ state: 'open' }) }]
       : []),
+    f.kind === 'decision' && f.state === 'open' && canChange && !item.archived && !showCheck && { label: 'Did it work?', onClick: () => setChecking(true) },
     { label: 'Copy link', onClick: () => copyLink(link) },
     { label: 'Email me a reminder', href: `mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}` },
     canChange && { label: item.archived ? 'Restore' : 'Archive', onClick: () => archive(!item.archived) },
@@ -502,6 +507,9 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       sel('d-prio', f.priority ?? '', [<option key="" value="">Not set</option>, <option key="1" value="1">High</option>, <option key="2" value="2">Medium</option>, <option key="3" value="3">Low</option>], (v) => persist({ priority: v ? Number(v) : null }))),
     ['commitment', 'rock'].includes(f.kind) && row('due', f.kind === 'rock' ? 'Due' : 'By when', f.due_on ? fmtDay(f.due_on) : 'No date',
       <input id="d-due" autoFocus type="date" className="field" defaultValue={f.due_on ?? ''} onChange={(e) => e.target.value && persist({ due_on: e.target.value })} />),
+    f.kind === 'decision' && f.state === 'open' && row('check', 'Check if it worked', f.check_on && !(f.checked_at && !checkDue({ ...item, ...f }) && f.check_on <= today()) ? fmtDay(f.check_on) : 'No date',
+      canChange ? <input id="d-check" autoFocus type="date" className="field" defaultValue={f.check_on ?? ''} onChange={(e) => persist({ check_on: e.target.value || null })} /> : null),
+    f.kind === 'decision' && f.check_result && row('checked', 'Last checked', <>{CHECK_RESULT[f.check_result]}{f.checked_at ? ` ${fmtDay(f.checked_at)}` : ''}{f.checked_by ? ` by ${personName(ctx, f.checked_by) || 'someone'}` : ''}</>, null),
     row('level', 'Who sees it', (LEVELS.find(([v]) => v === f.level)?.[1] ?? f.level) + (team ? `: ${team}` : ''),
       sel('d-level', f.level, LEVELS.filter(([v]) => v !== 'private' || f.level === 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId)).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ level: v }))),
     parent && row('parent', f.kind === 'decision' ? 'Solves' : 'Under', <span className="xlink" role="link" onClick={(e) => { e.stopPropagation(); openThat(parent.id); }}>{parent.title}</span>, null),
@@ -579,6 +587,13 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
               <button type="button" className="btn" disabled={busy} onClick={() => save({ after: () => setEditing(false) })}>{busy ? 'Saving…' : 'Save'}</button>
             </div>
           </div>
+        )}
+        {!editing && showCheck && (
+          <DecisionCheck ctx={ctx} item={{ ...item, ...f }} parent={parent ?? null} onCancel={checking ? () => setChecking(false) : null}
+            onDone={async (patch) => { setChecking(false); setF((x) => ({ ...x, ...patch })); await ctx.refreshItems?.(); reloadShared(); }} />
+        )}
+        {!editing && f.kind === 'decision' && f.check_result && f.check_result !== 'keep' && f.check_note && (
+          <div className="didworkpast"><b>{CHECK_RESULT[f.check_result]} {fmtDay(f.checked_at)}:</b> {f.check_note}</div>
         )}
         {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
         {!editing && (
@@ -688,6 +703,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     behaviors: 'changed the behaviors practiced',
     proposal: `proposed "${e.to_val ?? ''}"`,
     proposal_chosen: `chose "${e.to_val ?? ''}"${e.note ? `: ${e.note}` : ''}`,
+    checked: `checked if it worked: ${{ keep: 'kept it', adjust: 'adjusted it', undo: 'undid it' }[e.to_val] ?? e.to_val}`,
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`
   }[e.kind] ?? e.kind;
@@ -722,6 +738,7 @@ export function sessionOf(ctx, iterationId) {
 function TiedTo({ ctx, labels, f, setF, themes, initiatives, items }) {
   const rocks = (items ?? []).filter((x) => x.kind === 'rock' && isOpen(x));
   const measures = (ctx.measures ?? []).filter((m) => m.active !== false);
+  const under = f.parent_id && !rocks.some((x) => x.id === f.parent_id) ? (items ?? []).find((x) => x.id === f.parent_id) : null;
   const realInit = (id) => initiatives.find((i) => i.id === id && !i.is_default);
   const value = f.parent_id ? `r:${f.parent_id}` : f.measure_id ? `m:${f.measure_id}`
     : f.initiative_id && realInit(f.initiative_id) ? `i:${f.initiative_id}` : f.theme_id ? `t:${f.theme_id}` : '';
@@ -744,6 +761,7 @@ function TiedTo({ ctx, labels, f, setF, themes, initiatives, items }) {
         {inits.length > 0 && <optgroup label={labels.initiative.many}>{inits.map((i) => <option key={i.id} value={`i:${i.id}`}>{i.title}</option>)}</optgroup>}
         {rocks.length > 0 && <optgroup label={labels.rock.many}>{rocks.map((x) => <option key={x.id} value={`r:${x.id}`}>{x.title}</option>)}</optgroup>}
         {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
+        {under && <optgroup label={labels[under.kind]?.one ?? 'Item'}><option value={`r:${under.id}`}>{under.title}</option></optgroup>}
       </select>
     </>
   );
@@ -1006,7 +1024,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
     if (miss) return setErr(miss);
     setBusy(true);
     try {
-      if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId });
+      if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null });
       if (a.on) await saveItem(ctx.org.id, { ...base, kind: 'commitment', title: a.title.trim(), owner_id: a.owner, due_on: a.due });
       // Kept in Activity, and followers hear it, as when a proposal is chosen.
       const said = comment.trim();

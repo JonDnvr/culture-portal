@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment } from '../lib/api.js';
+import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
@@ -7,6 +7,18 @@ import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
 import { pickablePeople } from './PersonPicker.jsx';
+
+/** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
+export function AnsweredConcerns({ id }) {
+  const [list, setList] = useState([]);
+  useEffect(() => { let live = true; proposalConcerns(id).then((r) => live && setList(r?.concerns ?? [])).catch(() => {}); return () => { live = false; }; }, [id]);
+  if (!list.length) return null;
+  return (
+    <div className="concernbox answered">
+      {list.map((c) => <div key={c.id} className="concernrow"><blockquote>{c.need}</blockquote><p><b>Answer:</b> {c.answer}</p></div>)}
+    </div>
+  );
+}
 
 /**
  * One Activity feed on every record (R10.7): comments, replies and history
@@ -251,7 +263,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   // The proposal events: who proposed what, and what was chosen or adopted.
   const propEvents = (rec.proposals ?? []).flatMap((p) => [
     { id: `pp-${p.id}`, at: p.at, who: p.name, text: `proposed “${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
-    ...(p.state === 'chosen' && p.chosen_at ? [{ id: `pc-${p.id}`, at: p.chosen_at, who: p.chosen_by_name ?? personName(ctx, p.chosen_by) ?? "The owner", text: `${isB || isR ? 'adopted' : 'chose'} “${p.short ?? String(p.body).slice(0, 80)}”`, via: 'portal' }] : [])
+    ...(p.state === 'chosen' && p.chosen_at ? [{ id: `pc-${p.id}`, at: p.chosen_at, who: p.chosen_by_name ?? personName(ctx, p.chosen_by) ?? "The owner", text: `${isB || isR ? 'adopted' : 'chose'} “${p.short ?? String(p.body).slice(0, 80)}”`, via: 'portal', chosen: p.id }] : [])
   ]);
   const histShown = hist.filter((e) => !['proposal', 'proposal_chosen', 'adopted'].includes(e.field ?? e.kind));
   const entries = [
@@ -417,7 +429,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       <div className="threadfeed">
         {entries.map((x) => (x.t === 'c'
           ? renderComment(x.c)
-          : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}</div></div>
+          : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}{x.e.chosen && <AnsweredConcerns id={x.e.chosen} />}</div></div>
           : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
         {!entries.length && <p className="threadempty">{filter === 'history' ? 'No changes yet. Edits, status moves and closes show here.' : filter === 'comments' ? 'No comments yet. Comment to ask a question or add context; type @ to bring someone in.' : filter === 'proposals' ? 'No proposals yet. Propose a change and others can support it or raise a concern; the owner chooses one to close it.' : 'Nothing yet. Comment, react, or propose a change. Follow it to hear when something happens.'}</p>}
       </div>

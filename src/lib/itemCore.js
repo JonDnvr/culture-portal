@@ -53,7 +53,7 @@ export const STATES = {
   rock: [['open', 'Open'], ['done', 'Done'], ['dropped', 'Dropped'], ['carried', 'Carried forward']],
   issue: [['open', 'Open'], ['working', 'Working'], ['solved', 'Solved'], ['dropped', 'Dropped']],
   commitment: [['open', 'Open'], ['working', 'Working'], ['done', 'Done'], ['cancelled', 'Cancelled']],
-  decision: [['open', 'Active']]
+  decision: [['open', 'Active'], ['dropped', 'Undone']]
 };
 // Issue priority, stored 1 to 3.
 export const PRIORITY = { 1: 'H', 2: 'M', 3: 'L' };
@@ -62,6 +62,13 @@ export const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight'
 export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 export const isOpen = (i) => !CLOSED.has(i.state) && !i.archived;
 
+const denver = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export const tomorrow = () => new Date(Date.parse(`${denver(Date.now())}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+/** Is a decision's check due? Once checked, it's due again only on a later date. Matches check_due() in the database. */
+export const checkDue = (i) => i?.kind === 'decision' && i.state === 'open' && !i.archived && !i.is_draft && !!i.check_on && i.check_on <= denver(Date.now())
+  && (!i.checked_at || denver(i.checked_at) < i.check_on);
+export const CHECK_RESULT = { keep: 'Kept', adjust: 'Adjusted', undo: 'Undone' };
 
 /** What you owe now: your open commitments due within a week or overdue. */
 export function owedCount(items, userId) {

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, decideSummary, saveItem } from '../lib/api.js';
+import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, decideSummary, saveItem, proposalConcerns, answerConcerns } from '../lib/api.js';
+import { offerNext } from './NextStep.jsx';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { Tag, useToast } from './ui.jsx';
-import { viaWord, canProposeOn } from './Activity.jsx';
+import { viaWord, canProposeOn, AnsweredConcerns } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
 import { AskForm } from './AskForm.jsx';
 import { Icon } from './icons.jsx';
@@ -15,6 +16,47 @@ import { fmtDay, fmtDayTime } from '../lib/dates.js';
  * them), and who voted which way is never shown. The owner chooses one: that
  * makes the Decision, an optional commitment, and solves the issue.
  */
+
+/**
+ * Choosing a proposal answers its concerns (R11.3): each one in the person's
+ * words, never with their name, and a short answer that goes to everyone asked
+ * with the decision. Nothing shows when nobody raised one.
+ */
+function Concerns({ p, choosing, setChoosing }) {
+  const { concerns, silent, answers = {} } = choosing;
+  useEffect(() => {
+    let live = true;
+    const put = (patch) => live && setChoosing((c) => (c && c.id === p.id ? { ...c, ...patch } : c));
+    proposalConcerns(p.id).then((r) => put({ concerns: r?.concerns ?? [], silent: r?.silent ?? 0, answers: Object.fromEntries((r?.concerns ?? []).map((x) => [x.id, x.answer ?? ''])) }))
+      .catch(() => put({ concerns: null }));
+    return () => { live = false; };
+  }, [p.id]);
+  if (!concerns?.length && !silent) return null;
+  const n = (concerns ?? []).length;
+  return (
+    <div className="concernbox">
+      {n > 0 && <div className="hlabel">Answer the {n === 1 ? 'concern' : `${n} concerns`} before you choose</div>}
+      {(concerns ?? []).map((c) => (
+        <div key={c.id} className="concernrow">
+          <blockquote>{c.need}</blockquote>
+          <textarea rows={2} value={answers[c.id] ?? ''} aria-label={`Your answer to: ${c.need}`} placeholder="Your answer, in a sentence"
+            onChange={(e) => { const v = e.target.value; setChoosing((x) => ({ ...x, answers: { ...x.answers, [c.id]: v } })); }} />
+        </div>
+      ))}
+      {silent > 0 && <p className="meta">{silent} {n ? 'more ' : ''}{silent === 1 ? 'person has a concern and didn\u2019t' : 'people have a concern and didn\u2019t'} say what it is.</p>}
+      {n > 0 && <p className="meta">Everyone asked gets the {n === 1 ? 'concern and your answer' : 'concerns and your answers'} with the decision. No names are shown.</p>}
+    </div>
+  );
+}
+
+/** Saves the answers just before choosing. Says what is missing, or '' once they are in. */
+async function answerFirst(p, choosing) {
+  const list = choosing.concerns;
+  if (list === undefined) return 'One moment, still checking for concerns.';
+  if (list?.some((c) => !String(choosing.answers?.[c.id] ?? '').trim())) return `Answer the ${list.length === 1 ? 'concern' : 'concerns'} first. A sentence is enough.`;
+  if (list?.length) await answerConcerns(p.id, choosing.answers);
+  return '';
+}
 
 const openItem = (id) => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
 
@@ -128,9 +170,11 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
           {t && <div className="meta">{t.support} support · {t.concern} {t.concern === 1 ? 'concern' : 'concerns'}</div>}
           {isOpen && !t && <div className="meta">Vote to see where it stands.</div>}
           {p.state === 'chosen' && p.chosen_comment && <div className="meta">Why: {p.chosen_comment}</div>}
+          {p.state === 'chosen' && <AnsweredConcerns id={p.id} />}
           {concern?.id === p.id && (
             <div className="threadreply">
               <textarea rows={2} autoFocus value={concern.text} onChange={(e) => setConcern({ ...concern, text: e.target.value })} aria-label="What would change your mind?" placeholder="What would change your mind? (optional)" />
+              <p className="meta">Whoever chooses sees your words, not your name, and answers them with the decision.</p>
               <div className="btnrow">
                 <button className="btn small" onClick={() => vote(p, 'concern', concern.text)}>Raise the concern</button>
                 <button className="btn ghost small" onClick={() => setConcern(null)}>Cancel</button>
@@ -160,6 +204,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     async function go() {
       if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice or the description.');
       try {
+        const miss = await answerFirst(p, choosing);
+        if (miss) return toast(miss);
         await tellAsked(await adoptRitualProposal(p.id, choosing));
         toast('Adopted. It waits for you to publish.');
         setChoosing(null); reload(); await ctx.reload?.();
@@ -167,6 +213,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     }
     return (
       <div className="threadchoose">
+        <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
         <p className="meta">What the ritual becomes. Leave a field empty to keep it as it is.</p>
         <label className="fl" htmlFor={`rc-${p.id}`}>Cadence</label>
         <input id={`rc-${p.id}`} type="text" className="field" value={choosing.cadence} onChange={(e) => set({ cadence: e.target.value })} placeholder="For example, weekly" />
@@ -190,6 +237,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     async function go() {
       if (!choosing.body.trim()) return toast('Say what changes.');
       try {
+        const miss = await answerFirst(p, choosing);
+        if (miss) return toast(miss);
         await tellAsked(await adoptPracticeProposal(p.id, choosing));
         toast('Adopted. It waits at the top of this page until the change is made.');
         setChoosing(null); reload(); await ctx.refreshActivity?.();
@@ -197,6 +246,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     }
     return (
       <div className="threadchoose">
+        <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
         <label className="fl" htmlFor={`pb-${p.id}`}>What changes</label>
         <textarea id={`pb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
         <label className="fl" htmlFor={`pm-${p.id}`}>A comment, optional</label>
@@ -216,6 +266,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     async function go() {
       if (isNew && !choosing.title.trim()) return toast('Give the new behavior a title.');
       try {
+        const miss = await answerFirst(p, choosing);
+        if (miss) return toast(miss);
         const res = await adoptProposal(p.id, { title: isNew ? choosing.title : null, body: choosing.body, comment: choosing.comment, award: choosing.award && p.user_id !== ctx.userId });
         await tellAsked(res);
         toast(res?.awarded ? 'Adopted. They get the Proposal Adopted award. It waits for you to publish.' : 'Adopted. It waits for you to publish.');
@@ -226,6 +278,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null }) {
     }
     return (
       <div className="threadchoose">
+        <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
         {isNew && (<><label className="fl" htmlFor={`bt-${p.id}`}>Title of the new {ctx.term?.one ?? 'behavior'}</label>
           <input id={`bt-${p.id}`} type="text" className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
         <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
@@ -321,6 +374,8 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
     if (forced && !choosing.a.on) return toast(`Add the ${cw} to take this on.`);
     setBusy(true);
     try {
+      const wait = await answerFirst(p, choosing);
+      if (wait) { toast(wait); setBusy(false); return; }
       const res = await chooseProposal(p.id, {
         comment: choosing.comment, decisionTitle: forced ? null : choosing.d.title,
         commitTitle: choosing.a.on ? choosing.a.title : null, commitOwner: choosing.a.on ? choosing.a.owner : null, commitDue: choosing.a.on ? choosing.a.due : null
@@ -332,7 +387,11 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
         const made = [res?.decision_id, res?.commitment_id].filter(Boolean);
         await Promise.all(made.map((id) => saveItem(ctx.org.id, { id, behavior_ids: choosing.b })));
       }
+      if (!forced && choosing.d.check && res?.decision_id) await saveItem(ctx.org.id, { id: res.decision_id, check_on: choosing.d.check }).catch((e) => toast(`The date to check it wasn't saved: ${e.message}`));
       toast(forced ? 'Taken on.' : `Chosen. The ${dw} is added.`);
+      // The person whose proposal it was, and whoever takes it on, are worth a thank-you.
+      const about = (ctx.items ?? []).find((x) => x.id === rec.id);
+      if (about?.kind === 'issue') offerNext({ item: { ...about, state: 'solved' }, chosen: true, people: [p.user_id] });
       await ctx.refreshItems?.();
       reload();
       onChosen?.();
@@ -347,6 +406,7 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
           <span>{summary === undefined ? 'Miles is reading the thread…' : summary ?? 'No summary: Miles has nothing to read yet, or is not available.'}</span>
         </div>
       )}
+      <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
       <CloseOptions ctx={ctx} d={choosing.d} setD={(d) => set({ d })} a={choosing.a} setA={(a) => set({ a })} lockDecision={!forced} noDecision={forced} idPrefix={`ch-${p.id}`} b={choosing.b} setB={(b) => set({ b })} />
       <label className="fl" htmlFor={`why-${p.id}`}>{top ? 'A comment, optional' : 'Why this one? Required: it is not the most supported'}</label>
       <textarea id={`why-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was chosen, with this." />

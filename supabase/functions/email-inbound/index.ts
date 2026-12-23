@@ -156,6 +156,7 @@ type Read = {
   answers: { n: number; text: string; fields?: Record<string, string> }[]; rating: number | null; comment: string | null; done: boolean; how: string;
   updates?: Update[]; new_items?: NewItem[]; not_done?: { n?: number; what: string; why: string }[];
   measures?: { ref: string; value: number; note?: string }[]; rsvp?: string | null;
+  recognitions?: { to: Row; title: string; body: string; behavior_id: string }[];
 };
 const RATING = /\b(?:rating|rate(?: it)?|score)\s*[:=\-]?\s*(10|[1-9])(?:\s*(?:\/|out of)\s*10)?\b/i;
 const DONE = /(^|\n)\s*(i'?m done|i am done|done|that'?s (it|all)|all done|finished)[.!]?\s*($|\n)/i;
@@ -306,6 +307,7 @@ async function whereOf(tok: Row): Promise<Where | null> {
     if (!rec) return null;
     return { kind: 'comment', it: null, r: null, date: null, name: String(rec.title ?? 'Comment').slice(0, 90), rituals: [], rsvp: false, open: link(`${a.kind}:${a.id}`) };
   }
+  if (tok.kind === 'week') return { kind: 'items', it: null, r: null, date: null, name: 'Your week', rituals: [], rsvp: false, open: APP_URL };
   if (tok.kind === 'items') return { kind: 'items', it: null, r: null, date: null, name: 'Your reminders', rituals: [], rsvp: false, open: link('mine') };
   return null;
 }
@@ -314,6 +316,12 @@ async function whereOf(tok: Row): Promise<Where | null> {
 
 /** Miles reads the reply against what it answers and the person's own items and measures, and says what to change. */
 async function milesRead(text: string, w: Where, items: Row[], measures: Row[], org: Row, tok: Row): Promise<Read | null> {
+  // Who can be thanked, and for which behavior: a thank-you in a reply becomes a draft recognition.
+  const [{ data: everyone }, { data: bs }] = await Promise.all([
+    admin.from('memberships').select('user_id, display_name, inactive').eq('org_id', tok.org_id),
+    admin.from('behaviors').select('id, number, title').eq('org_id', tok.org_id).eq('archived', false).eq('is_draft', false).order('number')
+  ]);
+  const others = (everyone ?? []).filter((p: Row) => !p.inactive && p.display_name && p.user_id !== tok.user_id);
   const { data: room } = await admin.rpc('ai_org_room', { p_org: tok.org_id });
   if (!room) return null;
   const m = await modelFor(admin, 'reply');
@@ -338,16 +346,17 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
     'Updates: use a ref from MY ITEMS. "All my open issues" (or similar) means one update for every matching item. When they mean one item but more than one could match and they did not say which, change none of them and add a not_done entry asking which, naming the candidates. If only one item of that kind is open, it is that one.',
     'States must be one of the listed states for that kind: closing or resolving an issue is "solved"; finishing an action item is "done"; "working on it" is "working".',
     'Rocks: a weekly status is "code" on the update: G on schedule (on track, green), Y at risk (yellow), R blocked (off track, red), C complete, D dropped. "All my rocks are on track" means code G for every rock.',
+    'Thank-yous: only when they plainly want to thank or recognize a named person for something that person did ("thank Priya for...", "Sam was a huge help with..."), add one entry to "recognitions": to_name exactly as in PEOPLE, title (what they did, under 12 words, starting with a past-tense verb), body (one or two short sentences in their own words, nothing added) and behavior_number (the BEHAVIOR it shows most clearly, or null). Never for a general "thanks" to you or everyone. If the name could be more than one person, leave it out and say so in not_done.',
     'Measures: a number for this week goes in "measures" with the ref from MY MEASURES and the number only (no units or commas).',
     w.rsvp ? `RSVP: if they say whether they are coming to ${w.name} on ${w.date}, set "rsvp" to "accepted" (coming) or "declined" (can't make it).` : 'There is no RSVP here: leave "rsvp" null.',
     `New items: the title is their own words with only the request removed: "add one that says this was added by email" gives "This was added by email"; "add an issue that I need to have X" gives "I need to have X". Keep their wording otherwise; never shorten or rephrase it. If no date is given, due_on is one week from today (${plusDays(t, 7)}). priority H, M or L only if they said; issues default to M.`,
     'Anything you were asked but cannot do (not in MY ITEMS or MY MEASURES, a kind of change not listed, unclear), put in not_done with a short why.',
     `Today is ${t}.`,
     'Reply with JSON only, no prose, in this shape:',
-    '{"answers":[{"n":1,"text":"...","fields":{"Field":"..."}}],"updates":[{"n":2,"ref":"i1","state":"working","due_on":null,"priority":null,"title":null,"code":null}],"new_items":[{"n":2,"kind":"commitment","title":"...","due_on":"YYYY-MM-DD","priority":null,"details":null}],"measures":[{"ref":"m1","value":12,"note":null}],"rsvp":null,"rating":null,"comment":null,"done":false,"not_done":[{"n":2,"what":"...","why":"..."}]}',
+    '{"answers":[{"n":1,"text":"...","fields":{"Field":"..."}}],"updates":[{"n":2,"ref":"i1","state":"working","due_on":null,"priority":null,"title":null,"code":null}],"new_items":[{"n":2,"kind":"commitment","title":"...","due_on":"YYYY-MM-DD","priority":null,"details":null}],"measures":[{"ref":"m1","value":12,"note":null}],"recognitions":[{"to_name":"","title":"","body":"","behavior_number":null}],"rsvp":null,"rating":null,"comment":null,"done":false,"not_done":[{"n":2,"what":"...","why":"..."}]}',
     w.kind === 'async' ? '"rating" is 1 to 10 only if they gave one; "comment" is what would make it better; "done" is true only if they said they are done or finished.' : '"rating" and "comment" stay null and "done" false.'
   ].join('\n');
-  const user = `ITEM KINDS:\n${kinds}\n\nRITUALS:\n${list}\n\nMY ITEMS:\n${mine}\n\nMY MEASURES:\n${ms}\n\nTHEIR REPLY, between the markers:\n<<<\n${text.slice(0, 8000)}\n>>>`;
+  const user = `ITEM KINDS:\n${kinds}\n\nRITUALS:\n${list}\n\nMY ITEMS:\n${mine}\n\nMY MEASURES:\n${ms}\n\nPEOPLE: ${others.map((p: Row) => p.display_name).join(', ')}\n\nBEHAVIORS:\n${(bs ?? []).map((b: Row) => `${b.number}. ${b.title}`).join('\n') || '(none)'}\n\nTHEIR REPLY, between the markers:\n<<<\n${text.slice(0, 8000)}\n>>>`;
   try {
     const r = await chat(m.provider, m.model, [{ role: 'system', content: system }, { role: 'user', content: user }], { maxTokens: 2500, temperature: 0 });
     await recordRun(admin, { orgId: tok.org_id, userId: tok.user_id, job: 'reply', provider: m.provider, model: m.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, inPerM: m.inPerM, outPerM: m.outPerM });
@@ -370,6 +379,12 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
       })),
       measures: (Array.isArray(j.measures) ? j.measures : []).filter((x: Row) => typeof x.ref === 'string' && Number.isFinite(Number(x.value)) && x.value !== null && x.value !== '')
         .map((x: Row) => ({ ref: x.ref, value: Number(x.value), note: str(x.note, 500) })),
+      recognitions: (Array.isArray(j.recognitions) ? j.recognitions : []).map((x: Row) => {
+        const n = String(x?.to_name ?? '').trim().toLowerCase();
+        const to = n ? others.filter((p: Row) => p.display_name.toLowerCase() === n) : [];
+        const b = (bs ?? []).find((y: Row) => Number(y.number) === Number(x?.behavior_number));
+        return to.length === 1 && str(x.title) && str(x.body) ? { to: to[0], title: str(x.title, 90)!, body: str(x.body, 2000)!, behavior_id: b?.id ?? org.weekly_behavior_id ?? bs?.[0]?.id ?? null } : null;
+      }).filter((x: Row) => x?.behavior_id).slice(0, 5),
       rsvp: w.rsvp && ['accepted', 'declined'].includes(j.rsvp) ? j.rsvp : null,
       rating: w.kind === 'async' && Number.isInteger(j.rating) && j.rating >= 1 && j.rating <= 10 ? j.rating : null,
       comment: w.kind === 'async' ? str(j.comment, 2000) ?? null : null,
@@ -385,7 +400,7 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
 
 /* ------------------------------------------------------------ applying it */
 
-type Made = { id: string; kind: string; label: string; n: number | null; item_id?: string; ritual_id?: string };
+type Made = { id: string; kind: string; label: string; n: number | null; item_id?: string; ritual_id?: string; open?: string };
 
 async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row[], measures: Row[], read: Read) {
   const made: Made[] = [];
@@ -395,7 +410,7 @@ async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row
     const ritual = c.ritual ?? w.rituals.find((r) => r.n === c.n) ?? null;
     await admin.from('email_changes').insert({ id, inbound_id: inbound.id, org_id: tok.org_id, user_id: tok.user_id, kind: c.kind, iteration_id: it?.id ?? null,
       rhythm_id: w.r?.id ?? null, on_date: w.date, ritual_id: ritual?.id ?? null, ritual_n: ritual?.n ?? null, item_id: c.item_id ?? null, label: c.label, before: c.before, after: c.after });
-    made.push({ id, kind: c.kind, label: c.label, n: ritual?.n ?? null, item_id: c.item_id, ritual_id: ritual?.id });
+    made.push({ id, kind: c.kind, label: c.label, n: ritual?.n ?? null, item_id: c.item_id, ritual_id: ritual?.id, open: c.kind === 'recognition' ? openOf({ after: c.after }) : undefined });
   };
 
   // Words: a check-in's fields, or comments; to the async run, or ahead of a rhythm's session.
@@ -496,6 +511,15 @@ async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row
     await keep({ kind: 'item_new', n: x.n ?? null, item_id: itemId, label: `New ${labelOf(org, x.kind).toLowerCase()} “${short(x.title, 70)}”, due ${dayWords(due)}${priority && x.kind === 'issue' ? `, ${PRI_WORD[priority]} priority` : ''}`, before: null, after: fields }, id);
   }
 
+  // A thank-you: a draft only they can see, to check and post. Nothing goes to anyone from here.
+  for (const x of read.recognitions ?? []) {
+    const { data: me } = await admin.from('memberships').select('display_name, email').eq('org_id', tok.org_id).eq('user_id', tok.user_id).maybeSingle();
+    const row = { org_id: tok.org_id, author_id: tok.user_id, author_name: me?.display_name ?? me?.email ?? 'Someone', recipient_user_id: x.to.user_id, recipient: x.to.display_name, title: x.title, body: x.body, behavior_id: x.behavior_id, is_draft: true };
+    const { data: rec, error } = await admin.from('recognitions').insert(row).select('id').single();
+    if (error) { skipped.push({ what: `Draft a recognition for ${x.to.display_name}`, why: error.message }); continue; }
+    await keep({ kind: 'recognition', label: `Drafted a recognition for ${x.to.display_name}: “${short(x.title, 70)}”. Only you can see it until you post it`, before: null, after: { record_kind: 'recognition', record_id: rec.id, id: rec.id, title: x.title, body: x.body } });
+  }
+
   // Rating and done: an async run's.
   if (it && (read.rating != null || read.comment)) {
     const { data: had } = await admin.from('session_ratings').select('rating, comment').eq('iteration_id', it.id).eq('user_id', tok.user_id).maybeSingle();
@@ -574,6 +598,13 @@ async function undoOne(c: Row) {
     if (!error && a.miles && a.body) {
       ({ error } = await admin.from('record_comments').insert({ org_id: c.org_id, kind: a.record_kind, record_id: a.record_id, user_id: c.user_id, body: String(a.body).slice(0, 8000), via: 'email' }));
     }
+  } else if (c.kind === 'recognition') {
+    // Only a draft nobody has touched is taken away.
+    const { data: now } = await admin.from('recognitions').select('id, is_draft, title, body').eq('id', a.id).maybeSingle();
+    if (!now) return { ok: true, message: 'That draft is already gone.', label: c.label, open: APP_URL };
+    if (!now.is_draft) return { ok: false, message: 'You already posted it, so it stays. Delete it in the portal instead.', label: c.label, open };
+    if (now.title !== a.title || now.body !== a.body) return changed;
+    ({ error } = await admin.from('recognitions').delete().eq('id', a.id).eq('is_draft', true));
   } else if (c.kind === 'code') {
     if (!await restore('item_weeks', { item_id: c.item_id, week_ending: a.week_ending }, ['code'], b ? { code: b.code } : null)) return changed;
   } else if (c.kind === 'measure') {
@@ -657,8 +688,8 @@ const small = (label: string, href: string, color = '#3F5951') => `<a href="${es
 function changeList(w: Where, made: Made[], skipped: Row[], tok: Row) {
   const groups = [...w.rituals.map((r) => ({ n: r.n as number | null, title: w.kind === 'async' ? `${r.n}. ${r.name}` : r.name })), { n: null, title: w.rituals.length ? 'Also' : 'Changes' }];
   const row = (c: Made) => {
-    const edit = openOf({ ...c, iteration_id: w.it?.id ?? null, rhythm_id: w.r?.id ?? null, on_date: w.date, user_id: tok.user_id });
-    return `<li style="margin:0 0 10px">${esc(c.label)}<br>${small('Undo', undoLink(c.id), '#8E3B2F')}${small('Edit in portal', edit)}</li>`;
+    const edit = c.open ?? openOf({ ...c, iteration_id: w.it?.id ?? null, rhythm_id: w.r?.id ?? null, on_date: w.date, user_id: tok.user_id });
+    return `<li style="margin:0 0 10px">${esc(c.label)}<br>${small('Undo', undoLink(c.id), '#8E3B2F')}${small(c.kind === 'recognition' ? 'Check it and post it' : 'Edit in portal', edit)}</li>`;
   };
   const body = groups.map((g) => {
     const rows = made.filter((c) => (c.n ?? null) === g.n || (g.n === null && c.n != null && !w.rituals.some((r) => r.n === c.n)));
@@ -883,7 +914,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   if (!tok) { await log({ status: 'rejected', reason: 'no such reply address' }); return { status: 'rejected' }; }
   if (tok.kind === 'notes') return receiveNotes(mail, tok, fromAddr, checks, preview, log);
 
-  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels').eq('id', tok.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, weekly_behavior_id').eq('id', tok.org_id).single();
   const { data: who } = await admin.from('memberships').select('display_name, email, email_replies, inactive').eq('org_id', tok.org_id).eq('user_id', tok.user_id).maybeSingle();
   const body = unsigned(written(mail), who?.display_name ?? null);
   const inbound = (reason: string | null, status: string, extra: Row = {}) => log({ org_id: tok.org_id, user_id: tok.user_id, body: body.slice(0, 20000), status, reason, ...extra });
@@ -949,7 +980,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const one = w.kind === 'async' && w.it?.about_id && w.rituals.length === 1;
   const read = one ? { answers: [{ n: w.rituals[0].n, text: body }], rating: null, comment: null, done: false, how: 'plain' } as Read
     : await milesRead(body, w, items, measures, org, tok) ?? (w.kind === 'async' ? plainRead(body, w.rituals) : null);
-  const nothing = !read || (!read.answers.length && !(read.updates ?? []).length && !(read.new_items ?? []).length && !(read.measures ?? []).length && !read.rsvp && read.rating == null && !read.comment && !read.done);
+  const nothing = !read || (!read.answers.length && !(read.updates ?? []).length && !(read.new_items ?? []).length && !(read.measures ?? []).length && !(read.recognitions ?? []).length && !read.rsvp && read.rating == null && !read.comment && !read.done);
   if (nothing && !(read?.not_done ?? []).length) {
     await inbound(read ? 'nothing to save' : w.kind === 'async' ? "couldn't tell which ritual" : 'Miles is not available', 'nothing');
     const list = w.rituals.map((r) => `<li>${w.kind === 'async' ? `${r.n}. ` : ''}${esc(r.name)}</li>`).join('');
