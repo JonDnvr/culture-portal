@@ -1,9 +1,9 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
-import { useToast } from './ui.jsx';
+import { useToast, RunMenu } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
-import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 
 /**
  * What lists show of the thread (R10.7 phase 5): counts on each row, a dot for
@@ -195,7 +195,7 @@ export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = n
       {acts.includes('react') && <IconBtn label="React" onClick={() => quick(() => react(kind, id, null, 'agree'))}><ThumbIcon /></IconBtn>}
       {acts.includes('comment') && <IconBtn label="Comment" onClick={() => open(id, 'compose')}><CommentIcon /></IconBtn>}
       {acts.includes('propose') && canPropose && <IconBtn label="Propose" onClick={() => open(id, 'propose')}><BulbIcon /></IconBtn>}
-      {acts.includes('practice') && <IconBtn label="Practice it: run the weekly practice for this" onClick={() => practiceIt(id)}><PlayIcon /></IconBtn>}
+      {acts.includes('practice') && <RunMenu look="icon" label="Practice It" icon={<PlayIcon />} {...practiceWays(id, ctx.canLead)} />}
       {acts.includes('story') && <IconBtn label="Tell a story" onClick={() => tellStory(id)}><BookIcon /></IconBtn>}
       {acts.includes('recognize') && <IconBtn label="Recognize someone for this" onClick={() => recognizeFor(id)}><RecognizeIcon /></IconBtn>}
       {acts.includes('raise') && <IconBtn label="Raise an issue" onClick={() => raiseIssue(id, kind, sub)}><FlagIcon /></IconBtn>}

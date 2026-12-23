@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
-import { tellStory, practiceIt, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
-import { Avatar, findPerson, useToast, undoToast } from './ui.jsx';
+import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { Avatar, findPerson, useToast, undoToast, RunMenu } from './ui.jsx';
 import { HistoryLine, personName } from './items.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
@@ -85,7 +85,7 @@ function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
-export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
+export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead = false }) {
   const cfg = socialFor(rec.kind, sub);
   const on = (a) => cfg.actions.includes(a);
   const toast = useToast();
@@ -135,7 +135,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null }) {
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
         {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />Propose</button>}
-        {on('practice') && <button type="button" className="threadact" onClick={() => practiceIt(rec.id)}><Icon name="play" />Practice It</button>}
+        {on('practice') && <RunMenu look="act" label="Practice It" icon={<Icon name="play" />} {...practiceWays(rec.id, canLead)} />}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
         {on('recognize') && <button type="button" className="threadact" onClick={() => recognizeFor(rec.id)}><Icon name="star" />Recognize</button>}
         {on('raise') && <button type="button" className="threadact" onClick={() => raiseIssue(rec.id, rec.kind)}><Icon name="flag" />Raise an issue</button>}

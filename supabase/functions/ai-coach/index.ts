@@ -15,6 +15,7 @@ import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usag
 import { TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, resolveTool, editRules } from './tools.ts';
 import { SKILLS, autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
+import { draftFromDocument } from './document.ts';
 import { occurrences, addDays, clock } from '../_shared/rhythm.js';
 
 const cors = {
@@ -51,7 +52,7 @@ Deno.serve(async (req) => {
 
     const input = await req.json().catch(() => ({}));
     const message = String(input.message ?? '').trim().slice(0, MAX_MESSAGE);
-    if (!message) return json({ error: 'Ask something first.' }, 400);
+    if (!message && input.draft !== 'document') return json({ error: 'Ask something first.' }, 400);
 
     // Whose org: your membership. The super user works on the org they've opened.
     let orgId: string | null = null;
@@ -70,6 +71,9 @@ Deno.serve(async (req) => {
 
     // Tell Miles what you saw (R11.3): one sentence becomes a recognition to check and post. No conversation is kept.
     if (input.draft === 'recognition') return json(await draftRecognition(asUser, svc, orgId, user.id, message));
+
+    // Start from a document (R11.2): suggestions for a person to review. Neither it nor they are kept here.
+    if (input.draft === 'document') return json(await draftFromDocument(asUser, svc, orgId, user.id, input));
 
     // The conversation: an existing one of yours, or a new one.
     let threadId: string | null = input.thread_id ? String(input.thread_id) : null;

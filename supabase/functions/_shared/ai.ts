@@ -11,7 +11,8 @@
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from 'npm:@anthropic-ai/sdk';
 
-export type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
+// A user turn can carry a PDF beside its text (R11.2); only Claude reads those.
+export type Msg = { role: 'system' | 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] };
 
 export type Usage = {
   allowance: number; spent: number; mine_today: number; daily_cap: number;
@@ -79,6 +80,7 @@ export async function chat(provider: string, model: string, messages: Msg[], opt
   }
   return {
     text: String(body?.choices?.[0]?.message?.content ?? '').trim(),
+    cut: body?.choices?.[0]?.finish_reason === 'length',
     inputTokens: Number(body?.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body?.usage?.completion_tokens ?? 0)
   };
@@ -117,6 +119,7 @@ async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
 
   let inputTokens = 0, outputTokens = 0;
   const texts: string[] = [];
+  let cut = false;   // it ran out of room before it finished
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     let res: Anthropic.Message;
     try {
@@ -138,6 +141,7 @@ async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
     if (res.stop_reason === 'refusal') { texts.push("I can't help with that one. Try asking another way."); break; }
     const text = res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').trim();
     if (text) texts.push(text);
+    if (res.stop_reason === 'max_tokens') cut = true;
     if (res.stop_reason === 'max_tokens' && !texts.length) { texts.push('That one took more working out than I have room for. Try asking about one part at a time.'); break; }
     const calls = res.content.filter((b: any) => b.type === 'tool_use') as Anthropic.ToolUseBlock[];
     if (res.stop_reason !== 'tool_use' || !calls.length) break;
@@ -149,5 +153,5 @@ async function chatAnthropic(model: string, messages: Msg[], opts: ChatOpts) {
     }
     convo.push({ role: 'assistant', content: res.content as any }, { role: 'user', content: results });
   }
-  return { text: texts.join('\n\n').trim(), inputTokens, outputTokens };
+  return { text: texts.join('\n\n').trim(), inputTokens, outputTokens, cut };
 }

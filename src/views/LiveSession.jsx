@@ -81,13 +81,13 @@ export async function goLive(ctx, { system = null, ritual = null, rhythm = null,
  * Start an async run: open until `until` for whoever it's for, answered on
  * each person's own time. Returns the session; the caller emails it.
  */
-export async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null }) {
-  const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => ({ ...b, behavior_ids: liveCredit(ctx, [b]) }));
+export async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null, behaviorIds = null }) {
+  const blocks = liveBlocksFor(ctx, { system, ritual }).map((b) => ({ ...b, behavior_ids: behaviorIds ?? liveCredit(ctx, [b]) }));
   const team = teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null;
   const audience = liveAudience(ctx, { rhythm_id: rhythm?.id ?? null, team_id: team, recorded_by: ctx.userId });
   return startAsync(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null, scheduledFor: rhythm ? date : null,
-    teamId: team, blocks, behaviorIds: liveCredit(ctx, blocks), until, note,
+    teamId: team, blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), until, note,
     invited: audience ? audience.size : (ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false).length
   });
 }
@@ -328,6 +328,15 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const fromSessions = (i) => !!i.source_iteration_id && (i.source_iteration_id === it?.id || (pastIds.has(i.source_iteration_id)
     && (!!it?.rhythm_id || (inIt.has(i.owner_id) && [i.created_by, i.requested_by].some((u) => u && inIt.has(u))))));
 
+  // The behaviors the weekly practice is on: this session's, less what its other rituals carry.
+  const carriedHere = liveCredit(ctx, (it?.live_blocks ?? []).filter((b) => !ritualOf(b.ritual_id)?.applies_to_all));
+  const practicing = (it?.behavior_ids ?? []).filter((id) => !carriedHere.includes(id));
+  const setPracticing = async (ids) => {
+    const behavior_ids = [...new Set([...carriedHere, ...ids])];
+    setIt((cur) => ({ ...cur, behavior_ids }));
+    try { if (idRef.current) await updateIteration(idRef.current, { behaviorIds: behavior_ids }); } catch (e) { toast(e.message); }
+  };
+
   const move = async (ritualId, nextBlocks = null) => {
     // The block being left keeps the time it ran.
     const kept = (nextBlocks ?? it.live_blocks).map((b) => (b.ritual_id === current
@@ -380,7 +389,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
       // A system session credits each block that ran, as a run of its ritual.
       if (it.system_category_id) {
         const ran = done.filter((b) => !b.skipped && (b.seconds || b.ritual_id === current));
-        await setSessionRituals(ctx.org.id, id, ran.map((b) => ({ ritualId: b.ritual_id, behaviorIds: liveCredit(ctx, [b]), runSeconds: b.seconds ?? null })))
+        await setSessionRituals(ctx.org.id, id, ran.map((b) => ({ ritualId: b.ritual_id, behaviorIds: ritualOf(b.ritual_id)?.applies_to_all && practicing.length ? practicing : liveCredit(ctx, [b]), runSeconds: b.seconds ?? null })))
           .catch(() => {});
       }
       // No live connection to say it ended: this screen moves to the recap itself.
@@ -572,7 +581,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 )}
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
-              <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+              <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={isAsync ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
                 initial={isAsync ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ it, ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
@@ -751,7 +760,7 @@ function LastSession({ ctx, it }) {
  * at once for whoever it's for (they see it at the top of the portal), and
  * with rhythm emails on, each of them gets an email with the link.
  */
-export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, date = null, teamId = null, onClose }) {
+export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, date = null, teamId = null, behaviorIds = null, onClose }) {
   const toast = useToast();
   const local = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
   const [until, setUntil] = useState(() => {
@@ -774,7 +783,7 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
     if (new Date(until) <= new Date()) return toast('Pick a time to close it that is still to come.');
     setBusy(true);
     try {
-      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId: teamFor, until: new Date(until).toISOString(), note });
+      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId: teamFor, until: new Date(until).toISOString(), note, behaviorIds });
       toast('Open. They see it at the top of the portal.');
       onClose(); ctx.openLive(row.id);
       // As a story does: once it's open, offer the email, to check who it goes to and add a note.

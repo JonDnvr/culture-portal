@@ -5,7 +5,7 @@ import {
 import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast, Modal } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
-import { practicedByBehavior, itemPractice, sessionRitualId } from '../lib/gamify.js';
+import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { aAn } from '../lib/itemCore.js';
 // The run window lives with Practice; it loads when a run is recorded from here.
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
@@ -323,7 +323,7 @@ function SayAndDo({ ctx, rounds, round, onPick }) {
   const first = Math.min(...runs.map((x) => +new Date(x.held_at)), ...recs.map((x) => +new Date(x.created_at)), +end);
   const of = Math.max(1, Math.min(WEEKS, Math.ceil((+end - first) / (7 * 86400000)) || 1));
   const from = +end - of * 7 * 86400000;
-  const asRuns = recs.map((x) => ({ held_at: x.created_at, behavior_ids: [x.behavior_id], system_category_id: 'recognition' }));
+  const asRuns = recognitionPractice(recs, people);
   const weeks = practicedByBehavior([...runs, ...asRuns], behaviors, sessionRitualId(rituals), null, of, end);
   const thanked = (id) => recs.filter((x) => x.behavior_id === id && +new Date(x.created_at) > from).length;
   const rows = (pulse ?? []).filter((p) => p.responses > 0 && weeks[p.behavior_id])

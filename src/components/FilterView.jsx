@@ -70,7 +70,7 @@ function Prompts({ list }) {
  * filter's screen. Anything typed (check-in answers, who else needs to hear,
  * a rating) goes to onNotes as text, so it is saved with the run.
  */
-export default function RitualScreen({ ctx, ritual, onNotes, initial = null, people = null, behaviorId = null, onBehavior = null, live = null, added = [], onRate = null }) {
+export default function RitualScreen({ ctx, ritual, onNotes, initial = null, people = null, behaviorIds = null, onBehaviors = null, live = null, added = [], onRate = null }) {
   const f = filterOf(ctx, ritual);
   const prompts = f.key === 'check_in' ? null : f.settings.prompts;
   return (
@@ -80,7 +80,7 @@ export default function RitualScreen({ ctx, ritual, onNotes, initial = null, peo
       {f.key !== 'discussion' && (
         <div className="filterscreen">
           <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
-          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} initial={initial} people={people} behaviorId={behaviorId} onBehavior={onBehavior} live={live} added={added} onRate={onRate} />
+          <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} initial={initial} people={people} behaviorIds={behaviorIds} onBehaviors={onBehaviors} live={live} added={added} onRate={onRate} />
         </div>
       )}
     </div>
@@ -107,13 +107,13 @@ function AboutItem({ ctx, it }) {
   );
 }
 
-function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorId, onBehavior, live, added, onRate }) {
+function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onBehaviors, live, added, onRate }) {
   const { key, settings: st } = f;
   if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
   }
   if (key === 'decide_async') return <AboutItem ctx={ctx} it={live?.it} />;
-  if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorId={behaviorId} onBehavior={onBehavior} />;
+  if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorIds={behaviorIds} onBehaviors={onBehaviors} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'highlights') return <Highlights ctx={ctx} onNotes={onNotes} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
@@ -152,26 +152,46 @@ function Owners({ people, st, children }) {
 
 /**
  * The behavior of the week, to start with. Any other can be picked for this
- * run, and the run is credited to the one picked.
+ * run, and more than one (R11.4); the run is credited to every one picked.
  */
-function BehaviorWeek({ ctx, behaviorId = null, onBehavior = null }) {
-  const [own, setOwn] = useState(null);
+function BehaviorWeek({ ctx, behaviorIds = null, onBehaviors = null }) {
+  const [at, setAt] = useState(null);
   const [full, setFull] = useState(false);
   const weekly = ctx.org.weekly_behavior_id;
   const active = ctx.behaviors.filter((x) => !x.archived).slice().sort((a, c) => a.number - c.number);
-  const id = behaviorId ?? own ?? weekly;
-  const b = active.find((x) => x.id === id) ?? active.find((x) => x.id === weekly) ?? active[0];
+  const known = (behaviorIds ?? []).filter((x) => active.some((y) => y.id === x));
+  const picked = known.length ? known : [active.find((x) => x.id === weekly)?.id ?? active[0]?.id].filter(Boolean);
+  const b = active.find((x) => x.id === (picked.includes(at) ? at : picked[0]));
   if (!b) return <p className="quiet">No {ctx.term.one} of the week yet. An admin picks one in Admin, Rotation.</p>;
   return (
     <div className="bweek">
       <div className="bweekpick">
-        <label className="meta" htmlFor="bweek-pick">{ctx.term.One}</label>
-        <select id="bweek-pick" className="field inline" value={b.id}
-          onChange={(e) => { setOwn(e.target.value); onBehavior?.(e.target.value); }}>
-          {active.map((x) => (
-            <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}{x.id === weekly ? ' (this week)' : ''}</option>
-          ))}
-        </select>
+        {picked.length > 1 && (
+          <div className="tagrow" role="group" aria-label={`${ctx.term.Many} practiced`}>
+            {picked.map((x) => { const y = active.find((z) => z.id === x); return (
+              <button key={x} type="button" className="pill" aria-pressed={x === b.id} onClick={() => setAt(x)}>{String(y.number).padStart(2, '0')} {y.title}</button>
+            ); })}
+          </div>
+        )}
+        {onBehaviors && (
+          <>
+            <label className="meta" htmlFor="bweek-pick">{ctx.term.One}</label>
+            <select id="bweek-pick" className="field inline" value={b.id}
+              onChange={(e) => { const v = e.target.value; setAt(v); onBehaviors(picked.includes(v) ? picked : picked.map((x) => (x === b.id ? v : x))); }}>
+              {active.map((x) => (
+                <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}{x.id === weekly ? ' (this week)' : ''}</option>
+              ))}
+            </select>
+            {picked.length < active.length && (
+              <select className="field inline" value="" aria-label={`Practice another ${ctx.term.one} too`}
+                onChange={(e) => { if (e.target.value) { setAt(e.target.value); onBehaviors([...picked, e.target.value]); } }}>
+                <option value="">+ Another</option>
+                {active.filter((x) => !picked.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}</option>)}
+              </select>
+            )}
+            {picked.length > 1 && <button type="button" className="xlink" onClick={() => { setAt(null); onBehaviors(picked.filter((x) => x !== b.id)); }}>Take this one off</button>}
+          </>
+        )}
       </div>
       <h3><BNum n={b.number} /> {b.title}</h3>
       {/* Its values and 6C, and what it means, always in view while it is practiced. */}

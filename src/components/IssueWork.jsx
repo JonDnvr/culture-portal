@@ -126,7 +126,7 @@ function SolveStep({ ctx, item, act, may, run }) {
           ...(from ? { source_iteration_id: from } : {}), ...(item.level === 'person' ? { requested_by: other } : {}), ...x });
         run?.added(made);
       };
-      if (d.on) await save({ kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null });
+      if (d.on) await save({ kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null, value_ids: d.values ?? [] });
       if (a.on) await save({ kind: 'commitment', title: a.title.trim(), owner_id: a.owner, due_on: a.due });
       const done = await act('close', { state: 'solved' });
       if (done && !run) window.dispatchEvent(new CustomEvent('cp-next', { detail: { item: done } }));
@@ -228,7 +228,7 @@ export function IssueSteps({ ctx, item: given, at, onStep, move = true, page = f
           )}
           {at === 'clarify' && (
             <>
-              <p className="steplead">Question each other until everyone sees the same problem. Anyone can ask. {item.owner_id === ctx.userId ? 'You own solving it, so most of the questions are yours.' : `${owner} owns solving it, so most of the questions come from them.`} No solutions yet.</p>
+              <p className="steplead">Question each other until everyone sees the same problem. Anyone can ask, and anyone who knows can answer. {item.owner_id === ctx.userId ? 'You own solving it: answer and give the background when others can\'t.' : `${owner} owns solving it, and answers and gives the background when others can't.`} No solutions yet.</p>
               <Questions ctx={ctx} item={item} act={act} may={may} ask={ask} setAsk={setAsk} />
             </>
           )}

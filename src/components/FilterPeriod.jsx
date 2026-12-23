@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { listPeriodData, planAhead } from '../lib/api.js';
+import { listPeriodData, planAhead, listPulseRounds, getPulse } from '../lib/api.js';
+import { itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { versionsOf, versionName, latestIn, windowOf, EMPTY_DATA } from '../lib/versions.js';
 import { zone, score, fmtNum, todayISO, CODES } from '../lib/periods.js';
 import { ZoneChip } from './PeriodBar.jsx';
@@ -194,6 +195,8 @@ function QuarterReview({ ctx, data, onMeasure }) {
           {teams.length ? ` By team: ${teams.map((x) => `${x.t.name} ${x.rate}%`).join(' · ')}.` : ''}</p>
       ) : <p className="quiet">No {labels.commitment.many.toLowerCase()} came due in {q.label}.</p>}
 
+      {w && <ValuesReview ctx={ctx} w={w} label={q.label} />}
+
       <div className="qrmiles">
         <img className="milesmark" src="/miles.webp" alt="" />
         <div>
@@ -205,6 +208,68 @@ function QuarterReview({ ctx, data, onMeasure }) {
     </div>
   );
 }
+
+/**
+ * Each value over a quarter (R11.4): how often a behavior that carries it was
+ * practiced, how often someone was recognized for one, how many decisions it
+ * guided, beside its score in the quarter's last survey round.
+ */
+export function ValuesReview({ ctx, w, label }) {
+  const [score, setScore] = useState(null); // { round, by: behavior id -> { avg, n } }
+  useEffect(() => { ctx.ensure?.('activity'); }, []);
+  useEffect(() => {
+    let on = true;
+    setScore(null);
+    (async () => {
+      const rounds = (await listPulseRounds(ctx.org.id)).filter((r) => r.closed_at && inWindow(r.closed_at, w));
+      const last = rounds.sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)))[0];
+      if (!last) return;
+      const rows = await getPulse(ctx.org.id, last.round);
+      if (on) setScore({ round: last.round, by: Object.fromEntries(rows.filter((p) => p.responses > 0).map((p) => [p.behavior_id, { avg: Number(p.avg_score), n: Number(p.responses) }])) });
+    })().catch(() => {});
+    return () => { on = false; };
+  }, [ctx.org.id, w.start, w.end]);
+  const values = ctx.values ?? [];
+  if (!values.length) return null;
+  const weekly = sessionRitualId(ctx.rituals ?? []);
+  const recs = recognitionPractice(ctx.activity?.recognitions, ctx.people).filter((x) => inWindow(x.held_at, w));
+  const runs = (ctx.activity?.iterations ?? []).filter((x) => !x.is_draft && !x.archived && (x.system_category_id || (x.ritual_id && x.ritual_id !== weekly)) && inWindow(x.held_at, w));
+  const items = itemPractice((ctx.items ?? []).filter((i) => !i.archived && !i.is_draft), ctx.people).filter((x) => inWindow(x.held_at, w));
+  const decisions = (ctx.items ?? []).filter((i) => i.kind === 'decision' && !i.archived && !i.is_draft && inWindow(i.created_at, w));
+  const rows = values.map((v) => {
+    const mine = new Set((ctx.behaviors ?? []).filter((b) => (b.values ?? []).some((x) => x.id === v.id)).map((b) => b.id));
+    const hits = (x) => (x.behavior_ids ?? []).some((b) => mine.has(b));
+    // A ritual run inside a session is that session, once.
+    const ran = new Set(runs.filter(hits).map((x) => x.parent_id ?? x.id)).size;
+    const thanked = recs.filter(hits).length;
+    const s = [...mine].map((b) => score?.by[b]).filter(Boolean);
+    const n = s.reduce((a, x) => a + x.n, 0);
+    return { v, practiced: ran + items.filter(hits).length + thanked, thanked, guided: decisions.filter((i) => (i.value_ids ?? []).includes(v.id)).length,
+      avg: n ? s.reduce((a, x) => a + x.avg * x.n, 0) / n : null };
+  });
+  return (
+    <>
+      <div className="partlabel" style={{ marginTop: 14 }}>Values</div>
+      <div className="tablescroll">
+        <table className="qrtable qrvalues">
+          <thead><tr><th>Value</th><th className="num">Practiced</th><th className="num">Recognized</th><th className="num">Guided a decision</th><th className="num">Survey</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.v.id}>
+                <td><button type="button" className="xlink" onClick={() => ctx.openTied?.({ kind: 'value', id: r.v.id, name: r.v.name })}>{r.v.name}</button></td>
+                <td className="num">{r.practiced}</td><td className="num">{r.thanked}</td><td className="num">{r.guided}</td>
+                <td className="num">{r.avg === null ? '—' : r.avg.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="meta">Practiced counts sessions, finished items and recognition for the {ctx.term?.many ?? 'behaviors'} that carry the value. {score ? `Survey is round ${score.round}.` : `No survey score for ${label}.`}</p>
+    </>
+  );
+}
+
+const inWindow = (at, w) => { const d = String(at ?? '').slice(0, 10); return !!d && d >= w.start && d <= w.end; };
 
 const isoMinus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 

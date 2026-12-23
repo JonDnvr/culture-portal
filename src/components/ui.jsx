@@ -658,27 +658,33 @@ export const RUN_WAYS = {
  * Run: the one button that starts a system or a ritual, with a menu of the
  * ways it can run here. `live`, `here` and `async` are what each does; leave
  * one out where it doesn't apply. With a single way, Run does it.
+ * `look` is where it sits: a button, a small icon on a row (names only) or an
+ * action on a record's bar; `icon` is the picture the last two show.
  */
-export function RunMenu({ live = null, here = null, async: own = null, small = true, ghost = false }) {
+export function RunMenu({ live = null, here = null, async: own = null, small = true, ghost = false, look = 'button', label = 'Run', icon = null }) {
   const { open, setOpen, box } = useMenu();
   const [left, setLeft] = useState(0);
   const ways = [['live', live], ['here', here], ['async', own]].filter(([, go]) => go);
   if (!ways.length) return null;
-  const cls = `btn${ghost ? ' ghost' : ''}${small ? ' small' : ''}`;
-  if (ways.length === 1) return <button type="button" className={cls} title={RUN_WAYS[ways[0][0]].join('. ')} onClick={ways[0][1]}>Run</button>;
-  const flip = () => {
+  const rowIcon = look === 'icon';
+  const cls = rowIcon ? 'rowqb' : look === 'act' ? 'threadact' : `btn${ghost ? ' ghost' : ''}${small ? ' small' : ''}`;
+  const face = rowIcon ? icon : <>{icon}{label}</>;
+  const wide = rowIcon ? 150 : 300;
+  if (ways.length === 1) return <button type="button" className={cls} aria-label={rowIcon ? label : undefined} title={rowIcon ? `${label}: ${RUN_WAYS[ways[0][0]][0]}` : RUN_WAYS[ways[0][0]].join('. ')} onClick={(e) => { e.stopPropagation(); ways[0][1](); }}>{face}</button>;
+  const flip = (e) => {
+    e.stopPropagation();
     // Keep the menu on the screen, wherever the button sits.
     const at = box.current.getBoundingClientRect().left;
-    setLeft(Math.max(8 - at, Math.min(0, window.innerWidth - 16 - Math.min(300, window.innerWidth - 24) - at)));
+    setLeft(Math.max(8 - at, Math.min(0, window.innerWidth - 16 - Math.min(wide, window.innerWidth - 24) - at)));
     setOpen(!open);
   };
   return (
-    <span className="moremenu runmenu" ref={box}>
-      <button type="button" className={cls} aria-expanded={open} aria-haspopup="menu" onClick={flip}>Run <span aria-hidden="true">▾</span></button>
+    <span className={`moremenu runmenu${rowIcon ? ' names' : ''}`} ref={box}>
+      <button type="button" className={cls} aria-expanded={open} aria-haspopup="menu" aria-label={rowIcon ? label : undefined} title={rowIcon ? label : undefined} onClick={flip}>{face}{!rowIcon && <> <span aria-hidden="true">▾</span></>}</button>
       {open && (
         <div className="menupop" role="menu" style={{ left }} onClick={() => setOpen(false)}>
           {ways.map(([k, go]) => (
-            <button key={k} type="button" className="mi" role="menuitem" onClick={go}>{RUN_WAYS[k][0]}<small>{RUN_WAYS[k][1]}</small></button>
+            <button key={k} type="button" className="mi" role="menuitem" onClick={() => go()}>{RUN_WAYS[k][0]}{!rowIcon && <small>{RUN_WAYS[k][1]}</small>}</button>
           ))}
         </div>
       )}

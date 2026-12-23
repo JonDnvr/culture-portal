@@ -291,6 +291,8 @@ export const markFluency = (...a) => impl.markFluency(...a);
 /* Miles, the coach (server only) */
 export const askMiles = (...a) => impl.askMiles(...a);
 export const draftRecognition = (...a) => impl.draftRecognition(...a);
+export const draftFromDocument = (...a) => impl.draftFromDocument(...a);
+export const saveImportedBehaviors = (...a) => impl.saveImportedBehaviors(...a);
 export const listMilesThreads = (...a) => impl.listMilesThreads(...a);
 export const getMilesThread = (...a) => impl.getMilesThread(...a);
 export const rateMilesMessage = (...a) => impl.rateMilesMessage(...a);

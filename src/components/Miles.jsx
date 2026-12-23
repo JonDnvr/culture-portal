@@ -150,8 +150,7 @@ async function saveAction(ctx, a, refresh = true) {
     if (a.goals?.length) periodsChanged();
   }
   else if (a.type === 'behavior_new') {
-    const number = Math.max(0, ...(ctx.behaviors ?? []).map((b) => Number(b.number) || 0)) + 1;
-    created = await createBehavior(ctx.org.id, { ...a.row, number });
+    created = await createBehavior(ctx.org.id, a.row);
     await after(ctx.reload);
     return saved({ createdId: created?.id });
   } else throw new Error("This card can't be saved.");
@@ -237,6 +236,9 @@ function ActionCard({ ctx, action, onChange }) {
           {a.row.description && <li><span className="meta">{a.type === 'behavior_new' ? 'Description' : 'What it covers'}</span> {a.row.description}</li>}
           {a.row.hard_rule && <li><span className="meta">Rule</span> {a.row.hard_rule}</li>}
           {a.row.failure_state && <li><span className="meta">Failure looks like</span> {a.row.failure_state}</li>}
+          {a.row.quick_tip && <li><span className="meta">Try this</span> {a.row.quick_tip}</li>}
+          {[['coaching_tips', 'Coaching tips'], ['teaching_points', 'Teaching points'], ['questions', 'Questions']].map(([k, l]) => a.row[k]?.length > 0 && <li key={k}><span className="meta">{l}</span> {a.row[k].join(' · ')}</li>)}
+          {a.type === 'behavior_new' && a.row.valueIds?.length > 0 && <li><span className="meta">Values</span> {a.row.valueIds.map((id) => ctx.values?.find((v) => v.id === id)?.name).filter(Boolean).join(', ')}</li>}
           {a.row.note && <li><span className="meta">Counted</span> {a.row.note}</li>}
           {a.row.rollup && <li><span className="meta">Sum type</span> {{ avg: 'Avg', sum: 'Sum', last: 'Last' }[a.row.rollup]}</li>}
           {(a.goals ?? []).map((g) => (

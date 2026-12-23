@@ -36,6 +36,23 @@ export function BehaviorPick({ ctx, value = [], onChange, label = null, note = n
   );
 }
 
+/** The values that guided a decision (R11.4): none, one or more, on every form that makes one. */
+export function ValuePick({ ctx, value = [], onChange }) {
+  const list = ctx.values ?? [];
+  if (!list.length) return null;
+  return (
+    <div className="valuepick" role="group" aria-label="Which values guided this?">
+      <div className="fl">Which values guided this? Optional</div>
+      <div className="tagrow">
+        {list.map((v) => {
+          const on = value.includes(v.id);
+          return <button key={v.id} type="button" className="pill value" aria-pressed={on} title={v.description || undefined} onClick={() => onChange(on ? value.filter((x) => x !== v.id) : [...value, v.id])}>{v.name}</button>;
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** An optional date to come back to a decision (R11.3): on every form that makes one. */
 export function CheckDate({ id, value, onChange }) {
   return (
@@ -50,7 +67,7 @@ export function CheckDate({ id, value, onChange }) {
 /**
  * The two prompts every way of closing an issue shows: closing it, closing a
  * Decide Async round, and choosing a proposal. `d` is the decision
- * { on, title, check }, `a` the accountability { on, title, owner, due }.
+ * { on, title, check, values }, `a` the accountability { on, title, owner, due }.
  * `lockDecision` keeps the decision on: choosing a proposal is the decision.
  */
 export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close', b = null, setB = null }) {
@@ -60,6 +77,7 @@ export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDe
       {!noDecision && <CheckOption on={d.on} set={(v) => setD({ ...d, on: lockDecision || v })} disabled={lockDecision}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>}
       {!noDecision && d.on && <input id={`${idPrefix}-d`} type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" aria-label={labels.decision.one}
         value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus={!lockDecision} />}
+      {!noDecision && d.on && <ValuePick ctx={ctx} value={d.values ?? []} onChange={(values) => setD({ ...d, values })} />}
       {!noDecision && d.on && <CheckDate id={`${idPrefix}-check`} value={d.check} onChange={(check) => setD({ ...d, check })} />}
       <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
       {a.on && (

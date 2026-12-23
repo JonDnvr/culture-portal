@@ -154,14 +154,14 @@ export function SideBox({ title, rows }) {
   );
 }
 
-/** A sidebar box of links to what a record is tied to. */
+/** A sidebar box of what a record is tied to, as pills: the same on every page. */
 export function TiedBox({ links }) {
   const list = (links ?? []).filter(Boolean);
   if (!list.length) return null;
   return (
     <div className="threadbox"><h4 className="recaphead">Tied to</h4>
-      <div className="shellrels">{list.map((l) => (
-        <button key={`${l.word}-${l.id ?? l.name}`} type="button" className="shellrel" onClick={l.open}><span className={`kindtag k-${l.kind ?? String(l.word).toLowerCase()}`}>{l.word}</span><span className="t">{l.name}</span></button>
+      <div className="tagrow">{list.map((l) => (
+        <Tag key={`${l.word}-${l.id ?? l.name}`} type={PILL[l.kind ?? String(l.word).toLowerCase()] ?? 'plain'} title={l.open ? `Open the ${String(l.word).toLowerCase()}` : l.word} onClick={l.open}>{l.name}</Tag>
       ))}</div>
     </div>
   );
@@ -196,6 +196,7 @@ export function People({ ctx, rec }) {
   );
 }
 
+const PILL = { value: 'value', category: 'category', behavior: 'behavior', theme: 'theme', initiative: 'theme', rock: 'rock', measure: 'measure', system: 'system', ritual: 'ritual', rhythm: 'ritual', team: 'team' };
 const TIE_TYPE = { value: 'value', behavior: 'behavior', theme: 'theme', team: 'team', rock: 'rock', measure: 'measure', purpose: 'theme', vision: 'theme' };
 
 /** Values, behaviors, theme, rock, measure, team: each chip opens what else is tied to it. */
@@ -426,11 +427,7 @@ export function TiedPage({ ctx, tie }) {
           ].filter(Boolean)}</div>
           {!m && <People ctx={ctx} rec={rec} />}
         </div>
-        {theme && (
-          <div className="threadbox"><h4 className="recaphead">Tied to</h4>
-            <div className="shellrels"><button type="button" className="shellrel" onClick={() => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title })}><span className="kindtag k-theme">{L.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button></div>
-          </div>
-        )}
+        <TiedBox links={[theme && { kind: 'theme', word: L.theme?.one ?? 'Theme', id: theme.id, name: theme.title, open: () => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title }) }]} />
       </>
     );
     const zoneTag = zoneNow && ZONES[zoneNow] && <span className={`statechip tone-${ZONES[zoneNow].tone}`}>{ZONES[zoneNow].label}</span>;

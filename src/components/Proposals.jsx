@@ -388,7 +388,8 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
         const made = [res?.decision_id, res?.commitment_id].filter(Boolean);
         await Promise.all(made.map((id) => saveItem(ctx.org.id, { id, behavior_ids: choosing.b })));
       }
-      if (!forced && choosing.d.check && res?.decision_id) await saveItem(ctx.org.id, { id: res.decision_id, check_on: choosing.d.check }).catch((e) => toast(`The date to check it wasn't saved: ${e.message}`));
+      const kept = { ...(choosing.d.check ? { check_on: choosing.d.check } : {}), ...((choosing.d.values ?? []).length ? { value_ids: choosing.d.values } : {}) };
+      if (!forced && res?.decision_id && Object.keys(kept).length) await saveItem(ctx.org.id, { id: res.decision_id, ...kept }).catch((e) => toast(`Its values and the date to check it weren't saved: ${e.message}`));
       toast(forced ? 'Taken on.' : `Chosen. The ${dw} is added.`);
       // The person whose proposal it was, and whoever takes it on, are worth a thank-you.
       const about = (ctx.items ?? []).find((x) => x.id === rec.id);

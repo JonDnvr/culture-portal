@@ -164,6 +164,11 @@ export async function deleteValue(valueId) {
 export async function createBehavior(orgId, fields) {
   // R7: Cs live in behavior_categories; behaviors.category is no longer written.
   const { valueIds = [], categories = [], category: _old, ...rest } = fields;
+  if (!rest.number) {
+    // The next free one, past drafts and archived ones, which keep theirs.
+    const { data: last } = await supabase.from('behaviors').select('number').eq('org_id', orgId).order('number', { ascending: false }).limit(1);
+    rest.number = (last?.[0]?.number ?? 0) + 1;
+  }
   const { data, error } = await supabase
     .from('behaviors').insert({ org_id: orgId, ...rest }).select().single();
   if (error) throw error;
@@ -2236,7 +2241,7 @@ export async function publishRitualChange(id, discard = false) {
 }
 
 export async function publishBehavior(id) {
-  const { error } = await supabase.from('behaviors').update({ is_draft: false }).eq('id', id);
+  const { error } = await supabase.from('behaviors').update({ is_draft: false, draft_source: null }).eq('id', id);
   if (error) throw new Error(error.message);
 }
 
@@ -2485,6 +2490,18 @@ export async function askMiles({ thread_id, message, page, org_id }) {
 /** One sentence about what someone did, back as a filled-in Recognize form. Nothing is saved. */
 export async function draftRecognition(orgId, message) {
   return invokeFunction('ai-coach', { draft: 'recognition', message, org_id: orgId });
+}
+
+/** A document, read into suggestions in the shared import layout (R11.2). Nothing is saved. */
+export async function draftFromDocument(orgId, { text = null, pdf = null, want }) {
+  return invokeFunction('ai-coach', { draft: 'document', text, pdf, want, org_id: orgId });
+}
+
+/** The behaviors kept on the review screen: new ones as drafts, changes waiting to be published. */
+export async function saveImportedBehaviors(orgId, rows) {
+  const { data, error } = await supabase.rpc('save_imported_behaviors', { p_org: orgId, p_rows: rows });
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 /* ------------------------------------------------- one thing into the next (R11.3) */

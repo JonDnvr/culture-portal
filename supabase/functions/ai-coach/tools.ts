@@ -100,7 +100,10 @@ const STRATEGY_TOOLS = [
         description: { type: 'string', description: 'One sentence.' },
         hard_rule: { type: 'string', description: 'What you always do.' },
         failure_state: { type: 'string', description: 'What failure looks like.' },
-        quick_tip: { type: 'string' },
+        quick_tip: { type: 'string', description: 'One thing to try this week.' },
+        coaching_tips: { type: 'array', items: { type: 'string' }, description: 'For whoever coaches it, one idea each. Only when asked for or agreed.' },
+        teaching_points: { type: 'array', items: { type: 'string' }, description: 'What to teach about it, one idea each. Only when asked for or agreed.' },
+        questions: { type: 'array', items: { type: 'string' }, description: 'Questions to discuss it with. Only when asked for or agreed.' },
         value_names: { type: 'array', items: { type: 'string' }, description: 'Names of existing values it serves.' }
       },
       required: ['title', 'description']
@@ -172,6 +175,7 @@ export const TOOLS = [
         priority: { type: 'string', enum: ['H', 'M', 'L'], description: 'For an issue: high, medium or low.' },
         done_means: { type: 'string', description: 'For a rock: one measurable sentence.' },
         details: { type: 'string' },
+        value_names: { type: 'array', items: { type: 'string' }, description: 'For a decision: the existing values that guided it, when the person says so.' },
         visibility: { type: 'string', enum: ['person', 'team', 'org'], description: 'org (everyone in the org) by default; narrower only when asked.' }
       },
       required: ['kind', 'title']
@@ -442,7 +446,11 @@ export function resolveTool(name: string, a: any, ctx: any) {
           const x = byRef(rows, ref);
           return x ? (x.name ?? x.title) : m;
         });
-      if (tagged.size && ['decision', 'commitment'].includes(a.kind)) row.behavior_ids = [...tagged];
+      if (tagged.size && ['decision', 'commitment', 'issue', 'rock', 'goal'].includes(a.kind)) row.behavior_ids = [...tagged];
+    }
+    if (a.kind === 'decision' && Array.isArray(a.value_names)) {
+      const ids = a.value_names.map((v: string) => (ctx.values ?? []).find((x: any) => x.name.toLowerCase() === String(v).trim().toLowerCase())?.id).filter(Boolean);
+      if (ids.length) row.value_ids = [...new Set(ids)];
     }
     const who = owner ? `, owned by ${owner.display_name}` : '';
     return {
@@ -524,7 +532,8 @@ export function resolveTool(name: string, a: any, ctx: any) {
       .map((v: string) => (ctx.values ?? []).find((x: any) => x.name.toLowerCase() === String(v).toLowerCase())?.id).filter(Boolean);
     const row = {
       title, description: a.description, hard_rule: a.hard_rule ?? null, failure_state: a.failure_state ?? null,
-      quick_tip: a.quick_tip ?? null, valueIds
+      quick_tip: a.quick_tip ?? null, valueIds,
+      ...Object.fromEntries(['coaching_tips', 'teaching_points', 'questions'].map((k) => [k, (Array.isArray(a[k]) ? a[k] : []).map((x: any) => String(x).trim()).filter(Boolean).slice(0, 12)]))
     };
     return { type: 'behavior_new', row, label: title, summary: `New behavior: ${short(title)}`, status: 'proposed' };
   }

@@ -78,6 +78,7 @@ const IssueCloseDialog = lazy(() => import('./components/items.jsx').then((m) =>
 const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.DoneDialog })));
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
+const AsyncStart = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
 function prefetchScreens() {
@@ -120,14 +121,16 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-nav', nav);
     const done = (e) => setAsk({ ...e.detail, kind: 'done' });
     window.addEventListener('cp-done', done);
-    // Practice it: the ritual that practices the behavior of the week, run here, credited to this behavior.
+    // Practice it: the ritual that practices the behavior of the week, run the way you pick, credited to this behavior.
     const practice = async (e) => {
       const c = ctxRef.current;
       const all = (c.rituals ?? []).filter((r) => !r.archived);
       const b = (c.behaviors ?? []).find((x) => x.id === e.detail.behaviorId);
       const ritual = all.find((r) => r.applies_to_all && /week/i.test(r.name)) ?? all.find((r) => r.applies_to_all) ?? all.find((r) => (b?.rituals ?? []).some((y) => y.id === r.id));
       if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
-      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: true, behaviorIds: [e.detail.behaviorId] }); } catch (err) { toast(err.message); }
+      const behaviorIds = [e.detail.behaviorId];
+      if (e.detail.way === 'async') { setOpen({ kind: 'async-start', ritual, behaviorIds }); return; }
+      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
     };
     window.addEventListener('cp-practice', practice);
     const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
@@ -168,6 +171,7 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
+  if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} ritual={open.ritual} behaviorIds={open.behaviorIds} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }

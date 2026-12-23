@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { N, Tag } from '../components/ui.jsx';
+import { N, Tag, RunMenu } from '../components/ui.jsx';
+import { practiceWays } from '../lib/socialActions.js';
 import HomeBadges from './HomeBadges.jsx';
 import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
@@ -41,7 +42,7 @@ export default function Home({ ctx }) {
             <p className="desc">{week.description}</p>
             <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="behavior" id={week.id} title={week.title} onOpen={(id, a) => { openBehavior(id); if (a) sendThread('behavior', id, a); }} /></div>
             <div className="btnrow">
-              <button className="btn" onClick={() => goto('cadence')}>Practice It</button>
+              <RunMenu small={false} label="Practice It" {...practiceWays(week.id, ctx.canLead)} />
               <button className="btn ghost" onClick={() => openBehavior(week.id)}>Full {term.one}</button>
             </div>
           </div>

@@ -367,6 +367,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
       && matches(q, [r.name, systemOf(r.system_category_id)?.name, scheduleWords(r), dayWords(d), teamName(r.team_id)].join(' '))).slice(0, 20)
     : [];
 
+  const [ownTime, setOwnTime] = useState(null); // a coming-up rhythm to run on everyone's own time
   // Past: every run, a ritual run inside a session shown on its session's row.
   const kind = shows.systems && shows.rituals ? ALL : shows.systems ? 'system' : shows.rituals ? 'ritual' : 'none';
   const listed = new Set(iterations.map((it) => it.id));
@@ -431,7 +432,9 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                 <div className="rowactions">
                   <button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button>
                   {ctx.canLead && systemOf(r.system_category_id) && (
-                    <RunMenu live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))} />
+                    <RunMenu live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}
+                      here={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d, here: true })}
+                      async={() => setOwnTime({ system: systemOf(r.system_category_id), rhythm: r, date: d })} />
                   )}
                 </div>
               </div>
@@ -510,6 +513,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
           <MoreButton tools={tools} />
         </>
       )}
+      {ownTime && <AsyncStart ctx={ctx} {...ownTime} onClose={() => setOwnTime(null)} />}
     </section>
   );
 }
@@ -2021,7 +2025,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   // What an included ritual credits: the behavior of the week for the weekly
   // practice, otherwise the behaviors the ritual carries.
   const creditFor = (r) => r.applies_to_all
-    ? [weekPick[r.id] ?? org.weekly_behavior_id].filter(Boolean)
+    ? (weekPick[r.id] ?? [org.weekly_behavior_id]).filter(Boolean)
     : behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === r.id)).map((b) => b.id);
   const wantedRituals = () => ritIds
     .map((id) => offered.find((r) => r.id === id) ?? ctx.rituals.find((r) => r.id === id))
@@ -2127,8 +2131,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
         : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people} added={added} onRate={setRating}
-            behaviorId={ritual.applies_to_all ? ids[0] ?? null : null}
-            onBehavior={ritual.applies_to_all ? (id) => setIds([id]) : null} />)}
+            behaviorIds={ritual.applies_to_all ? ids : null} onBehaviors={ritual.applies_to_all ? setIds : null} />)}
       {ritual && (
         <CaptureBar ctx={ctx} ritual={ritual} added={added} onAdded={addItem} notesOpen
           onNotes={() => document.getElementById('run-notes')?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
@@ -2176,7 +2179,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
                       {open && (
                         <div className="xbody">
                           <RitualScreen ctx={ctx} ritual={r} people={people} added={added} onRate={setRating} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
-                            behaviorId={weekPick[r.id] ?? null} onBehavior={(id) => setWeekPick((m) => ({ ...m, [r.id]: id }))} />
+                            behaviorIds={weekPick[r.id] ?? null} onBehaviors={(ids) => setWeekPick((m) => ({ ...m, [r.id]: ids }))} />
                           <CaptureBar ctx={ctx} ritual={r} added={added} onAdded={addItem} notesOpen={!!notesFor[r.id]}
                             onNotes={() => setNotesFor((m) => ({ ...m, [r.id]: !m[r.id] }))} />
                           {notesFor[r.id] && (

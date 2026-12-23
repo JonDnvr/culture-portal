@@ -2,10 +2,10 @@ import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
-import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate } from './CloseOptions.jsx';
+import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
-import { useSharedRecord, RecordParts, Ties, RecordSide } from './RecordShell.jsx';
+import { useSharedRecord, RecordParts, Ties, RecordSide, TiedBox } from './RecordShell.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { StepsOnPage } from './IssueWork.jsx';
@@ -141,7 +141,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const labels = labelsFor(ctx.org);
   const isNew = !item?.id;
   const [f, setF] = useState(() => ({
-    kind: 'commitment', level: 'org', state: 'open', owner_id: ctx.userId, behavior_ids: [],
+    kind: 'commitment', level: 'org', state: 'open', owner_id: ctx.userId, behavior_ids: [], value_ids: [],
     ...(seed ?? {}), ...(item ?? {})
   }));
   const [err, setErr] = useState('');
@@ -165,7 +165,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           : f.kind === 'decision' ? x.kind === 'issue' : false));
 
   // Miles drafts into this form from the side panel, once you've told it what you need.
-  const ITEM_KEYS = ['title', 'body', 'due_on', 'owner_id', 'theme_id', 'initiative_id', 'parent_id', 'measure_id', 'issue_type', 'priority', 'done_means', 'level', 'behavior_ids'];
+  const ITEM_KEYS = ['title', 'body', 'due_on', 'owner_id', 'theme_id', 'initiative_id', 'parent_id', 'measure_id', 'issue_type', 'priority', 'done_means', 'level', 'behavior_ids', 'value_ids'];
   useMilesFill(ctx, isNew && KIND_ORDER.includes(f.kind) ? f.kind : null, f, (x) => setF((cur) => ({
     ...cur, ...Object.fromEntries(ITEM_KEYS.filter((k) => x?.[k] !== undefined && x?.[k] !== null && x?.[k] !== '').map((k) => [k, x[k]])), source: 'coach'
   })));
@@ -338,7 +338,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         </div>
       )}
 
-      {['decision', 'commitment'].includes(f.kind) && (
+      {f.kind === 'decision' && <ValuePick ctx={ctx} value={f.value_ids ?? []} onChange={(value_ids) => setF({ ...f, value_ids })} />}
+      {['decision', 'commitment', 'issue', 'rock', 'goal'].includes(f.kind) && (
         <>
           <label className="fl">{ctx.term.Many} it practices, optional</label>
           <div className="tagrow">
@@ -352,7 +353,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
               );
             })}
           </div>
-          <p className="meta">Counts as practiced when {f.kind === 'commitment' ? 'this commitment is done' : `the ${labels.issue.one.toLowerCase()} it solves is closed`}.</p>
+          <p className="meta">Pick none, one or more. Each counts as practiced when {f.kind === 'decision' ? `the ${labels.issue.one.toLowerCase()} it solves is closed` : `this ${labels[f.kind].one.toLowerCase()} is ${f.kind === 'issue' ? 'solved' : 'done'}`}.</p>
         </>
       )}
 
@@ -520,34 +521,30 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   // Related: what the parent is under, the behaviors practiced with their values and 6C, and the session it came from.
   const grand = parent?.parent_id ? (ctx.items ?? []).find((x) => x.id === parent.parent_id) : null;
   const practiced = [...new Set([...(f.behavior_ids ?? []), ...kids.flatMap((k) => k.behavior_ids ?? [])])].map((id) => (ctx.behaviors ?? []).find((b) => b.id === id)).filter(Boolean);
-  const pVals = [...new Map(practiced.flatMap((b) => b.values ?? []).map((v) => [v.id, v])).values()];
   const pCats = [...new Set(practiced.flatMap((b) => categoriesOf(b)))];
   const session = f.source_iteration_id ? (ctx.activity?.iterations ?? []).find((x) => x.id === f.source_iteration_id) : null;
-  const relatedExtra = (grand || practiced.length || session) ? (
+  const relatedExtra = (grand || session) ? (
     <>
       {grand && <><div className="shelllabel">{parent.title} is under</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => openThat(grand.id)}><span className={`kindtag k-${grand.kind}`}>{labels[grand.kind]?.one ?? 'Item'}</span><span className="t">{grand.title}</span></button></div></>}
-      {practiced.length > 0 && <><div className="shelllabel">{ctx.term.Many} practiced</div>
-        <div className="tagrow">
-          {practiced.map((b) => <Tag key={b.id} type="behavior" onClick={() => { onClose(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</Tag>)}
-          {pVals.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
-          {pCats.map((c) => <Tag key={c} type="category">{c}</Tag>)}
-        </div></>}
       {session && <><div className="shelllabel">Session</div><div className="shellrels"><button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('iteration', session.id); }}><span className="kindtag k-iteration">Session</span><span className="t">{session.ritual?.name ?? session.title ?? 'Session'}</span><span className="meta">{fmtDay(session.held_at)}</span></button></div></>}
     </>
   ) : null;
   const theme = (ctx.strategy?.themes ?? []).find((t) => t.id === f.theme_id);
   const init = (ctx.strategy?.initiatives ?? []).find((t) => t.id === f.initiative_id && !t.is_default);
   const measure = (ctx.measures ?? []).find((m) => m.id === f.measure_id);
-  const tiedBox = (theme || init || measure) ? (
-    <div className="threadbox">
-      <h4 className="recaphead">Tied to</h4>
-      <div className="shellrels">
-        {theme && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openTied?.({ kind: 'theme', id: theme.id, name: theme.title }); }}><span className="kindtag k-theme">{labels.theme?.one ?? 'Theme'}</span><span className="t">{theme.title}</span></button>}
-        {init && <div className="shellrel"><span className="kindtag k-initiative">{labels.initiative?.one ?? 'Initiative'}</span><span className="t">{init.title}</span></div>}
-        {measure && <button type="button" className="shellrel" onClick={() => { onClose(); ctx.openRecord('measure', measure.id); }}><span className="kindtag k-measure">{labels.measure?.one ?? 'Measure'}</span><span className="t">{measure.name}</span></button>}
-      </div>
-    </div>
-  ) : null;
+  // A decision shows the values that guided it; anything else, those its behaviors carry.
+  const guided = (f.value_ids ?? []).map((id) => (ctx.values ?? []).find((v) => v.id === id)).filter(Boolean);
+  const ownValues = guided.length ? guided : [...new Map(practiced.flatMap((b) => b.values ?? []).map((v) => [v.id, v])).values()];
+  const tiedBox = (
+    <TiedBox links={[
+      theme && { kind: 'theme', word: labels.theme?.one ?? 'Theme', id: theme.id, name: theme.title, open: () => { onClose(); ctx.openTied?.({ kind: 'theme', id: theme.id, name: theme.title }); } },
+      init && { kind: 'initiative', word: labels.initiative?.one ?? 'Initiative', id: init.id, name: init.title },
+      measure && { kind: 'measure', word: labels.measure?.one ?? 'Measure', id: measure.id, name: measure.name, open: () => { onClose(); ctx.openRecord('measure', measure.id); } },
+      ...practiced.map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: <><N n={b.number} /> {b.title}</>, open: () => { onClose(); ctx.openBehavior(b.id); } })),
+      ...ownValues.map((v) => ({ kind: 'value', word: 'Value', id: v.id, name: v.name, open: () => { onClose(); ctx.openTied?.({ kind: 'value', id: v.id, name: v.name }); } })),
+      ...(ctx.showCats ? pCats : []).map((c) => ({ kind: 'category', word: 'Category', id: c, name: c }))
+    ]} />
+  );
   const askRecord = (q) => { onClose(); ctx.openMilesAsk?.(q); };
   const milesBox = ctx.openMilesAsk && f.kind === 'issue' && open && (
     <button type="button" className="btn small" onClick={() => askRecord(`Draft the decision for "${f.title}": `)}>Draft the decision</button>
@@ -608,7 +605,6 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
             onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />
         )}
-        {!editing && shared && <Ties ctx={away} rec={shared} />}
         {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
         {!editing && <div className="threadcols">
@@ -1029,7 +1025,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
     if (miss) return setErr(miss);
     setBusy(true);
     try {
-      if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null });
+      if (d.on) await saveItem(ctx.org.id, { ...base, kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null, value_ids: d.values ?? [] });
       if (a.on) await saveItem(ctx.org.id, { ...base, kind: 'commitment', title: a.title.trim(), owner_id: a.owner, due_on: a.due });
       // Kept in Activity, and followers hear it, as when a proposal is chosen.
       const said = comment.trim();

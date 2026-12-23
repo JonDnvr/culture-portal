@@ -243,10 +243,10 @@ export function practicedByBehavior(iterations, behaviors, sessionId, scope, rec
 }
 
 /**
- * Commitments and decisions tied to a behavior count as practice once closed:
- * a commitment when it is done, a decision when the issue it solves is
- * closed. Each becomes a practice run dated when that happened, on the
- * owner's team.
+ * Items tied to behaviors count as practice once closed: an action item, rock
+ * or goal when it is done, an issue when it is solved, a decision when the
+ * issue it solves is closed. Each becomes a practice run dated when that
+ * happened, on the owner's team.
  */
 export function itemPractice(items, people) {
   const teamOf = Object.fromEntries((people ?? []).map((p) => [p.user_id, p.team_id]));
@@ -255,7 +255,8 @@ export function itemPractice(items, people) {
   for (const i of items ?? []) {
     if (!(i.behavior_ids ?? []).length) continue;
     let at = null;
-    if (i.kind === 'commitment' && i.state === 'done') at = i.closed_at;
+    if (['commitment', 'rock', 'goal'].includes(i.kind) && i.state === 'done') at = i.closed_at;
+    if (i.kind === 'issue' && i.state === 'solved') at = i.closed_at;
     if (i.kind === 'decision') {
       const issue = byId.get(i.parent_id);
       if (issue && ['solved', 'dropped', 'done'].includes(issue.state)) at = issue.closed_at;
@@ -265,6 +266,15 @@ export function itemPractice(items, people) {
       team_id: i.team_id ?? teamOf[i.owner_id] ?? null, is_draft: false });
   }
   return out;
+}
+
+/** Recognizing someone for a behavior counts as practicing it (R11.4), on their team. A story does not. */
+export function recognitionPractice(recognitions, people) {
+  const teamOf = Object.fromEntries((people ?? []).map((p) => [p.user_id, p.team_id]));
+  return (recognitions ?? []).filter((r) => r.behavior_id && !r.is_draft && !r.archived).map((r) => ({
+    id: `rec-${r.id}`, recognition: r, held_at: r.created_at, behavior_ids: [r.behavior_id], system_category_id: 'recognition',
+    team_id: teamOf[r.recipient_user_id] ?? null, is_draft: false
+  }));
 }
 
 /* --------------------------------------------------------------- connection */

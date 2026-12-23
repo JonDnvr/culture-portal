@@ -155,7 +155,7 @@ export default function Behavior({ ctx, id }) {
             </p>
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => ctx.openRecord('system', s.id)}>Open</button>
-              {ctx.canLead && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} async={() => setModal({ kind: 'async', system: s })} />}
+              {ctx.canLead && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Playbook, open a system and choose Edit to add one.</div>}
@@ -230,7 +230,7 @@ export default function Behavior({ ctx, id }) {
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
-                {ctx.canLead && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message))} async={() => setModal({ kind: 'async', ritual: r })} />}
+                {ctx.canLead && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null }).catch((e) => toast(e.message))} here={() => goLive(ctx, { ritual: r, here: true, behaviorIds: r.applies_to_all ? [b.id] : null })} async={() => setModal({ kind: 'async', ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null })} />}
                 {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
@@ -273,7 +273,7 @@ export default function Behavior({ ctx, id }) {
       </section>
       } />
 
-      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} behaviorIds={modal.behaviorIds ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (
         <BehaviorForm behavior={b} values={values} categories={categories} toast={toast} wide term={term}
           title={`Edit ${term.one}`}

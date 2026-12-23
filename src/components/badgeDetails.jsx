@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import {
-  sessionRitualId, recentPeriods, practicedByBehavior, itemPractice, connectionByBehavior, fluencyFor,
+  sessionRitualId, recentPeriods, practicedByBehavior, itemPractice, recognitionPractice, connectionByBehavior, fluencyFor,
   FLUENCY_STEPS, weekKey, lastPeriods, cadenceOf, UNIT, inScope
 } from '../lib/gamify.js';
 import { Modal, N, Avatar, findPerson } from './ui.jsx';
@@ -21,7 +21,7 @@ export function useBehaviorBadges(ctx) {
     const scopeName = team ? team.name : org.name;
     const rw = recentPeriods(org);
     const recentDays = org.recent_days ?? 45;
-    const practiced = practicedByBehavior([...activity.iterations, ...itemPractice(ctx.items, people)], behaviors, sessionId, scope, rw, new Date(), cadenceOf(org));
+    const practiced = practicedByBehavior([...activity.iterations, ...itemPractice(ctx.items, people), ...recognitionPractice(activity.recognitions, people)], behaviors, sessionId, scope, rw, new Date(), cadenceOf(org));
     const connection = connectionByBehavior(activity.recognitions, activity.stories, people, scope, recentDays);
     const fluency = Object.fromEntries(behaviors.map((b) => [b.id, fluencyFor(b, {
       marks: activity.fluencyMarks, iterations: activity.iterations,
@@ -100,7 +100,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
     .filter((it) => it.system_category_id || (it.ritual_id && it.ritual_id !== sessionId))
     .filter((it) => new Date(it.held_at).getTime() >= since)
     .filter((it) => !ctx.myTeamId || inScope(it, { kind: 'team', teamId: ctx.myTeamId }));
-  const closedItems = itemPractice(ctx.items, ctx.people)
+  const closedItems = [...itemPractice(ctx.items, ctx.people), ...recognitionPractice(ctx.activity.recognitions, ctx.people)]
     .filter((it) => it.behavior_ids.includes(behavior.id) && new Date(it.held_at).getTime() >= since)
     .filter((it) => !ctx.myTeamId || it.team_id === ctx.myTeamId);
   return (
@@ -108,7 +108,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
       title={`Practiced ${p.count} of ${p.of}`}
       status={<><N n={behavior.number} /> {behavior.title} · {scopeName}</>}
       how={<>A ritual or a system recorded against this {ctx.term.one}, one mark per {UNIT[p.cad?.kind ?? 'weekly'].one} across the
-        organization's recent window of {p.of} {UNIT[p.cad?.kind ?? 'weekly'].many}. {relabel('A commitment tied to it counts when it is done, and a decision when the issue it solves is closed.', labelsFor(ctx.org))} The weekly practice session counts as discussion rather than practice.</>}>
+        organization's recent window of {p.of} {UNIT[p.cad?.kind ?? 'weekly'].many}. {relabel('Recognizing someone for it counts, and so does a commitment or rock tied to it once it is done, and a decision when the issue it solves is closed.', labelsFor(ctx.org))} The weekly practice session counts as discussion rather than practice.</>}>
       <div className="marksline">
         <WeekMarks marks={p.marks} /><span className="meta">oldest {UNIT[p.cad?.kind ?? 'weekly'].one} first</span>
       </div>
@@ -117,7 +117,7 @@ export function PracticeDetail({ ctx, behavior, p, scopeName, sessionId, onClose
         <div className="runlist">
           {closedItems.map((it) => (
             <div key={it.id} className="runrow">
-              <span><b>{it.item.title}</b><small>{relabel(it.item.kind === 'commitment' ? 'Commitment done' : 'Decision; its issue closed', labelsFor(ctx.org))}</small></span>
+              <span><b>{it.item?.title ?? (it.recognition.title || it.recognition.recipient)}</b><small>{it.recognition ? `Recognition for ${it.recognition.recipient}` : it.item.kind === 'decision' ? relabel('Decision; its issue closed', labelsFor(ctx.org)) : `${labelsFor(ctx.org)[it.item.kind]?.one ?? 'Item'} ${it.item.kind === 'issue' ? 'solved' : 'done'}`}</small></span>
               <span className="w">{fmtDay(it.held_at)}</span>
             </div>
           ))}
