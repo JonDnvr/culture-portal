@@ -3,7 +3,10 @@
 import { supabase, rpc, call } from './client.js';
 
 export const PORTAL = '/';
-export const SITE = { inspire: 'https://horizonlinegroup.com/leadership-centeredness/', maturity: 'https://horizonlinegroup.com/leadership-maturity-assessment/', home: 'https://horizonlinegroup.com/' };
+export const SITE = { home: 'https://horizonlinegroup.com/' };
+/** Where each check lives. */
+export const CHECK_URL = { team: '/checks', inspire: '/checks?check=inspire', maturity: '/checks?check=maturity' };
+const CHECK_LINKS = [['team', 'Team Culture'], ['inspire', 'Inspirational Leadership'], ['maturity', 'Leadership Maturity']];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -163,7 +166,7 @@ export function authPanel(host, o = {}) {
         if (create && !name) throw new Error('Enter your name.');
         if (!validEmail(email)) throw new Error('Enter a valid email.');
         const kept = create ? o.keep?.() : null;
-        await auth.create({ email, name, ...(kept ?? {}) }); sentTo(email, !!kept);
+        await auth.create({ email, name, check: o.check ?? kept?.kind ?? new URLSearchParams(window.location.search).get('check') ?? 'team', ...(kept ?? {}) }); sentTo(email, !!kept);
       });
     };
   }
@@ -190,6 +193,15 @@ export function choosePassword(host, { token, type, next }) {
   };
 }
 
+/** The bar on top of every check. keep() holds a result just taken for whoever creates an account. */
+export function topBar(root, here, keep) {
+  const u = auth.current();
+  const bar = el(`<nav class="hlg-bar" aria-label="Surveys"><div class="hlg-bar-l"><a class="hlg-app" href="${PORTAL}">${u?.org ? `← ${esc(u.org.name)} portal` : 'Culture Portal'}</a>${CHECK_LINKS.map(([k, name]) => `<a class="hlg-app${k === here ? ' on' : ''}" href="${CHECK_URL[k]}"${k === here ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div><div class="hlg-bar-r">${u ? `<span class="hlg-who">${esc(u.name || u.email)}</span><button class="hlg-link">Sign out</button>` : '<button class="hlg-link">Sign in or create account</button>'}</div></nav>`);
+  bar.querySelector('button').onclick = u ? () => auth.logout()
+    : () => modal('Sign in or create an account', (b, close) => authPanel(b, { modes: ['signin', 'create', 'reset'], mode: 'signin', check: here, keep, onDone: close }));
+  root.appendChild(bar);
+}
+
 /* ------------------------------------------------------------ inviting people */
 
 export function parseEmails(text) {
@@ -209,7 +221,7 @@ export function invitePanel(host, { code, onState }) {
     note = (r.sent || !r.reason ? ok(`Sent ${n(r.sent, 'invitation')}.`) : '') + (left.length ? bad(` Not sent: ${left.join(', ')}.`) : '') + (r.optedOut ? bad(` ${n(r.optedOut, 'person has', 'people have')} portal emails turned off. Send them the link yourself.`) : '') + (r.reason ? bad(` ${r.reason}`) : ''); }
   function paint() {
     onState?.(st);
-    const link = `${window.location.origin}/checks?code=${encodeURIComponent(st.code)}`; const inv = st.invites; const waiting = inv.length - st.responded;
+    const at = CHECK_URL[st.kind] ?? '/checks'; const link = `${window.location.origin}${at}${at.includes('?') ? '&' : '?'}code=${encodeURIComponent(st.code)}`; const inv = st.invites; const waiting = inv.length - st.responded;
     box.innerHTML = `<div class="hlg-inv-codes"><div class="hlg-inv-row"><span class="hlg-inv-k">Survey code</span><code>${esc(st.code)}</code><button class="hlg-mini" data-a="cc">Copy code</button></div>
       <div class="hlg-inv-row"><span class="hlg-inv-k">Link</span><input readonly aria-label="Survey link" value="${esc(link)}" /><button class="hlg-mini" data-a="cl">Copy link</button></div></div>
       ${st.closed ? '<div class="hlg-inv-closed">This survey is closed. New answers aren’t accepted.</div>' : ''}

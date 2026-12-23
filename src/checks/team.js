@@ -2,7 +2,8 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. What differs is where
 // answers are kept (see the 2027-01-06 migration) and that one account works here and in the portal.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, PORTAL, SITE } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, topBar, PORTAL, SITE, CHECK_URL } from './core.js';
+import { comparePanel } from './compare.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
 
 export function start(root) {
@@ -177,13 +178,15 @@ export function start(root) {
     current:function(){ return auth.current(); },
     saveResult:function(en){ return supabase.from('check_results').insert({answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); }); },
     deleteResult:function(id){ return supabase.from('check_results').delete().eq('id',id).then(function(x){ if(x.error) throw new Error(x.error.message); }); },
-    loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
+    loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').eq('kind','team').order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
     listCodes:function(){ return rpc('my_checks').then(function(l){ return l.map(codeRow); }); },
     addCode:function(label,code,base,team){ return rpc('check_create',{p_label:label,p_code:code,p_base:base?base.r.answers:null,p_team:team||null}).then(function(s){ return s.code; }); },
     removeCode:function(code){ return rpc('check_remove',{p_code:code}); },
     share:function(code,team){ return rpc('check_share',{p_code:code,p_team:team||null}); },
     full:function(code){ return rpc('check_full',{p_code:code}); },
-    codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with your team leader.'); return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
+    codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with your team leader.');
+      if(i.kind!=='team'){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
+      return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
     teams:function(){ var o=auth.current()&&auth.current().org; if(!o||['leader','admin','champion','owner'].indexOf(o.role)<0) return Promise.resolve([]); return supabase.from('teams').select('id, name').eq('org_id',o.id).eq('archived',false).order('name').then(function(x){ return x.data||[]; }); }
@@ -248,10 +251,7 @@ export function start(root) {
   /* ─── SHELL / ROUTER ───────────────────────────────────────────── */
   function shell(){
     root.innerHTML='';
-    var u=auth.current(), bar=el('<nav class="hlg-bar" aria-label="Surveys"><div class="hlg-bar-l"><a class="hlg-app" href="'+PORTAL+'">'+(u&&u.org?'\u2190 '+esc(u.org.name)+' portal':'Culture Portal')+'</a><a class="hlg-app on" href="/checks" aria-current="page">Team Culture</a><a class="hlg-app" href="'+SITE.inspire+'">Inspirational Leadership</a><a class="hlg-app" href="'+SITE.maturity+'">Leadership Maturity</a></div><div class="hlg-bar-r">'+(u?'<span class="hlg-who">'+esc(u.name||u.email)+'</span><button class="hlg-link" id="hb_out">Sign out</button>':'<button class="hlg-link" id="hb_in">Sign in or create account</button>')+'</div></nav>');
-    if(u) bar.querySelector('#hb_out').onclick=function(){ auth.logout(); };
-    else bar.querySelector('#hb_in').onclick=function(){ modal('Sign in or create an account',function(b,close){ authPanel(b,{modes:['signin','create','reset'],mode:'signin',keep:S.screen==='results'?keepEntry:null,onDone:close}); }); };
-    root.appendChild(bar);
+    topBar(root,'team',S.screen==='results'?keepEntry:null);
     root.appendChild(el('<div class="hd"><div class="eyebrow">Horizon Line Group · HLBS</div><h1>Team Culture Check</h1><p>Find out where your team stands on heart and head, and where to focus next so you get high performance for the right reasons.</p></div>'));
     root.appendChild(el('<div class="horizon"></div>'));
     var body=el('<div class="body"></div>'); root.appendChild(body);
@@ -277,7 +277,7 @@ export function start(root) {
   }
   function afterSignIn(){ S.rows=null; S.adminCodes=null; go('account'); }
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepEntry(){ var en=S.entry; return en&&!en.leader?{answers:en.r.answers,comment:en.comment}:null; }
+  function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:'team',answers:en.r.answers,comment:en.comment}:null; }
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
   /* PACT matrix mark: Heart up, Head across; the four quadrant colors with the Elite dot. */
@@ -601,7 +601,7 @@ export function start(root) {
     mine.querySelector('#mr').onclick=function(){ go('results'); };
     body.appendChild(mine);
     body.appendChild(el('<div class="section-h">See where you stand</div>'));
-    var offer=el('<div class="offers"><div class="callout"><b>Leadership checks</b><br><span style="font-size:13px">How do you inspire, and where does your energy go? Eighteen questions on Centeredness, ten on Maturity.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+SITE.inspire+'" style="text-decoration:none">Inspirational Check</a> <a class="btn btn-p" href="'+SITE.maturity+'" style="text-decoration:none">Maturity Check</a></p></div><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
+    var offer=el('<div class="offers"><div class="callout"><b>Leadership checks</b><br><span style="font-size:13px">How do you inspire, and where does your energy go? Eighteen questions on Centeredness, ten on Maturity.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+CHECK_URL.inspire+'" style="text-decoration:none">Inspirational Check</a> <a class="btn btn-p" href="'+CHECK_URL.maturity+'" style="text-decoration:none">Maturity Check</a></p></div><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
     offer.querySelector('#own1').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(offer);
   }
@@ -815,6 +815,7 @@ export function start(root) {
     var mine=base||(leader?leader.r:null);   // "My result": the saved result chosen when the code was made, else the leader's own answers
     renderReport(body,agg,{team:{n:agg.n,points:agg.points,range:agg.range,qstats:agg.qstats,earlier:F.earlier,hhRange:agg.hhRange,blockRange:agg.blockRange},you:mine,leader:true,myLabel:'My result',leaderMissing:!mine});
     renderTeamExtras(body,agg,entries,leader);
+    var cmp=el('<div></div>'); body.appendChild(cmp); comparePanel(cmp,S.adminCode);
     body.appendChild(el('<div class="section-h">Individual responses</div>'));
     entries.forEach(function(e){
       var r=e.r;

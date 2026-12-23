@@ -238,6 +238,7 @@ function ActionCard({ ctx, action, onChange }) {
           {a.row.failure_state && <li><span className="meta">Failure looks like</span> {a.row.failure_state}</li>}
           {a.row.quick_tip && <li><span className="meta">Try this</span> {a.row.quick_tip}</li>}
           {[['coaching_tips', 'Coaching tips'], ['teaching_points', 'Teaching points'], ['questions', 'Questions']].map(([k, l]) => a.row[k]?.length > 0 && <li key={k}><span className="meta">{l}</span> {a.row[k].join(' · ')}</li>)}
+          {a.type === 'behavior_new' && a.row.categories?.length > 0 && <li><span className="meta">6Cs</span> {a.row.categories.join(', ')}</li>}
           {a.type === 'behavior_new' && a.row.valueIds?.length > 0 && <li><span className="meta">Values</span> {a.row.valueIds.map((id) => ctx.values?.find((v) => v.id === id)?.name).filter(Boolean).join(', ')}</li>}
           {a.row.note && <li><span className="meta">Counted</span> {a.row.note}</li>}
           {a.row.rollup && <li><span className="meta">Sum type</span> {{ avg: 'Avg', sum: 'Sum', last: 'Last' }[a.row.rollup]}</li>}

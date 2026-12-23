@@ -282,7 +282,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   return (
     <>
       <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}
-        after={canRun && <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />}>
+        after={canRun ? <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />
+          : isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id)) && r.people.some((p) => p.user_id === ctx.userId) && <MyCapture ctx={ctx} r={r} toast={toast} />}>
 
       {(rec, rel) => <>
       <PracticeChanges rec={rec} reload={rel} onMake={(made) => setEditing({ made })} />
@@ -423,6 +424,34 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
   );
 }
 
+/** Where Capture stands in a one-to-one, which needs a yes from both people. */
+function captureState(ctx, r) {
+  const waiting = r.people.map((p) => p.user_id).filter((u) => !(r.capture_ok ?? []).includes(u));
+  if (!waiting.length) return r.capture ? 'Both of you said yes, so it works.' : 'Whoever runs this one-to-one has it off.';
+  if (waiting.length === r.people.length) return 'It needs a yes from both of you.';
+  return waiting.includes(ctx.userId) ? 'It needs your yes.' : `Waiting for ${waiting.map((u) => personName(ctx, u)).join(' and ')} to say yes.`;
+}
+
+/** The other person in a one-to-one: their own yes to Capture, and nothing else. */
+function MyCapture({ ctx, r, toast }) {
+  const [busy, setBusy] = useState(false);
+  const change = async (on) => {
+    setBusy(true);
+    try { await setCapture(r.id, on); toast(on ? 'You said yes to Capture.' : 'Capture is off.'); await ctx.reload(); } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="sectionhead rhsec"><h3>Email options</h3></div>
+      <div className="byemail"><div className="emailopt">
+        <Switch on={(r.capture_ok ?? []).includes(ctx.userId)} set={change} disabled={busy} title="Capture">
+          Miles drafts the record from notes, a summary or a transcript, and a person approves it. The raw transcript is deleted after three days. <b>{captureState(ctx, r)}</b>
+        </Switch>
+      </div></div>
+    </>
+  );
+}
+
 /**
  * Email options, below Activity: Capture (with the rhythm's own address for notes,
  * summaries and transcripts), Miles's brief the day before, and drafts waiting. Applying saves the
@@ -460,7 +489,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
         <div className="emailopt">
           <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
             Email session notes, a meeting summary or a transcript to this rhythm's address. Miles drafts the record for you to approve.
-            {pact && ' Works once both of you say yes.'}
+            {pact && <> <b>{captureState(ctx, r)}</b></>}
           </Switch>
           {captureOn && addr && <div className="addrrow"><code className="addr">{addr}</code><button type="button" className="xlink" onClick={copy}>Copy</button></div>}
           {captureOn && addr === null && <div className="addrrow meta">No address: replies by email are off for {ctx.org.name}.</div>}
@@ -672,7 +701,9 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
     team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? '',
     calendar_uid: initial?.calendar_uid ?? null
   }));
-  const [capture, setCaptureOn] = useState(!!initial?.capture);
+  // In a one-to-one the switch is your own yes.
+  const captureWas = !!initial?.capture && (!isOneToOne(firstSys) || (initial.capture_ok ?? []).includes(ctx.userId));
+  const [capture, setCaptureOn] = useState(captureWas);
   const [ids, setIds] = useState(() => (initial?.people ?? []).sort((a, b) => a.position - b.position).map((p) => p.user_id));
   const [leads, setLeads] = useState(() => Object.fromEntries((initial?.leads ?? []).map((l) => [`${l.ritual_id}|${l.part}`, l])));
   const [busy, setBusy] = useState(false);
@@ -771,7 +802,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
       const rows = agenda.map(leadOf).map((l) => ({ ritual_id: l.ritual_id, part: l.part, lead_user_id: l.lead_user_id || null, delay_minutes: l.part === 'meeting' ? null : l.delay_minutes }));
       const saved = await saveRhythm(ctx.org.id, { ...f, name: name.trim(), ends_at: endsAt, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek, team_id: f.audience === 'team' ? f.team_id : null },
         f.audience === 'people' ? ids : [], rows);
-      if (saved?.id && capture !== !!initial?.capture) await setCapture(saved.id, capture).catch((e) => toast(e.message));
+      if (saved?.id && capture !== captureWas) await setCapture(saved.id, capture).catch((e) => toast(e.message));
       toast(initial ? 'Rhythm saved.' : 'Rhythm created.'); onDone(saved?.id);
     } catch (e) { toast(e.message); setBusy(false); }
   }

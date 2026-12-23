@@ -31,11 +31,11 @@ ${foot ? `<p style="font-size:13px;color:#5B6570">${esc(foot)}</p>` : ''}<p styl
  * only when they press the button there, so a mail scanner that opens links can't use it up.
  */
 // deno-lint-ignore no-explicit-any
-export async function sendPasswordLink(admin: any, o: { email: string; name?: string; existing: boolean; next?: 'portal' | 'checks'; subject: string; lines: string[]; button: string; foot?: string }) {
+export async function sendPasswordLink(admin: any, o: { email: string; name?: string; existing: boolean; next?: 'portal' | 'checks'; check?: string; subject: string; lines: string[]; button: string; foot?: string }) {
   const type = o.existing ? 'recovery' : 'invite';
   const { data, error } = await admin.auth.admin.generateLink({ type, email: o.email, ...(o.existing ? {} : { options: { data: { display_name: o.name || o.email.split('@')[0] } } }) });
   if (error) return { id: null, mail: { sent: false, reason: error.message } };
-  const url = `${APP_URL}/checks?k=${encodeURIComponent(data.properties.hashed_token)}&kt=${type}${o.next === 'portal' ? '&next=portal' : ''}`;
+  const url = `${APP_URL}/checks?k=${encodeURIComponent(data.properties.hashed_token)}&kt=${type}${o.next === 'portal' ? '&next=portal' : ''}${['inspire', 'maturity'].includes(o.check ?? '') ? `&check=${o.check}` : ''}`;
   const mail = await sendNote(o.email, o.subject, o.lines, { label: o.button, url }, o.foot ?? 'The link works once, for about an hour. If you didn’t ask for this, ignore it.');
   return { id: data.user?.id ?? null, mail };
 }

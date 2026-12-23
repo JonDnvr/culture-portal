@@ -6,6 +6,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { clock } from '../_shared/rhythm.js';
 
+const SIX_CS = ['Character', 'Connection', 'Cheer', 'Craft', 'Change', 'Cause'];
 const BEHAVIOR_FIELDS = ['title', 'description', 'hard_rule', 'failure_state', 'quick_tip'];
 const RITUAL_FIELDS = ['name', 'cadence', 'owner', 'description', 'practice'];
 const FIELD_NAMES: Record<string, string> = {
@@ -104,7 +105,8 @@ const STRATEGY_TOOLS = [
         coaching_tips: { type: 'array', items: { type: 'string' }, description: 'For whoever coaches it, one idea each. Only when asked for or agreed.' },
         teaching_points: { type: 'array', items: { type: 'string' }, description: 'What to teach about it, one idea each. Only when asked for or agreed.' },
         questions: { type: 'array', items: { type: 'string' }, description: 'Questions to discuss it with. Only when asked for or agreed.' },
-        value_names: { type: 'array', items: { type: 'string' }, description: 'Names of existing values it serves.' }
+        value_names: { type: 'array', items: { type: 'string' }, description: 'Names of existing values it serves.' },
+        categories: { type: 'array', items: { type: 'string', enum: SIX_CS }, description: 'Which of the 6Cs it belongs to, when the person named one or agreed.' }
       },
       required: ['title', 'description']
     }
@@ -533,6 +535,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const row = {
       title, description: a.description, hard_rule: a.hard_rule ?? null, failure_state: a.failure_state ?? null,
       quick_tip: a.quick_tip ?? null, valueIds,
+      categories: SIX_CS.filter((c) => Array.isArray(a.categories) && a.categories.includes(c)),
       ...Object.fromEntries(['coaching_tips', 'teaching_points', 'questions'].map((k) => [k, (Array.isArray(a[k]) ? a[k] : []).map((x: any) => String(x).trim()).filter(Boolean).slice(0, 12)]))
     };
     return { type: 'behavior_new', row, label: title, summary: `New behavior: ${short(title)}`, status: 'proposed' };

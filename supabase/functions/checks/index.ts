@@ -1,5 +1,5 @@
 // supabase/functions/checks/index.ts
-// Invitations and reminders for a team survey in the surveys app. The person running it is checked with their own
+// Invitations and reminders for a survey in the surveys app: a team's, or a leader asking for feedback. The person running it is checked with their own
 // token; the emails go out in their name, with a personal link that is never tied to the answers.
 //
 //   supabase functions deploy checks
@@ -27,7 +27,13 @@ Deno.serve(async (req) => {
     const { data: name } = await admin.rpc('account_name', { p_user: user.id });
     const who = plain(name, 60) || 'Your team leader'; const label = plain(s.label, 80) || 'the team';
     const { data: org } = s.org_id ? await admin.from('organizations').select('name').eq('id', s.org_id).maybeSingle() : { data: null };
-    const mail = (to: string, token: string, again: boolean) => sendNote(to, `${again ? 'Reminder: ' : ''}${who} invited you to the Team Culture Check`,
+    const lead = { inspire: { name: 'Inspirational Leadership Check', n: 18, min: 7 }, maturity: { name: 'Leadership Maturity Check', n: 10, min: 4 } }[s.kind as string];
+    const first = who.split(' ')[0];
+    const leadMail = (to: string, token: string, again: boolean) => sendNote(to, `${again ? 'Reminder: ' : ''}${who} asked for your feedback`,
+      [`${again ? 'A quick reminder. ' : ''}${who} would like to know how you see their leadership. It’s ${lead!.n} questions and takes about ${lead!.min} minutes. You don’t need an account.`,
+        `${first} sees answers only once 3 people respond, without names. Comments are shown word for word. No one else sees them.`],
+      { label: `Give ${first} feedback`, url: `${APP_URL}/checks?check=${s.kind}&code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.');
+    const mail = (to: string, token: string, again: boolean) => lead ? leadMail(to, token, again) : sendNote(to, `${again ? 'Reminder: ' : ''}${who} invited you to the Team Culture Check`,
       [`${again ? 'A quick reminder. ' : ''}${who} is asking everyone on “${label}” to rate how the team works today. It’s 24 questions and takes about 8 minutes. You don’t need an account.`,
         `${who} sees answers only once 3 people respond, without names. Comments are shown word for word.${org ? ` Combined scores also show in the ${plain(org.name, 80)} Culture Portal.` : ''}`],
       { label: 'Take the Team Culture Check', url: `${APP_URL}/checks?code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.');

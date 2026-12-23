@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, useLayoutEffect } from 'react';
-import { inCategory } from '../lib/categories.js';
+import CategoryPractices from './CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 
 export const pad = (n) => String(n).padStart(2, '0');
@@ -156,19 +156,17 @@ export function TagActionsHost({ ctx }) {
     );
   }
   const c = categories.find((x) => x.name === open.name);
-  const inBeh = behaviors.filter((b) => inCategory(b, open.name));
   return (
     <Modal title={open.name} onClose={close} footer={<button className="btn ghost" onClick={close}>Close</button>}>
       <div className="tagrow"><span className="tag tg-category">6C category</span></div>
       {c?.question && <p className="ratinghead">{c.question}</p>}
       <p className="confirmbody">{c?.definition ?? ''}</p>
-      <label className="fl">{term.Many} in it ({inBeh.length})</label>
-      <ul className="vlist">
+      <CategoryPractices ctx={ctx} name={open.name} question={c?.question} onLeave={close}>{(inBeh) => <ul className="vlist">
         {inBeh.map((b) => (
           <li key={b.id}><button className="linkbtn" onClick={() => { close(); ctx.openBehavior(b.id); }}><N n={b.number} /> {b.title}</button></li>
         ))}
         {!inBeh.length && <li className="quiet">None yet. Edit a {term.one} to put it in this category.</li>}
-      </ul>
+      </ul>}</CategoryPractices>
     </Modal>
   );
 }

@@ -206,18 +206,22 @@ Deno.serve(async (req) => {
       if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
       if (!(await within(email))) return json({ error: 'Too many tries. Wait an hour, then ask again.' }, 429);
       const next = body.next === 'portal' ? 'portal' as const : 'checks' as const;
+      const check = ['inspire', 'maturity'].includes(body.check) ? String(body.check) : 'team';
       const has = await lookup(email);
       const { id, mail } = has?.confirmed
-        ? await sendPasswordLink(admin, { email, existing: true, next, subject: 'You already have an account', button: 'Choose a new password',
+        ? await sendPasswordLink(admin, { email, existing: true, next, check, subject: 'You already have an account', button: 'Choose a new password',
           lines: ['Someone, probably you, asked for a Horizon Line Group account with this email. You already have one, and it works for both the surveys and the Culture Portal.', 'Sign in with your password as usual, or choose a new one here.'] })
-        : await sendPasswordLink(admin, { email, name, existing: false, next, subject: 'Finish setting up your account', button: 'Choose a password',
+        : await sendPasswordLink(admin, { email, name, existing: false, next, check, subject: 'Finish setting up your account', button: 'Choose a password',
           lines: [`${name ? `${name}, one` : 'One'} step left. Confirm this is your email by choosing a password.`, 'One free account works for the surveys and the Culture Portal. It doesn’t open any organization’s portal until someone there adds you.'] });
       if (!mail.sent) return json({ error: 'We could not send the email. Try again in a few minutes.' }, 502);
       // A result taken before the account existed waits there for whoever proves the email is theirs.
       const a = body.answers;
-      if (id && !has?.confirmed && Array.isArray(a) && a.length === 24 && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
-        await admin.from('check_results').delete().eq('user_id', id);
-        await admin.from('check_results').insert({ user_id: id, answers: a, comment: String(body.comment ?? '').slice(0, 500) });
+      const kind = ['inspire', 'maturity'].includes(body.kind) ? String(body.kind) : 'team';
+      if (id && !has?.confirmed && Array.isArray(a) && a.length === { team: 24, inspire: 18, maturity: 10 }[kind] && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
+        // deno-lint-ignore no-explicit-any
+        const mix = (Array.isArray(body.mix) ? body.mix : []).slice(0, 18).filter((m: any) => Number.isInteger(m?.i) && m.i >= 0 && m.i < 18).map((m: any) => ({ i: m.i, note: String(m.note ?? '').slice(0, 500) }));
+        await admin.from('check_results').delete().eq('user_id', id).eq('kind', kind);
+        await admin.from('check_results').insert({ user_id: id, kind, answers: a, comment: String(body.comment ?? '').slice(0, 500), mix });
       }
       return json({ ok: true });
     }

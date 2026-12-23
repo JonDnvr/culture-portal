@@ -5,6 +5,7 @@ import HomeBadges from './HomeBadges.jsx';
 import { ListSocial, sendThread } from '../components/ListSocial.jsx';
 import { cadenceOf, rotationNote, UNIT } from '../lib/gamify.js';
 import { categoriesOf, inCategory } from '../lib/categories.js';
+import CategoryPractices from '../components/CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { myWeek, dismissNotice } from '../lib/api.js';
 import { labelsFor, aAn } from '../lib/itemCore.js';
@@ -135,9 +136,9 @@ export default function Home({ ctx }) {
                   <div className="cq">{c.question}</div>
                   {c.definition && <p>{c.definition}</p>}
                   <button className="cnt" aria-expanded={open} onClick={() => setOpenCat(open ? null : c.name)}>
-                    {term.Many} ({inCat.length}) {open ? '▴' : '▾'}
+                    Practices and {term.many} ({inCat.length}) {open ? '▴' : '▾'}
                   </button>
-                  {open && (
+                  {open && <CategoryPractices ctx={ctx} name={c.name} question={c.question}>{() => (
                     <ul className="vlist">
                       {inCat.map((b) => (
                         <li key={b.id}>
@@ -146,7 +147,7 @@ export default function Home({ ctx }) {
                       ))}
                       {!inCat.length && <li className="quiet">No {term.one} carries {c.name} yet. Pick it on a {term.one}'s edit form.</li>}
                     </ul>
-                  )}
+                  )}</CategoryPractices>}
                 </div>
               );
             })}

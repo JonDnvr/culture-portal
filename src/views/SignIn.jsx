@@ -24,11 +24,11 @@ const startMode = () => {
 };
 const fullUrl = (mode) => `${window.location.origin}${window.location.pathname}?mode=${mode}`;
 
-/** The free surveys. The Team Culture Check runs here; the two leader checks are on the website. */
+/** The free surveys, in the surveys app. */
 const CHECKS = [
   { name: 'Team Culture', text: 'See where your team stands on heart and head. Take it yourself, or run it with your team.', href: `${window.location.origin}/checks` },
-  { name: 'Inspirational Leadership', text: 'See how you inspire others. 18 questions.', href: 'https://horizonlinegroup.com/leadership-centeredness/' },
-  { name: 'Leadership Maturity', text: 'See where your energy goes: doing, managing or leading. 10 questions.', href: 'https://horizonlinegroup.com/leadership-maturity-assessment/' }
+  { name: 'Inspirational Leadership', text: 'See how you inspire others. 18 questions.', href: `${window.location.origin}/checks?check=inspire` },
+  { name: 'Leadership Maturity', text: 'See where your energy goes: doing, managing or leading. 10 questions.', href: `${window.location.origin}/checks?check=maturity` }
 ];
 
 export default function SignIn({ invite = null }) {
