@@ -5,6 +5,7 @@ import { issueWork, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { Proposals } from './Proposals.jsx';
 import { useSharedRecord } from './RecordShell.jsx';
+import Section from './Section.jsx';
 import { Rich } from './RichText.jsx';
 import { confirmAction, showToast } from './ui.jsx';
 
@@ -258,16 +259,19 @@ export function IssueSteps({ ctx, item: given, at, onStep, move = true, page = f
 /** The five steps on an issue's own page: open where it stopped. */
 export function StepsOnPage({ ctx, item, onChanged }) {
   const [at, setAt] = useState(item.work?.step ?? null);
-  if (!isOpen(item) || item.archived) return <WorkedOut ctx={ctx} item={item} />;
+  if (!isOpen(item) || item.archived) {
+    return item.work?.root_cause || item.work?.questions?.length ? <Section k="item.worked" title="Worked out"><WorkedOut ctx={ctx} item={item} /></Section> : null;
+  }
   const step = (k) => {
     setAt(k);
     if (canWork(ctx, item, null)) issueWork(item.id, 'step', { step: k }).then((r) => onChanged?.(r)).catch(() => {});
   };
   return (
-    <section className="stepbox">
-      <div className="stepboxhead"><h4 className="recaphead">Work it through</h4><span className="meta">Skip any step but Solve.</span></div>
-      <IssueSteps ctx={ctx} item={item} at={at} onStep={step} page onChanged={onChanged} />
-    </section>
+    <Section k="item.steps" title="Work it through" actions={<span className="meta">Skip any step but Solve.</span>}>
+      <div className="stepbox">
+        <IssueSteps ctx={ctx} item={item} at={at} onStep={step} page onChanged={onChanged} />
+      </div>
+    </Section>
   );
 }
 

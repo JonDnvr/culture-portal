@@ -1,3 +1,4 @@
+import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
@@ -180,11 +181,8 @@ export function SessionCapture({ ctx, it, onChanged }) {
     setBusy(false);
   }
   return (
-    <div className="sessioncapture">
-      <div className="sectionhead">
-        <h2 className="small">Capture{drafts.length ? ` (${drafts.length} to review)` : ''}</h2>
-        <span className="note">{!open && <button type="button" className="capadd" onClick={() => setOpen(true)} disabled={off}>+ Transcript</button>}</span>
-      </div>
+    <Section k="session.capture" className="sessioncapture" title={`Capture${drafts.length ? ` (${drafts.length} to review)` : ''}`}
+      actions={!open && <button type="button" className="capadd" onClick={() => setOpen(true)} disabled={off}>+ Transcript</button>}>
       {off && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a meeting summary; everyone invited is told.</p>}
       {open && (
         <div className="capadd">
@@ -201,6 +199,6 @@ export function SessionCapture({ ctx, it, onChanged }) {
         </div>
       )}
       {drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={it.id} rhythm={rhythm} onDone={() => { load(); onChanged?.(); }} />)}
-    </div>
+    </Section>
   );
 }

@@ -1,3 +1,4 @@
+import Section from '../components/Section.jsx';
 import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
@@ -124,7 +125,8 @@ export default function Behavior({ ctx, id }) {
         <NamesTag type="system" names={held.map((g) => g.system.name)} noun="Systems" behaviorId={b.id} none={<Tag type="warn">No system</Tag>} />
         {held.length === 1 && <Tag type="warn">Thin support</Tag>}
         <NamesTag type="ritual" names={appliedRituals.map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
-      </>} top={<>
+      </>} guide={
+      <Section k="behavior.guide" title="How to practice it">
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
       <List title="Coaching tips" items={b.coaching_tips} />
       <List title="Teaching points" items={b.teaching_points} />
@@ -134,13 +136,9 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
-      </>} after={<>
+      </Section>} after={<>
 
-      <section>
-        <div className="sectionhead">
-          <h2>Systems</h2>
-          <span className="note">{held.length} {held.length === 1 ? 'system holds' : 'systems hold'} it</span>
-        </div>
+      <Section k="behavior.systems" title={`Systems (${held.length})`}>
         {held.length ? held.map(({ system: s, via }) => (
           <div key={s.id} className="placement sys" {...clickOpen(() => ctx.openRecord('system', s.id))}>
             <div className="ph">
@@ -197,21 +195,14 @@ export default function Behavior({ ctx, id }) {
             </div>
           </div>
         )) : <div className="empty">No older placements.</div>)}
-      </section>
+      </Section>
 
-      <section>
-        <div className="sectionhead">
-          <h2>Rituals</h2>
-          <span className="note">
-            {canEdit ? (
-              <>
-                <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
-                {' '}
-                <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
-              </>
-            ) : `${b.rituals.length} applied`}
-          </span>
-        </div>
+      <Section k="behavior.rituals" title={`Rituals (${appliedRituals.length})`}
+        actions={canEdit && <>
+          <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
+          {' '}
+          <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
+        </>}>
         {appliedRituals.length ? appliedRituals.map((r) => {
           const shared = sharedWith(r.id);
           return (
@@ -241,14 +232,11 @@ export default function Behavior({ ctx, id }) {
             </div>
           );
         }) : <div className="empty">No rituals applied. Rituals are the repeatable practices that make this {term.one} happen without anyone remembering to do it.</div>}
-      </section>
+      </Section>
 
       </>} recent={
-      <section>
-        <div className="sectionhead">
-          <h2>Recent</h2>
-          <span className="note">Last {days} days. Open any line for the full record.</span>
-        </div>
+      <Section k="behavior.recent" title="Recent">
+        <p className="meta">Last {days} days. Open any line for the full record.</p>
         <RecentList
           items={[
             ...recent.stories.map((x) => ({
@@ -270,7 +258,7 @@ export default function Behavior({ ctx, id }) {
             }))
           ]}
           onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
-      </section>
+      </Section>
       } />
 
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} behaviorIds={modal.behaviorIds ?? null} onClose={() => setModal(null)} />}

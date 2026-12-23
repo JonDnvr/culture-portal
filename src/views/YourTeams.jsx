@@ -37,7 +37,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
   const open = teams.filter((t) => !t.private && !onIds.has(t.id));
   const canAdd = (t) => ctx.canLead || t.created_by === userId;
   const unreadList = unreadNotices(ctx);
-  const unreadOn = (tid) => unreadList.filter((n) => n.team_id === tid).length;
+  const unreadOn = (tid) => unreadList.filter((n) => n.team_id === tid).length + (ctx.teamUnread ?? []).filter((n) => n.record_id === tid).length;
   const canManage = (t) => ctx.canEdit || t.created_by === userId;
   const noticeList = [...unreadList, ...(ctx.items ?? []).filter((i) => reading.includes(i.id) && !unreadList.includes(i))]
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -131,7 +131,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
           {current.map((m) => {
             const t = teamOf(m.team_id);
             return (
-              <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'notice' : 'notices'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
+              <Row key={m.id} t={t} sub={`${unreadOn(t.id) ? `${unreadOn(t.id)} new ${unreadOn(t.id) === 1 ? 'post' : 'posts'} · ` : ''}Since ${fmt(m.joined_on)} · ${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`} extra={adder(t)}>
                 <span className="teamacts">
                   {addBtn(t)}
                   {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}><Icon name="pencil" size={14} /> Edit</button>}

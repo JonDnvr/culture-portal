@@ -1,3 +1,4 @@
+import Section from '../components/Section.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
@@ -175,8 +176,8 @@ function TeamsTab({ ctx, only, onShowAll }) {
           onOpenRhythm={(id) => { setRhythmId(id); window.scrollTo(0, 0); }}
           onStartNow={(id) => setModal({ kind: 'start', teamId: id })}
           onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })}
-          sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="sectionhead" style={{ marginTop: 18 }}><h3>Sessions</h3>
-            {(ctx.canLead || (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === ctx.userId && !m.left_on)) && <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'start', teamId })}>+ Session</button></span>}</div>} />} />
+          sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="foldtools">
+            {(ctx.canLead || (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === ctx.userId && !m.left_on)) && <button type="button" className="capadd" onClick={() => setModal({ kind: 'start', teamId })}>+ Session</button>}</div>} />} />
         {modals}
       </>
     );
@@ -189,7 +190,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
   const teams = all.filter((t) => (showArchived || !t.archived) && (!mineOnly || !!mine(t)) && (!words || `${t.name} ${t.purpose ?? ''} ${onIt(t).map((p) => p.display_name).join(' ')}`.toLowerCase().includes(words)))
     .sort((a, b) => (!!mine(b) - !!mine(a)) || a.name.localeCompare(b.name));
   const unreadList = unreadNotices(ctx);
-  const unread = (t) => unreadList.filter((n) => n.team_id === t.id).length;
+  const unread = (t) => unreadList.filter((n) => n.team_id === t.id).length + (ctx.teamUnread ?? []).filter((n) => n.record_id === t.id).length;
   const run = async (fn, msg) => {
     setBusy(true);
     try { const r = await fn(); await ctx.refreshTeams(); toast(typeof msg === 'function' ? msg(r) : msg); }
@@ -222,12 +223,13 @@ function TeamsTab({ ctx, only, onShowAll }) {
                   {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}
                 </span>
                 {t.archived && <Tag type="warn">Archived</Tag>}
-                {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'notice' : 'notices'}</b></span>}
+                {unread(t) > 0 && <span className="meta"><b>{unread(t)} new {unread(t) === 1 ? 'post' : 'posts'}</b></span>}
                 {t.purpose && <p className="meta">{t.purpose}</p>}
                 <div className="people">
                   {people.slice(0, 8).map((p) => <Avatar key={p.user_id} person={p} name={p.display_name} size={24} />)}
                   {people.length > 8 && <span className="meta">+{people.length - 8}</span>}
                 </div>
+                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="team" id={t.id} title={t.name} onOpen={(id, a) => { setTeamId(id); window.scrollTo(0, 0); if (a) sendThread('team', id, a); }} /></div>
                 <div className="tf">
                   <span className="meta">{people.length} {people.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
                   <span className="teamacts">
@@ -303,8 +305,7 @@ const dayWords = (d) => fmtDay(`${d}T12:00:00`);
 function SystemSessions({ ctx, runs }) {
   const recent = useRecent(ctx, runs);
   return (
-    <>
-      <div className="sectionhead" style={{ marginTop: 22 }}><h3>{recent.older ? 'Sessions' : 'Recent sessions'} ({recent.shown.length})</h3>{recent.box && <span className="note">{recent.box}</span>}</div>
+    <Section k="system.sessions" title={`${recent.older ? 'Sessions' : 'Recent sessions'} (${recent.shown.length})`} actions={recent.box}>
       {recent.shown.length ? (
         <div className="rowlist">
           {recent.shown.map((it) => (
@@ -319,7 +320,7 @@ function SystemSessions({ ctx, runs }) {
           ))}
         </div>
       ) : <p className="meta">{runs.length ? `Not run in the last ${recent.days} days.` : 'Not run yet. Run, at the top, starts the first session.'}</p>}
-    </>
+    </Section>
   );
 }
 
@@ -1125,10 +1126,12 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         const carriedBs = [...new Set(slots.flatMap((x) => (x.ritual.applies_to_all ? [] : behaviors.filter((b) => b.rituals.some((r) => r.id === x.ritual.id)))))];
         return (
           <PracticeFrame key={s.id} ctx={ctx} kind="system" id={s.id} head={head}
+            banner={(rec, rel) => <PracticeChanges rec={rec} reload={rel} onMake={(made) => setModal({ kind: 'agenda', s, made })} />}
             desc={s.description ? <p>{s.description}</p> : <p className="quiet">No description yet.{canEditSys(s) ? ' Choose Edit to add one.' : ''}</p>}
             details={<>
               <SideBox title="Details" rows={[
-                ['Owner', personName(ctx, s.created_by) || 'Nobody'],
+                ['Owner', personName(ctx, s.owner_id) || 'Nobody'],
+                s.created_by && ['Added by', personName(ctx, s.created_by)],
                 ['Rituals', slots.length],
                 mins && ['In the session', `${mins} min`],
                 ['Sessions', runs.length]
@@ -1138,10 +1141,9 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 ...carriedBs.slice(0, 8).map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
-            {(rec, rel) => <>
-            <PracticeChanges rec={rec} reload={rel} onMake={(made) => setModal({ kind: 'agenda', s, made })} />
-            <section className="shellpart"><div className="threadboxhead"><h4 className="recaphead">Agenda</h4></div>{body}</section>
-            <section className="shellpart"><SystemSessions ctx={ctx} runs={runs} /></section>
+            {() => <>
+            <Section k="system.agenda" title="Agenda">{body}</Section>
+            <SystemSessions ctx={ctx} runs={runs} />
             </>}
           </PracticeFrame>
         );
@@ -1224,12 +1226,12 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
 
 /** A new system: a name and what it's for. Its agenda is edited after. */
 function SystemForm({ ctx, toast, onClose, onDone }) {
-  const [f, setF] = useState({ name: '', description: '' });
+  const [f, setF] = useState({ name: '', description: '', owner_id: null });
   const [busy, setBusy] = useState(false);
   async function save() {
     if (!f.name.trim()) return toast('Give the system a name.');
     setBusy(true);
-    try { await saveSystem(ctx.org.id, { name: f.name.trim(), description: f.description.trim() || null }); toast('System created. Open it and choose Edit to add its rituals.'); onDone(); }
+    try { await saveSystem(ctx.org.id, { name: f.name.trim(), description: f.description.trim() || null, owner_id: f.owner_id }); toast('System created. Open it and choose Edit to add its rituals.'); onDone(); }
     catch (e) { toast(e.message); setBusy(false); }
   }
   return (
@@ -1239,6 +1241,8 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
       <input id="sys-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Monthly Peer Meeting" />
       <label className="fl" htmlFor="sys-desc">What it's for, optional</label>
       <input id="sys-desc" type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      <label className="fl" htmlFor="sys-owner">Owner, optional</label>
+      <PersonPicker ctx={ctx} id="sys-owner" value={f.owner_id ?? ''} onChange={(v) => setF({ ...f, owner_id: v || null })} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
     </Modal>
   );
 }
@@ -1277,7 +1281,7 @@ function RitualPicker({ ctx, value, onPick }) {
  * how many days before or after belong to a rhythm, not to the system.
  */
 function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
-  const [meta, setMeta] = useState({ name: system.name ?? '', description: system.description ?? '', rules: system.rules ?? '' });
+  const [meta, setMeta] = useState({ name: system.name ?? '', description: system.description ?? '', rules: system.rules ?? '', owner_id: system.owner_id ?? null });
   const [rows, setRows] = useState(() => agendaOf(ctx, system.id).map((x) => ({
     key: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes, minutes: x.min ?? ''
   })));
@@ -1311,8 +1315,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
     const ordered = [...rows].sort((a, b) => PART_ORDER[a.part] - PART_ORDER[b.part]);
     const pos = {};
     try {
-      if (meta.name.trim() !== system.name || (meta.description.trim() || null) !== (system.description ?? null) || meta.rules.trim() !== (system.rules ?? '').trim()) {
-        await saveSystem(ctx.org.id, { id: system.id, name: meta.name.trim(), description: meta.description.trim() || null, rules: meta.rules.trim() || null });
+      if (meta.name.trim() !== system.name || (meta.description.trim() || null) !== (system.description ?? null) || meta.rules.trim() !== (system.rules ?? '').trim() || (meta.owner_id ?? null) !== (system.owner_id ?? null)) {
+        await saveSystem(ctx.org.id, { id: system.id, name: meta.name.trim(), description: meta.description.trim() || null, rules: meta.rules.trim() || null, owner_id: meta.owner_id });
       }
       await setSystemAgenda(system.id, ordered.map((r) => {
         const m = r.minutes === '' || r.minutes == null ? null : Math.max(0, Number(r.minutes) || 0);
@@ -1335,6 +1339,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       <input id="sysed-name" type="text" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} />
       <label className="fl" htmlFor="sysed-desc">What it's for</label>
       <input id="sysed-desc" type="text" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
+      <label className="fl" htmlFor="sysed-owner">Owner</label>
+      <PersonPicker ctx={ctx} id="sysed-owner" value={meta.owner_id ?? ''} onChange={(v) => setMeta({ ...meta, owner_id: v || null })} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
       <label className="fl" htmlFor="sysed-rules">Rules to keep in view, one a line, optional</label>
       <textarea id="sysed-rules" rows={meta.rules ? 4 : 2} value={meta.rules} onChange={(e) => setMeta({ ...meta, rules: e.target.value })} placeholder="They stay beside the agenda while it runs." />
       <label className="fl">The agenda</label>
@@ -1430,7 +1436,8 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
     name: initial?.name ?? '', practice: initial?.practice ?? '',
     filter: initial?.filter ?? 'discussion', minutes: initial?.minutes ?? '',
     practice_shows: initial?.practice_shows ?? 'collapsed', settings: initial?.settings ?? {},
-    custom_filter_id: initial?.custom_filter_id ?? null
+    custom_filter_id: initial?.custom_filter_id ?? null,
+    owner_id: initial?.owner_id ?? null, owner: initial?.owner ?? ''
   });
   const [filterEdit, setFilterEdit] = useState(null);   // a custom filter being made or edited
   const custom = (ctx?.ritualFilters ?? []).filter((x) => !x.archived || x.id === f.custom_filter_id);
@@ -1451,7 +1458,8 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       await onSave({
         name: f.name.trim(), practice: f.practice.trim() || null, filter: f.filter,
         minutes: f.minutes === '' || f.minutes == null ? null : Math.max(0, Number(f.minutes) || 0),
-        practice_shows: f.practice_shows, settings: f.settings, custom_filter_id: f.custom_filter_id ?? null
+        practice_shows: f.practice_shows, settings: f.settings, custom_filter_id: f.custom_filter_id ?? null,
+        ...(ctx ? { owner_id: f.owner_id || null, owner: f.owner.trim() || null } : {})
       }, behaviors ? ids : null, null);
     }
     catch (e) { toast(e.message); } finally { setBusy(false); }
@@ -1468,6 +1476,18 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       {note && <p className="quiet">{note}</p>}
       <label className="fl" htmlFor="rit-name">Name</label>
       <input id="rit-name" type="text" value={f.name} onChange={(e) => set('name', e.target.value)} />
+      {ctx && (
+        <div className="tworow">
+          <div>
+            <label className="fl" htmlFor="rit-owner">Owner</label>
+            <PersonPicker ctx={ctx} id="rit-owner" value={f.owner_id ?? ''} onChange={(v) => set('owner_id', v || null)} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
+          </div>
+          <div>
+            <label className="fl" htmlFor="rit-role">Role that looks after it, optional</label>
+            <input id="rit-role" type="text" value={f.owner} onChange={(e) => set('owner', e.target.value)} placeholder="Chair" />
+          </div>
+        </div>
+      )}
       <label className="fl">The practice</label>
       <RichTextArea value={f.practice} onChange={(v) => set('practice', v)} rows={7}
         placeholder="What it is and how to run it, in the words people will actually use" />

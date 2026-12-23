@@ -1508,8 +1508,7 @@ body.in-session .milespanel{top:0;z-index:53}
 .itemtitle{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:26px;font-weight:500;margin:14px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .itemtitle .itempills{font-size:12px}
 .tnrow{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.railjump .navicon{margin:0;flex:0 0 auto}
-.rail .railjump{padding:8px 7px;gap:5px}
+.rail .railsearch{padding:8px 9px;gap:6px}
 .yourteams .t .tag{display:inline-block;white-space:nowrap}
 .itemtitle .pencil{margin-left:-4px}
 .rsvpbox{align-items:center}
@@ -1817,9 +1816,9 @@ tr:hover .rowquick,tr:focus-within .rowquick{display:inline-flex}
 .jumplist li[aria-selected="true"] button{background:var(--paper)}
 .jumplist .kindword{min-width:84px;font-family:"Archivo";font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .jumpfoot{margin:8px 4px 0}
-.railjump{display:flex;align-items:center;gap:6px;white-space:nowrap;width:calc(100% - 16px);margin:14px 8px 0;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--muted);font-family:"Archivo";font-size:13px;cursor:pointer}
-.railjump:hover{color:var(--ink);background:var(--paper)}
-.railjump kbd{margin-left:auto;font-size:10px;white-space:nowrap;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.railsearch{display:flex;align-items:center;gap:8px;white-space:nowrap;width:100%;margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:var(--muted);font-family:"Archivo";font-size:13px;cursor:pointer;text-align:left}
+.railsearch:hover{border-color:var(--accent);color:var(--ink)}
+.railsearch .navicon{margin:0;flex:0 0 auto}
 nav.crumbs{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px;font-family:"Archivo";font-size:12.5px;color:var(--muted);margin:0;padding:0;overflow:visible}
 nav.crumbs .itemmarker{font-size:11.5px}
 .crumbs button{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
@@ -1830,7 +1829,7 @@ nav.crumbs .itemmarker{font-size:11.5px}
   .itempage .threadactbar,.recordshell .threadactbar{position:sticky;bottom:0;z-index:5;background:var(--card);margin:0 -16px;padding:6px 10px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.12);flex-wrap:nowrap;overflow-x:auto}
   .threadactbar .threadact{white-space:nowrap}
   .threadside{order:2}
-  .railjump{display:none}
+  .railsearch{display:none}
   .crumbs{font-size:12px}
 }
 .undotoast button{margin-left:10px;background:none;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;font-weight:600;padding:1px 8px;cursor:pointer}
@@ -1878,7 +1877,7 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .railtoggle:hover{opacity:1;background:rgba(255,255,255,.08)}
 @media (min-width:541px){
   .rail.min{width:64px;flex-basis:64px;padding:16px 8px}
-  .rail.min .navtext,.rail.min .railjump,.rail.min .railtoggletext{display:none}
+  .rail.min .navtext,.rail.min .railsearchtext,.rail.min .railtoggletext{display:none}
   .rail.min .navitem{justify-content:center;padding:10px 0}
   .rail.min .navitem .navicon{margin:0}
   .rail.min .railtoggle{justify-content:center;margin:10px 0 0;width:100%}
@@ -2124,3 +2123,27 @@ td .rowlink + .pickit{margin-left:8px}
 .tclow li{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:6px 0;border-top:1px solid var(--line)}
 .tclow li:first-child{border-top:0}
 .tclow span{flex:1 1 180px}
+
+/* R11.8 polish: sections that open and close */
+.fold{margin-top:22px;min-width:0}
+.foldhead{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:5px;margin-bottom:10px}
+.foldhead h3,.foldhead h4,.teampage .foldhead h3{font-size:18px;margin:0;min-width:0}
+.foldhead h4{font-size:15px}
+.foldhead .note{margin-left:auto;font-family:"Archivo";font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.foldhead .note .caprow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.foldbtn{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.foldmark{font-size:12px;color:var(--accent);display:inline-block;transition:transform .15s}
+.foldbtn[aria-expanded="true"] .foldmark{transform:rotate(90deg)}
+.fold .fold{margin-top:14px}
+.fold .stepbox{margin-top:0}
+.foldtools{display:flex;justify-content:flex-end;margin-bottom:8px}
+.rail .railsearch{flex:0 0 auto}
+.rail.min .railsearch{justify-content:center;padding:8px 0}
+
+/* A page with a record on it uses the width the others do, whichever tab it opened from. */
+.view:has(> * .record.recordshell),.view:has(> .record.recordshell){max-width:1240px}
+.view .record.recordshell{max-width:none}
+
+/* Back: filled with the organization's colour, so it reads as a button in light and dark. */
+.backlink,.crumbs button.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:6px 15px 6px 11px;font-family:"Archivo";font-size:13px;font-weight:600;color:var(--on-accent,#fff);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.backlink:hover,.crumbs button.backlink:hover{background:var(--accent);color:var(--on-accent,#fff);filter:brightness(1.1);text-decoration:none}

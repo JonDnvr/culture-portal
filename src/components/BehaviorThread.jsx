@@ -4,6 +4,7 @@ import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { AskButton } from './DecideAsync.jsx';
 import { RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
+import Section from './Section.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, finishPracticeChange, deleteBehavior, updateBehavior } from '../lib/api.js';
 import { FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { fmtDay } from '../lib/dates.js';
@@ -63,8 +64,7 @@ export function SeenInAction({ ctx, rec }) {
   const shown = all ? list : list.slice(0, 5);
   const open = (c) => (c.kind === 'item' ? window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: c.record_id } })) : ctx.openRecord?.(c.kind, c.record_id));
   return (
-    <section className="shellpart">
-      <h4 className="recaphead">Seen in action <span className="meta">({list.length})</span></h4>
+    <Section k="behavior.seen" title={`Seen in action (${list.length})`}>
       <div className="shellrels">
         {shown.map((c) => (
           <button key={c.id} type="button" className="shellrel" onClick={() => open(c)}>
@@ -75,27 +75,27 @@ export function SeenInAction({ ctx, rec }) {
         ))}
       </div>
       {list.length > 5 && <button type="button" className="xlink" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>}
-    </section>
+    </Section>
   );
 }
 
 /** The thread under a behavior's page: social bar, changes waiting, proposals, seen in action, activity. */
-export function BehaviorThread({ ctx, b, head = null, intro = null, top = null, after = null, recent = null, tags = null }) {
+export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null, after = null, recent = null, tags = null }) {
   const [rec, reload] = useSharedRecord('behavior', b.id);
-  if (!rec) return <>{head?.(null)}{intro}{top}{recent}{after}</>;
+  if (!rec) return <>{head?.(null)}{intro}{guide}{recent}{after}</>;
   return (
     <>
     {head?.(<AskButton ctx={ctx} rec={rec} reload={reload} />)}
     <div className="recordshell">
       {intro}
+      {guide}
+      <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
       <Proposals ctx={ctx} rec={rec} reload={reload} />
       <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} canLead={ctx.canLead} />
       <div className="threadcols">
         <div className="threadmain">
-          <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
-          {top}
-          <SeenInAction ctx={ctx} rec={rec} />
           <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />
+          <SeenInAction ctx={ctx} rec={rec} />
           {recent}
           {after}
         </div>

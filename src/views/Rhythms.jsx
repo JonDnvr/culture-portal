@@ -1,3 +1,4 @@
+import Section from '../components/Section.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessionPerson, setRsvp, sendRhythmEmail, listRhythmSends, listAsyncEmails,
@@ -255,6 +256,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const details = (
     <>
       <SideBox title="Details" rows={[
+        ['Owner', personName(ctx, r.owner_id) || 'Nobody'],
         ['Facilitator', personName(ctx, r.facilitator_id) || 'Nobody'],
         ['For', forWords(ctx, r)],
         ['Repeats', scheduleWords(r)],
@@ -282,13 +284,13 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   return (
     <>
       <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}
+        banner={(rec, rel) => <PracticeChanges rec={rec} reload={rel} onMake={(made) => setEditing({ made })} />}
         after={canRun ? <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />
           : isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id)) && r.people.some((p) => p.user_id === ctx.userId) && <MyCapture ctx={ctx} r={r} toast={toast} />}>
 
-      {(rec, rel) => <>
-      <PracticeChanges rec={rec} reload={rel} onMake={(made) => setEditing({ made })} />
+      {() => <>
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
-      <div className="sectionhead rhsec"><h3>Next session</h3></div>
+      <Section k="rhythm.next" title="Next session">
       <div className="nextsession">
         <div className="nextrow">
           <div>
@@ -343,14 +345,14 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           );
         })}
       </div>
+      </Section>
 
       {next && !r.paused_at && <RhythmCheckins ctx={ctx} r={r} onDate={next} agenda={agenda} />}
 
-      <div className="sectionhead rhsec">
-        <h3>Items raised ({raised.filter(isOpen).length} open)</h3>
-        {/* New items tie to the last session, so they come up at the next one. */}
-        {ctx.canLead || r.people.some((p) => p.user_id === ctx.userId) ? (
-          <span className="note caprow">
+      {/* New items tie to the last session, so they come up at the next one. */}
+      <Section k="rhythm.items" title={`Items raised (${raised.filter(isOpen).length} open)`}
+        actions={ctx.canLead || r.people.some((p) => p.user_id === ctx.userId) ? (
+          <span className="caprow">
             {['issue', 'decision', 'commitment'].map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: {
                 kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
@@ -358,11 +360,11 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
               } })}>+ {labels[k].one}</button>
             ))}
           </span>
-        ) : null}
-      </div>
+        ) : null}>
       <ItemList ctx={ctx} items={raised} labels={labels} onOpen={setOpenItem} miles empty="Nothing raised in its sessions yet. Add one above, or raise it while a session runs, and it comes up at the next one." />
+      </Section>
 
-      <div className="sectionhead rhsec"><h3>Past Sessions ({pastShown.shown.length})</h3>{pastShown.box && <span className="note">{pastShown.box}</span>}</div>
+      <Section k="rhythm.past" title={`Past sessions (${pastShown.shown.length})`} actions={pastShown.box}>
       {(pastShown.shown.length ? (
         <div className="rowlist">
           {pastShown.shown.map((it) => (
@@ -376,9 +378,11 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           ))}
         </div>
       ) : <div className="empty">{sessions.length ? `None in the last ${pastShown.days} days.` : 'No sessions run yet. Run, at the top, starts the first.'}</div>)}
+      </Section>
 
-      <div className="sectionhead rhsec"><h3>Attendance</h3></div>
+      <Section k="rhythm.attendance" title="Attendance">
       <AttendanceGrid key={gridKey} ctx={ctx} r={r} sessions={sessions} canRun={canRun} toast={toast} />
+      </Section>
       </>}
       </PracticeFrame>
 
@@ -407,8 +411,7 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
   const byRitual = [...new Set(rows.map((x) => x.ritual_id))];
   const nameOf = (id) => agenda.find((x) => x.ritual.id === id)?.ritual.name ?? (ctx.allRituals ?? ctx.rituals).find((x) => x.id === id)?.name ?? 'A ritual';
   return (
-    <>
-      <div className="sectionhead rhsec"><h3>Before {fmtDate(onDate)} ({rows.length})</h3><span className="note">Sent ahead of the session</span></div>
+    <Section k="rhythm.before" title={`Before ${fmtDate(onDate)} (${rows.length})`} actions={<span className="meta">Sent ahead of the session</span>}>
       {byRitual.map((rid) => (
         <div key={rid} className="checkins">
           <div className="fl">{nameOf(rid)}</div>
@@ -420,7 +423,7 @@ function RhythmCheckins({ ctx, r, onDate, agenda }) {
           ))}
         </div>
       ))}
-    </>
+    </Section>
   );
 }
 
@@ -441,14 +444,13 @@ function MyCapture({ ctx, r, toast }) {
     setBusy(false);
   };
   return (
-    <>
-      <div className="sectionhead rhsec"><h3>Email options</h3></div>
+    <Section k="rhythm.email" title="Email options">
       <div className="byemail"><div className="emailopt">
         <Switch on={(r.capture_ok ?? []).includes(ctx.userId)} set={change} disabled={busy} title="Capture">
           Miles drafts the record from notes, a summary or a transcript, and a person approves it. The raw transcript is deleted after three days. <b>{captureState(ctx, r)}</b>
         </Switch>
       </div></div>
-    </>
+    </Section>
   );
 }
 
@@ -483,8 +485,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   const setCaptureTo = (on) => change(() => setCapture(r.id, on),
     !on ? 'Capture is off.' : pact ? 'Capture is on. It works once both of you say yes.' : 'Capture is on. Everyone invited is told.');
   return (
-    <>
-      <div className="sectionhead rhsec"><h3>Email options{drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}</h3></div>
+    <Section k="rhythm.email" title={`Email options${drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}`}>
       <div className="byemail">
         <div className="emailopt">
           <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
@@ -502,7 +503,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
         </div>
         {drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={d.iteration_id ?? sessions[0]?.id ?? null} rhythm={r} onDone={load} />)}
       </div>
-    </>
+    </Section>
   );
 }
 
@@ -694,6 +695,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
     starts_on: initial?.starts_on ?? todayISO(), starts_at: initial?.starts_at ? String(initial.starts_at).slice(0, 5) : '',
     ends_at: initial?.ends_at ? String(initial.ends_at).slice(0, 5) : '',
     // No longer asked for; an older rhythm keeps what it had.
+    owner_id: initial?.owner_id ?? null,
     facilitator_id: initial?.facilitator_id ?? null, scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? null,
     // A one-to-one starts out seen by its two people.
     visibility: initial?.visibility ?? (isOneToOne(firstSys) ? 'attendees_only' : 'org'),
@@ -896,6 +898,8 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         <div className="tagrow">{everyone.map((p) => <button key={p.user_id} type="button" className="pill" aria-pressed={ids.includes(p.user_id)} onClick={() => toggle(p.user_id)}>{p.display_name}</button>)}</div>
       )}
       {f.audience === 'org' && <p className="meta">Everyone in {ctx.org.name} is invited, such as an all-hands.</p>}
+      <label className="fl" htmlFor="rh-owner">Owner, optional</label>
+      <PersonPicker ctx={ctx} id="rh-owner" value={f.owner_id ?? ''} onChange={(v) => set('owner_id', v || null)} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
 
       <details className="finetune" open={tune} onToggle={(e) => setTune(e.currentTarget.open)}>
         <summary>Fine-tune <span className="meta">· {VIS.find(([v]) => v === f.visibility)?.[1] ?? ''}; ritual leads and email timing from {sys?.name ?? 'the system'}</span></summary>

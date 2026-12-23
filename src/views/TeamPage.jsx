@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
+import Section from '../components/Section.jsx';
+import { Activity, SocialBar } from '../components/Activity.jsx';
+import { RecordSide, useSharedRecord } from '../components/RecordShell.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
-import { Rich, RichTextArea } from '../components/RichText.jsx';
-import { FileEditor } from '../components/records.jsx';
+import { Rich } from '../components/RichText.jsx';
 import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
@@ -12,7 +14,7 @@ import { fmtDay } from '../lib/dates.js';
 import { ItemDialog, ItemList } from '../components/items.jsx';
 import { RhythmList } from './Rhythms.jsx';
 import {
-  addToTeam, removeFromTeam, updateTeam, saveNotice, pinNotice, deleteItem,
+  addToTeam, removeFromTeam, updateTeam, deleteItem, inboxRead,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest,
   listTeamCards, makeTeamCard
 } from '../lib/api.js';
@@ -45,18 +47,15 @@ function RecordCard({ ctx, team, canAsk, toast }) {
   }
   if (!c && !(canAsk && missing)) return null;
   return (
-    <>
-      <div className="sectionhead" style={{ marginTop: 18 }}>
-        <h3>What the record says{c ? ` · ${monthWord(c.month)}` : ''}</h3>
-        <span className="note">
-          {cards.length > 1 && (
-            <select className="field inline mini" aria-label="Month" value={at} onChange={(e) => setAt(Number(e.target.value))}>
-              {cards.map((x, i) => <option key={x.id} value={i}>{monthWord(x.month)}</option>)}
-            </select>
-          )}
-          {canAsk && missing && <button type="button" className="capadd" disabled={busy} onClick={ask}>{busy ? 'Miles is reading…' : `Write ${monthWord(lastMonth())}`}</button>}
-        </span>
-      </div>
+    <Section k="team.record" title={`What the record says${c ? ` · ${monthWord(c.month)}` : ''}`}
+      actions={<>
+        {cards.length > 1 && (
+          <select className="field inline mini" aria-label="Month" value={at} onChange={(e) => setAt(Number(e.target.value))}>
+            {cards.map((x, i) => <option key={x.id} value={i}>{monthWord(x.month)}</option>)}
+          </select>
+        )}
+        {canAsk && missing && <button type="button" className="capadd" disabled={busy} onClick={ask}>{busy ? 'Miles is reading…' : `Write ${monthWord(lastMonth())}`}</button>}
+      </>}>
       {c ? (
         <div className="recordcard">
           <ol>{(c.patterns ?? []).map((p, i) => <li key={i}>{p}</li>)}</ol>
@@ -64,7 +63,7 @@ function RecordCard({ ctx, team, canAsk, toast }) {
           <div className="meta"><img className="milesmark" src="/miles.webp" alt="" /> Written by Miles from {team.name}'s sessions, items and follow-through. About the team, never one person.</div>
         </div>
       ) : <p className="meta">Once a month Miles reads {team.name}'s record (sessions, items raised, follow-through) and writes three patterns and one suggestion.</p>}
-    </>
+    </Section>
   );
 }
 
@@ -85,8 +84,9 @@ export function AddPeople({ ctx, team, onTeam, busy, onAdd, label = 'Add people'
 
 /**
  * A team's own page, with no tabs of its own: who's on it under its name,
- * then notices, open items, its rhythms, its sessions (searched and filtered
- * as on Calendar), then its people and the files shared in its notices.
+ * then its Activity thread (as on any record), open items, its rhythms, its
+ * sessions (searched and filtered as on Calendar) and its people. Notices
+ * posted before the thread stay below, to read.
  */
 export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow, onNewRhythm, sessions = null }) {
   const toast = useToast();
@@ -98,7 +98,13 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const [modal, setModal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [openItem, setOpenItem] = useState(null);   // an item, or { seed } for a new one
-  const [loads, setLoads] = useState(0);        // bumps after a notice is saved, to fetch its files again
+  const [loads, setLoads] = useState(0);        // bumps after a notice is deleted, to fetch files again
+  const [rec, reload] = useSharedRecord(team ? 'team' : null, team?.id ?? null);
+  // Opening the page reads what's new on its thread.
+  const fresh = (ctx.teamUnread ?? []).filter((n) => n.record_id === teamId).map((n) => n.id);
+  useEffect(() => {
+    if (fresh.length) inboxRead(ctx.org.id, fresh).then(() => ctx.teamRead(fresh)).catch(() => {});
+  }, [teamId, fresh.length]);
   const labels = labelsFor(ctx.org);
   const rows = ctx.teamMembers ?? [];
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
@@ -161,7 +167,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const seedFor = (kind) => ({ kind, level: 'team', team_id: team.id, title: '', behavior_ids: [] });
 
   return (
-    <section className="teampage">
+    <section className="teampage record recordshell">
       <ItemHead back={onBack} backLabel="Back to all teams" marker={null}
         title={<>{team.name}{canManage && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label="Edit the team's name and description" onClick={() => setModal({ kind: 'edit' })}><Pencil /></button>}</>}
         pills={<>
@@ -192,79 +198,39 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
         <span className="meta">{current.length} {current.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
       </div>
 
-      <div className="sectionhead">
-        <h3>{labels.notice.many} ({notices.length})</h3>
-        {canPost && <span className="note"><button type="button" className="capadd" onClick={() => setModal({ kind: 'notice' })}>+ {labels.notice.one}</button></span>}
-      </div>
-      {!notices.length && <p className="meta">No {labels.notice.many.toLowerCase()} yet.{canPost ? ` Post a ${labels.notice.one.toLowerCase()} for everyone on the team.` : ''}</p>}
-      {notices.map((n, i) => {
-        const nFiles = files.filter((f) => f.item_id === n.id);
-        const readBy = new Set(reads.filter((r) => r.item_id === n.id).map((r) => r.user_id));
-        const onTeamRead = current.filter((m) => readBy.has(m.user_id)).length;
-        const mineToChange = ctx.canEdit || n.created_by === ctx.userId;
-        return (
-          <article key={n.id} className={n.pinned_at && i === 0 ? 'notice pinned' : 'notice'}>
-            <div className="noticehead">
-              <div>
-                {n.pinned_at && i === 0 && <span className="pinlabel">Pinned</span>}
-                <h4>{n.title}</h4>
-                <div className="meta">{nameOf(n.created_by)} · {fmt(n.created_at)} · read by {onTeamRead} of {current.length}</div>
-              </div>
-              {mineToChange && (
-                <span className="teamacts">
-                  <button className="btn ghost small" onClick={async () => {
-                    try { await pinNotice(n.id, !n.pinned_at); await refreshNotices(); toast(n.pinned_at ? 'Unpinned.' : 'Pinned above the rest.'); } catch (e) { toast(e.message); }
-                  }}>{n.pinned_at ? 'Unpin' : 'Pin'}</button>
-                  <button className="btn ghost small" onClick={() => setModal({ kind: 'notice', notice: n, files: nFiles })}><Icon name="pencil" size={14} /> Edit</button>
-                  <button className="btn ghost small danger" onClick={async () => {
-                    if (!(await confirmAction({ title: `Delete "${n.title}"?`, body: 'It comes off the team page, with its files. This cannot be undone.' }))) return;
-                    try { await deleteItem(n.id); await refreshNotices(); toast('Deleted.'); } catch (e) { toast(e.message); }
-                  }}>Delete</button>
-                </span>
-              )}
-            </div>
-            {n.body && <Rich text={n.body} />}
-            <Attachments files={nFiles} compact />
-          </article>
-        );
-      })}
+      {rec && <SocialBar rec={rec} reload={reload} />}
+      <div className="threadcols">
+      <div className="threadmain">
+      {rec && <Activity ctx={ctx} rec={rec} reload={reload} />}
 
       <RecordCard ctx={ctx} team={team} canAsk={ctx.canLead || current.some((m) => m.user_id === ctx.userId)} toast={toast} />
 
-      <div className="sectionhead" style={{ marginTop: 18 }}>
-        <h3>Open items ({items.filter((i) => !i.archived && isOpen(i)).length})</h3>
-        {exec && canPost && (
-          <span className="note caprow">
+      <Section k="team.items" title={`Open items (${items.filter((i) => !i.archived && isOpen(i)).length})`}
+        actions={exec && canPost && (
+          <span className="caprow">
             <span className="meta">Add to {team.name}:</span>
             {['issue', 'decision', 'commitment'].map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: seedFor(k) })}>+ {labels[k].one}</button>
             ))}
           </span>
-        )}
-      </div>
+        )}>
       {items.length
         ? <ItemList ctx={ctx} items={items} labels={labels} onOpen={setOpenItem} />
         : <p className="meta">Nothing is on this team yet. A team item is one whose "Who can see it" is this team.</p>}
+      </Section>
 
       {ctx.org.rhythms_enabled && (
-        <>
-          <div className="sectionhead" style={{ marginTop: 18 }}>
-            <h3>Rhythms ({rhythms.filter((r) => !r.archived).length})</h3>
-            <span className="note">{ctx.canLead && onNewRhythm && <button type="button" className="capadd" onClick={() => onNewRhythm(team.id)}>+ Rhythm</button>}</span>
-          </div>
+        <Section k="team.rhythms" title={`Rhythms (${rhythms.filter((r) => !r.archived).length})`}
+          actions={ctx.canLead && onNewRhythm && <button type="button" className="capadd" onClick={() => onNewRhythm(team.id)}>+ Rhythm</button>}>
           <RhythmList ctx={ctx} rhythms={rhythms} teamId={team.id} onOpen={(id) => onOpenRhythm?.(id)}
             empty={`No rhythm for ${team.name} yet. A rhythm whose "Who it's for" is this team shows here and invites whoever is on it.`} />
-        </>
+        </Section>
       )}
 
-      {sessions}
+      {sessions && <Section k="team.sessions" title="Sessions">{sessions}</Section>}
 
-      <div className="two teamcols">
-        <div>
-          <div className="sectionhead" style={{ marginTop: 18 }}>
-            <h3>People ({current.length})</h3>
-            {canAdd && <span className="note"><button type="button" className="capadd" aria-pressed={adding} onClick={() => setAdding(!adding)}>+ People</button></span>}
-          </div>
+      <Section k="team.people" title={`People (${current.length})`}
+        actions={canAdd && <button type="button" className="capadd" aria-pressed={adding} onClick={() => setAdding(!adding)}>+ People</button>}>
           {canAdd && requests.length > 0 && (
             <div className="rowlist" style={{ marginBottom: 8 }}>
               {requests.map((x) => (
@@ -306,21 +272,45 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
             })}
           </div>
           {past.length > 0 && <p className="meta" style={{ marginTop: 8 }}>Before: {past.map((m) => `${nameOf(m.user_id)} (${fmt(m.joined_on)} to ${fmt(m.left_on)})`).join(', ')}</p>}
-        </div>
-        <div>
-          {files.length > 0 && (
-            <>
-              <div className="sectionhead" style={{ marginTop: 18 }}><h3>Files</h3></div>
-              <Attachments files={files} compact />
-            </>
-          )}
-        </div>
+      </Section>
+
+      {files.length > 0 && (
+        <Section k="team.files" title="Files"><Attachments files={files} compact /></Section>
+      )}
+
+      {notices.length > 0 && (
+        <Section k="team.notices" title={`Earlier ${labels.notice.many.toLowerCase()} (${notices.length})`}>
+          {notices.map((n, i) => {
+            const nFiles = files.filter((f) => f.item_id === n.id);
+            const readBy = new Set(reads.filter((r) => r.item_id === n.id).map((r) => r.user_id));
+            const onTeamRead = current.filter((m) => readBy.has(m.user_id)).length;
+            const mineToChange = ctx.canEdit || n.created_by === ctx.userId;
+            return (
+              <article key={n.id} className={n.pinned_at && i === 0 ? 'notice pinned' : 'notice'}>
+                <div className="noticehead">
+                  <div>
+                    {n.pinned_at && i === 0 && <span className="pinlabel">Pinned</span>}
+                    <h4>{n.title}</h4>
+                    <div className="meta">{nameOf(n.created_by)} · {fmt(n.created_at)} · read by {onTeamRead} of {current.length}</div>
+                  </div>
+                  {mineToChange && (
+                    <button className="btn ghost small danger" onClick={async () => {
+                      if (!(await confirmAction({ title: `Delete "${n.title}"?`, body: 'It comes off the team page, with its files. This cannot be undone.' }))) return;
+                      try { await deleteItem(n.id); await refreshNotices(); toast('Deleted.'); } catch (e) { toast(e.message); }
+                    }}>Delete</button>
+                  )}
+                </div>
+                {n.body && <Rich text={n.body} />}
+                <Attachments files={nFiles} compact />
+              </article>
+            );
+          })}
+        </Section>
+      )}
+      </div>
+      {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} />}
       </div>
 
-      {modal?.kind === 'notice' && (
-        <NoticeForm ctx={ctx} team={team} notice={modal.notice} existing={modal.files ?? []} toast={toast}
-          onClose={() => setModal(null)} onDone={async () => { setModal(null); await refreshNotices(); }} />
-      )}
       {modal?.kind === 'edit' && <TeamEdit ctx={ctx} team={team} toast={toast} onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); }} />}
       {modal?.kind === 'archive' && <TeamArchive ctx={ctx} team={team} openCount={items.length} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); await ctx.refreshItems(); onBack(); }} />}
@@ -329,39 +319,6 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
           onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />
       )}
     </section>
-  );
-}
-
-function NoticeForm({ ctx, team, notice, existing, toast, onClose, onDone }) {
-  const labels = labelsFor(ctx.org);
-  const [title, setTitle] = useState(notice?.title ?? '');
-  const [body, setBody] = useState(notice?.body ?? '');
-  const [pinned, setPinned] = useState(!!notice?.pinned_at);
-  const [files, setFiles] = useState([]);
-  const [removeIds, setRemoveIds] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await saveNotice(ctx.org.id, { id: notice?.id ?? null, teamId: team.id, title, body, pinned, addFiles: files, removeFileIds: removeIds });
-      toast(notice ? 'Saved.' : `Posted to ${team.name}. Its people will see it on their name badge.`);
-      await onDone();
-    } catch (e) { toast(e.message); } finally { setBusy(false); }
-  };
-  return (
-    <Modal title={notice ? `Edit ${labels.notice.one.toLowerCase()}` : `${labels.notice.one} to ${team.name}`} onClose={onClose} wide
-      footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn" onClick={save} disabled={busy || !title.trim()}>{busy ? 'Saving…' : notice ? 'Save' : 'Post'}</button>
-      </>}>
-      <label className="fl" htmlFor="nt-title">Title</label>
-      <input id="nt-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Match-day plan for Dec 15" />
-      <label className="fl">What everyone on the team should know</label>
-      <RichTextArea value={body} onChange={setBody} rows={6} />
-      <FileEditor id="nt-files" existing={existing} removeIds={removeIds} setRemoveIds={setRemoveIds} files={files} setFiles={setFiles}
-        label="Files or pictures, optional" />
-      <CheckOption on={pinned} set={setPinned}>Pin it above the other {labels.notice.many.toLowerCase()}</CheckOption>
-    </Modal>
   );
 }
 

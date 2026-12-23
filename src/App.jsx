@@ -18,7 +18,7 @@ import {
   getSession, onAuthChange, signOut, orgInviteInfo,
   listMyOrganizations, listValues, listSystemCategories,
   listBehaviors, listRituals, listCategories,
-  listPeople, listTeams, listTeamMembers, listMyNoticeReads, listAwardTypes, listAwardGrants,
+  listPeople, listTeams, listTeamMembers, listMyNoticeReads, listTeamUnread, listAwardTypes, listAwardGrants,
   listIterations, getActivityHistory, shapeHistory, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
   getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
   ARRIVED_FROM_RESET, onPasswordRecovery
@@ -33,7 +33,7 @@ import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
 import { billingToday, getMyEmailPrefs, setWeekEmails, myCalendar, resetCalendarLinks, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
-import { unreadNotices, newTeamRows, liveForMe } from './lib/teams.js';
+import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
 const YourTeams = lazy(() => import('./views/YourTeams.jsx'));
 const LiveSession = lazy(() => import('./views/LiveSession.jsx'));
@@ -196,6 +196,15 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
 
+/** White or near-black, whichever reads better on a colour. */
+const textOn = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#fff';
+  const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(m[1].slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.06 ? '#fff' : '#111614';
+};
+
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
 const EDITORS = ['admin', 'champion', 'owner'];
 
@@ -341,7 +350,7 @@ function OpenLink({ ctx }) {
     } catch { /* the address bar is cosmetic */ }
     const [kind, id, a, b] = PENDING_OPEN.split(':');
     if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
-    else if (['ritual', 'theme', 'measure', 'system'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
+    else if (['ritual', 'theme', 'measure', 'system', 'team'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
@@ -554,13 +563,13 @@ function App() {
       const rp = listRituals(org.id);
       const lib = Promise.all([bp, sp, rp]).then(([behaviors, systems, rituals]) => ({ behaviors, systems, rituals }));
       lib.catch(() => { /* reported by the load below */ });
-      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads] = await Promise.all([
+      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads, , teamUnread] = await Promise.all([
         listValues(org.id), sp, bp,
         rp, listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
         soft(listItems(org.id), []),
         soft(listIterations(org.id, { ...WITH_DRAFTS, since: historyRef.current.since, behaviors: bp.catch(() => null) }), []),
-        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib)
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib), soft(listTeamUnread(org.id), [])
       ]);
       libraryRef.current = { behaviors: rawBehaviors, systems, rituals: rawRituals };
       const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
@@ -570,7 +579,7 @@ function App() {
           // The later groups start empty on a first load, and keep what they held on a reload.
           counts: keep?.counts ?? {}, awardTypes: keep?.awardTypes ?? [], strategy: keep?.strategy ?? EMPTY_STRATEGY, measures: keep?.measures ?? [],
           ritualFilters: keep?.ritualFilters ?? [], rhythms: keep?.rhythms ?? [],
-          values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, items,
+          values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, teamUnread, items,
           // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
           teams: teams.filter((t) => !t.archived), allTeams: teams,
           // Archived systems and rituals stay in the record; pickers and lists use the active ones.
@@ -769,6 +778,7 @@ function App() {
       if (about?.kind === 'item') { window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: about.id } })); return; }
       if (about) { ctx.openRecord(about.kind, about.id); return; }
       if (kind === 'behavior') { ctx.openBehavior(id); return; }
+      if (kind === 'team') { ctx.openTeam(id); return; }
       if (kind === 'theme' || kind === 'measure') { ctx.openTied({ kind, id, name: null }); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind, id }); setView('record'); window.scrollTo(0, 0);
@@ -832,6 +842,7 @@ function App() {
     },
     // Notices you've just read come off the count on your name badge.
     noticesRead: (ids) => setData((d) => ({ ...d, noticeReads: [...new Set([...(d.noticeReads ?? []), ...ids])] })),
+    teamRead: (ids) => setData((d) => ({ ...d, teamUnread: (d.teamUnread ?? []).filter((n) => !ids.includes(n.id)) })),
     canEdit: EDITORS.includes(role) || isSuper,
     // The 6C category tags, on unless the organization switched them off.
     showCats: org.show_categories !== false,
@@ -859,7 +870,7 @@ function App() {
   const owed = owedCount(data.items, userId);
 
   return (
-    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C' }}>
+    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C', '--on-accent': textOn(org.accent || '#9C7A3C') }}>
       <header className="topbar">
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
           <OrgMark org={org} />
@@ -884,10 +895,12 @@ function App() {
       </header>
       <div className="frame">
         <aside className={railMin ? 'rail min' : 'rail'}>
+          <button type="button" className="railsearch" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Search any page or record (Ctrl K)" aria-label="Search any page or record" aria-keyshortcuts="Control+K Meta+K">
+            <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={16} /></span><span className="railsearchtext">Search</span>
+          </button>
           <nav className="mainnav" aria-label="Sections">
             {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={section === n.id} onGo={ctx.goto} accent={org.accent} />)}
           </nav>
-          <button type="button" className="railjump" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Jump to any page or record"><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={15} /></span> Jump to… <kbd>Ctrl K</kbd></button>
           <button type="button" className="railtoggle" onClick={toggleRail} aria-pressed={railMin} aria-label={railMin ? 'Expand the menu' : 'Collapse the menu'} title={railMin ? 'Expand the menu' : 'Collapse the menu'}>
             <span aria-hidden="true">{railMin ? '»' : '«'}</span><span className="railtoggletext">Collapse</span>
           </button>
@@ -1049,7 +1062,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
   const act = (fn) => () => { setOpen(false); fn(); };
   const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
-  const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length;
+  const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length + unreadTeamPosts(ctx).length;
 
   return (
     <div className="memenu" ref={box}>

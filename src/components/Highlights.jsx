@@ -1,3 +1,4 @@
+import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { listHighlights, addHighlight, deleteHighlight, highlightBecame } from '../lib/api.js';
@@ -25,7 +26,7 @@ export function HighlightList({ ctx, iterationId }) {
   const [rows, setRows] = useState([]);
   useEffect(() => { listHighlights(iterationId).then(setRows).catch(() => setRows([])); }, [iterationId]);
   if (!rows.length) return null;
-  return <><h4 className="recaphead">Highlights</h4><ul className="highlights">{rows.map((h) => <Row key={h.id} ctx={ctx} h={h} />)}</ul></>;
+  return <Section k="session.highlights" title={`Highlights (${rows.length})`}><ul className="highlights">{rows.map((h) => <Row key={h.id} ctx={ctx} h={h} />)}</ul></Section>;
 }
 
 /**

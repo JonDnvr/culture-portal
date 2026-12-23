@@ -37,14 +37,14 @@ const isNew = (id, c) => !!c?.last && (!seenAt(id) || c.last > seenAt(id));
 // The page knows the row size too, so CSS can hide the social parts on compact rows.
 const markRoot = (v) => { if (typeof document !== 'undefined') { document.documentElement.classList.toggle('rv-compact', v !== 'expanded'); document.documentElement.classList.toggle('rv-expanded', v === 'expanded'); } };
 function currentView() {
-  if (view === null) { try { view = localStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } markRoot(view); }
+  if (view === null) { try { view = sessionStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } markRoot(view); }
   return view;
 }
 const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
 
 export function useRowView() {
   const v = useSyncExternalStore(subscribe, currentView, () => 'compact');
-  const set = (x) => { view = x; markRoot(x); try { localStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
+  const set = (x) => { view = x; markRoot(x); try { sessionStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
   return [v, set];
 }
 

@@ -6,6 +6,7 @@ import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate,
 import { RichTextArea, Rich } from './RichText.jsx';
 import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide, TiedBox } from './RecordShell.jsx';
+import Section from './Section.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { StepsOnPage } from './IssueWork.jsx';
@@ -601,10 +602,6 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </div>
         )}
         {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
-        {!editing && f.kind === 'issue' && ctx.org?.execute_enabled && (
-          <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
-            onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />
-        )}
         {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
         {!editing && <div className="threadcols">
@@ -616,11 +613,15 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                 {follow && <div><span className="kindtag k-commitment">Commitment</span> <button type="button" className="xlink" onClick={() => openThat(follow.id)}>{follow.title}</button> <span className="meta">{personName(ctx, follow.owner_id)} · due {fmtDay(follow.due_on)}</span></div>}
               </div>
             )}
+            {shared && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
+            {f.kind === 'issue' && ctx.org?.execute_enabled && (
+              <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
+                onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />
+            )}
             <span id={`tied-${f.id}`} />
             {f.kind === 'rock' && <LinkedItems ctx={ctx} to={{ rock: f.id }} show={['issue', 'commitment']} />}
             {f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
             {f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
-            {shared && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
           </div>
           {shared ? (
             <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
@@ -863,11 +864,9 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
   return (
     <div className="linked">
       {lists.map(({ kind, rows }) => (
-        <div key={kind} className="linkedset">
-          <div className="linkedhead">
-            <span className="fl">{kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} ({rows.length})</span>
-            <button type="button" className="xlink" onClick={() => setOpen({ seed: seedFor(kind) })}>+ {labels[kind].one}</button>
-          </div>
+        <Section key={kind} k={`linked.${kind}`} className="linkedset" level={4}
+          title={`${kind === 'issue' ? `Open ${labels.issue.many.toLowerCase()}` : labels[kind].many} (${rows.length})`}
+          actions={<button type="button" className="xlink" onClick={() => setOpen({ seed: seedFor(kind) })}>+ {labels[kind].one}</button>}>
           {!rows.length
             ? <p className="meta">None yet. + {labels[kind].one} starts one already tied to this.</p>
             : (
@@ -904,7 +903,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
                 </tbody>
               </table>
             )}
-        </div>
+        </Section>
       ))}
       {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
         onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}

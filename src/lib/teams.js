@@ -17,6 +17,12 @@ export const unreadNotices = (ctx) => {
     && i.created_by !== ctx.userId && !read.has(i.id));
 };
 
+/** New posts on your teams' threads. */
+export const unreadTeamPosts = (ctx) => {
+  const mine = new Set(ctx.myTeamIds ?? []);
+  return (ctx.teamUnread ?? []).filter((n) => mine.has(n.record_id));
+};
+
 /** Teams you were just added to and haven't kept or left: the count on your name badge. */
 export const newTeamRows = (ctx) => (ctx.teamMembers ?? [])
   .filter((m) => m.user_id === ctx.userId && !m.left_on && m.added_by && !m.seen_at);

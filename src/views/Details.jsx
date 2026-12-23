@@ -1,3 +1,4 @@
+import Section from '../components/Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
@@ -209,14 +210,22 @@ export function IterationPage({ ctx, id }) {
   return (
     <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={it.system?.name ?? it.ritual?.name ?? 'Session'}
       marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
-      actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}>
+      actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}
+      sections={<>
+        {it.system && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
+        {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
+        {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
+        <SessionItems ctx={ctx} iteration={it} />
+        {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
+        {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
+        {roomLater && it.system && <Section k="session.room" title="Who has responded"><SessionRoom ctx={ctx} it={it} /></Section>}
+        <SessionRatings ctx={ctx} it={it} />
+      </>}>
       <div className="recordpanel">
         {it.system ? (
           <>
             {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.owner} / {it.system.cadence}</p>}
             {it.system.template && <Rich text={it.system.template} />}
-            <SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} />
-            <Practiced ctx={ctx} it={it} />
           </>
         ) : (
           <>
@@ -234,7 +243,6 @@ export function IterationPage({ ctx, id }) {
                 Open the ritual
               </button>
             )}
-            <Practiced ctx={ctx} it={it} />
           </>
         )}
       </div>
@@ -242,17 +250,11 @@ export function IterationPage({ ctx, id }) {
       {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
         <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
       )}
-      {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
-      <SessionItems ctx={ctx} iteration={it} />
-      {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
-      {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
       <h4 className="recaphead">Notes</h4>
       {it.notes
         ? <Rich text={it.notes} className="recordbody" />
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
-      {roomLater && it.system && <SessionRoom ctx={ctx} it={it} />}
-      <SessionRatings ctx={ctx} it={it} />
     </RecordShell>
   );
 }
@@ -267,8 +269,7 @@ function SessionAnswers({ ctx, it }) {
   const rituals = (it.live_blocks ?? []).map((b) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === b.ritual_id)).filter(Boolean);
   const closed = it.status === 'closed';
   return (
-    <>
-      <h4 className="recaphead">Answers</h4>
+    <Section k="session.answers" title="Answers">
       <p className="meta">
         Run on everyone's own time, {closed ? `closed ${when(it.ended_at ?? it.async_until)}` : `open until ${when(it.async_until)}`}.
         {it.async_invited ? ` ${it.async_responded ?? new Set(rows.map((r) => r.user_id)).size} of ${it.async_invited} responded${closed && (it.async_responded ?? 0) * 2 < it.async_invited ? ', fewer than half, so it does not count as held' : ''}.` : ''}
@@ -284,7 +285,7 @@ function SessionAnswers({ ctx, it }) {
         );
       })}
       {!rows.length && <p className="quiet">Nobody answered.</p>}
-    </>
+    </Section>
   );
 }
 
@@ -300,15 +301,14 @@ function SessionRatings({ ctx, it }) {
   if (!r || (!r.shown.length && !r.all.length)) return null;
   const comments = r.all.filter((x) => x.comment);
   return (
-    <>
-      <h4 className="recaphead">Ratings</h4>
+    <Section k="session.ratings" title="Ratings">
       {r.shown.length
         ? <p>Average <b>{(r.shown.reduce((a, x) => a + x.rating, 0) / r.shown.length).toFixed(1)}</b> from {r.shown.length}: {r.shown.map((x) => `${personName(ctx, x.user_id)} ${x.rating}`).join(', ')}.</p>
         : <p className="meta">The numbers show once everyone in the room has rated, or the facilitator shows them.</p>}
       {comments.length > 0 && (
         <ul className="plainlist">{comments.map((x) => <li key={x.user_id}><b>{personName(ctx, x.user_id)}</b> ({x.rating}): {x.comment}</li>)}</ul>
       )}
-    </>
+    </Section>
   );
 }
 
@@ -502,11 +502,8 @@ function SessionItems({ ctx, iteration }) {
     level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
   return (
-    <div className="sessitems">
-      <div className="sectionhead">
-        <h2 className="small">What came out of it</h2>
-        <span className="note"><button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button></span>
-      </div>
+    <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}
+      actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
@@ -524,17 +521,15 @@ function SessionItems({ ctx, iteration }) {
         <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
           onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
       )}
-    </div>
+    </Section>
   );
 }
 /** A ritual's or placement's recorded runs: the recent window, Older for the rest. */
 function RunList({ ctx, runs, title }) {
   const recent = useRecent(ctx, runs);
   return (
-    <section className="shellpart">
-      <div className="threadboxhead">
-        <h4 className="recaphead">{title} <span className="meta">{recent.older ? 'Recorded' : `Last ${recent.days} days`} ({recent.shown.length})</span></h4>{recent.box && <span className="meta threadboxnote">{recent.box}</span>}
-      </div>
+    <Section k="ritual.sessions" title={`${title} (${recent.shown.length})`} actions={recent.box && <span className="meta">{recent.box}</span>}>
+      <p className="meta">{recent.older ? 'Recorded' : `Last ${recent.days} days`}</p>
       {recent.shown.length ? (
         <div className="rowlist">
           {recent.shown.map((r) => (
@@ -554,7 +549,7 @@ function RunList({ ctx, runs, title }) {
           ))}
         </div>
       ) : <div className="empty">{runs.length ? `Not run in the last ${recent.days} days.` : 'Never run. Run, at the top, records the first.'}</div>}
-    </section>
+    </Section>
   );
 }
 
@@ -617,7 +612,9 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const details = (
     <>
       <SideBox title="Details" rows={[
-        ['Owner', personName(ctx, ritual.created_by) || 'Nobody'],
+        ['Owner', personName(ctx, full.owner_id) || (ritual.owner ? null : 'Nobody') || ritual.owner],
+        full.owner_id && ritual.owner && ['Role', ritual.owner],
+        ritual.created_by && ['Added by', personName(ctx, ritual.created_by)],
         ritual.minutes && ['Minutes', ritual.minutes],
         ['Sessions', runs.length],
         ritual.created_at && ['Made', fmtDay(ritual.created_at)]
@@ -631,9 +628,9 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
 
   return (
     <>
-      <PracticeFrame ctx={ctx} kind="ritual" id={ritual.id} head={head} desc={desc} details={details}>
-        {(rec, rel) => <>
-          {rec && <RitualChanges ctx={ctx} rec={rec} reload={rel} onPublished={reload} />}
+      <PracticeFrame ctx={ctx} kind="ritual" id={ritual.id} head={head} desc={desc} details={details}
+        banner={(rec, rel) => <RitualChanges ctx={ctx} rec={rec} reload={rel} onPublished={reload} />}>
+        {() => <>
           <RunList ctx={ctx} runs={runs} title="Sessions" />
         </>}
       </PracticeFrame>
@@ -686,10 +683,9 @@ export function PlacementPage({ ctx, id }) {
       <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>
       <div className="tagrow"><BehaviorTag behavior={b} onClick={() => ctx.openBehavior(b.id)} /></div>
 
-      <div className="block">
-        <h4>The template</h4>
+      <Section k="placement.template" title="The template">
         {p.template ? <pre>{p.template}</pre> : <p className="quiet">No template written yet.{ctx.canEdit ? ' Use Edit to add one.' : ''}</p>}
-      </div>
+      </Section>
 
       <RunList ctx={ctx} runs={runs} title="Sessions" />
 

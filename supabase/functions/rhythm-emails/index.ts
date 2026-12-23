@@ -1153,7 +1153,7 @@ async function captureNotice(r: Row, preview = false) {
   return { sent: mails.length };
 }
 
-const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', system: 'system', rhythm: 'rhythm' };
+const KIND_WORD: Row = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', system: 'system', rhythm: 'rhythm', team: 'team' };
 
 /** A reply address for one record's thread, per person: replies become comments. */
 async function commentToken(org: Row, p: Row, kind: string, id: string) {
@@ -1185,6 +1185,13 @@ async function commentNotice(id: string, preview = false) {
   for (const x of rec.comments) ids.add(x.user_id);
   // Followers who are not in the conversation hear in the daily digest, not one email per comment.
   ids.delete(c.user_id);
+  // A private team's thread goes only to people who can still see the team.
+  if (c.kind === 'team') {
+    for (const u of [...ids]) {
+      const { data: ok } = await admin.rpc('team_visible_to', { p_team: c.record_id, p_user: u });
+      if (ok !== true) ids.delete(u);
+    }
+  }
   const { data: ppl } = ids.size ? await admin.from('memberships').select('user_id, display_name, email, email_opt_out, email_replies, inactive').eq('org_id', org.id).in('user_id', [...ids]) : { data: [] };
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out);
   const who = (await names(org.id, [c.user_id]))[c.user_id] ?? 'Someone';

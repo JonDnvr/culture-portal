@@ -10,6 +10,7 @@ import { Rich } from './RichText.jsx';
 import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
+import Section from './Section.jsx';
 import { Proposals } from './Proposals.jsx';
 import { runWays } from '../lib/socialActions.js';
 import { RoundMenu } from './Round.jsx';
@@ -33,8 +34,8 @@ import { setOnScreen } from '../lib/sessionScope.js';
  * MCP server returns.
  */
 
-export const KIND = { item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure', system: 'System', rhythm: 'Rhythm' };
-const ROLE = { owner: 'Owner', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
+export const KIND = { team: 'Team', item: 'Item', iteration: 'Session', story: 'Story', recognition: 'Recognition', award: 'Award', behavior: 'Behavior', ritual: 'Ritual', theme: 'Theme', measure: 'Measure', system: 'System', rhythm: 'Rhythm' };
+const ROLE = { owner: 'Owner', facilitator: 'Facilitator', added: 'Added by', ran: 'Run by', wrote: 'By', recognized: 'By', gave: 'Given by', asked: 'Asked by', there: 'There', awarded: 'For' };
 
 /** Miles's suggested questions, by kind. */
 const ASKS = {
@@ -77,7 +78,7 @@ export function openLabel(ctx, l) {
 }
 
 /** The page shell around a record. `body` is the kind's own content. */
-export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null }) {
+export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null }) {
   const [rec, reload] = useSharedRecord(kind, id);
   return (
     <article className="record recordshell">
@@ -95,6 +96,7 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
       <div className="threadcols">
         <div className="threadmain">
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+          {sections}
         </div>
         {rec && (
           <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
@@ -123,18 +125,19 @@ function StatusChip({ rec, kind }) {
  * is, Proposals, the social bar, then the kind's own lists and Activity, with
  * Details, Tied to, Miles, Related and Following in the sidebar.
  */
-export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, children = null, after = null }) {
+export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, banner = null, children = null, after = null }) {
   const [rec, reload] = useSharedRecord(kind, id);
   return (
     <article className="record recordshell">
       {typeof head === 'function' ? head(rec, reload) : head}
       {desc && <div className="shellbody recorddesc">{desc}</div>}
       {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
+      {rec && banner?.(rec, reload)}
       {rec && <SocialBar rec={rec} reload={reload} sub={kind} run={runWays(ctx, kind, id)} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
-          {typeof children === 'function' ? children(rec, reload) : children}
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+          {typeof children === 'function' ? children(rec, reload) : children}
           {after}
         </div>
         {rec ? <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} extraRelated={extraRelated} />
@@ -463,9 +466,9 @@ export function TiedPage({ ctx, tie }) {
         {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">
-            {m && <section className="shellpart"><LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} /></section>}
-            <section className="shellpart" id={`tied-${rec?.id ?? tie.id}`}><h4 className="recaphead">Tied to it</h4>{list}</section>
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+            {m && <LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} />}
+            <Section k="tied" title="Tied to it" id={`tied-${rec?.id ?? tie.id}`}>{list}</Section>
           </div>
           {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}
         </div>

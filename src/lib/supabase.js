@@ -324,7 +324,7 @@ export async function createSystemCategory(orgId, name, position = 99) {
 
 /** R9: a system with a description, made by an admin, champion or leader. */
 export async function saveSystem(orgId, sys) {
-  const fields = { name: sys.name, description: sys.description ?? null, ...('rules' in sys ? { rules: sys.rules || null } : {}) };
+  const fields = { name: sys.name, description: sys.description ?? null, ...('rules' in sys ? { rules: sys.rules || null } : {}), ...('owner_id' in sys ? { owner_id: sys.owner_id || null } : {}) };
   const q = sys.id ? supabase.from('system_categories').update(fields).eq('id', sys.id)
     : supabase.from('system_categories').insert({ org_id: orgId, position: 99, ...fields });
   const { data, error } = await q.select().single();
@@ -417,6 +417,7 @@ export async function saveRhythm(orgId, r, people, leads) {
     system_category_id: r.system_category_id, name: r.name, repeats: r.repeats, on_day: r.on_day ?? null, on_week: r.on_week ?? null,
     starts_on: r.starts_on, starts_at: r.starts_at || null, ends_at: r.ends_at || null,
     facilitator_id: r.facilitator_id || null, scribe: r.scribe, scribe_id: r.scribe_id || null,
+    ...(r.owner_id !== undefined ? { owner_id: r.owner_id || null } : {}),
     visibility: r.visibility, audience: r.audience ?? 'people', team_id: r.team_id || null,
     ...(r.calendar_uid !== undefined ? { calendar_uid: r.calendar_uid || null } : {})
   };
@@ -2268,6 +2269,13 @@ export async function publishBehaviorChange(id, discard = false) {
 }
 
 /** Mentions of you, replies to you, and activity on what you follow. */
+/** Unread posts on team threads: what a team's card and your name badge count. */
+export async function listTeamUnread(orgId) {
+  const { data, error } = await supabase.from('notifications').select('id, record_id').eq('org_id', orgId).eq('record_kind', 'team').is('read_at', null);
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function getInbox(orgId) {
   const { data, error } = await supabase.rpc('inbox', { p_org: orgId });
   if (error) throw error;
