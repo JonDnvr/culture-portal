@@ -506,7 +506,9 @@ function SessionItems({ ctx, iteration }) {
       actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
-        : <p className="quiet">{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()} raised in this session go here.</p>}
+        : <p className="quiet">{ctx.org.execute_enabled
+          ? <>{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()}</>
+          : labels.commitment.many} raised in this session go here.</p>}
       {updated.length > 0 && (
         <>
           <div className="scopelabel" style={{ marginTop: 14 }}>Updated in the session ({updated.length})</div>

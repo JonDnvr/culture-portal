@@ -41,7 +41,7 @@ import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
-import { ISSUE_TYPE } from '../lib/itemCore.js';
+import { ISSUE_TYPE, keepsKind } from '../lib/itemCore.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -1511,7 +1511,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
             <React.Fragment key={g}>
               <span className="tg">{g}</span>
               {FILTERS.filter((x) => x.group === g).map((x) => (
-                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org))} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
+                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
               ))}
             </React.Fragment>
           ))}
@@ -1743,7 +1743,6 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, pa
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();
-  const exec = !!ctx.org.execute_enabled;
   const mine = added.filter((x) => x.ritualId === (ritual?.id ?? null));
   const behaviorIds = ritual && !ritual.applies_to_all
     ? ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === ritual.id)).map((b) => b.id)
@@ -1752,7 +1751,7 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, pa
     <div className="capturebar">
       <div className="caprow">
         <span className="meta">Add from this block:</span>
-        {exec && ['issue', 'decision', 'commitment'].map((k) => (
+        {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
           <button key={k} type="button" className="capadd" onClick={() => setOpen({ kind: k })}>+ {labels[k].one}</button>
         ))}
         <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>

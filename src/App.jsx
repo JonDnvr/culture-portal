@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
 import Jump from './components/Jump.jsx';
-import { openThread, roundAbout } from './lib/socialKinds.js';
+import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
 
@@ -40,7 +40,7 @@ const LiveSession = lazy(() => import('./views/LiveSession.jsx'));
 import { subscribeOrgLive } from './lib/api.js';
 import PulseCheck from './views/PulseCheck.jsx';
 import { MilesButton } from './components/MilesButton.jsx';
-import { labelsFor, owedCount } from './lib/itemCore.js';
+import { labelsFor, owedCount, keepsKind } from './lib/itemCore.js';
 import { fmtDayTime } from './lib/dates.js';
 import { InboxButton, InboxPage } from './components/Inbox.jsx';
 import { NextStepHost, thankSeed } from './components/NextStep.jsx';
@@ -361,7 +361,7 @@ function OpenLink({ ctx }) {
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     // From the Monday email: thank someone, or raise a pattern. Each opens its form, filled in; nothing is saved until you post it.
     else if (kind === 'thank' && UUID.test(id ?? '') && UUID.test(a ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: { seed: thankSeed((ctx.items ?? []).find((x) => x.id === id), a) } })), 0);
-    else if (kind === 'raise' && UUID.test(id ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-new-item', { detail: { seed: { kind: 'issue', level: 'org', parent_id: id } } })), 0);
+    else if (kind === 'raise' && keepsKind(ctx.org, 'issue') && UUID.test(id ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-new-item', { detail: { seed: { kind: 'issue', level: 'org', parent_id: id } } })), 0);
     else if (kind === 'item' && id) {
       setTimeout(() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } })), 0);
       // A round's email lands on the item's Proposals.
@@ -716,11 +716,13 @@ function App() {
   const role = org.role;
   const isSuper = !!org.isSuper;
   // Execute is switched on per org. With the switch off, the org keeps its
-  // measures under "Measures" and sees no themes, rocks or items. Miles is always on.
+  // measures under "Measures" and its action items, and sees no themes, rocks,
+  // issues or decisions. Miles is always on.
   const r8 = !!org.execute_enabled;
+  setSocialOrg(org);
   const nav = NAV.filter((n) => n.roles.includes(role))
     .map((n) => (n.id === 'execute' && !r8 ? { ...n, label: 'Measures', short: 'Measures', sub: 'Is it working?' } : n));
-  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'mine' || r8) && (n.id !== 'admin' || org.isSuper));
+  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
   const me = data.people.find((p) => p.user_id === userId) ?? null;
@@ -797,7 +799,9 @@ function App() {
       window.__cpCadence = { tab, behavior, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
-    goto: (v, hint) => {
+    goto: (to, hint) => {
+      // With Execute off there is no action items tab there: they have their own page.
+      const v = !r8 && to === 'execute' && hint?.execute?.tab === 'commitment' ? 'mine' : to;
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
@@ -867,7 +871,7 @@ function App() {
     chooseOrg: () => { setOrg(null); setBehaviorId(null); setDetail(null); setHistory([]); }
   };
 
-  const section = sectionOf(view, detail);
+  const section = sectionOf(view, detail, r8);
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
   const owed = owedCount(data.items, userId);
@@ -1018,8 +1022,9 @@ function LiveNow({ ctx, onJoin }) {
 // The section of the menu a page belongs to, so it stays lit on a record or an item.
 const RECORD_SECTION = { ritual: 'cadence', system: 'cadence', placement: 'cadence', rhythm: 'cadence', iteration: 'cadence', story: 'connection', recognition: 'connection', award: 'wall', value: 'home' };
 const TIED_SECTION = { value: 'clarity', behavior: 'clarity', team: 'cadence' };
-function sectionOf(view, detail) {
-  if (window.__cpItemId) return view === 'mine' ? 'mine' : 'execute';
+function sectionOf(view, detail, execute) {
+  // With Execute off, the only items are action items.
+  if (window.__cpItemId) return view === 'mine' || !execute ? 'mine' : 'execute';
   if (view === 'behavior') return 'clarity';
   if (view !== 'record') return view;
   return detail?.kind === 'tied' ? TIED_SECTION[detail.tie?.kind] ?? 'execute' : RECORD_SECTION[detail?.kind] ?? view;

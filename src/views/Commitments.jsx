@@ -3,7 +3,7 @@ import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { Modal, useToast } from '../components/ui.jsx';
 import { Check } from '../components/listTools.jsx';
 import { ItemRow, ItemDialog, askCancel, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
-import { aAn } from '../lib/itemCore.js';
+import { aAn, keepsKind } from '../lib/itemCore.js';
 import { EMPTY_DATA } from '../lib/versions.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { Cairn, Converge } from '../components/badges.jsx';
@@ -126,14 +126,14 @@ export default function MyCommitments({ ctx }) {
   const C = labels.commitment;
   return (
     <div>
-      <div className="dateline">Yours, across every {labels.rock.one.toLowerCase()} and session</div>
+      <div className="dateline">Yours, across every {keepsKind(ctx.org, 'rock') && `${labels.rock.one.toLowerCase()} and `}session</div>
       <h1 className="pagetitle">Your {C.many.toLowerCase()}</h1>
 
       <div className="tabs">
         <button className="tab" aria-pressed={tab === 'owe'} onClick={() => setTab('owe')}>I owe ({oweCount})</button>
         <button className="tab" aria-pressed={tab === 'waiting'} onClick={() => setTab('waiting')}>Waiting on ({mine.waiting.length})</button>
-        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => setTab('rocks')}>My {labels.rock.many.toLowerCase()} ({mine.rocks.filter(isOpen).length})</button>
-        <button className="tab" aria-pressed={tab === 'issues'} onClick={() => setTab('issues')}>{labels.issue.many} I own ({openIssues})</button>
+        {keepsKind(ctx.org, 'rock') && <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => setTab('rocks')}>My {labels.rock.many.toLowerCase()} ({mine.rocks.filter(isOpen).length})</button>}
+        {keepsKind(ctx.org, 'issue') && <button className="tab" aria-pressed={tab === 'issues'} onClick={() => setTab('issues')}>{labels.issue.many} I own ({openIssues})</button>}
         <button type="button" className="capadd" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ seed: { kind: 'commitment' } })}>+ {C.one}</button>
       </div>
 

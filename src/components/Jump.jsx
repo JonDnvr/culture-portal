@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { labelsFor } from '../lib/itemCore.js';
+import { labelsFor, keepsKind } from '../lib/itemCore.js';
 
 /**
  * Ctrl+K (Cmd+K on a Mac): jump to any page, behavior, item, ritual, rhythm,
@@ -9,7 +9,7 @@ import { labelsFor } from '../lib/itemCore.js';
 const pagesFor = (ctx, labels) => {
   const on = !!ctx.org?.execute_enabled;
   return [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'], ['connection', 'Recognize'],
-    ctx.canLead && ['conviction', 'Survey'], on && ['mine', labels.commitment.many], ['wall', 'Awards'], ['inbox', 'Inbox'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
+    ctx.canLead && ['conviction', 'Survey'], ['mine', labels.commitment.many], ['wall', 'Awards'], ['inbox', 'Inbox'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
 };
 
 export default function Jump({ ctx }) {
@@ -37,10 +37,10 @@ export default function Jump({ ctx }) {
     return [
       ...pagesFor(ctx, labels).map(([v, name]) => ({ kind: 'Page', name, go: () => ctx.goto(v) })),
       ...(ctx.behaviors ?? []).map((b) => ({ kind: term, name: `${String(b.number).padStart(2, '0')} ${b.title}`, go: () => ctx.openBehavior(b.id) })),
-      ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
+      ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived && keepsKind(ctx.org, i.kind)).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
       ...(ctx.rituals ?? []).map((r) => ({ kind: 'Ritual', name: r.name, go: () => ctx.openRecord('ritual', r.id) })),
       ...(ctx.rhythms ?? []).map((r) => ({ kind: 'Rhythm', name: r.name, go: () => ctx.openRecord('rhythm', r.id) })),
-      ...(ctx.strategy?.themes ?? []).filter((t) => t.active !== false).map((t) => ({ kind: labels.theme?.one ?? 'Theme', name: t.title, go: () => ctx.openTied({ kind: 'theme', id: t.id, name: t.title }) })),
+      ...(ctx.strategy?.themes ?? []).filter((t) => t.active !== false && keepsKind(ctx.org, 'theme')).map((t) => ({ kind: labels.theme?.one ?? 'Theme', name: t.title, go: () => ctx.openTied({ kind: 'theme', id: t.id, name: t.title }) })),
       ...(ctx.measures ?? []).filter((m) => m.active !== false).map((m) => ({ kind: labels.measure?.one ?? 'Measure', name: m.name, go: () => ctx.openTied({ kind: 'measure', id: m.id, name: m.name }) }))
     ].filter((x) => x.name);
   }, [open, ctx.behaviors, ctx.items, ctx.rituals, ctx.rhythms, ctx.strategy, ctx.measures]);
@@ -51,8 +51,8 @@ export default function Jump({ ctx }) {
   const go = (x) => { setOpen(false); x?.go(); };
   return (
     <div className="scrim jumpscrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-      <div className="jump" role="dialog" aria-label="Jump to">
-        <input ref={input} className="field" value={q} placeholder="Jump to a page, behavior, issue, ritual…" aria-label="Jump to"
+      <div className="jump" role="dialog" aria-label="Search any term, or jump to a page">
+        <input ref={input} className="field" value={q} placeholder="Search any term, or jump to a page below." aria-label="Search any term, or jump to a page below."
           onChange={(e) => { setQ(e.target.value); setAt(0); }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setAt((n) => Math.min(n + 1, hits.length - 1)); }

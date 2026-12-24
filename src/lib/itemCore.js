@@ -13,6 +13,9 @@ export const DEFAULT_LABELS = {
 };
 export const KIND_ORDER = ['rock', 'issue', 'decision', 'commitment'];
 
+/** Does the org keep this kind? With Execute off, only action items and measures. */
+export const keepsKind = (org, kind) => !!org?.execute_enabled || kind === 'commitment' || kind === 'measure';
+
 export function labelsFor(org) {
   const custom = org?.item_labels ?? {};
   const out = {};

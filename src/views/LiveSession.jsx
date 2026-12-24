@@ -844,7 +844,7 @@ export function milesAsk(ctx, ritual, name) {
     commitments: `Help me update my open ${w('commitment')}: which are done, and new due dates for any that moved. Here's where they stand: `,
     issues: `Help me update the ${w('issue')} I own, and raise any new ones. Here's what changed: `,
     measures: "Help me enter this week's numbers for the measures I own: ",
-    status_request: `Help me update my ${w('rock')}, measures and ${w('commitment')} before it closes. Here's where things stand: `,
+    status_request: `Help me update my ${ctx.org.execute_enabled ? `${w('rock')}, ` : ''}measures and ${w('commitment')} before it closes. Here's where things stand: `,
     headlines: 'Help me add my headlines: '
   }[key] ?? '');
 }
