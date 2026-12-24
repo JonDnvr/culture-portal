@@ -913,7 +913,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         <div className="tagrow">{VIS.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.visibility === v} onClick={() => set('visibility', v)}>{t}</button>)}</div>
         <label className="fl">Capture</label>
         <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
-        <p className="meta">Miles drafts who was there, decisions, issues, action items and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
+        <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
         {agenda.length > 0 && (
           <>
             <label className="fl">Rituals: who leads, and when before and after go out</label>

@@ -22,6 +22,7 @@ import PostalMime from 'npm:postal-mime@2';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
+import { keptItems, droppedItems } from '../_shared/capture.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -356,6 +357,7 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
     'Measures: a number for this week goes in "measures" with the ref from MY MEASURES and the number only (no units or commas).',
     w.rsvp ? `RSVP: if they say whether they are coming to ${w.name} on ${w.date}, set "rsvp" to "accepted" (coming) or "declined" (can't make it).` : 'There is no RSVP here: leave "rsvp" null.',
     `New items: the title is their own words with only the request removed: "add one that says this was added by email" gives "This was added by email"; "add an issue that I need to have X" gives "I need to have X". Keep their wording otherwise; never shorten or rephrase it. If no date is given, due_on is one week from today (${plusDays(t, 7)}). priority H, M or L only if they said; issues default to M.`,
+    ...(org.execute_enabled ? [] : [`New items can only be action items (kind commitment). If they ask to add ${labelOf(org, 'issue').toLowerCase()} or ${labelOf(org, 'rock').toLowerCase()} items, add nothing for that and say so in not_done.`]),
     'Anything you were asked but cannot do (not in MY ITEMS or MY MEASURES, a kind of change not listed, unclear), put in not_done with a short why.',
     `Today is ${t}.`,
     'Reply with JSON only, no prose, in this shape:',
@@ -380,7 +382,7 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
       updates: (Array.isArray(j.updates) ? j.updates : []).filter((u: Row) => typeof u.ref === 'string').map((u: Row) => ({
         n: Number(u.n) || undefined, ref: u.ref, state: str(u.state, 20), due_on: day(u.due_on), priority: pri(u.priority), title: str(u.title, 300), code: code(u.code)
       })),
-      new_items: (Array.isArray(j.new_items) ? j.new_items : []).filter((x: Row) => ['commitment', 'issue', 'rock'].includes(x.kind) && str(x.title)).map((x: Row) => ({
+      new_items: keptItems(j.new_items, ['commitment', 'issue', 'rock'], org.execute_enabled).filter((x: Row) => str(x.title)).map((x: Row) => ({
         n: Number(x.n) || undefined, kind: x.kind, title: str(x.title, 300)!, due_on: day(x.due_on), priority: pri(x.priority), details: str(x.details, 4000)
       })),
       measures: (Array.isArray(j.measures) ? j.measures : []).filter((x: Row) => typeof x.ref === 'string' && Number.isFinite(Number(x.value)) && x.value !== null && x.value !== '')
@@ -395,7 +397,10 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
       rating: w.kind === 'async' && Number.isInteger(j.rating) && j.rating >= 1 && j.rating <= 10 ? j.rating : null,
       comment: w.kind === 'async' ? str(j.comment, 2000) ?? null : null,
       done: w.kind === 'async' && j.done === true,
-      not_done: (Array.isArray(j.not_done) ? j.not_done : []).filter((x: Row) => str(x.what)).map((x: Row) => ({ n: Number(x.n) || undefined, what: str(x.what, 300)!, why: str(x.why, 300) ?? '' })),
+      not_done: [
+        ...(Array.isArray(j.not_done) ? j.not_done : []).filter((x: Row) => str(x.what)).map((x: Row) => ({ n: Number(x.n) || undefined, what: str(x.what, 300)!, why: str(x.why, 300) ?? '' })),
+        ...droppedItems(j.new_items, ['commitment', 'issue', 'rock'], org.execute_enabled).filter((x: Row) => str(x.title)).map((x: Row) => ({ n: Number(x.n) || undefined, what: `Add ${labelOf(org, x.kind).toLowerCase()} “${str(x.title, 200)}”`, why: `${org.name} keeps ${labelOf(org, 'commitment', true).toLowerCase()} only` }))
+      ],
       how: 'miles'
     };
   } catch (e) {
@@ -744,7 +749,9 @@ async function draftFrom(org: Row, text: string, o: { r?: Row | null; it?: Row |
     'Draft the record for a person to approve. Use only what was said; never invent a person, item, owner, date or praise.',
     'Each line carries "quote": the shortest words from the text that show it (under 25 words, verbatim), and "at": its time like 00:12:04 when the text has times, else null.',
     'attendance: each person from PEOPLE who spoke or was named as present (by speaker labels; match first names to PEOPLE where clear).',
-    `items: decisions, action items (kind commitment: someone will do something) and issues raised. title in the text's own words; owner_name exactly as in PEOPLE only when said; due_on YYYY-MM-DD only when a date was said (today is ${day}); priority H, M or L for an issue only when said.`,
+    org.execute_enabled
+      ? `items: decisions, action items (kind commitment: someone will do something) and issues raised. title in the text's own words; owner_name exactly as in PEOPLE only when said; due_on YYYY-MM-DD only when a date was said (today is ${day}); priority H, M or L for an issue only when said.`
+      : `items: action items only (kind commitment: someone will do something). title in the text's own words; owner_name exactly as in PEOPLE only when said; due_on YYYY-MM-DD only when a date was said (today is ${day}). A decision made or a problem raised is an item only when the text states a concrete next step for it, and the item is that step; never invent one. Name decisions and problems with no next step in the summary and recap instead.`,
     'rituals: which AGENDA rituals actually happened, by number.',
     'recognitions: moments worth recognizing someone for, as suggestions only: to_name (as in PEOPLE), by_name (who noticed it, as in PEOPLE, or null), and one plain sentence of what they did. Only clear moments; usually none or one.',
     'summary: two or three sentences. recap: the session in the order of the AGENDA, a short paragraph per ritual that ran, each starting with the ritual name and a colon.',
@@ -774,7 +781,7 @@ async function draftFrom(org: Row, text: string, o: { r?: Row | null; it?: Row |
     recap: typeof j.recap === 'string' ? j.recap.slice(0, 8000) : null,
     attendance: list(j.attendance).map((x) => ({ p: find(x.name), x })).filter(({ p }) => p && !seen.has(p.user_id) && seen.add(p.user_id))
       .map(({ p, x }) => ({ user_id: p.user_id, name: p.display_name, ...q(x), keep: true })),
-    proposals: list(j.items).filter((x) => ['decision', 'commitment', 'issue'].includes(x.kind) && typeof x.title === 'string' && x.title.trim()).slice(0, 40).map((x) => ({
+    proposals: keptItems(j.items, ['decision', 'commitment', 'issue'], org.execute_enabled).filter((x) => typeof x.title === 'string' && x.title.trim()).slice(0, 40).map((x) => ({
       kind: x.kind, title: x.title.trim().slice(0, 300), owner_id: find(x.owner_name)?.user_id ?? null,
       due_on: /^\d{4}-\d{2}-\d{2}$/.test(x.due_on ?? '') ? x.due_on : null,
       priority: x.kind === 'issue' ? PRI[String(x.priority ?? '').toUpperCase()] ?? 2 : null, details: null, ...q(x), keep: true
@@ -820,7 +827,7 @@ async function transcriptForSession(req: Request, body: Row) {
   const text = String(body.text ?? '').trim();
   if (text.length < 40) return json({ error: 'That is too short to be a transcript.' }, 400);
   const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id').eq('id', id).single();
-  const { data: org } = await admin.from('organizations').select('id, name').eq('id', it.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, item_labels, execute_enabled').eq('id', it.org_id).single();
   const r = it.rhythm_id ? (await admin.from('rhythms').select('id, name, system_category_id, capture, capture_ok, team_id').eq('id', it.rhythm_id).maybeSingle()).data : null;
   if (r && !(await captureOn(r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
   const kind = body.kind === 'summary' ? 'a meeting summary' : 'a transcript';
@@ -846,7 +853,7 @@ async function transcriptForSession(req: Request, body: Row) {
  */
 async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: string | null, preview: boolean, log: (row: Row) => Promise<Row>) {
   const { data: r } = await admin.from('rhythms').select('*').eq('id', tok.rhythm_id).maybeSingle();
-  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels').eq('id', tok.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, execute_enabled').eq('id', tok.org_id).single();
   const raw = written(mail);
   const inbound = (reason: string | null, status: string, extra: Row = {}) => log({ org_id: tok.org_id, user_id: extra.user_id ?? null, body: raw.slice(0, 20000), status, reason, ...extra });
   if (!r || r.archived || !org || org.email_replies_enabled === false) { await inbound('the rhythm or replies are off', 'rejected'); return { status: 'rejected' }; }
@@ -920,7 +927,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   if (!tok) { await log({ status: 'rejected', reason: 'no such reply address' }); return { status: 'rejected' }; }
   if (tok.kind === 'notes') return receiveNotes(mail, tok, fromAddr, checks, preview, log);
 
-  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, weekly_behavior_id').eq('id', tok.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, weekly_behavior_id, execute_enabled').eq('id', tok.org_id).single();
   const { data: who } = await admin.from('memberships').select('display_name, email, email_replies, inactive').eq('org_id', tok.org_id).eq('user_id', tok.user_id).maybeSingle();
   const body = unsigned(written(mail), who?.display_name ?? null);
   const inbound = (reason: string | null, status: string, extra: Row = {}) => log({ org_id: tok.org_id, user_id: tok.user_id, body: body.slice(0, 20000), status, reason, ...extra });
