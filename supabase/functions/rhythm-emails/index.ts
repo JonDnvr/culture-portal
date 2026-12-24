@@ -21,6 +21,7 @@ import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
 import { renderRich } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
+import { canCapture } from '../_shared/capture.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -1135,6 +1136,7 @@ async function readRhythm(org: Row, text: string) {
  */
 async function captureNotice(r: Row, preview = false) {
   const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
+  if (!canCapture(org)) return preview ? { mails: [] } : { sent: 0 };
   let ids: string[] | null = null;
   if (r.audience !== 'org') {
     const { data: ppl } = await admin.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);

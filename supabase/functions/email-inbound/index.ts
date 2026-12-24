@@ -22,7 +22,7 @@ import PostalMime from 'npm:postal-mime@2';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
-import { keptItems, droppedItems } from '../_shared/capture.js';
+import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -827,8 +827,9 @@ async function transcriptForSession(req: Request, body: Row) {
   const text = String(body.text ?? '').trim();
   if (text.length < 40) return json({ error: 'That is too short to be a transcript.' }, 400);
   const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id').eq('id', id).single();
-  const { data: org } = await admin.from('organizations').select('id, name, item_labels, execute_enabled').eq('id', it.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, item_labels, execute_enabled, rhythms_enabled').eq('id', it.org_id).single();
   const r = it.rhythm_id ? (await admin.from('rhythms').select('id, name, system_category_id, capture, capture_ok, team_id').eq('id', it.rhythm_id).maybeSingle()).data : null;
+  if (!canCapture(org)) return json({ error: `Capture is part of Practice, and Practice is off for ${org.name}.` }, 403);
   if (r && !(await captureOn(r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
   const kind = body.kind === 'summary' ? 'a meeting summary' : 'a transcript';
   const d = await draftFrom(org, text, { r, it, userId: user.id, kind });
@@ -853,7 +854,7 @@ async function transcriptForSession(req: Request, body: Row) {
  */
 async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: string | null, preview: boolean, log: (row: Row) => Promise<Row>) {
   const { data: r } = await admin.from('rhythms').select('*').eq('id', tok.rhythm_id).maybeSingle();
-  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, execute_enabled').eq('id', tok.org_id).single();
+  const { data: org } = await admin.from('organizations').select('id, name, accent, email_replies_enabled, item_labels, execute_enabled, rhythms_enabled').eq('id', tok.org_id).single();
   const raw = written(mail);
   const inbound = (reason: string | null, status: string, extra: Row = {}) => log({ org_id: tok.org_id, user_id: extra.user_id ?? null, body: raw.slice(0, 20000), status, reason, ...extra });
   if (!r || r.archived || !org || org.email_replies_enabled === false) { await inbound('the rhythm or replies are off', 'rejected'); return { status: 'rejected' }; }
@@ -877,11 +878,12 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
   const summaryFrom = /(zoom\.us|microsoft|teams|google\.com|otter\.ai|fireflies|fathom)/i.test(`${fromAddr} ${String(mail.text ?? '').slice(0, 3000)}`)
     && /(summary|recap|transcript|meeting notes|copilot|gemini)/i.test(`${mail.subject ?? ''} ${String(mail.text ?? '').slice(0, 3000)}`);
   const source = attached ? 'transcript' : summaryFrom ? 'summary' : 'email';
-  if (!(await captureOn(r))) {
+  const practice = canCapture(org);
+  if (!practice || !(await captureOn(r))) {
     const what = source === 'email' ? 'notes' : `a ${source}`;
-    await inbound(`${what} for ${r.name}, but Capture is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
-    const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: 'Capture is off for this rhythm',
-      lines: `<p>You sent ${what} for <b>${esc(r.name)}</b>, and Capture is off for it, so nothing was kept. Whoever runs the rhythm can turn Capture on in its Email options; everyone invited is told.</p>`,
+    await inbound(`${what} for ${r.name}, but ${practice ? 'Capture' : 'Practice'} is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
+    const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: practice ? 'Capture is off for this rhythm' : `Practice is off for ${org.name}`,
+      lines: !practice ? `<p>You sent ${what} for <b>${esc(r.name)}</b>. Capture is part of Practice, which is off for ${esc(org.name)}, so nothing was kept.</p>` : `<p>You sent ${what} for <b>${esc(r.name)}</b>, and Capture is off for it, so nothing was kept. Whoever runs the rhythm can turn Capture on in its Email options; everyone invited is told.</p>`,
       after: `<p>${btn('Open the rhythm', link(`rhythm:${r.id}`))}</p>`, foot: 'The email was not stored.' });
     if (!preview) await send(no);
     return { status: 'rejected' };
