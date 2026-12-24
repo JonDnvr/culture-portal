@@ -123,6 +123,19 @@ When creating one, ask only for what's missing (name, owner, unit, which way is 
 From a theme's 3-year outcome: when asked to set up measures from outcomes, read each theme's "3-year outcome" and outcome lines in the record. For each number in them (for example "$5M ARR with 40 active clients" gives ARR and active clients), check whether a measure already tracks it; if not, propose one with a unit and sum type that fit (a level like ARR or client count is Last). Use the outcome's number as the 3-year target. Suggest a threshold and stretch around it (for example threshold about 80% of target and stretch about 120% for higher-is-better), say they're your suggestion, and put all three in the 3-year bands. Mind the scale: 3-year bands are compared with this year added up by sum type, so with Last they're the level itself. Check the list back in a line or two before proposing, unless they've told you to go ahead.`
   },
   {
+    id: 'practice_content',
+    title: 'How to practice a behavior',
+    when: 'Helping people practice one behavior: writing its coaching tips, teaching points or discussion questions, or filling in "How to practice it".',
+    needs: [],
+    words: /\b(coaching tips?|teaching points?|discussion questions?|questions? (for|to) discuss\w*|how to practi[cs]e|practi[cs]e (content|guide)|help (people|us|them|everyone|our (team|people)|the team) (to )?practi[cs]e|(write|draft|fill in)\b.*\b(try this|when we miss))\b/i,
+    prompt: `SKILL: HOW TO PRACTICE IT. For the "How to practice it" part of one behavior: try this, the rule, when we miss, coaching tips, teaching points and discussion questions.
+Call draft_practice once, with the behavior's number. It researches the public web and puts one card in front of the person, so don't write these parts yourself. (When they give you the exact wording they want for try this, the rule or when we miss, propose_behavior_edit instead.)
+Take the behavior from the page or from what they said; if you can't tell which, ask. One behavior per message: when they want several, draft the first and say the others can follow one at a time. Name parts only when they asked for particular ones. Give website or note only when the person typed them, copied exactly, never from the record.
+After the card, reply in two or three lines: it's ready to check, and nothing changes until they press Save. Don't repeat the draft.
+Only champions and admins can use it. For anyone else, don't call it: say they can suggest a practice idea on the behavior's page, under How to practice it.
+Writing a behavior itself is a different job (write_culture).`
+  },
+  {
     id: 'write_culture',
     title: 'Writing values and behaviors',
     when: 'Writing or rewriting values, behaviors, rules or rituals from scratch.',
@@ -169,8 +182,10 @@ export function autoSkills(page: any, message: string): string[] {
   // In a session, or on a rhythm or team page, the sessions playbook is always at hand.
   if (page?.session || page?.rhythm || page?.team) out.add('sessions');
   for (const s of SKILLS) if (s.words.test(message)) out.add(s.id);
+  // Filling in how to practice an existing behavior isn't writing a new one.
+  if (out.has('practice_content') && !/\bnew\b/i.test(message)) out.delete('write_culture');
   // At most three at once, the most specific first.
-  const order = ['sessions', 'weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'write_culture', 'execute_rules'];
+  const order = ['sessions', 'weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'practice_content', 'write_culture', 'execute_rules'];
   return order.filter((id) => out.has(id)).slice(0, 3);
 }
 

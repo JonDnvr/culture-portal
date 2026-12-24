@@ -86,13 +86,22 @@ export async function chat(provider: string, model: string, messages: Msg[], opt
   };
 }
 
+/** One raw Claude request, for a job that runs its own loop (R11.8.5: web search). */
+export async function claude(params: Record<string, unknown>, options?: { timeout?: number; maxRetries?: number }): Promise<any> {
+  const key = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!key) throw new AiError('The AI provider key is not set on the server yet.', 503);
+  anthropic ??= new Anthropic({ apiKey: key });
+  return await anthropic.messages.create(params as any, options);
+}
+
 /** Writes one run to the meter. Failed calls are kept too, at no cost. */
 export async function recordRun(svc: any, r: {
   orgId: string; userId: string | null; job: string; provider: string; model: string;
   inputTokens?: number; outputTokens?: number; inPerM?: number; outPerM?: number; error?: string; skills?: string[];
+  costUsd?: number;   // when the cost is more than the tokens (web searches)
 }) {
   const inT = r.inputTokens ?? 0, outT = r.outputTokens ?? 0;
-  const cost = (inT * (r.inPerM ?? 0) + outT * (r.outPerM ?? 0)) / 1e6;
+  const cost = r.costUsd ?? (inT * (r.inPerM ?? 0) + outT * (r.outPerM ?? 0)) / 1e6;
   const { data } = await svc.from('ai_runs').insert({
     org_id: r.orgId, user_id: r.userId, job: r.job, provider: r.provider, model: r.model,
     input_tokens: inT, output_tokens: outT, cost_usd: cost, ok: !r.error, error: r.error ?? null,

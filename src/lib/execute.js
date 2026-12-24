@@ -4,6 +4,7 @@
  * what each person sees and may change.
  */
 import { supabase } from './supabase.js';
+import { planSave, planUndo } from '../../supabase/functions/_shared/practice.js';
 
 const me = async () => (await supabase.auth.getUser()).data.user.id;
 const friendly = (error, fallback) =>
@@ -123,6 +124,38 @@ export async function updateBehaviorField(orgId, behaviorId, field, value, previ
   const { data, error } = await supabase.from('behaviors').update({ [field]: value }).eq('id', behaviorId).select('id');
   if (error || !data?.length) throw new Error('Only a champion or admin can change a behavior.');
   await supabase.from('behavior_edits').insert({ org_id: orgId, behavior_id: behaviorId, field, from_val: previous, to_val: value, by: await me() });
+}
+
+/* How to practice it, from Miles' card (R11.8.5): several parts in one save, logged like any behavior edit. */
+const PRACTICE_COLUMNS = 'quick_tip, hard_rule, failure_state, coaching_tips, teaching_points, questions';
+const logged = (v) => (Array.isArray(v) ? v.join('\n') : v);
+
+async function readPractice(behaviorId) {
+  const { data, error } = await supabase.from('behaviors').select(PRACTICE_COLUMNS).eq('id', behaviorId).maybeSingle();
+  if (error || !data) throw new Error('That behavior is no longer there.');
+  return data;
+}
+
+async function writePractice(orgId, behaviorId, changes) {
+  const { data, error } = await supabase.from('behaviors')
+    .update(Object.fromEntries(changes.map((c) => [c.field, c.to]))).eq('id', behaviorId).select('id');
+  if (error || !data?.length) throw new Error('Only a champion or admin can change a behavior.');
+  const by = await me();
+  await supabase.from('behavior_edits').insert(changes.map((c) => ({ org_id: orgId, behavior_id: behaviorId, field: c.field, from_val: logged(c.from), to_val: logged(c.to), by })));
+}
+
+/** Saves the chosen parts over the behavior as it is now. Returns { writes, conflicts }. */
+export async function savePractice(orgId, behaviorId, parts) {
+  const plan = planSave(parts, await readPractice(behaviorId));
+  if (plan.writes.length) await writePractice(orgId, behaviorId, plan.writes.map((w) => ({ field: w.field, from: w.before, to: w.after })));
+  return plan;
+}
+
+/** Puts back what a saved card changed. Returns the parts left alone because someone rewrote them. */
+export async function undoPractice(orgId, behaviorId, writes) {
+  const { updates, left } = planUndo(writes, await readPractice(behaviorId));
+  if (updates.length) await writePractice(orgId, behaviorId, updates);
+  return { updates, left };
 }
 
 export async function updateRitualField(ritualId, field, value) {
