@@ -14,7 +14,7 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -159,7 +159,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
   const themes = (strategy?.themes ?? []).filter((t) => t.active);
   const initiatives = (strategy?.initiatives ?? []).filter((i) => i.active);
-  const parents = (items ?? []).filter((x) => x.id !== f.id && isOpen(x) && (
+  const parents = (items ?? []).filter((x) => x.id !== f.id && isOpen(x) && keepsKind(ctx.org, x.kind) && (
     f.kind === 'commitment' ? ['rock', 'issue', 'decision'].includes(x.kind)
       : f.kind === 'rock' ? x.kind === 'goal'
         : f.kind === 'goal' ? x.kind === 'goal'
@@ -201,8 +201,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   };
 
   const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
-  // With Execute off for the org, only measures can be made here.
-  const NEW_KINDS = !ctx.org?.execute_enabled ? ['measure'] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
+  // With Execute off for the org, only action items and, for leaders, measures can be made here.
+  const NEW_KINDS = !ctx.org?.execute_enabled ? ['commitment', ...(ctx.canLead ? ['measure'] : [])] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
   const kindTabs = isNew && (
     <div className="tabs sub" role="group" aria-label="Kind">
       {NEW_KINDS.map((k) => (
@@ -837,7 +837,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
       : k === 'initiative' ? i.initiative_id === id
         : k === 'measure' ? i.measure_id === id
           : i.parent_id === id);
-  const lists = show.map((kind) => {
+  const lists = show.filter((kind) => keepsKind(ctx.org, kind)).map((kind) => {
     let rows = all.filter((i) => i.kind === kind && linked(i));
     if (kind === 'issue') rows = rows.filter(isOpen).sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
     if (kind === 'commitment') rows = rows.sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || String(a.due_on).localeCompare(String(b.due_on)));

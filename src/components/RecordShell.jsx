@@ -9,6 +9,7 @@ import { currentOf, latestIn } from '../lib/versions.js';
 import { Rich } from './RichText.jsx';
 import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
+import { keepsKind } from '../lib/itemCore.js';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
 import Section from './Section.jsx';
 import { Proposals } from './Proposals.jsx';
@@ -467,7 +468,7 @@ export function TiedPage({ ctx, tie }) {
         <div className="threadcols">
           <div className="threadmain">
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
-            {m && <LinkedItems ctx={ctx} to={{ measure: m.id }} show={['issue']} />}
+            {m && <LinkedItems ctx={ctx} to={{ measure: m.id }} show={[keepsKind(ctx.org, 'issue') ? 'issue' : 'commitment']} />}
             <Section k="tied" title="Tied to it" id={`tied-${rec?.id ?? tie.id}`}>{list}</Section>
           </div>
           {rec && <RecordSide ctx={ctx} rec={rec} reload={reload} details={details} />}

@@ -19,7 +19,7 @@ import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
-import { isOpen } from '../lib/itemCore.js';
+import { isOpen, keepsKind } from '../lib/itemCore.js';
 import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
@@ -354,7 +354,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <Section k="rhythm.items" title={`Items raised (${raised.filter(isOpen).length} open)`}
         actions={ctx.canLead || r.people.some((p) => p.user_id === ctx.userId) ? (
           <span className="caprow">
-            {['issue', 'decision', 'commitment'].map((k) => (
+            {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: {
                 kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
                 level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null

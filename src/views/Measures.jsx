@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js';
 import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
+import { keepsKind } from '../lib/itemCore.js';
 import { DataTable } from '../components/ItemTable.jsx';
 import { ListSocial } from '../components/ListSocial.jsx';
 import PickIt from '../components/PickIt.jsx';
@@ -199,7 +200,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   // (or earlier quarters and years), and the prior version last. Theme is an
   // optional column. A measure's open issue shows under its name.
   const RANK = { name: 0, theme: 1, owner: 2, zone: 3, trend: 4, this: 5, latest: 5, threshold: 6, target: 6, stretch: 6, prior: 8 };
-  const issueFor = (m) => (ctx.items ?? []).find((x) => x.kind === 'issue' && x.measure_id === m.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
+  const issueFor = (m) => (ctx.items ?? []).find((x) => x.kind === 'issue' && keepsKind(ctx.org, 'issue') && x.measure_id === m.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
   const cols = [...rawCols].sort((a, b) => (RANK[a.key] ?? 7) - (RANK[b.key] ?? 7)).map((c) => {
     if (c.key === 'theme') return { ...c, optional: true, alwaysFilter: true };
     if (c.key !== 'name') return c;

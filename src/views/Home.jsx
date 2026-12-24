@@ -8,7 +8,7 @@ import { categoriesOf, inCategory } from '../lib/categories.js';
 import CategoryPractices from '../components/CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { myWeek, dismissNotice } from '../lib/api.js';
-import { labelsFor, aAn } from '../lib/itemCore.js';
+import { labelsFor, aAn, keepsKind } from '../lib/itemCore.js';
 import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
@@ -306,7 +306,7 @@ function WaitingStack({ ctx }) {
     ...w.thank.map((x) => ({ key: `t-${x.id}`, soft: true, text: <><b>{x.name}</b> {x.kind === 'issue' ? `solved the ${labels.issue.one.toLowerCase()} you raised, ` : 'finished what you asked for, '}<b>{x.title}</b></>, label: 'Recognize',
       go: () => fire('cp-recognize', { seed: thankSeed({ id: x.id, kind: x.kind, title: x.title, behavior_ids: x.behavior ? [x.behavior] : [] }, x.who) }),
       close: () => close(`thank:item:${x.id}`, { thank: w.thank.filter((y) => y.id !== x.id) }) })),
-    w.pattern && { key: 'p', soft: true, text: w.pattern.kind === 'rock' ? <><b>{w.pattern.title}</b> has been at risk {w.pattern.n} weeks running. Worth raising?</> : <>The date on <b>{w.pattern.title}</b> has moved {w.pattern.n} times. Worth raising?</>,
+    w.pattern && keepsKind(ctx.org, 'issue') && { key: 'p', soft: true, text: w.pattern.kind === 'rock' ? <><b>{w.pattern.title}</b> has been at risk {w.pattern.n} weeks running. Worth raising?</> : <>The date on <b>{w.pattern.title}</b> has moved {w.pattern.n} times. Worth raising?</>,
       label: `Raise ${aAn(labels.issue.one.toLowerCase())}`, go: () => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', parent_id: w.pattern.id } }),
       close: () => close(`pattern:${w.pattern.id}`, { pattern: null }) },
     ...(w.more ?? []).map((x) => ({ key: x.key, soft: true,

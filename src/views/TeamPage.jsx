@@ -8,7 +8,7 @@ import { RecordSide, useSharedRecord } from '../components/RecordShell.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { Attachments } from './Details.jsx';
-import { labelsFor, isOpen } from '../lib/itemCore.js';
+import { labelsFor, isOpen, keepsKind } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
 import { ItemDialog, ItemList } from '../components/items.jsx';
@@ -128,7 +128,6 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
     if (how !== 'delete') return;
     try { await deleteTeam(team.id); toast(`${team.name} is deleted.`); await ctx.refreshTeams(); onBack(); } catch (e) { toast(e.message); }
   };
-  const exec = !!ctx.org.execute_enabled;
 
   // Files and who has read each notice; opening the page marks yours read.
   useEffect(() => {
@@ -206,10 +205,10 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <RecordCard ctx={ctx} team={team} canAsk={ctx.canLead || current.some((m) => m.user_id === ctx.userId)} toast={toast} />
 
       <Section k="team.items" title={`Open items (${items.filter((i) => !i.archived && isOpen(i)).length})`}
-        actions={exec && canPost && (
+        actions={canPost && (
           <span className="caprow">
             <span className="meta">Add to {team.name}:</span>
-            {['issue', 'decision', 'commitment'].map((k) => (
+            {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: seedFor(k) })}>+ {labels[k].one}</button>
             ))}
           </span>

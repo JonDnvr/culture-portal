@@ -7,7 +7,7 @@ import ItemTable from './ItemTable.jsx';
 import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
 import { PostForm } from '../views/Connection.jsx';
-import { EXECUTE_FILTERS, filterName, filterAbout } from '../lib/filters.js';
+import { EXECUTE_FILTERS, WORKS_WITHOUT_EXECUTE, filterName, filterAbout } from '../lib/filters.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { IssueBoard } from './IssueWork.jsx';
 import Highlights from './Highlights.jsx';
@@ -91,7 +91,9 @@ export default function RitualScreen({ ctx, ritual, onNotes, initial = null, peo
 function AboutItem({ ctx, it }) {
   const labels = labelsFor(ctx.org);
   const id = it?.about_id;
-  const item = aboutOfRun(ctx, it);
+  const found = aboutOfRun(ctx, it);
+  // A kind the org no longer keeps stays hidden; a measure or an action item shows.
+  const item = found && (ctx.org.execute_enabled || !['theme', 'goal', 'rock', 'issue', 'decision'].includes(found.kind)) ? found : null;
   if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Start one from a record: Ask for proposals."}</p>;
   return (
     <div className="aboutitem">
@@ -109,7 +111,7 @@ function AboutItem({ ctx, it }) {
 
 function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onBehaviors, live, added, onRate }) {
   const { key, settings: st } = f;
-  if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && key !== 'measures') {
+  if (EXECUTE_FILTERS.has(key) && !ctx.org.execute_enabled && !WORKS_WITHOUT_EXECUTE.has(key)) {
     return <p className="quiet">This filter reads Execute, which is off for {ctx.org.name}. It shows once Execute is on.</p>;
   }
   if (key === 'decide_async') return <AboutItem ctx={ctx} it={live?.it} />;

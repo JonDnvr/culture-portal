@@ -8,6 +8,7 @@
  *            raise (an issue from a session), revisit (a decision),
  *            done (an action item), tostory (a recognition)
  */
+import { keepsKind } from './itemCore.js';
 // What each action is counted as, so a list shows the count for everything it offers.
 const COUNTED = { react: ['reactions'], comment: ['comments'], propose: ['proposals', 'round'], follow: ['following'] };
 const offers = (actions, also = []) => ({ actions, counts: [...actions.flatMap((a) => COUNTED[a] ?? []), ...also] });
@@ -34,7 +35,16 @@ const KINDS = {
   rhythm: RUNNABLE
 };
 
+// With Execute off, nothing offers to raise an issue or revisit a decision. App sets this for the org on screen.
+let noIssues = false;
+export const setSocialOrg = (org) => { noIssues = !keepsKind(org, 'issue'); };
+
 export function socialFor(kind, sub = null) {
+  const s = socialOf(kind, sub);
+  return noIssues ? { ...s, actions: s.actions.filter((a) => a !== 'raise' && a !== 'revisit') } : s;
+}
+
+function socialOf(kind, sub) {
   return kind === 'item' ? ITEM[sub] ?? PROPOSABLE : KINDS[kind] ?? PLAIN; // story, award
 }
 

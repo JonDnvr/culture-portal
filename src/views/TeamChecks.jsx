@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { listTeamChecks } from '../lib/api.js';
+import { keepsKind } from '../lib/itemCore.js';
 import { QS, SECS, SEC_ORDER } from '../checks/questions.js';
 import { fmtDay } from '../lib/dates.js';
 
@@ -57,12 +58,12 @@ export default function TeamChecks({ ctx }) {
       {err && <p className="err" role="alert">{err}</p>}
       {leads && !err && rows == null && <p className="meta">Loading…</p>}
       {rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered.</div>}
-      {rows?.map((r, i) => <Result key={r.id} r={r} before={rows.slice(i + 1).find((x) => x.team === r.team && x.result)} />)}
+      {rows?.map((r, i) => <Result key={r.id} r={r} canRaise={keepsKind(ctx.org, 'issue')} before={rows.slice(i + 1).find((x) => x.team === r.team && x.result)} />)}
     </section>
   );
 }
 
-function Result({ r, before }) {
+function Result({ r, before, canRaise }) {
   const res = r.result;
   const items = (res?.items ?? []).map(([avg, spread], i) => ({ avg, spread, t: QS[i].title, i }));
   const low = [...items].sort((a, b) => a.avg - b.avg).slice(0, 3);
@@ -89,7 +90,7 @@ function Result({ r, before }) {
           {before && <p className="meta">Change is since {before.label}.</p>}
           <h4>Lowest rated</h4>
           <ul className="tclow">{low.map((x) => (
-            <li key={x.i}><span>{x.t}</span> <strong>{one(x.avg)}</strong> <button type="button" className="btn ghost small" onClick={() => raise(x)}>Raise an issue</button></li>
+            <li key={x.i}><span>{x.t}</span> <strong>{one(x.avg)}</strong> {canRaise && <button type="button" className="btn ghost small" onClick={() => raise(x)}>Raise an issue</button>}</li>
           ))}</ul>
           {apart.length > 0 && <p className="meta">People see these most differently: {apart.map((x) => x.t).join(', ')}.</p>}
         </>
