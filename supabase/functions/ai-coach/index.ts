@@ -16,6 +16,7 @@ import { TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, resolveTool, editRules } from './to
 import { SKILLS, autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
 import { draftFromDocument } from './document.ts';
+import { PRACTICE_TOOL, draftPracticeCard } from './practice.ts';
 import { occurrences, addDays, clock } from '../_shared/rhythm.js';
 
 const cors = {
@@ -28,6 +29,9 @@ const json = (body: unknown, status = 200) =>
 const DAY = 86400000;
 const MAX_MESSAGE = 4000;
 const HISTORY = 16;
+// The function has 150 seconds to answer; web research gets this much of it.
+const RESEARCH_MS = 90_000;
+const RESEARCH_BY = 125_000;   // from the request's start, leaving room for the reply
 // Words that promise a card; checked against whether a card was actually made.
 const PROMISED_CARD = /\b(cards? (is|are) ready|press save|save it|on the card|as a card|cards? for you|i'?ll propose|i'?ve (proposed|set up|drafted|made) (a |the |two |three |four |five )?cards?|i'?m proposing|here'?s the card)\b/i;
 const mt = (at: string | Date) => new Date(at).toLocaleString('en-US', { timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -39,6 +43,7 @@ const CARD_STATUS: Record<string, string> = {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const started = Date.now();
   try {
     const authHeader = req.headers.get('Authorization') ?? '';
     const url = Deno.env.get('SUPABASE_URL')!;
@@ -109,13 +114,14 @@ Deno.serve(async (req) => {
     if (input.page?.record?.kind && input.page?.record?.id) context.text += await recordContext(asUser, input.page.record);
     const system = systemPrompt(coachName, context, loaded, detailGiven);
     const actions: any[] = [];
+    const researched = { used: false };   // one web research per message
 
     const m = await modelFor(svc, 'coach');
     let result;
     try {
       const convo: Msg[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
       const opts = {
-        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, LOAD_SKILL_TOOL],
+        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, PRACTICE_TOOL, LOAD_SKILL_TOOL],
         onTool: async (name: string, args: any) => {
           if (name === 'load_skill') {
             const s = skillById(args?.skill);
@@ -133,6 +139,12 @@ Deno.serve(async (req) => {
           }
           if (/^propose_(ritual_minutes|agenda_order|new_rhythm|new_team|comment)$/.test(name) && !context.systems) await sessionsContext(asUser, orgId, user.id, input.page, context);
           if (actions.length >= 10) return 'Not shown: ten proposals is the limit for one reply. Say how many are left.';
+          if (name === 'draft_practice') {
+            const said = [...history.filter((h) => h.role === 'user').map((h) => String(h.content)), message];
+            const { card, reply } = await draftPracticeCard({ db: asUser, svc, orgId, userId: user.id, ctx: context, args, said, once: researched, deadline: Math.min(Date.now() + RESEARCH_MS, started + RESEARCH_BY) });
+            actions.push(card);
+            return reply;
+          }
           const a = resolveTool(name, args, context);
           actions.push(a);
           return `Shown to the person as a card: "${a.summary}". Nothing changes until they press Save.`;

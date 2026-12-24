@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 export { MilesButton } from './MilesButton.jsx';
+import PracticeCard from './PracticeCard.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
@@ -157,8 +158,9 @@ async function saveAction(ctx, a, refresh = true) {
   await after(ctx.refreshItems);
   return saved({ createdId: created?.id });
 }
-// Save all leaves a recognition alone: it opens as a form, for you to post.
-const savable = (a) => a.status === 'proposed' && a.type !== 'recognition_new';
+// Save all leaves a recognition alone (it opens as a form, for you to post) and a
+// practice draft (its parts are chosen one by one on the card).
+const savable = (a) => a.status === 'proposed' && !['recognition_new', 'behavior_practice'].includes(a.type);
 const needsReload = (a) => ['behavior', 'ritual', 'behavior_new', 'ritual_minutes', 'agenda_order', 'rhythm_new', 'team_new'].includes(a.type);
 
 /** One proposed change: Save makes it as you; Undo puts it back. */
@@ -483,7 +485,9 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
           <div key={m.id} className={`mmsg ${m.role}`}>
             {m.role === 'assistant' ? <Rich text={withLinks(m.content, ctx)} /> : <p>{m.content}</p>}
             {m.role === 'assistant' && (m.actions ?? []).map((a, k) => (
-              <ActionCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
+              a.type === 'behavior_practice'
+                ? <PracticeCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
+                : <ActionCard key={k} ctx={ctx} action={a} onChange={(next) => changeAction(m, k, next)} />
             ))}
             {m.role === 'assistant' && (m.actions ?? []).filter(savable).length >= 2 && (
               <div className="msaveall">

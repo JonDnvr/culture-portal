@@ -4,7 +4,7 @@ import { Icon } from '../components/icons.jsx';
 import {
   applySystem, savePlacementTemplate, removePlacement,
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
-  updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency
+  updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency, getAiUsage
 } from '../lib/api.js';
 import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
@@ -143,6 +143,7 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
+      {canEdit && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}
       </Section>} after={<>
 
       <Section k="behavior.systems" title={`Systems (${held.length})`}>
@@ -340,6 +341,22 @@ export default function Behavior({ ctx, id }) {
           onSave={async (text) => { await saveRitualPractice(modal.r.id, text); toast('Practice saved.'); setModal(null); reload(); }} />
       )}
     </>
+  );
+}
+
+/** Opens Miles with the question written, for champions and admins. Not shown when Miles is off. */
+function AskMilesToDraft({ ctx, b }) {
+  const [coach, setCoach] = useState(null);
+  useEffect(() => {
+    getAiUsage(ctx.org.id).then((u) => setCoach(u?.enabled && u.allowance > 0 ? u.coach_name || 'Miles' : null)).catch(() => {});
+  }, [ctx.org.id]);
+  if (!coach || !ctx.openMilesAsk) return null;
+  return (
+    <div className="block askdraft">
+      <button type="button" className="btn ghost small"
+        onClick={() => ctx.openMilesAsk(`Draft "How to practice it" for ${ctx.term.one} ${pad(b.number)}, ${b.title}.`)}>Ask {coach} to draft this</button>
+      <p className="meta">{coach} searches the web for your organization's name and this {ctx.term.one}. You approve what's saved.</p>
+    </div>
   );
 }
 
