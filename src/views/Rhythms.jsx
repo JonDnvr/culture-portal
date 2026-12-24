@@ -6,6 +6,7 @@ import { saveRhythm, updateRhythm, deleteRhythm, listRhythmAttendance, setSessio
   getNotesAddress, listScribeImports, listRhythmAnswers, parseRhythm, setCapture, listMembers } from '../lib/api.js';
 import { rhythmFromIcs } from '../lib/ics.js';
 import { CaptureDraft } from '../components/Capture.jsx';
+import { canCapture } from '../../supabase/functions/_shared/capture.js';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
@@ -287,7 +288,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       <PracticeFrame ctx={ctx} kind="rhythm" id={r.id} head={head} desc={desc} details={details}
         banner={(rec, rel) => <PracticeChanges rec={rec} reload={rel} onMake={(made) => setEditing({ made })} />}
         after={canRun ? <ScribeNotes ctx={ctx} r={r} sessions={sessions} toast={toast} />
-          : isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id)) && r.people.some((p) => p.user_id === ctx.userId) && <MyCapture ctx={ctx} r={r} toast={toast} />}>
+          : canCapture(ctx.org) && isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id)) && r.people.some((p) => p.user_id === ctx.userId) && <MyCapture ctx={ctx} r={r} toast={toast} />}>
 
       {() => <>
       {/* One page, no tabs: the next session, what was raised, past sessions, then attendance. */}
@@ -479,7 +480,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   const setBrief = (on) => change(() => updateRhythm(r.id, { brief: on }), on ? "Miles's brief is on." : "Miles's brief is off.");
   // A one-to-one captures only once both people say yes; the switch is your own yes.
   const pact = isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id));
-  const captureOn = !!r.capture && (!pact || (r.capture_ok ?? []).includes(ctx.userId));
+  const captureOn = canCapture(ctx.org) && !!r.capture && (!pact || (r.capture_ok ?? []).includes(ctx.userId));
   // The address shows while Capture is on (made on first ask).
   useEffect(() => {
     if (!captureOn) return undefined;
@@ -490,23 +491,23 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
   const setCaptureTo = (on) => change(() => setCapture(r.id, on),
     !on ? 'Capture is off.' : pact ? 'Capture is on. It works once both of you say yes.' : 'Capture is on. Everyone invited is told.');
   return (
-    <Section k="rhythm.email" title={`Email options${drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}`}>
+    <Section k="rhythm.email" title={`Email options${canCapture(ctx.org) && drafts.length ? ` (${drafts.length} draft${drafts.length === 1 ? '' : 's'})` : ''}`}>
       <div className="byemail">
-        <div className="emailopt">
+        {canCapture(ctx.org) && <div className="emailopt">
           <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
             Email session notes, a meeting summary or a transcript to this rhythm's address. Miles drafts the record for you to approve.
             {pact && <> <b>{captureState(ctx, r)}</b></>}
           </Switch>
           {captureOn && addr && <div className="addrrow"><code className="addr">{addr}</code><button type="button" className="xlink" onClick={copy}>Copy</button></div>}
           {captureOn && addr === null && <div className="addrrow meta">No address: replies by email are off for {ctx.org.name}.</div>}
-        </div>
+        </div>}
         <div className="emailopt">
           <Switch on={r.brief !== false} set={setBrief} disabled={busy} title="Miles's brief">
-            The day before, everyone invited gets what's due, what's at risk and the top issues.
+            The day before, everyone invited gets what's due{keepsKind(ctx.org, 'issue') ? `, what's at risk and the top ${labelsFor(ctx.org).issue.many.toLowerCase()}` : ''}.
             {!ctx.org.rhythm_emails_enabled && <> <b>Not sending yet: rhythm emails are off for {ctx.org.name}.</b></>}
           </Switch>
         </div>
-        {drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={d.iteration_id ?? sessions[0]?.id ?? null} rhythm={r} onDone={load} />)}
+        {canCapture(ctx.org) && drafts.map((d) => <CaptureDraft key={d.id} ctx={ctx} draft={d} sessionId={d.iteration_id ?? sessions[0]?.id ?? null} rhythm={r} onDone={load} />)}
       </div>
     </Section>
   );
@@ -911,9 +912,13 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         {f.calendar_uid && <p className="meta">Linked to a calendar series, so transcripts and summaries from it find this rhythm. <button type="button" className="xlink" onClick={() => set('calendar_uid', null)}>Unlink</button></p>}
         <label className="fl">Who can see it</label>
         <div className="tagrow">{VIS.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.visibility === v} onClick={() => set('visibility', v)}>{t}</button>)}</div>
-        <label className="fl">Capture</label>
-        <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
-        <p className="meta">Miles drafts who was there, decisions, issues, action items and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
+        {canCapture(ctx.org) && (
+          <>
+          <label className="fl">Capture</label>
+          <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
+          <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
+          </>
+        )}
         {agenda.length > 0 && (
           <>
             <label className="fl">Rituals: who leads, and when before and after go out</label>

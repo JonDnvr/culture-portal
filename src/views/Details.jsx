@@ -22,6 +22,7 @@ import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
 import { ItemRow, ItemDialog, labelsFor, personName, useMilesLines } from '../components/items.jsx';
 import { SessionCapture } from '../components/Capture.jsx';
+import { canCapture } from '../../supabase/functions/_shared/capture.js';
 import { useToast } from '../components/ui.jsx';
 import { RecordActions } from '../components/records.jsx';
 import { RecordEditor } from './RecordEditor.jsx';
@@ -216,7 +217,7 @@ export function IterationPage({ ctx, id }) {
         {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
         {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
         <SessionItems ctx={ctx} iteration={it} />
-        {(ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
+        {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
         {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
         {roomLater && it.system && <Section k="session.room" title="Who has responded"><SessionRoom ctx={ctx} it={it} /></Section>}
         <SessionRatings ctx={ctx} it={it} />

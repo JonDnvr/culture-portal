@@ -4,6 +4,7 @@ import { useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
 import { pickablePeople } from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
+import { keepsKind } from '../lib/itemCore.js';
 import { liveCredit } from '../views/LiveSession.jsx';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
@@ -20,12 +21,16 @@ import { fmtDay, fmtDayTime } from '../lib/dates.js';
 const fmtDate = fmtDay;
 const Quote = ({ x }) => (x?.quote ? <span className="capquote">“{x.quote}”{x.at ? <span className="meta"> · {x.at}</span> : null}</span> : null);
 
+// A draft made before Execute went off may hold issues or decisions: offered
+// unticked, as action items.
+const forOrg = (org, draft) => ({ ...draft, proposals: (draft.proposals ?? []).map((p) => (keepsKind(org, p.kind) ? p : { ...p, kind: 'commitment', keep: false, was: p.kind })) });
+
 export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDone }) {
   const toast = useToast();
   const labels = labelsFor(ctx.org);
-  const [d, setD] = useState(draft);
+  const [d, setD] = useState(() => forOrg(ctx.org, draft));
   const [busy, setBusy] = useState(false);
-  useEffect(() => setD(draft), [draft.id]);
+  useEffect(() => setD(forOrg(ctx.org, draft)), [draft.id]);
   const sid = d.iteration_id ?? sessionId;
   const set = (list, i, field, value) => setD((x) => ({ ...x, [list]: x[list].map((p, k) => (k === i ? { ...p, [field]: value } : p)) }));
   const fromTranscript = d.source && d.source !== 'email';
@@ -85,7 +90,8 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
 
       {(d.proposals ?? []).length > 0 && (
         <>
-          <div className="partlabel">Decisions, issues and action items ({kept('proposals')})</div>
+          <div className="partlabel">{keepsKind(ctx.org, 'issue') ? 'Decisions, issues and action items' : labels.commitment.many} ({kept('proposals')})</div>
+          {d.proposals.some((p) => p.was) && <p className="meta">Unticked lines were drafted as something {ctx.org.name} does not track. Tick one to add it to {labels.commitment.many.toLowerCase()}.</p>}
           <ul className="mchanges">
             {d.proposals.map((p, i) => (
               <li key={i}>
@@ -159,6 +165,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState('transcript');
   const [busy, setBusy] = useState(false);
+  const found = keepsKind(ctx.org, 'issue') ? 'decisions, issues and action items' : labelsFor(ctx.org).commitment.many.toLowerCase();
   const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
   const load = () => listSessionDrafts(it.id).then(setDrafts).catch(() => setDrafts([]));
   useEffect(() => { load(); }, [it.id]);
@@ -191,7 +198,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
             <label className="btn ghost small">Upload .vtt, .docx or .txt<input type="file" accept=".vtt,.docx,.txt,.md" hidden onChange={pick} /></label>
           </div>
           <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or the summary Zoom, Teams or Gemini sent." aria-label="Transcript" />
-          <p className="meta">{name ? `${name} · ` : ''}Miles drafts who was there, decisions, issues and action items, which rituals ran and the recap, each with the words it came from. Nothing is saved until you approve it. The raw text is deleted after three days. You can also forward the summary email to the rhythm's own address.</p>
+          <p className="meta">{name ? `${name} · ` : ''}Miles drafts who was there, {found}, which rituals ran and the recap, each with the words it came from. Nothing is saved until you approve it. The raw text is deleted after three days. You can also forward the summary email to the rhythm's own address.</p>
           <div className="btnrow">
             <button className="btn small" disabled={busy || text.trim().length < 40} onClick={send}>{busy ? 'Miles is reading…' : 'Draft the record'}</button>
             <button className="btn ghost small" onClick={() => { setOpen(false); setText(''); setName(''); }}>Cancel</button>
