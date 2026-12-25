@@ -14,6 +14,7 @@ import { canCombine, combinedAway, combinedDone, workedRock, widerView } from '.
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const R119 = '2027-01-18-r11.9.1-planning.sql';
 const migration = `${repo}/supabase/migrations/${R119}`;
+const archivedMigration = `${repo}/supabase/migrations/2027-01-19-r11.9.2-archived-rocks.sql`;
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
 const skip = PGlite ? false : 'PGlite is not installed';
@@ -309,6 +310,60 @@ test('a budget is never negative, and a close does not copy it into next year', 
   await assert.rejects(db.query('update initiatives set budget = -1 where id = $1', [made]), /initiatives_budget_check/);
   await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', '{}')`, [version]));
   assert.deepEqual(await all('select budget from initiatives where carried_from = $1', [made]), [{ budget: null }]);
+});
+
+/* ------------------------------------------------------------ archived at a close */
+
+test('a quarter close leaves archived rocks where they are', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, archivedMigration);
+  const { val, one, all } = helpers(db);
+  const { org, user } = await makeOrg(db);
+  await uid(db, user);
+  const rock = (title) => val(`insert into items (org_id, kind, level, title, owner_id, created_by) values ($1, 'rock', 'org', $2, $3, $3) returning id`, [org, title, user]);
+  const open = await rock('Open'), shelved = await rock('Shelved'), marked = await rock('Shelved, marked done'), combined = await rock('Combined');
+  await db.query('update items set archived = true where id = any($1)', [[shelved, marked]]);
+  await db.query('update items set archived = true, combined_into = $2 where id = $1', [combined, open]);
+  const version = await val('select version_id from items where id = $1', [open]);
+  await uid(db, '');
+
+  // Whatever the close dialog sends for an archived rock is ignored.
+  const picks = JSON.stringify({ [shelved]: 'carry', [marked]: 'done' });
+  const out = await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', $2)`, [version, picks]));
+  assert.deepEqual([out.carried, out.closed], [1, 0]);
+  assert.deepEqual((await all(`select title from items where kind = 'rock' and version_id <> $1`, [version])).map((x) => x.title), ['Open']);
+  for (const id of [shelved, marked, combined]) {
+    assert.deepEqual(await one('select state, outcome, archived, version_id from items where id = $1', [id]), { state: 'open', outcome: null, archived: true, version_id: version });
+  }
+  // The closed quarter is locked, so it can't be restored.
+  const restored = await as(db, user, () => db.query('update items set archived = false where id = $1 returning id', [shelved]));
+  assert.equal(restored.rows.length, 0);
+});
+
+test('a year close leaves archived initiatives where they are', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, archivedMigration);
+  await applyFile(db, archivedMigration);
+  const { val, one, all } = helpers(db);
+  const { org, user } = await makeOrg(db);
+  await uid(db, user);
+  const theme = await val(`insert into themes (org_id, title) values ($1, 'Grow') returning id`, [org]);
+  const version = await val(`select current_version($1, 'rocks', 'year')`, [org]);
+  const initiative = (title) => val(`insert into initiatives (org_id, theme_id, year, version_id, title) values ($1, $2, 2026, $3, $4) returning id`, [org, theme, version, title]);
+  await initiative('Open');
+  const unset = await initiative('Never set');
+  const shelved = await initiative('Shelved');
+  await db.query('alter table initiatives alter column active drop not null');
+  await db.query('update initiatives set active = null where id = $1', [unset]);
+  await db.query('update initiatives set active = false where id = $1', [shelved]);
+  await uid(db, '');
+
+  const out = await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', $2)`, [version, JSON.stringify({ [shelved]: 'carry' })]));
+  assert.deepEqual([out.carried, out.closed], [2, 0]);
+  assert.deepEqual((await all('select title from initiatives where carried_from is not null order by title')).map((x) => x.title), ['Never set', 'Open']);
+  assert.deepEqual(await one('select state, active, version_id from initiatives where id = $1', [shelved]), { state: 'open', active: false, version_id: version });
+  // A theme's default initiative belongs to no year, so a close never touches it.
+  assert.deepEqual(await all('select version_id, state, carried_from from initiatives where is_default and theme_id = $1', [theme]), [{ version_id: null, state: 'open', carried_from: null }]);
 });
 
 /* ------------------------------------------------------------ team checks */

@@ -188,7 +188,7 @@ function finalRows(ctx, scope, v, data, picks = {}) {
     });
   }
   if (v.kind === 'quarter') {
-    return (ctx.items ?? []).filter((i) => i.kind === 'rock' && i.version_id === v.id && !combinedAway(i) && (v.status === 'closed' || i.state !== 'carried' || v.final?.rocks?.[i.id]))
+    return (ctx.items ?? []).filter((i) => i.kind === 'rock' && i.version_id === v.id && !combinedAway(i) && (!i.archived || v.final?.rocks?.[i.id]) && (v.status === 'closed' || i.state !== 'carried' || v.final?.rocks?.[i.id]))
       .map((r) => {
         const prev = v.final?.rocks?.[r.id];
         const code = prev?.code ?? r.status_code ?? (r.state === 'done' ? 'C' : '');
@@ -199,7 +199,7 @@ function finalRows(ctx, scope, v, data, picks = {}) {
   }
   if (v.kind === 'year') {
     const q = currentOf(data, 'rocks', 'quarter');
-    return (ctx.strategy?.initiatives ?? []).filter((i) => !i.is_default && i.version_id === v.id).map((ini) => {
+    return (ctx.strategy?.initiatives ?? []).filter((i) => !i.is_default && i.version_id === v.id && (i.active !== false || v.final?.initiatives?.[i.id])).map((ini) => {
       const prev = v.final?.initiatives?.[ini.id];
       const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock' && !combinedAway(r) && r.initiative_id === ini.id && r.version_id === q?.id && !['carried', 'dropped'].includes(r.state));
       const s = initiativeStatus(rocks);

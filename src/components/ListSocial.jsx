@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
-import { useToast, RunMenu, Loading } from './ui.jsx';
+import { useToast, RunMenu, Loading, useOnScreen } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
@@ -146,6 +146,7 @@ function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = nul
 /** The stories and recognition a behavior's seen-in-action count is made of, newest first. */
 function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
   const [rows, setRows] = useState(null);
+  const pop = useOnScreen(rows ?? true);   // the list grows once loaded
   useEffect(() => {
     let live = true;
     Promise.all([listStories(ctx.org.id, { behaviorId }).catch(() => []), listRecognitions(ctx.org.id, { behaviorId }).catch(() => [])])
@@ -158,7 +159,7 @@ function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
   return (
-    <div className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
+    <div ref={pop} className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
       {rows === null ? <Loading /> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
         <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
           <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>

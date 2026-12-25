@@ -1583,10 +1583,11 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadavatars{display:inline-flex;gap:3px}
 .threadavatars .out{opacity:.35}
 .threadmenuwrap{position:relative;display:inline-flex}
-.threadmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:30;min-width:280px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px}
+.threadmenu{position:absolute;right:0;bottom:calc(100% + 4px);z-index:30;min-width:280px;background:var(--card);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:2px;max-width:calc(100vw - 24px)}
 .threadmenu .meta{padding:4px 8px}
 .threadmenu button{text-align:left;background:none;border:0;border-radius:4px;padding:8px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
 .threadmenu button:hover{background:var(--paper)}
+@media (max-width:760px){.threadmenu button{min-height:40px;flex-shrink:0}.threadmenuwrap>.btn{min-height:40px}}
 .threadprop .typetag{margin-left:6px}
 .behaviorbanner{border:1px solid var(--line);border-left:4px solid var(--gold,#A87A16);border-radius:6px;padding:12px 14px;margin:10px 0;background:var(--paper)}
 .behaviorbanner h4{margin:0 0 4px}
@@ -1767,7 +1768,7 @@ nav.crumbs .itemmarker{font-size:11.5px}
 /* Miles open: the page is narrower, so two-column layouts stack until there is room. */
 .shell.with-miles .weekwrap{grid-template-columns:1fr}
 @media (max-width:1500px){.shell.with-miles .threadcols{display:flex;flex-wrap:wrap}.shell.with-miles .threadside{max-width:none}}
-.seenlist{left:0;right:auto;top:calc(100% + 4px);min-width:300px;max-width:420px;max-height:360px;overflow:auto;z-index:25}
+.seenlist{left:0;right:auto;top:calc(100% + 4px);min-width:min(300px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));max-height:360px;overflow:auto;z-index:25}
 .seenlist .mi{display:block;text-align:left;white-space:normal}
 .seenlist .seenlinet{display:block;font-size:13px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* The home page's behavior always shows its social parts, as an expanded Name card does. */

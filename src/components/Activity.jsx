@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
-import { Avatar, findPerson, useToast, undoToast, RunMenu } from './ui.jsx';
+import { Avatar, findPerson, useToast, undoToast, RunMenu, useOnScreen } from './ui.jsx';
 import { HistoryLine, labelsFor, personName } from './items.jsx';
 import { filterName } from '../lib/filters.js';
 import { PART_NAME } from '../lib/agenda.js';
@@ -71,16 +71,20 @@ function RxStack({ sum }) {
 export function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
   const toast = useToast();
   const mine = sum?.mine ?? null;
+  // The picker shows on hover or focus; from then on it is kept on the screen.
+  const [near, setNear] = useState(0);
+  const pick = useOnScreen(near);
+  const show = () => setNear((n) => n + 1);
   const go = async (k) => {
     try { await react(rec.kind, rec.id, comment?.id ?? null, k); reload(); } catch (e) { toast(e.message); }
   };
   const r = mine ? RX[mine] : REACTIONS[0];
   return (
-    <span className="threadrw">
+    <span className="threadrw" onMouseEnter={show} onFocus={show} onClick={show}>
       <button type="button" className={bar ? 'threadact' : 'threadib'} aria-pressed={!!mine} onClick={() => go(mine ?? 'agree')} title="React: Agree, Thanks or Insightful. Reactions are for people; they never count toward scores.">
         <RxIcon r={r} size={bar ? 18 : 15} /> {mine ? r.label : 'React'}
       </button>
-      <span className="threadpick" role="group" aria-label="Pick a reaction">
+      <span ref={pick} className="threadpick" role="group" aria-label="Pick a reaction">
         {REACTIONS.map((x) => (
           <button key={x.k} type="button" style={{ background: x.color }} aria-label={x.label} title={x.label} onClick={() => go(x.k)}><RxIcon r={x} size={16} /></button>
         ))}
@@ -96,6 +100,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead
   const toast = useToast();
   const [who, setWho] = useState(false);
   const [send, setSend] = useState(false);
+  const sendPop = useOnScreen(send);
   const link = recordLink(rec.kind, rec.id);
   const copy = () => { setSend(false); sendLink(link, rec.title, toast); };
   async function done() {
@@ -152,7 +157,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead
         <span className="threadrw">
           <button type="button" className="threadact" aria-expanded={send} onClick={() => setSend(!send)}><Icon name="send" />Send</button>
           {send && (
-            <div className="menupop threadsend" role="menu">
+            <div ref={sendPop} className="menupop threadsend" role="menu">
               <button type="button" className="mi" role="menuitem" onClick={copy}>Copy link</button>
               <a className="mi" role="menuitem" href={`mailto:?subject=${encodeURIComponent(rec.title ?? 'A record in the Culture Portal')}&body=${encodeURIComponent(link)}`} onClick={() => setSend(false)}>Email it</a>
             </div>
@@ -237,6 +242,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const openPropose = (as) => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: rec.kind, id: rec.id, as } }));
   const [seen, setSeen] = useState('');
   const [tagOpen, setTagOpen] = useState(false);
+  const tagPop = useOnScreen(tagOpen);
   const box = useRef(null);
 
   useEffect(() => {
@@ -441,7 +447,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
               <span className="threadrw">
                 <button type="button" className="threadib" aria-label="Tag a behavior" aria-expanded={tagOpen} title="Tag a behavior this shows" onClick={() => setTagOpen(!tagOpen)}><Icon name="hash" size={17} /></button>
                 {tagOpen && (
-                  <div className="menupop threadtag" role="menu">
+                  <div ref={tagPop} className="menupop threadtag" role="menu">
                     {ctx.behaviors.filter((b) => !b.archived).map((b) => (
                       <button key={b.id} type="button" className="mi" role="menuitem" onClick={() => { setSeen(b.id); setTagOpen(false); }}>{String(b.number).padStart(2, '0')} · {b.title}</button>
                     ))}
