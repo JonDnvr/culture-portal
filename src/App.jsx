@@ -6,6 +6,7 @@ import { useDismissed } from './lib/dismiss.js';
 
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
+import { isChunkError, mayRecover, recover, UPDATING } from './lib/reload.js';
 const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
@@ -268,26 +269,28 @@ const FOOT = [
 ];
 
 class ErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { error: null }; }
-  static getDerivedStateFromError(error) { return { error }; }
+  constructor(props) { super(props); this.state = { error: null, busy: false }; }
+  static getDerivedStateFromError(error) { return { error, busy: isChunkError(error) && mayRecover() }; }
 
   componentDidCatch(error) {
-    if (!/dynamically imported module|Importing a module script failed|Loading chunk/i.test(String(error?.message))) return;
-    const last = Number(sessionStorage.getItem('cp-reloaded') || 0);
-    if (Date.now() - last > 30000) {
-      sessionStorage.setItem('cp-reloaded', String(Date.now()));
-      window.location.reload();
-    }
+    if (isChunkError(error)) recover(error).then((ok) => { if (!ok) this.setState({ busy: false }); });
+  }
+
+  reload() {
+    if (!isChunkError(this.state.error)) { window.location.reload(); return; }
+    this.setState({ busy: true });
+    recover(this.state.error, { manual: true });
   }
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.state.busy) return <div className="pad"><p className="lede" role="status">{UPDATING}</p></div>;
     return (
       <div className="pad">
         <h1 className="pagetitle">Something broke</h1>
         <p className="lede">{String(this.state.error.message || this.state.error)}</p>
         <div className="btnrow">
-          <button className="btn" onClick={() => window.location.reload()}>Reload</button>
+          <button className="btn" onClick={() => this.reload()}>Reload</button>
         </div>
       </div>
     );

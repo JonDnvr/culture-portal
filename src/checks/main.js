@@ -2,6 +2,7 @@
 import '../front.css';
 import './checks.css';
 import { auth, startAll } from './core.js';
+import { isChunkError, mayRecover, recover, UPDATING } from '../lib/reload.js';
 
 const kind = new URLSearchParams(window.location.search).get('check');
 const root = document.getElementById('hlg-pact-root');
@@ -21,4 +22,21 @@ const page = kind === 'all' ? Promise.resolve(() => { document.title = 'Free cul
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })
   : import('./team.js').then((m) => () => m.start(root));
 Promise.all([page, auth.start()]).then(([start]) => { movedNote(); return start(); })
-  .catch(() => { root.innerHTML = '<p class="hlg-wait">This page didn’t load. Check your connection, then refresh.</p>'; });
+  .catch(failed);
+
+/** A file that didn't arrive, often mid-release, is fetched afresh and the page reloaded. */
+function failed(error) {
+  const say = (text) => { root.innerHTML = `<p class="hlg-wait">${text}</p>`; };
+  const gaveUp = () => {
+    say('This page didn’t load. Check your connection, then refresh.');
+    if (!isChunkError(error)) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Reload';
+    b.onclick = () => { say(UPDATING); recover(error, { manual: true }); };
+    root.append(b);
+  };
+  if (!isChunkError(error) || !mayRecover()) return gaveUp();
+  say(UPDATING);
+  recover(error).then((ok) => { if (!ok) gaveUp(); });
+}
