@@ -14,6 +14,8 @@
 //
 // The weekly email (weekly.ts) has its own job per organization, posting
 // { weekly: true, orgId }, and a preview for champions: { weeklyPreview, test? }.
+// Miles's recommendations (recommend.ts): { recommend: true, orgId } from its job,
+// { recommendLook: orgId } from a champion's "Look now".
 //
 // Called by a signed-in person who runs the rhythm, it is Send now:
 //   { rhythmId, ritualId, part: 'before' | 'after', onDate: 'YYYY-MM-DD', test?: true }
@@ -27,6 +29,7 @@ import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 import * as weekly from './weekly.ts';
+import * as recommend from './recommend.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -1037,7 +1040,7 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
     const pw = await names(org.id, (ps ?? []).map((x: Row) => x.user_id));
     const rows = (ps ?? []).map((x: Row) => ({ ...x, s: tally(x.id, 'support'), c: tally(x.id, 'concern') })).sort((a: Row, b: Row) => b.s - a.s);
     props = rows.length
-      ? `<p><b>Proposals</b></p><ul>${rows.map((x: Row) => `<li>${esc(x.short ?? '')} <span style="color:#6B7570">· ${esc(pw[x.user_id] ?? 'someone')} · ${x.s} support${x.c ? `, ${x.c} concern${x.c === 1 ? '' : 's'}` : ''}</span></li>`).join('')}</ul>`
+      ? `<p><b>Proposals</b></p><ul>${rows.map((x: Row) => `<li>${esc(x.short ?? '')} <span style="color:#6B7570">· ${esc(x.user_id === null ? 'Miles' : pw[x.user_id] ?? 'someone')} · ${x.s} support${x.c ? `, ${x.c} concern${x.c === 1 ? '' : 's'}` : ''}</span></li>`).join('')}</ul>`
       : `<p>No proposals came in.${tk === 'item' ? ' You can write the decision yourself.' : ''}</p>`;
   }
   const html = `<p>${allIn ? 'All the input is in' : `The deadline has passed with ${n} of ${asked.length} asked in`} on <b>${esc(item.title)}</b>.</p>` +
@@ -1409,6 +1412,7 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
 }
 
 const weeklyDeps: weekly.Deps = { admin, from: FROM, link, write: milesWrites, deliver, replyToken };
+const recommendDeps: recommend.Deps = { admin, write: milesWrites };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -1451,6 +1455,8 @@ Deno.serve(async (req) => {
     if (body.allIn) { try { return json({ sent: await aboutReady(String(body.allIn), 'all', !!body.preview) }); } catch (e) { console.error('allIn', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // The weekly email: its organization's own job (R11.10).
     if (body.weekly && body.orgId) { try { return json({ now: nowMountain(), done: await weekly.run(weeklyDeps, String(body.orgId), nowMountain()) }); } catch (e) { console.error('weekly', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
+    // Miles's recommendations: its organization's own job (R11.11).
+    if (body.recommend && body.orgId) { try { return json({ done: await recommend.run(recommendDeps, String(body.orgId)) }); } catch (e) { console.error('recommend', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.
     if (body.teamCards && body.orgId) {
       const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
@@ -1467,7 +1473,13 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor, weeklyPreview } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor, weeklyPreview, recommendLook } = await req.json().catch(() => ({}));
+  if (recommendLook) {
+    const { data: may } = await asUser.rpc('can_edit', { p_org: recommendLook });
+    if (!may) return json({ error: 'Only a champion or admin can ask Miles to look.' }, 403);
+    try { const r = await recommend.lookNow(recommendDeps, String(recommendLook), nowMountain().slice(0, 10)); return json(r, r.error ? 400 : 200); }
+    catch (e) { console.error('recommendLook', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
+  }
   if (weeklyPreview) {
     const { data: may } = await asUser.rpc('can_edit', { p_org: weeklyPreview });
     if (!may) return json({ error: 'Only a champion or admin can preview the weekly email.' }, 403);

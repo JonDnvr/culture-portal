@@ -145,6 +145,10 @@ Deno.serve(async (req) => {
             actions.push(card);
             return reply;
           }
+          if (name === 'propose_change') {
+            if (args?.about === 'system' && !context.systems) await sessionsContext(asUser, orgId, user.id, input.page, context);
+            context.openProposals ??= (await asUser.from('proposals').select('id, kind, record_id, short, body').eq('org_id', orgId).eq('state', 'open').in('kind', ['behavior', 'ritual', 'system'])).data ?? [];
+          }
           const a = resolveTool(name, args, context);
           actions.push(a);
           return `Shown to the person as a card: "${a.summary}". Nothing changes until they press Save.`;
@@ -488,7 +492,7 @@ async function recordContext(db: any, ref: any) {
   if (cs.length) L.push(`Comments (${(r.comments ?? []).length}): ${cs.map((c: any) => `${c.name ?? 'someone'}: ${plain(c.body, 300)}`).join(' | ')}`);
   // Proposals as the person asking may see them: totals only where get_record shows them, never who voted.
   const ps = (r.proposals ?? []).filter((p: any) => p.state !== 'withdrawn');
-  if (ps.length) L.push(`Proposals (${ps.length}): ${ps.map((p: any) => `"${plain(p.short ?? p.body, 90)}" by ${p.name ?? 'someone'}${p.type && p.type !== 'solution' ? ` (${p.type})` : ''}, ${p.state}${p.totals ? `, ${p.totals.support} support / ${p.totals.concern} concern` : ''}`).join(' | ')}`);
+  if (ps.length) L.push(`Proposals (${ps.length}): ${ps.map((p: any) => `"${plain(p.short ?? p.body, 90)}" by ${p.user_id === null ? 'Miles' : p.name ?? 'someone'}${p.type && p.type !== 'solution' ? ` (${p.type})` : ''}, ${p.state}${p.totals ? `, ${p.totals.support} support / ${p.totals.concern} concern` : ''}`).join(' | ')}`);
   if (r.round) L.push(`A Decide Async round is open until ${String(r.round.until).slice(0, 10)}: ${(r.round.invited ?? []).filter((i: any) => i.in).length} of ${(r.round.invited ?? []).length} asked have weighed in. ${r.round.chooser_name ?? 'The owner'} chooses.`);
   if (r.followers != null) L.push(`Followers: ${Array.isArray(r.followers) ? r.followers.length : r.followers}.`);
   if ((r.seen ?? []).length) L.push(`Seen in action (${r.seen.length}): ${r.seen.slice(0, 5).map((c: any) => `${c.name ?? 'someone'}: ${plain(c.body, 120)}`).join(' | ')}`);

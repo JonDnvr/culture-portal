@@ -31,7 +31,7 @@ export function AnsweredConcerns({ id }) {
  */
 
 const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
-const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', migration: '' };
+const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', miles: '', migration: '' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 
@@ -197,6 +197,7 @@ const FIELD = {
   agenda_replaced: (e) => `put ${e.to_val} on the agenda in place of ${e.from_val}`,
   agenda_part: (e) => `moved ${e.to_val} from ${partWord(e.from_val)}`,
   agenda_order: () => 'reordered the agenda',
+  declined: (e) => `turned down "${e.to_val ?? 'a proposal'}"`,
   agenda_minutes: (e) => `changed the minutes for ${e.to_val}${e.from_val ? ` from ${e.from_val}` : ''}`,
   agenda_wording: (e) => `changed the wording of ${e.to_val} for this system`
 };
@@ -220,7 +221,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   }
   return (
     <div className="meta histline">
-      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {viaWord(e.via)}
+      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {viaWord(e.via)}
       {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
       {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
     </div>
@@ -298,7 +299,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const hist = rec.history ?? [];
   // The proposal events: who proposed what, and what was chosen or adopted.
   const propEvents = (rec.proposals ?? []).flatMap((p) => [
-    { id: `pp-${p.id}`, at: p.at, who: p.name, text: `proposed ${p.type === 'new_value' ? 'a new value, ' : ''}“${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
+    { id: `pp-${p.id}`, at: p.at, who: p.user_id === null ? 'Miles' : p.name, text: `proposed ${p.type === 'new_value' ? 'a new value, ' : ''}“${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
     ...(p.state === 'chosen' && p.chosen_at ? [{ id: `pc-${p.id}`, at: p.chosen_at, who: p.chosen_by_name ?? personName(ctx, p.chosen_by) ?? "The owner", text: `${isB || isR ? 'adopted' : 'chose'} “${p.short ?? String(p.body).slice(0, 80)}”`, via: 'portal', chosen: p.id }] : [])
   ]);
   const histShown = hist.filter((e) => !['proposal', 'proposal_chosen', 'adopted'].includes(e.field ?? e.kind));

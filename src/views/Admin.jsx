@@ -28,7 +28,37 @@ import { Rotation } from '../components/Rotation.jsx';
 import { PreviewMine } from './Weekly.jsx';
 import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/weekly.js';
 import { WEEKDAYS } from '../lib/rhythm.js';
-import { weeklyPreview, weeklyChangeLoses } from '../lib/api.js';
+import { weeklyPreview, weeklyChangeLoses, lookForRecommendations } from '../lib/api.js';
+
+/** Miles's recommendations (R11.11): on or off, when Miles last looked, and a look now. */
+function RecommendSetting({ ctx, toast }) {
+  const { org, refreshOrgs } = ctx;
+  const [busy, setBusy] = useState(false);
+  async function set(v) {
+    try { await updateOrganization(org.id, { recommend_enabled: v }); toast(v ? "Miles's recommendations are on." : "Miles's recommendations are off."); await refreshOrgs(); }
+    catch (err) { toast(err.message); }
+  }
+  async function look() {
+    setBusy(true);
+    try { const r = await lookForRecommendations(org.id); toast(r.error ?? r.result); await refreshOrgs(); }
+    catch (err) { toast(err.message); } finally { setBusy(false); }
+  }
+  return (
+    <div className="panel">
+      <label className="fl">Miles's recommendations</label>
+      <Switch on={!!org.recommend_enabled} title="Let Miles look once a week" set={set}>
+        Miles looks over the last 90 days for patterns that a change to a behavior, ritual or system could fix, and raises a proposal for you to adopt or turn down. Miles never looks at anything private, drafts, one-to-ones, private teams or anyone's own survey answers.
+      </Switch>
+      {org.recommend_last_at && <p className="meta">Last looked {fmtDay(org.recommend_last_at)}. {org.recommend_last_result}</p>}
+      {org.recommend_enabled && (
+        <div className="btnrow">
+          <button type="button" className="btn ghost small" disabled={busy} onClick={look}>{busy ? 'Looking…' : 'Look now'}</button>
+          <button type="button" className="btn ghost small" onClick={() => ctx.openRecord('recommend', org.id)}>See recommendations</button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** The weekly email (R11.10): on or off, when and how often, and what's coming. */
 function WeeklySetting({ ctx, toast }) {
@@ -588,6 +618,7 @@ export default function Admin({ ctx }) {
           </div>
 
           <WeeklySetting ctx={ctx} toast={toast} />
+          <RecommendSetting ctx={ctx} toast={toast} />
           <TermSetting ctx={ctx} toast={toast} />
           <ItemNames ctx={ctx} toast={toast} />
 

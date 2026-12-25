@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, adoptValueProposal, decideSummary, saveItem, proposalConcerns, answerConcerns } from '../lib/api.js';
+import { addProposal, voteProposal, withdrawProposal, chooseProposal, sendDecided, adoptProposal, adoptRitualProposal, adoptPracticeProposal, adoptValueProposal, decideSummary, saveItem, proposalConcerns, answerConcerns, recordMiles, declineProposal } from '../lib/api.js';
+import { MilesSaw, TurnDown } from './MilesSaw.jsx';
 import { offerNext } from './NextStep.jsx';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
@@ -67,6 +68,15 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
   const [concern, setConcern] = useState(null);
   const [choosing, setChoosing] = useState(null);
   const [past, setPast] = useState(false);
+  // What Miles saw, and which were turned down (R11.11).
+  const [miles, setMiles] = useState({});
+  const [down, setDown] = useState(null);
+  useEffect(() => {
+    let live = true;
+    if ((rec.proposals ?? []).length) recordMiles(rec.kind, rec.id).then((m) => live && setMiles(m ?? {})).catch(() => {});
+    return () => { live = false; };
+  }, [rec]);
+  const nameOf = (p) => (p.user_id === null ? 'Miles' : p.name);
   const isB = rec.kind === 'behavior';
   const isR = rec.kind === 'ritual';
   // Systems and rhythms: the adopted words wait, and someone makes the change with Edit.
@@ -86,8 +96,8 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
   const startChoose = (p) => (isV ? (p.type === 'new_value'
     // A name on the first line, then what it means; one line is both, for the admin to settle.
     ? { id: p.id, comment: '', name: String(p.body).split('\n')[0].slice(0, 60), description: String(p.body).split('\n').slice(1).join(' ').trim() || p.body }
-    : { id: p.id, comment: '', name: value?.name ?? rec.title ?? '', description: p.body }) : isP ? { id: p.id, comment: '', body: p.body } : isR ? { id: p.id, comment: '', cadence: '', practice: '', description: '' }
-    : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: true }
+    : { id: p.id, comment: '', name: value?.name ?? rec.title ?? '', description: p.body }) : isP ? { id: p.id, comment: '', body: p.body } : isR ? { id: p.id, comment: '', cadence: '', practice: p.user_id === null ? p.body : '', description: '' }
+    : isB ? { id: p.id, comment: '', title: p.type === 'new_behavior' ? String(p.body).split('\n')[0].slice(0, 80) : '', body: p.body, award: p.user_id !== null }
       : { id: p.id, comment: '', b: [], d: { on: !forced, title: p.short }, a: { on: true, title: p.short, owner: p.user_id ?? ctx.userId, due: issue?.due_on ?? '' } });
   useEffect(() => {
     const on = (ev) => {
@@ -150,6 +160,10 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
     try { await withdrawProposal(p.id); reload(); } catch (e) { toast(e.message); }
   }
 
+  async function turnDown() {
+    try { await declineProposal(down.id, down.reason); setDown(null); toast('Turned down.'); reload(); await ctx.refreshActivity?.(); } catch (e) { toast(e.message); }
+  }
+
   const card = (p) => {
     const t = p.totals;
     const isOpen = p.state === 'open';
@@ -163,16 +177,19 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         </div>
         <div className="threadpropbody">
           <div className="meta threadpropmeta">
-            <b>{p.name ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via !== 'portal' ? ` · ${viaWord(p.via)}` : ''}
+            <b>{nameOf(p) ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via === 'coach' ? ' · drafted with Miles' : p.via !== 'portal' && viaWord(p.via) ? ` · ${viaWord(p.via)}` : ''}
             {(isR || isP) && <Tag type="plain">Change</Tag>}
             {isV && <Tag type="plain">{p.type === 'new_value' ? 'New value' : 'Change'}</Tag>}
             {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
             {p.state === 'chosen' && <Tag type="ritual">{adopts ? 'Adopted' : 'Chosen'}</Tag>}
-            {p.state === 'not_chosen' && <Tag type="plain">Not chosen</Tag>}
+            {p.state === 'not_chosen' && <Tag type="plain">{miles[p.id]?.declined ? 'Turned down' : 'Not chosen'}</Tag>}
             {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
           </div>
+          {p.user_id === null && <div><b>{p.short}</b></div>}
           <div className="shellcommentbody">{p.body}</div>
+          <MilesSaw seen={miles[p.id]?.seen} />
+          {miles[p.id]?.reason && <div className="meta">Why not: {miles[p.id].reason}</div>}
           {p.result_kind === 'value' && p.result_id && (ctx.values ?? []).some((v) => v.id === p.result_id) && (
             <button type="button" className="xlink" onClick={() => ctx.openRecord('value', p.result_id)}>Open the new value</button>
           )}
@@ -202,9 +219,11 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
                 {p.mine === 'concern' ? 'Your concern' : 'Concern'}
               </button>
               {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{adopts ? 'Adopt' : 'Choose'}</button>}
+              {adopts && ctx.canEdit && <button type="button" className="threadib" onClick={() => { setChoosing(null); setDown(down?.id === p.id ? null : { id: p.id, reason: '' }); }}>Turn down</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
             </div>
           )}
+          {isOpen && down?.id === p.id && <TurnDown id={p.id} person={p.user_id !== null} value={down.reason} onChange={(reason) => setDown({ ...down, reason })} onConfirm={turnDown} onCancel={() => setDown(null)} />}
           {choosing?.id === p.id && (isV ? valueForm(p) : isP ? practiceForm(p) : isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
         </div>
       </div>
@@ -333,13 +352,13 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
         <textarea id={`bb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
         {commentBox(`bc-${p.id}`)}
-        {p.user_id !== ctx.userId && (
+        {p.user_id !== null && p.user_id !== ctx.userId && (
           <label className="checkoption"><input type="checkbox" checked={choosing.award} onChange={(e) => set({ award: e.target.checked })} /><span>Give {p.name ?? 'them'} the Proposal Adopted award</span></label>
         )}
         <p className="meta">{isNew ? 'This makes a new behavior under the same values, not published yet.' : 'This makes a change to this behavior, not published yet.'} Nobody sees it until you publish it.</p>
-        <p className="meta">{isNew
+        {p.user_id !== null && <p className="meta">{isNew
           ? `Once it's published, ${p.name ?? 'they'} is Fully Fluent on it: an adopted proposal counts like a story.`
-          : `${p.name ?? 'They'} becomes Fully Fluent on ${bnum != null ? String(bnum).padStart(2, '0') : 'it'}: an adopted proposal counts like a story.`}</p>
+          : `${p.name ?? 'They'} becomes Fully Fluent on ${bnum != null ? String(bnum).padStart(2, '0') : 'it'}: an adopted proposal counts like a story.`}</p>}
         {adoptButtons(go)}
       </div>
     );

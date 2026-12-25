@@ -86,6 +86,7 @@ const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) =
 const ImportBehaviors = lazy(() => import('./components/ImportBehaviors.jsx'));
 const WeeklyIssuePage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ default: m.WeeklyIssuePage })));
 const WeeklyDeskPage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ default: m.WeeklyDeskPage })));
+const RecommendationsPage = lazy(() => import('./views/Recommendations.jsx'));
 const AsyncStart = lazy(() => import('./components/startSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
@@ -238,7 +239,7 @@ const NAV = [
 
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', inbox: 'Inbox', admin: 'Admin' };
-const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm', value: 'value', weekly: 'weekly email', weeklydesk: 'weekly email' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm', value: 'value', weekly: 'weekly email', weeklydesk: 'weekly email', recommend: 'recommendations' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
 // keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
@@ -391,6 +392,7 @@ async function openTarget(ctx, target) {
     if (kind === 'home') ctx.goto('home');
     else if (kind === 'weekly' && UUID.test(id ?? '')) ctx.openRecord('weekly', id);
     else if (kind === 'weekly_preview' && UUID.test(id ?? '')) ctx.openRecord('weeklydesk', id);
+    else if (kind === 'recommend') ctx.openRecord('recommend', ctx.org.id);
     else if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
@@ -985,6 +987,7 @@ function App() {
             {view === 'record' && detail?.kind === 'system' && <SystemPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'weekly' && <WeeklyIssuePage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
+            {view === 'record' && detail?.kind === 'recommend' && <RecommendationsPage key={ctx.org.id} ctx={ctx} onBack={ctx.back} />}
             </Suspense>
           </div>
         </main>

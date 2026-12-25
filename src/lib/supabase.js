@@ -2251,8 +2251,8 @@ export async function promoteComment(commentId) {
   return data;
 }
 
-export async function addProposal(orgId, kind, recordId, body, type = 'solution') {
-  const { error } = await supabase.from('proposals').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), type });
+export async function addProposal(orgId, kind, recordId, body, type = 'solution', more = {}) {
+  const { error } = await supabase.from('proposals').insert({ org_id: orgId, kind, record_id: recordId, body: body.trim(), type, ...more });
   if (error) throw friendly(error, "You can't propose on that.");
 }
 
@@ -2600,6 +2600,11 @@ export const getWeeklyDesk = (orgId) => call('weekly_desk', { p_org: orgId });
 export const weeklyEdit = (editionId, op, arg = null) => call('weekly_edit', { p_edition: editionId, p_op: op, p_arg: arg });
 export const weeklyChangeLoses = (orgId, f) => call('weekly_change_loses', { p_org: orgId, p_on: f.weekly_enabled ?? null, p_day: f.weekly_day ?? null, p_time: f.weekly_time ?? null, p_every: f.weekly_every ?? null });
 export const weeklyPreview = (orgId, test = false) => invokeFunction('rhythm-emails', { weeklyPreview: orgId, test });
+/* Miles's recommendations (R11.11) */
+export const recordMiles = (kind, id) => call('record_miles', { p_kind: kind, p_id: id });
+export const listRecommendations = (orgId) => call('miles_list', { p_org: orgId });
+export const declineProposal = (id, reason = null) => call('decline_proposal', { p_id: id, p_reason: reason });
+export const lookForRecommendations = (orgId) => invokeFunction('rhythm-emails', { recommendLook: orgId });
 /** What you were sent, or null: only your own can be read. */
 export async function getWeeklyIssue(id) {
   const { data, error } = await supabase.from('weekly_issues').select('id, org_id, on_date, subject, content').eq('id', id).maybeSingle();

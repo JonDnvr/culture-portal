@@ -15,6 +15,7 @@ function did(i) {
   if (i.kind === 'dri') return 'made you the DRI of';
   if (i.kind === 'idea_added') return `added your ${idea ?? 'idea'} to the list on`;
   if (i.kind === 'final') return 'made final:';
+  if (i.kind === 'declined') return 'turned down your proposal on';
   if (i.kind === 'invite') return 'invites your ideas, starting with';
   if (idea && i.kind === 'activity') return `added a ${idea} to`;
   if (idea && i.kind === 'mention') return `mentioned you in a ${idea} on`;
@@ -82,8 +83,9 @@ export function InboxPage({ ctx }) {
   function go(i) {
     if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
     if (i.kind === 'weekly' || i.kind === 'weekly_preview') { ctx.openRecord(i.kind === 'weekly' ? 'weekly' : 'weeklydesk', i.record_id); return; }
+    if (i.kind === 'recommend') { window.dispatchEvent(new CustomEvent('cp-target', { detail: 'recommend' })); return; }
     // Opens the record at the comment it is about (R10.10).
-    const action = i.comment_id ? `comment:${i.comment_id}` : i.kind === 'asked' ? 'proposals' : null;
+    const action = i.comment_id ? `comment:${i.comment_id}` : ['asked', 'miles_added', 'declined'].includes(i.kind) ? 'proposals' : null;
     if (i.record_kind === 'behavior') { if (action) window.__cpPending = { kind: 'behavior', id: i.record_id, action }; ctx.openBehavior?.(i.record_id); }
     else window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: i.record_kind, id: i.record_id, action } }));
   }
@@ -124,6 +126,8 @@ export function InboxPage({ ctx }) {
             <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
               <span className="t">{i.kind === 'weekly' ? <><b>Your weekly email</b> · {i.title}</>
                 : i.kind === 'weekly_preview' ? <><b>To look over</b> · {i.title}</>
+                  : i.kind === 'recommend' ? <b>{i.title}</b>
+                  : i.kind === 'miles_added' ? <><b>Miles</b> added to your proposal on {i.title || 'a record'}</>
                   : <><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</>}</span>
               {i.text && <span className="meta inboxtext">{i.text}</span>}
               <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>

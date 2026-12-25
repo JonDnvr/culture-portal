@@ -143,6 +143,26 @@ export const TOOLS = [
     }
   },
   {
+    name: 'propose_change',
+    description: 'Draft a proposal to change a behavior, ritual or system, from a concern the person raises. Anyone can use it; it is saved as their own proposal, which a champion or admin decides on. Not for a champion or admin asking to change the wording directly (propose_behavior_edit, propose_ritual_edit). Ask at most one question before drafting.',
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        about: { type: 'string', enum: ['behavior', 'ritual', 'system'] },
+        behavior_number: { type: 'integer', description: 'For a behavior: the number in [[b:N]].' },
+        ritual_ref: { type: 'string', description: 'For a ritual: the REF in [[r:REF]].' },
+        system_name: { type: 'string', description: 'For a system: its name, as in SYSTEMS.' },
+        title: { type: 'string', description: 'The change in a few words.' },
+        wording: { type: 'string', description: 'What they propose, complete and short, in their voice. For a behavior, its new description.' },
+        reason: { type: 'string', description: 'One short sentence on why.' },
+        none_covers: { type: 'boolean', description: 'True once you have seen the open proposals on it and none covers this.' },
+        covered_by: { type: 'string', description: 'The id of an open proposal that already covers it, when the person agrees to add their view there.' },
+        comment: { type: 'string', description: 'With covered_by: their view, in their words.' }
+      },
+      required: ['about']
+    }
+  },
+  {
     name: 'propose_item_update',
     description: 'Propose a change to one existing item (goal, rock, issue, commitment or decision): its state, due date, owner, title, the code for this week (rocks: G on schedule, Y at risk, R blocked, C complete, D dropped) or theme. Use when the person clearly says what to change on an item they own, created, or administer.',
     input_schema: {
@@ -294,6 +314,7 @@ export function editRules(ctx: any) {
     ctx.canEdit ? 'change any item in the org' : null,
     'create commitments, issues, rocks and decisions (propose_new_item)',
     'draft a recognition for a colleague (propose_recognition)',
+    'propose a change to a behavior, ritual or system (propose_change)',
     ctx.canLead ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : null,
     ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
@@ -331,6 +352,39 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const b = ctx.behaviors.find((x: any) => Number(x.number) === Number(a.behavior_number));
     return { type: 'recognition_new', seed: { recipientId: p.user_id, title, body, behaviorId: b?.id ?? null }, label: p.display_name, behaviorName: b ? `${String(b.number).padStart(2, '0')} ${b.title}` : null,
       summary: `A recognition for ${p.display_name}: ${short(title)}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_change') {
+    let r: any, label = '';
+    if (a.about === 'behavior') {
+      r = ctx.behaviors.find((x: any) => Number(x.number) === Number(a.behavior_number));
+      if (!r) throw new Error(`There is no behavior ${a.behavior_number}.`);
+      label = `${String(r.number).padStart(2, '0')} ${r.title}`;
+    } else if (a.about === 'ritual') {
+      r = byRef(ctx.rituals, a.ritual_ref);
+      if (!r) throw new Error('That ritual reference is not in the record.');
+      label = r.name;
+    } else if (a.about === 'system') {
+      const n = String(a.system_name ?? '').trim().toLowerCase();
+      r = (ctx.systems ?? []).find((x: any) => String(x.name).toLowerCase() === n);
+      if (!r) throw new Error(`There is no system called "${a.system_name}".`);
+      label = r.name;
+    } else throw new Error('Proposals here are about a behavior, a ritual or a system.');
+    const open = (ctx.openProposals ?? []).filter((p: any) => p.kind === a.about && p.record_id === r.id);
+    if (a.covered_by) {
+      const p = open.find((x: any) => String(x.id) === String(a.covered_by));
+      if (!p) throw new Error('That proposal is not open on this record.');
+      const body = String(a.comment ?? '').trim();
+      if (!body) throw new Error('Say what their view is.');
+      return { type: 'proposal_comment', kind: a.about, id: r.id, proposal: p.id, on: p.short, body: `On “${p.short}”: ${body}`, label, summary: `A comment on ${label}`, status: 'proposed' };
+    }
+    if (open.length && !a.none_covers) {
+      throw new Error(`Open proposals on ${label}: ${open.map((p: any) => `(${p.id}) “${p.short}”: ${String(p.body).slice(0, 200)}`).join(' | ')}. If one covers the concern, offer to add their view to it as a comment (covered_by, comment). If none does, call again with none_covers true.`);
+    }
+    const wording = String(a.wording ?? '').trim();
+    const title = String(a.title ?? '').trim().slice(0, 90);
+    if (!wording || !title) throw new Error('It needs a title and the proposed wording.');
+    return { type: 'proposal', kind: a.about, id: r.id, title, wording, reason: a.reason ?? '', label, summary: `A proposal on ${label}: ${short(title)}`, status: 'proposed' };
   }
 
   if (name === 'propose_behavior_edit') {

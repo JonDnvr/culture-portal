@@ -6,7 +6,7 @@ import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
   updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
   saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal,
-  saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer
+  saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer, addProposal, addComment
 } from '../lib/api.js';
 import { activeSession, onScreen } from '../lib/sessionScope.js';
 import { agendaOf } from '../lib/agenda.js';
@@ -118,6 +118,13 @@ async function saveAction(ctx, a, refresh = true) {
     window.dispatchEvent(new CustomEvent('cp-answers', { detail: { iterationId: a.iterationId } }));
     return saved();
   }
+  if (a.type === 'proposal' || a.type === 'proposal_comment') {
+    // Their own proposal or comment; 'coach' marks it as drafted with Miles.
+    if (a.type === 'proposal') await addProposal(ctx.org.id, a.kind, a.id, a.wording, 'change', { short: a.title, via: 'coach' });
+    else await addComment(ctx.org.id, a.kind, a.id, a.body);
+    window.dispatchEvent(new CustomEvent('cp-record-changed', { detail: { id: a.id } }));
+    return saved();
+  }
   if (a.type === 'ritual_minutes') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { minutes: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'agenda_order') { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { position: x.to } }))); await after(ctx.reload); return saved(); }
   if (a.type === 'rhythm_new') {
@@ -215,6 +222,8 @@ function ActionCard({ ctx, action, onChange }) {
     : a.type === 'rhythm_new' ? 'New rhythm'
     : a.type === 'team_new' ? 'New team'
     : a.type === 'recognition_new' ? `Recognize ${a.label}`
+    : a.type === 'proposal' ? `Your proposal: ${a.label}`
+    : a.type === 'proposal_comment' ? `Your comment: ${a.label}`
       : `${a.label} · ${a.fieldName}`;
 
   return (
@@ -258,6 +267,8 @@ function ActionCard({ ctx, action, onChange }) {
           ))}
         </ul>
       )}
+      {a.type === 'proposal' && <><ul className="mchanges"><li><b>{a.title}</b></li></ul><p className="mcomment">{a.wording}</p></>}
+      {a.type === 'proposal_comment' && <p className="mcomment">{a.body}</p>}
       {a.type === 'session_comment' && (a.before ? <Diff from={a.before} to={a.text} /> : <p className="mcomment">{a.text}</p>)}
       {a.type === 'agenda_order' && (
         <ol className="mchanges">
@@ -305,10 +316,12 @@ function ActionCard({ ctx, action, onChange }) {
             <button className="btn small" onClick={() => { ctx.draftTarget.fill(a.row); onChange({ ...a, status: 'used' }); }}
               title="Puts this into the form you have open. Nothing is saved until you press Save there.">Put in the form</button>
           )}
-          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{a.type === 'recognition_new' ? 'Open the form' : busy ? 'Saving…' : 'Save'}</button>
+          <button className={formKind ? 'btn ghost small' : 'btn small'} onClick={apply} disabled={busy}>{a.type === 'recognition_new' ? 'Open the form' : busy ? 'Saving…' : a.type.startsWith('proposal') ? 'Post' : 'Save'}</button>
           <button className="btn ghost small" onClick={() => onChange({ ...a, status: 'declined' })} disabled={busy}>Not now</button>
         </>}
-        {a.status === 'saved' && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
+        {a.status === 'saved' && (a.type.startsWith('proposal')
+          ? <><span className="mstatus ok">Posted</span><button className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: a.kind, id: a.id, action: 'proposals' } }))}>Open it</button></>
+          : <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>)}
         {a.status === 'undone' && <span className="mstatus">Undone</span>}
         {a.status === 'declined' && <span className="mstatus">Not saved</span>}
         {a.status === 'used' && <span className="mstatus ok">{a.type === 'recognition_new' ? 'In the form. Check it, then post it there.' : 'In the form. Check it, then Save there.'}</span>}
