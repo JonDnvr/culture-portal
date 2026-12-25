@@ -160,7 +160,11 @@ async function ready(d: Deps, org: Row, eds: Row[]) {
 
 async function issueFor(d: Deps, org: Row, p: Row, content: Row, teamIds: Set<string>, date: string) {
   const prefs = prefsOf(p);
-  const week = prefs.me && !prefs.off.includes('top3') ? must(await d.admin.rpc('week_for', { p_org: org.id, p_user: p.user_id })) : null;
+  const week = prefs.me && !prefs.off.includes('top3') ? must(await d.admin.rpc('week_for', { p_org: org.id, p_user: p.user_id })) as Row : null;
+  // Miles's recommendations waiting on the champion (R11.11) can be one of their three.
+  if (week && org.recommend_enabled && (must(await d.admin.rpc('miles_champions', { p_org: org.id })) as string[]).includes(p.user_id)) {
+    week.miles = must(await d.admin.rpc('miles_undecided', { p_org: org.id }));
+  }
   return compose({ org, edition: content.edition, teams: content.teams.filter((t: Row) => teamIds.has(t.id)), week, prefs, date });
 }
 

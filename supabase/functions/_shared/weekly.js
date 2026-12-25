@@ -196,12 +196,15 @@ const said = (f) => [f.title, f.text, f.for, f.by, f.behavior, f.question, f.uni
  * Does this line keep to its facts? Every cited id is known; every number,
  * capitalized word and person's name is in a cited fact (or is an ordinary word,
  * or one of the organization's own labels); no links or markup.
+ * For Miles's recommendations (R11.11): `max` allows a longer text, `plain`
+ * adds ordinary words, and `noNames` refuses a member's name even when a fact
+ * has it.
  */
-export function checkLine(line, facts, { members = [], labels = [] } = {}) {
+export function checkLine(line, facts, { members = [], labels = [], max = 240, plain = null, noNames = false } = {}) {
   const ids = Array.isArray(line?.facts) ? line.facts : [];
   const text = [line?.text, line?.why].filter(Boolean).join(' ');
   if (!ids.length || !String(line?.text ?? '').trim()) return false;
-  if (String(line.text).length > 240 || String(line.why ?? '').length > 160) return false;
+  if (String(line.text).length > max || String(line.why ?? '').length > 160) return false;
   if (/https?:|www\.|@|<|>|\]\(/i.test(text)) return false;
   const cited = ids.map((id) => facts.find((f) => f.id === id));
   if (cited.some((f) => !f)) return false;
@@ -214,13 +217,13 @@ export function checkLine(line, facts, { members = [], labels = [] } = {}) {
   }
   for (const w of text.match(/\p{Lu}[\p{L}\p{N}'’]*/gu) ?? []) {
     const b = bare(w.toLowerCase());
-    if (!known.has(b) && !PLAIN.has(b)) return false;
+    if (!known.has(b) && !PLAIN.has(b) && !plain?.has(b)) return false;
   }
   // A colleague's name is a name even when it is also an everyday word.
   const names = new Set(members.flatMap((m) => wordsOf(m)).filter((w) => w.length > 2));
   for (const w of text.match(/\p{Lu}[\p{L}'’]*/gu) ?? []) {
     const b = bare(w.toLowerCase());
-    if (names.has(b) && !known.has(b)) return false;
+    if (names.has(b) && (noNames || !known.has(b))) return false;
   }
   return true;
 }
@@ -365,6 +368,7 @@ export function pressing(w, org) {
     ...(w.weigh ?? []).map((x) => ({ text: `Weigh in on “${clip(x.title, 70)}”${x.until ? ` by ${shortDay(x.until)}` : ''}`, link: `${x.kind}:${x.id}:proposals` })),
     ...(w.due ?? []).filter((x) => !x.late).map(due_),
     ...(w.choose ?? []).map((x) => ({ text: `Choose from ${x.n} ${x.n === 1 ? 'proposal' : 'proposals'} on “${clip(x.title, 60)}”`, link: `item:${x.id}:proposals` })),
+    ...(w.miles ? [{ text: `Miles has ${w.miles} ${w.miles === 1 ? 'recommendation' : 'recommendations'} to look over`, link: 'recommend' }] : []),
     ...(w.check ?? []).map((x) => ({ text: `Did it work? ${clip(x.title, 70)}`, link: `item:${x.id}` })),
     ...(w.thank ?? []).map((x) => ({ text: `Thank ${x.name} for ${clip(x.title, 60)}`, link: `thank:${x.id}:${x.who}` })),
     ...(w.pattern ? [{ text: w.pattern.kind === 'rock' ? `${clip(w.pattern.title, 60)} has been at risk ${w.pattern.n} weeks running` : `The date on ${clip(w.pattern.title, 60)} has moved ${w.pattern.n} times`, link: `raise:${w.pattern.id}` }] : []),
@@ -436,7 +440,7 @@ export function compose({ org, edition, teams = [], week = null, prefs, date }) 
 /* ------------------------------------------------------------ the email */
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LINK_WORD = { thank: 'Recognize them', raise: 'Raise it', home: 'See them on Home', team: 'Open the team' };
+const LINK_WORD = { recommend: 'Look them over', thank: 'Recognize them', raise: 'Raise it', home: 'See them on Home', team: 'Open the team' };
 export const linkWord = (l) => LINK_WORD[String(l).split(':')[0]] ?? 'Open it';
 const ASK = 'Have a story or a thank-you? Just reply to this email.';
 const ASK_PORTAL = 'Have a story or a thank-you? Share it in the portal.';
