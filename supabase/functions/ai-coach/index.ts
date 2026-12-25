@@ -244,7 +244,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
       .eq('org_id', orgId).eq('archived', false).order('number'),
     db.from('behavior_values').select('behavior_id, value_id'),
-    db.from('rituals').select('id, name, cadence, owner, description, practice, applies_to_all').eq('org_id', orgId).order('name'),
+    db.from('rituals').select('id, name, cadence, owner, description, practice, applies_to_all, held_by_package').eq('org_id', orgId).order('name'),
     db.from('behavior_rituals').select('behavior_id, ritual_id'),
     db.from('teams').select('id, name').eq('org_id', orgId),
     db.from('iterations').select('ritual_id, team_id, held_at, behavior_ids, recorded_by, is_draft').eq('org_id', orgId).gte('held_at', since90),
@@ -275,7 +275,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const B = behaviors.data ?? [];
   const bNum = new Map(B.map((b: any) => [b.id, b.number]));
   const valuesById = new Map((values.data ?? []).map((v: any) => [v.id, v.name]));
-  const R = rituals.data ?? [];
+  const R = (rituals.data ?? []).filter((r: any) => !r.held_by_package);   // in a package that is off
   const rRef = new Map(R.map((r: any) => [r.id, String(r.id).slice(0, 8)]));
   const teamName = new Map((teams.data ?? []).map((t: any) => [t.id, t.name]));
   const live = (rows: any) => (rows?.data ?? []).filter((r: any) => !r.is_draft);
@@ -511,7 +511,7 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
   const [systems, slots, rhythms, teams, members, runs] = await Promise.all([
     db.from('system_categories').select('id, name, archived').eq('org_id', orgId),
     db.from('ritual_systems').select('id, system_category_id, ritual_id, part, position, minutes, delay_minutes'),
-    db.from('rhythms').select('id, name, system_category_id, repeats, on_day, on_week, starts_on, starts_at, ends_at, audience, team_id, facilitator_id, archived, paused_at').eq('org_id', orgId),
+    db.from('rhythms').select('id, name, system_category_id, repeats, on_day, on_week, starts_on, starts_at, ends_at, audience, team_id, facilitator_id, archived, paused_at, held_by_package').eq('org_id', orgId),
     db.from('teams').select('id, name, archived').eq('org_id', orgId),
     db.from('team_members').select('team_id, user_id, left_on').eq('org_id', orgId),
     db.from('iterations').select('id, rhythm_id, system_category_id, team_id, held_at, scheduled_for, live_blocks, status').eq('org_id', orgId)
@@ -519,7 +519,7 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
   ]);
   const S = (systems.data ?? []).filter((s: any) => !s.archived);
   const SL = (slots.data ?? []).filter((x: any) => S.some((s: any) => s.id === x.system_category_id));
-  const R = (rhythms.data ?? []).filter((r: any) => !r.archived);
+  const R = (rhythms.data ?? []).filter((r: any) => !r.archived && !r.held_by_package);
   const T = teams.data ?? [];
   const ritualName = (id: string) => ctx.rituals.find((r: any) => r.id === id)?.name ?? 'a ritual';
   const rRef = (id: string) => String(id).slice(0, 8);
