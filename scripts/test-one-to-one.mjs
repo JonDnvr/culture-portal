@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { ONE_TO_ONE_SYSTEMS, ONE_TO_ONE_RITUALS, isOneToOne, captureOn, oneToOneWithoutRhythm, keptBetween, allMayRead } from '../supabase/functions/_shared/oneToOne.js';
+import { DECISION_RIGHTS, rightName, unscored } from '../supabase/functions/_shared/decisionRights.js';
+import { followThrough } from '../src/lib/reviews.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-22-r11.11.1-one-to-one-rituals.sql';
@@ -61,9 +63,10 @@ test('a new organization has both', { skip }, async () => {
   const check = await one('select filter, minutes, settings, practice_shows, practice, seeded_from from rituals where id = $1', [await rit(LIGHT)]);
   assert.deepEqual([check.filter, check.minutes, check.practice_shows, check.seeded_from], ['discussion', 15, 'open', 'light_check_in']);
   assert.deepEqual(check.settings.prompts, ['How are you, really?', 'How do you feel about last week?', 'What are you doing this week?', 'How can I help?']);
-  assert.match(check.practice, /Marcus Buckingham's book \*Love \+ Work\*\.$/);
+  assert.match(check.practice, /when you're both ready\.$/);
+  assert.doesNotMatch(check.practice, /Buckingham|Love \+ Work/);
   const rights = await one('select filter, minutes, settings, practice_shows, practice from rituals where org_id = $1 and name = $2', [org, 'Decision rights']);
-  assert.deepEqual([rights.filter, rights.minutes, rights.practice_shows, rights.settings.prompts.length], ['discussion', 5, 'open', 3]);
+  assert.deepEqual([rights.filter, rights.minutes, rights.practice_shows, rights.settings], ['commitments', 5, 'open', { show: 'outcomes', prompts: ['Where are you ready for more say?'] }]);
   assert.match(rights.practice, /\n1\. \*\*Decide and act\.\*\*/);
   assert.equal(await val(`select sum(coalesce(rs.minutes, r.minutes))::int from ritual_systems rs join rituals r on r.id = rs.ritual_id
                            where rs.system_category_id = $1 and rs.part = 'meeting'`, [await sys('pact')]), 55);
@@ -342,4 +345,73 @@ test('what a transcript or a rhythm’s page sends, and what a shared email may 
   assert.equal(allMayRead(item, ['a', 'b', 'c']), false);
   assert.equal(allMayRead({ ...item, level: 'private', requested_by: null }, ['a', 'b']), false);
   assert.equal(allMayRead({ ...item, level: 'team' }, ['c']), true);
+});
+
+/* ------------------------------------------------ decision rights as a list */
+
+test('several outcomes in one session: both change who decides, nobody else sees them', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  const { who, val, all } = w;
+  await db.query('update organizations set execute_enabled = false where id = $1', [w.org]);   // action items still work
+  const system = await w.sys('pact');
+  const source = await w.session({ system_category_id: system, rhythm_id: await w.rhythm(system) });
+  const made = [];
+  for (const [title, right, owner] of [['Hiring', 'consult', who.report], ['Budget', 'together', who.report], ['Reviews', 'share', who.boss]]) {
+    made.push(await w.add({ source_iteration_id: source, title, decision_right: right, owner_id: owner, done_means: 'Done well' }, { link: true }));
+  }
+  assert.deepEqual(made.map((x) => [x.level, x.decision_right, x.due_on]), [['person', 'consult', null], ['person', 'together', null], ['person', 'share', null]]);
+  for (const x of made) assert.deepEqual(await w.reads(x.id), ['boss', 'report']);
+  const set = (user, id, right) => as(db, user, () => db.query('select set_decision_right($1, $2)', [id, right]));
+  // Hiring is the report's, added by the boss: either may change who decides.
+  await set(who.report, made[0].id, 'share');
+  await set(who.boss, made[0].id, 'act');
+  // Reviews is the boss's own: the other person may change who decides, and nothing else.
+  await set(who.report, made[2].id, 'consult');
+  await as(db, who.report, () => db.query(`update items set title = 'Mine now' where id = $1`, [made[2].id]));
+  assert.equal(await val('select title from items where id = $1', [made[2].id]), 'Reviews');
+  for (const outside of [who.third, who.leader]) await assert.rejects(set(outside, made[0].id, 'act'), /change that item/);
+  assert.equal(await val('select decision_right from items where id = $1', [made[0].id]), 'act');
+  assert.deepEqual((await all(`select from_val, to_val from item_events where item_id = $1 and kind = 'decision_right' order by at, ctid`, [made[0].id]))
+    .map((e) => `${rightName(e.from_val)} → ${rightName(e.to_val)}`), ['Consult, then decide → Decide and share', 'Decide and share → Decide and act']);
+  assert.equal(await val(`select has_function_privilege('anon', 'set_decision_right(uuid, text)', 'execute')`), false);
+});
+
+test('only commitments take a decision right, one of the four', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  assert.deepEqual(DECISION_RIGHTS.map(([v]) => v), ['act', 'share', 'consult', 'together']);
+  for (const [v] of DECISION_RIGHTS) assert.equal((await w.add({ decision_right: v })).decision_right, v);
+  for (const kind of ['issue', 'decision', 'rock']) await assert.rejects(w.add({ kind, decision_right: 'act' }), /items_decision_right/);
+  await assert.rejects(w.add({ decision_right: 'veto' }), /items_decision_right/);
+  const issue = await w.add({ kind: 'issue' });
+  await assert.rejects(as(db, w.who.boss, () => db.query(`select set_decision_right($1, 'act')`, [issue.id])), /change that item/);
+});
+
+test('an outcome with no date is never overdue, missed or counted', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  const { who, val } = w;
+  const state = async (id, s) => { await as(db, who.boss, () => db.query('update items set state = $2 where id = $1', [id, s])); return val('select outcome from items where id = $1', [id]); };
+  const follow = () => as(db, who.boss, () => val('select my_follow_through($1)', [w.org]));
+  const open = await w.add({ decision_right: 'act' });
+  const done = await w.add({ decision_right: 'act' });
+  const dropped = await w.add({ decision_right: 'act' });
+  assert.equal(await state(done.id, 'done'), null);
+  assert.equal(await state(dropped.id, 'cancelled'), null);
+  const f = await follow();
+  assert.deepEqual([f.closed, f.honored, f.broken, f.overdue, f.open], [0, 0, 0, 0, 1]);
+  assert.equal(await val('select commitment_broken(i) from items i where id = $1', [open.id]) === true, false);
+  // Given a date later, that is its first date, and keeping it counts.
+  await as(db, who.boss, () => db.query(`update items set due_on = current_date + 7 where id = $1`, [open.id]));
+  assert.equal(await state(open.id, 'done'), 'kept');
+  assert.equal((await follow()).honored, 1);
+  // An ordinary commitment is as before.
+  const plain = await w.add({ due_on: '2099-01-01' });
+  assert.equal(await state(plain.id, 'done'), 'kept');
+
+  const item = { kind: 'commitment', state: 'done', closed_at: '2027-01-10T12:00:00Z', decision_right: 'act', due_on: null, outcome: null };
+  assert.equal(unscored(item), true);
+  assert.equal(followThrough([item], { start: '2027-01-01', end: '2027-01-31' }, '2027-01-31').due.length, 0);
+  assert.equal(followThrough([{ ...item, due_on: '2027-01-09', outcome: 'late' }], { start: '2027-01-01', end: '2027-01-31' }, '2027-01-31').due.length, 1);
 });
