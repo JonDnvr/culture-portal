@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { combineRocks } from '../lib/api.js';
-import { combinedDone } from '../lib/reviews.js';
+import { combinedDone, widerView } from '../lib/reviews.js';
 import { Modal, useToast } from './ui.jsx';
 import { labelsFor, OwnerSelect, hasOwner } from './items.jsx';
 import { FootErr } from './StrategyForms.jsx';
@@ -40,7 +40,7 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
       footer={<>
         <FootErr err={err} />
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? 'Combining…' : 'Combine'}</button>
       </>}>
       <p className="meta">Keeping: {keep.title}</p>
       <label className="fl" htmlFor="cb-other">Combine with</label>
@@ -54,6 +54,9 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
       <label className="fl" htmlFor="cb-done">Done means</label>
       <textarea id="cb-done" className="field" rows={3} value={done} onChange={(e) => setTyped(e.target.value)} />
       <p>"{other.title}" is archived, and its {labels.commitment.many.toLowerCase()}, {labels.issue.many.toLowerCase()} and attachments move to this one.</p>
+      {widerView(keep, other) && (
+        <p>{keep.level === 'org' ? 'Everyone in the organization' : (ctx.teams ?? []).find((t) => t.id === keep.team_id)?.name ?? 'Its team'} will then see its description and attachments.</p>
+      )}
     </Modal>
   );
 }

@@ -9,7 +9,7 @@ import { TOPICS, TOPIC_QUESTIONS, noteKey, mergeNotes, pulseRows, groupNotes, to
 import { FILTER, EXECUTE_FILTERS } from '../src/lib/filters.js';
 import { latestResults } from '../src/lib/teamChecks.js';
 import { parseMoney, formatMoney, budgetTotal } from '../src/lib/money.js';
-import { canCombine, combinedAway, combinedDone, workedRock } from '../src/lib/reviews.js';
+import { canCombine, combinedAway, combinedDone, workedRock, widerView } from '../src/lib/reviews.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const R119 = '2027-01-18-r11.9.1-planning.sql';
@@ -323,4 +323,15 @@ test('beside a plan: each team, its latest survey that has a result, and the one
   ];
   assert.deepEqual(latestResults(rows).map((x) => [x.r.id, x.before?.id ?? null]), [['b1', null], ['a2', 'a1']]);
   assert.deepEqual(latestResults(null), []);
+});
+
+test('combining says so when more people will see the other rock', () => {
+  const org = { level: 'org', team_id: null };
+  const a = { level: 'team', team_id: 'a' };
+  const b = { level: 'team', team_id: 'b' };
+  assert.equal(widerView(org, org), false);
+  assert.equal(widerView(org, a), true);
+  assert.equal(widerView(b, a), true);
+  assert.equal(widerView(a, { ...a }), false);
+  assert.equal(widerView(a, org), false);
 });
