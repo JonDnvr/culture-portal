@@ -15,6 +15,7 @@ import { useToast } from './ui.jsx';
 import './reviews.css';
 import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
 import OpenItem from './OpenItem.jsx';
+import { formatMoney, budgetTotal } from '../lib/money.js';
 import CombineDialog from './CombineDialog.jsx';
 
 const THEN = [['done', 'Done'], ['carry', 'Carry'], ['drop', 'Drop']];
@@ -334,6 +335,11 @@ function YearSteps({ ctx, data, reload }) {
   const nextInits = next ? all.filter((i) => i.version_id === next.id) : [];
   const active = themes.filter((t) => t.active);
   const lead = ctx.canLead;
+  // What is listed below adds up to this.
+  const total = budgetTotal(nextInits.filter((i) => active.some((t) => t.id === i.theme_id)));
+  // A carried initiative shows what its earlier one had.
+  const earlier = (i) => (i.carried_from ? (ctx.strategy?.initiatives ?? []).find((x) => x.id === i.carried_from)?.budget ?? null : null);
+  const earlierWord = current ? 'This year' : next?.status !== 'closed' ? 'Last year' : 'The year before';
 
   const refresh = () => Promise.all([reload(), ctx.refreshItems()]);
   const openClose = () => openRockClose({ ctx, toast, reload, v, name, setClosing });
@@ -358,6 +364,7 @@ function YearSteps({ ctx, data, reload }) {
                 <div className="rv-meta meta">
                   <span>{personName(ctx, i.owner_id) || 'No owner'}{theme ? ` · ${theme}` : ''}{i.carried_from ? ' · carried in' : ''}</span>
                   {current && <span>{rocks.length ? `${rocks.filter((r) => r.status_code === 'C' || r.state === 'done').length} of ${rocks.length} ${rocksWord} complete this quarter` : `No ${rocksWord} this quarter`}</span>}
+                  {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
                 </div>
                 <div className="meta" style={{ marginTop: 4 }}>{i.done_means ? <>Done looks like: {i.done_means}</> : 'Done looks like: not written yet.'}</div>
                 <div className="rv-actions">
@@ -393,6 +400,7 @@ function YearSteps({ ctx, data, reload }) {
             {!active.length && <p className="quiet">Add a {labels.theme.one.toLowerCase()} first: each {labels.initiative.one.toLowerCase()} sits under one.</p>}
             {active.map((t) => {
               const under = nextInits.filter((i) => i.theme_id === t.id);
+              const sum = budgetTotal(under);
               return (
                 <div key={t.id} className="rv-group">
                   <div className="partlabel">{t.title}</div>
@@ -406,11 +414,14 @@ function YearSteps({ ctx, data, reload }) {
                           <div className="rv-meta meta">
                             <span>{personName(ctx, i.owner_id) || 'No owner'}{i.carried_from ? ' · carried in' : ''}</span>
                             {i.done_means && <span>Done looks like: {i.done_means}</span>}
+                            {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
+                            {earlier(i) != null && <span>{earlierWord}: {formatMoney(earlier(i))}</span>}
                           </div>
                         </li>
                       ))}
                     </ul>
                   )}
+                  {sum !== null && <p className="rv-sum meta">Budget for {t.title}: <b>{formatMoney(sum)}</b></p>}
                   {lead && next.status !== 'closed' && (
                     <button type="button" className="capadd" style={{ marginTop: 6 }} aria-label={`Add an ${labels.initiative.one.toLowerCase()} under ${t.title}`}
                       onClick={() => setEditing({ version_id: next.id, theme_id: t.id, title: '' })}>+ {labels.initiative.one}</button>
@@ -419,6 +430,7 @@ function YearSteps({ ctx, data, reload }) {
                 </div>
               );
             })}
+            {total !== null && <p className="rv-sum">Total budget for {nextName}: <b>{formatMoney(total)}</b></p>}
           </>
         )}
       </Step>

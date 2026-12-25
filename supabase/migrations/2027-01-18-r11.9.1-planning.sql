@@ -405,4 +405,12 @@ end $$;
 revoke execute on function close_version(uuid, date, date, text, jsonb, jsonb) from public, anon;
 grant execute on function close_version(uuid, date, date, text, jsonb, jsonb) to authenticated;
 
+-- 4. A budget for each initiative --------------------------------------------
+
+-- For its year, in US dollars. Whoever reads the initiative reads it. A close
+-- leaves it behind: next year's copy starts with none.
+alter table initiatives add column if not exists budget numeric(14,2);
+alter table initiatives drop constraint if exists initiatives_budget_check;
+alter table initiatives add constraint initiatives_budget_check check (budget is null or budget >= 0);
+
 notify pgrst, 'reload schema';

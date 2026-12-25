@@ -3,6 +3,7 @@ import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
 import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
 import { AskForInputButton, measureAsItem, themeAsItem } from './DecideAsync.jsx';
+import { formatMoney, parseMoney } from '../lib/money.js';
 
 /**
  * Add or edit a theme, initiative or outcome; and define a measure. Leaders,
@@ -14,6 +15,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
   const L = labels[kind];
   const [f, setF] = useState({ description: '', owner_id: table === 'outcomes' ? null : (row.owner_id ?? ctx.userId), ...row });
   const [err, setErr] = useState('');
+  const [budget, setBudget] = useState(() => (row.budget == null ? '' : formatMoney(row.budget)));
   const toast = useToast();
   const isNew = !row.id;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -23,6 +25,8 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
     if (table !== 'outcomes' && !hasOwner(ctx, f.owner_id)) { setErr(`Choose an owner. Every ${L.one.toLowerCase()} has one.`); return; }
+    const money = table === 'initiatives' ? parseMoney(budget) : {};
+    if (money.error) { setErr(money.error); return; }
     try {
       const fields = { title: f.title.trim(), description: f.description || null };
       if (table !== 'outcomes') fields.owner_id = f.owner_id;
@@ -31,6 +35,8 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       if (table === 'themes') fields.success_outcome = f.success_outcome?.trim() || null;
       if (table === 'initiatives') {
         fields.done_means = f.done_means?.trim() || null;
+        // Sent only when it changed.
+        if (money.value !== (row.budget == null ? null : Math.round(Number(row.budget)))) fields.budget = money.value;
         if (isNew) { if (f.version_id) fields.version_id = f.version_id; else fields.year = Number(f.year) || new Date().getFullYear(); }
       }
       if (table === 'themes' && isNew) fields.position = (ctx.strategy?.themes ?? []).length;
@@ -109,6 +115,10 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
           <label className="fl" htmlFor="st-done">Done looks like</label>
           <input id="st-done" type="text" className="field" value={f.done_means ?? ''} onChange={set('done_means')}
             placeholder="What is true at year end when this is done" />
+          <label className="fl" htmlFor="st-budget">Budget, optional</label>
+          <input id="st-budget" type="text" inputMode="numeric" className="field" value={budget} onChange={(e) => setBudget(e.target.value)}
+            placeholder="$40,000" aria-describedby="st-budget-hint" />
+          <p className="meta" id="st-budget-hint">For its year. Everyone in the organization can see it.</p>
         </>
       )}
       <label className="fl" htmlFor="st-desc">{table === 'themes' ? 'What it covers' : 'Description'}, optional</label>

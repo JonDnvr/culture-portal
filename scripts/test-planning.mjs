@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { TOPICS, TOPIC_QUESTIONS, noteKey, mergeNotes, pulseRows, groupNotes, topicGroups, milesMessage, contextFrom } from '../src/lib/council.js';
 import { FILTER, EXECUTE_FILTERS } from '../src/lib/filters.js';
+import { parseMoney, formatMoney, budgetTotal } from '../src/lib/money.js';
 import { canCombine, combinedAway, combinedDone, workedRock } from '../src/lib/reviews.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -278,4 +279,33 @@ test('the migration runs twice after rocks have been combined', { skip }, async 
   await applyFile(db, migration);
   await applyFile(db, migration);
   assert.equal(await helpers(db).val(`select count(*)::int from pg_proc where proname in ('close_version', 'combine_rocks', 'seed_system', 'save_council_note')`), 4);
+});
+
+/* ------------------------------------------------------------ budgets */
+
+test('a budget is whole dollars, with or without the sign and commas', () => {
+  for (const [text, value] of [['$40,000', 40000], ['40000', 40000], [' $ 40000 ', 40000], ['1,250,000.00', 1250000], ['0', 0], ['', null], [null, null]]) {
+    assert.deepEqual(parseMoney(text), { value }, String(text));
+  }
+  for (const text of ['forty', '40k', '-5', '4,0000', '40000.50', '$', '1e6', '9999999999999']) {
+    assert.ok(parseMoney(text).error, text);
+  }
+  assert.equal(formatMoney(40000), '$40,000');
+  assert.equal(formatMoney('1250000.00'), '$1,250,000');
+  assert.equal(budgetTotal([{ budget: 10 }, { budget: null }, { budget: '5.00' }]), 15);
+  assert.equal(budgetTotal([{ budget: null }, {}]), null);
+});
+
+test('a budget is never negative, and a close does not copy it into next year', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { val, all } = helpers(db);
+  const { org, user } = await makeOrg(db);
+  await uid(db, user);
+  const theme = await val(`insert into themes (org_id, title) values ($1, 'Grow') returning id`, [org]);
+  const version = await val(`select current_version($1, 'rocks', 'year')`, [org]);
+  const made = await val(`insert into initiatives (org_id, theme_id, year, version_id, title, budget) values ($1, $2, 2026, $3, 'New market', 40000) returning id`, [org, theme, version]);
+  await uid(db, '');
+  await assert.rejects(db.query('update initiatives set budget = -1 where id = $1', [made]), /initiatives_budget_check/);
+  await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', '{}')`, [version]));
+  assert.deepEqual(await all('select budget from initiatives where carried_from = $1', [made]), [{ budget: null }]);
 });
