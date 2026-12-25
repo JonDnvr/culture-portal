@@ -407,7 +407,7 @@ alter table notifications add constraint notifications_kind_check
  */
 create or replace function miles_save(p_org uuid, p_items jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare x jsonb; p proposals; pid uuid; k text; rk text; rid uuid; cites jsonb; made int := 0; added int := 0; left_ int; u uuid;
+declare x jsonb; p proposals; pid uuid; k text; rk text; rid uuid; cites jsonb; made int := 0; added int := 0; left_ int; u uuid; leads boolean;
 begin
   perform pg_advisory_xact_lock(hashtext('miles:' || p_org));
   if miles_undecided(p_org) >= 5 then return jsonb_build_object('new', 0, 'added', 0); end if;
@@ -423,8 +423,12 @@ begin
     if x ->> 'do' = 'add' then
       select * into p from proposals where id = (x ->> 'proposal')::uuid and org_id = p_org and kind = rk and record_id = rid and state = 'open';
       continue when p.id is null;
-      -- A person's proposal keeps its words and votes; they are told the first time.
-      if p.user_id is not null and not exists (select 1 from proposal_evidence where proposal_id = p.id) then
+      -- A person's proposal keeps its words and votes; they are told the first
+      -- time. Survey evidence is the leaders' to see, so someone else gets no
+      -- note about it.
+      select exists (select 1 from memberships m where m.org_id = p_org and m.user_id = p.user_id and m.role in ('leader', 'admin', 'champion', 'owner')) into leads;
+      if p.user_id is not null and (leads or not cites @> '[{"kind":"survey"}]')
+         and not exists (select 1 from proposal_evidence v where v.proposal_id = p.id and (leads or not v.records @> '[{"kind":"survey"}]')) then
         insert into notifications (org_id, user_id, kind, record_kind, record_id, text, digested_at)
         values (p_org, p.user_id, 'miles_added', rk, rid, 'Miles added what he saw to your proposal', now());
       end if;
@@ -456,7 +460,8 @@ grant execute on function miles_save(uuid, jsonb) to service_role;
 
 /**
  * "What Miles saw" on one proposal. A cited record that is no longer open to all
- * is gone; Miles's words go with it, in case they spoke of it.
+ * is gone; Miles's words go with it, in case they spoke of it. Survey evidence
+ * is for leaders, as pulse_results is: to anyone else it is gone the same way.
  */
 create or replace function miles_seen(p_org uuid, p_proposal uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -464,7 +469,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     from (select e.created_at at, e.words, jsonb_array_length(e.records) cited, count(m.x) shown,
                  jsonb_agg(m.x || jsonb_build_object('date', c ->> 'date') order by c ->> 'date' desc) filter (where m.x is not null) cites
             from proposal_evidence e, jsonb_array_elements(e.records) c
-            cross join lateral (select miles_cite(e.org_id, c) x) m
+            cross join lateral (select case when c ->> 'kind' <> 'survey' or coalesce(can_lead(e.org_id), false) then miles_cite(e.org_id, c) end x) m
            where e.proposal_id = p_proposal and e.org_id = p_org group by e.id) z
    where z.shown > 0;
 $$;
@@ -473,10 +478,11 @@ revoke execute on function miles_seen(uuid, uuid) from public, anon, authenticat
 /** For a record's page: per proposal, what Miles saw and, when turned down, why. */
 create or replace function record_miles(p_kind text, p_id uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_object_agg(p.id, jsonb_build_object('seen', miles_seen(p.org_id, p.id), 'declined', p.declined_at, 'reason', p.decline_reason)), '{}')
-    from proposals p
+  -- A proposal with nothing to show this person has no entry at all.
+  select coalesce(jsonb_object_agg(p.id, jsonb_build_object('seen', s.seen, 'declined', p.declined_at, 'reason', p.decline_reason)), '{}')
+    from proposals p cross join lateral (select miles_seen(p.org_id, p.id) seen) s
    where p.kind = p_kind and p.record_id = p_id and is_member(p.org_id)
-     and (p.declined_at is not null or exists (select 1 from proposal_evidence e where e.proposal_id = p.id));
+     and (p.declined_at is not null or s.seen <> '[]');
 $$;
 revoke execute on function record_miles(text, uuid) from public, anon;
 grant execute on function record_miles(text, uuid) to authenticated, service_role;
@@ -492,7 +498,9 @@ returns jsonb language sql stable security definer set search_path = public as $
       from proposals p join proposal_evidence e on e.proposal_id = p.id
      where p.org_id = p_org and is_member(p_org) and (p.state = 'open' or p.chosen_at > now() - interval '30 days')
      group by p.id) x
-   where x.j ->> 'record' is not null;
+   where x.j ->> 'record' is not null
+     -- One Miles only added to, with nothing this person may see, isn't theirs to find here.
+     and ((x.j ->> 'miles')::boolean or x.j -> 'seen' <> '[]' or can_lead(p_org));
 $$;
 revoke execute on function miles_list(uuid) from public, anon;
 grant execute on function miles_list(uuid) to authenticated, service_role;

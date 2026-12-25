@@ -18,6 +18,10 @@ const PLAIN = new Set(('add agree ahead ask asking before begin between bring ch
 
 const lower = (s) => s.toLowerCase();
 
+// Survey results are for leaders. A proposal's title and wording are read by
+// everyone, and so are words that cite no survey: none of them may speak of one.
+const SCORED = /\b(surveys?|surveyed|scores?|scored|scoring|ratings?|rated|results?|resulted|resulting|pulse)\b/i;
+
 /** The candidates Miles sees: the database's order, the first six. */
 export const candidates = (signals) => (signals ?? []).slice(0, MAX_CANDIDATES);
 
@@ -37,6 +41,7 @@ For each candidate you choose, either "add" what you saw to an open proposal tha
 Return at most ${MAX_ITEMS}, the strongest first. Return none when the evidence is thin, one-off or explained by something other than how the ${behavior}, ritual or system is written.
 "words": what you saw, one or two short sentences. For "new" it is also why the change would help.
 "title": the change in a few words. "wording": the proposed new wording, complete and short (for a ${behavior} its description; for a ritual how it is practiced; for a system how it runs). Both only for "new".
+Everyone reads "title" and "wording": never mention a survey, score, rating or result in them. Only leaders may know survey results, so mention one in "words" only when you cite it.
 "cites": the ids of the evidence you rely on, at least two from different dates.
 Write plainly, for people who are not technical. Never name a person or say or hint who was involved. Use no name, number or claim that is not in that candidate's facts. No links. No praise, blame or guesses. Start sentences with ordinary words.
 Call things by the organization's words: ${['issue', 'decision'].map((k) => `${word(org, k)}/${word(org, k, true)}`).join(', ')}.
@@ -80,6 +85,7 @@ export function checkItems(reply, cands, { members = [], org = null } = {}) {
     const ok = (text, max) => !!text && checkLine({ text, facts: ids }, facts, { members, labels, max, plain: PLAIN, noNames: true });
     const words = str(x.words);
     if (!ok(words, 400) || sentences(words) > 2) continue;
+    if (SCORED.test(words) && !cited.some((f) => f.cite.kind === 'survey')) continue;
     const base = { key: c.key, kind: c.kind, id: c.id, words, cites: cited.map((f) => f.cite) };
     if (x.do === 'add') {
       if (!c.open.some((p) => p.id === x.proposal)) continue;
@@ -88,7 +94,7 @@ export function checkItems(reply, cands, { members = [], org = null } = {}) {
       if (c.open.some((p) => p.miles)) continue;
       const title = str(x.title).replace(/\.+$/, '');
       const wording = str(x.wording);
-      if (!ok(title, 90) || !ok(wording, 1500)) continue;
+      if (!ok(title, 90) || !ok(wording, 1500) || SCORED.test(`${title} ${wording}`)) continue;
       out.push({ ...base, do: 'new', title, wording });
     } else continue;
     used.add(`${c.kind}:${c.id}`);

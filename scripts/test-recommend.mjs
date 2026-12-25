@@ -76,6 +76,19 @@ test('one per record, three at most, and never a second open one of Miles’s on
   assert.equal(kept({ do: 'add', proposal: 'p1' }, mine)[0].proposal, 'p1');
 });
 
+test('a title or wording everyone reads never speaks of a survey, score, rating or result', () => {
+  for (const w of ['survey', 'score', 'scores', 'rating', 'rated', 'results', 'pulse']) {
+    assert.deepEqual(kept({ title: `Lift the ${w}` }), [], w);
+    assert.deepEqual(kept({ wording: `Talk about the ${w} each week.` }), [], w);
+    assert.deepEqual(kept({ words: `The ${w} was low.` }), [], `${w}: words that cite no survey`);
+  }
+  const s = cand({ evidence: [1, 2].map((n) => ({ kind: 'survey', id: 'b', round: n, date: `2027-01-0${n}`, text: `Team survey, round ${n}: the combined score was low` })) });
+  const plain = { words: 'The combined score was low.', title: 'Say who owns it', wording: 'Name who has it.' };
+  assert.equal(kept(plain, s).length, 1, 'leader-only words may');
+  assert.deepEqual(kept({ ...plain, title: 'Raise the score' }, s), []);
+  assert.match(prompt({}, [s]).system, /never mention a survey, score, rating or result/);
+});
+
 test('Miles is told the records are data, why the last was turned down, and at most six candidates', () => {
   const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => cand({ key: `k${n}`, id: n }));
   assert.equal(candidates(seven).length, MAX_CANDIDATES);
@@ -367,7 +380,7 @@ test('evidence goes away with its record, and Miles’s words with it', { skip }
   const w = await recurring(db);
   const { val } = helpers(db);
   await w.save([w.item(await w.first())]);
-  const seen = async () => Object.values(await as(db, w.who.dana, () => val('select record_miles($1, $2)', ['behavior', w.behavior])))[0].seen;
+  const seen = async () => Object.values(await as(db, w.who.dana, () => val('select record_miles($1, $2)', ['behavior', w.behavior])))[0]?.seen ?? [];
   const [a, b, c] = w.issues;
   await db.query(`update items set level = 'private' where id = $1`, [a.id]);
   let s = await seen();
@@ -497,6 +510,77 @@ test('no-author proposals are adopted through today’s flows, and Miles earns n
   const open = await mk('ritual', (await insert(db, 'rituals', { org_id: w.o, name: 'Other', cadence: 'Weekly', owner: 'Team' })).id, 'o');
   await as(db, w.who.champion, () => db.query('select withdraw_proposal($1)', [open])).catch(() => {});
   assert.equal(await val('select state from proposals where id = $1', [open]), 'open');
+});
+
+test('survey evidence reaches leaders only, by every path, and nobody else can tell', { skip }, async () => {
+  const db = await database();
+  const w = await world(db);
+  const { val, all } = helpers(db);
+  const leader = await member(db, w.o, 'leader', 'Lee Grant');
+  const people = Object.values(w.who);
+  for (const round of [1, 2]) {
+    for (const u of people.slice(0, 3)) await insert(db, 'pulse_responses', { org_id: w.o, behavior_id: w.behavior, user_id: u, round, score: 2 });
+    await insert(db, 'pulse_rounds', { org_id: w.o, round, reason: 'manual', closed_at: ago(round === 1 ? 50 : 10) });
+  }
+  const c = find(await w.signals(), 'survey');
+  const item = (x) => ({ key: c.key, kind: c.kind, id: c.id, title: 'Say who owns it', wording: 'Name who has it.', words: 'The combined score was low.', cites: c.evidence, ...x });
+  const save = async (x) => (await db.query('select miles_save($1, $2)', [w.o, JSON.stringify([item(x)])])).rows[0];
+  const propose = (user) => as(db, user, () => insert(db, 'proposals', { org_id: w.o, kind: 'behavior', record_id: w.behavior, body: 'My words.', type: 'change' }));
+  const views = async (user, id) => ({
+    record: (await as(db, user, () => val('select record_miles($1, $2)', ['behavior', w.behavior])))[id],
+    list: (await as(db, user, () => val('select miles_list($1)', [w.o]))).find((p) => p.id === id),
+    // What the record page and Miles's chat context read, history included, and the Inbox.
+    page: await as(db, user, () => val('select get_record($1, $2)', ['behavior', w.behavior])),
+    box: await as(db, user, () => val('select inbox($1)', [w.o]))
+  });
+  const told = (u) => val(`select count(*)::int from notifications where user_id = $1 and kind = 'miles_added'`, [u]);
+  const forget = () => db.query('delete from proposal_evidence where org_id = $1', [w.o]);
+  const clear = async () => { await forget(); await db.query('delete from proposals where org_id = $1', [w.o]); };
+
+  // Raised by Miles: everyone sees the proposal, leaders alone what was seen.
+  await save({ do: 'new' });
+  const mine = await val('select id from proposals where org_id = $1', [w.o]);
+  for (const u of [leader, w.who.champion]) {
+    const v = await views(u, mine);
+    assert.equal(v.record.seen[0].cites.length, 2);
+    assert.match(v.list.seen[0].words, /score was low/);
+  }
+  const m = await views(w.who.dana, mine);
+  assert.equal(m.record, undefined);
+  assert.deepEqual(m.list.seen, []);
+  assert.doesNotMatch(JSON.stringify(m), /survey|score|combined/i);
+  assert.doesNotMatch(JSON.stringify(await val(`select weekly_org_facts($1, now() - interval '7 days', now())`, [w.o])), /survey|score/i);
+  assert.deepEqual(await all(`select user_id from notifications where org_id = $1 and kind = 'recommend'`, [w.o]), [{ user_id: w.who.champion }]);
+
+  // Added to a member's proposal: no note, and off their list.
+  await clear();
+  const theirs = (await propose(w.who.dana)).id;
+  await save({ do: 'add', proposal: theirs });
+  assert.equal(await told(w.who.dana), 0);
+  const own = await views(w.who.dana, theirs);
+  assert.deepEqual([own.record, own.list], [undefined, undefined]);
+  assert.doesNotMatch(JSON.stringify(own), /survey|score|combined|Miles added/i);
+  for (const u of [leader, w.who.champion]) {
+    const v = await views(u, theirs);
+    assert.equal(v.record.seen[0].cites.length, 2);
+    assert.equal(v.list.miles, false);
+  }
+  // Something everyone may see comes later: then they are told, and see only that.
+  const issues = [await w.issue('Late quotes', 20), await w.issue('Quotes wait', 6)];
+  await save({ key: 'other', do: 'add', proposal: theirs, words: 'Issues keep coming.', cites: issues.map((i, n) => ({ kind: 'issue', id: i.id, date: `2027-01-0${n + 1}` })) });
+  assert.equal(await told(w.who.dana), 1);
+  const later = await views(w.who.dana, theirs);
+  assert.deepEqual(later.record.seen.map((s) => s.words), ['Issues keep coming.']);
+  assert.equal(later.list.seen.length, 1);
+  assert.doesNotMatch(JSON.stringify(later), /survey|combined/i);
+  assert.equal((await views(leader, theirs)).record.seen.length, 2);
+
+  // A leader's and a champion's own proposals get the note.
+  for (const u of [leader, w.who.champion]) {
+    await clear();
+    await save({ do: 'add', proposal: (await propose(u)).id });
+    assert.equal(await told(u), 1);
+  }
 });
 
 /* ------------------------------------------------------------ the runner */
