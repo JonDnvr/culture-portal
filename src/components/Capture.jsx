@@ -5,9 +5,9 @@ import { labelsFor, personName } from './items.jsx';
 import { pickablePeople } from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
-import { liveCredit } from '../views/LiveSession.jsx';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { liveCredit } from './startSession.jsx';
 
 /**
  * Capture (R10.5): a transcript or meeting summary becomes a draft of the

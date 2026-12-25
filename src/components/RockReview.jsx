@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { KIND_LABEL, CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
-import { versionName, versionWeeks, currentOf, fiscalOf, windowOf, EMPTY_DATA } from '../lib/versions.js';
-import { reviewable, defaultPeriod, nextOf, ended, yearFirst, thenFor, perOwner, followThrough, howTo } from '../lib/reviews.js';
+import { CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
+import { versionName, versionWeeks, currentOf, fiscalOf, windowOf } from '../lib/versions.js';
+import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo } from '../lib/reviews.js';
 import { planAhead, saveItem, setItemWeek, listPulseRounds, getPulse } from '../lib/api.js';
 import { itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
-import { useSessionRun } from '../lib/sessionRun.js';
 import { keepsKind, isOpen } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
-import { CodeSelect, OwnerPick, FinalDialog, usePeriodData, OpenNext, MilesNext } from './PeriodBar.jsx';
-import { ItemDialog, labelsFor, personName } from './items.jsx';
+import { CodeSelect, OwnerPick, FinalDialog, OpenNext, MilesNext } from './PeriodBar.jsx';
+import { labelsFor, personName } from './items.jsx';
 import { StrategyDialog } from './StrategyForms.jsx';
 import { issueOn } from './PickIt.jsx';
 import { ownerChoices } from './CloseOptions.jsx';
 import { useToast } from './ui.jsx';
 import './reviews.css';
+import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
+import OpenItem from './OpenItem.jsx';
 
 const THEN = [['done', 'Done'], ['carry', 'Carry'], ['drop', 'Drop']];
 const THEN_WORD = { done: 'Done', carry: 'Carried forward', drop: 'Dropped' };
@@ -29,24 +30,13 @@ const DECIDE = (state) => !['done', 'cancelled', 'dropped', 'solved', 'carried']
 export default function RockReview({ ctx, st }) {
   const asked = (st?.horizons?.length ? st.horizons : ['quarter']).filter((h) => h === 'quarter' || h === 'year');
   const horizons = asked.length ? asked : ['quarter'];
-  const [tab, setTab] = useState(null);
-  const kind = horizons.includes(tab) ? tab : horizons[0];
-  const run = useSessionRun();
-  const [data, reload, failed] = usePeriodData(ctx.org.id, { live: !!run?.running });
-  const shared = { ctx, data, reload, run, hasYear: horizons.includes('year') };
   return (
-    <div className="rv">
-      {horizons.length > 1 && (
-        <div className="tabs sub rv-tabs" role="group" aria-label="Horizon">
-          {horizons.map((h) => <button key={h} type="button" className="tab" aria-pressed={h === kind} onClick={() => setTab(h)}>{KIND_LABEL[h]}</button>)}
-        </div>
-      )}
-      {data === EMPTY_DATA
-        ? (failed
-          ? <p className="quiet">Couldn't load this. <button type="button" className="xlink" onClick={() => reload(true)}>Try again</button></p>
-          : <p className="meta">Loading…</p>)
-        : kind === 'year' ? <YearSteps {...shared} /> : <QuarterSteps {...shared} />}
-    </div>
+    <ReviewFrame ctx={ctx} horizons={horizons} what="this">
+      {({ kind, ...shared }) => {
+        const all = { ctx, ...shared, hasYear: horizons.includes('year') };
+        return kind === 'year' ? <YearSteps {...all} /> : <QuarterSteps {...all} />;
+      }}
+    </ReviewFrame>
   );
 }
 
@@ -56,23 +46,6 @@ function Step({ n, title, children }) {
       <h4><span className="rv-num" aria-hidden="true">{n}</span>{title}</h4>
       {children}
     </section>
-  );
-}
-
-function PeriodPick({ ctx, id, kind, list, v, onPick, children }) {
-  return (
-    <div className="rv-head">
-      <label className="meta" htmlFor={id}>{KIND_LABEL[kind]}</label>
-      <select id={id} className="field inline" value={v.id} onChange={(e) => onPick(e.target.value)}>
-        {list.map((x) => (
-          <option key={x.id} value={x.id}>
-            {versionName(x, ctx.org, null, { withDate: false })}
-            {x.status === 'closed' ? ` (closed ${fmtDay(x.ends_on)})` : ended(x, ctx.org, todayISO()) ? ' (ended, not closed)' : ' (under way)'}
-          </option>
-        ))}
-      </select>
-      {children}
-    </div>
   );
 }
 
@@ -98,6 +71,15 @@ const Outcome = ({ word }) => (word ? <span className="statechip">{word}</span> 
 const tally = (list) => ['carry', 'done', 'drop']
   .map((k) => [k, list.filter((x) => x === k).length]).filter(([, n]) => n)
   .map(([k, n]) => `${n} to ${k === 'done' ? 'close as done' : k}`).join(', ');
+
+/** Closing starts from what the database says now, not what was loaded a while ago. */
+async function openRockClose({ ctx, toast, reload, v, name, setClosing }) {
+  const d = await reload();
+  const fresh = d?.versions.find((x) => x.id === v.id);
+  if (fresh?.status !== 'current') { toast(d ? `${name} is already closed.` : "Couldn't load this. Try again."); return; }
+  await ctx.refreshItems();
+  setClosing({ data: d, v: fresh });
+}
 
 /* ------------------------------------------------------------ the quarter */
 
@@ -164,13 +146,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
     setBusyId(null);
   };
 
-  const openClose = async () => {
-    const d = await reload();
-    const fresh = d?.versions.find((x) => x.id === v.id);
-    if (fresh?.status !== 'current') { toast(d ? `${name} is already closed.` : "Couldn't load this. Try again."); return; }
-    await ctx.refreshItems();
-    setClosing({ data: d, v: fresh });
-  };
+  const openClose = () => openRockClose({ ctx, toast, reload, v, name, setClosing });
 
   const year = currentOf(data, 'rocks', 'year');
   const firstYear = current && yearFirst(v, year, ctx.org);
@@ -304,8 +280,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
       ) : <p className="quiet">No {labels.commitment.many.toLowerCase()} came due in {name}.</p>}
       <ValuesReview ctx={ctx} w={w} label={name} />
 
-      {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-        onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
       {closing && <FinalDialog ctx={ctx} mode="close" scope="rocks" version={closing.v} data={closing.data} picks={chosen} onClose={() => setClosing(null)}
         onDone={async () => { setPick(closing.v.id); setClosing(null); setChosen({}); await refresh(); }} />}
     </>
@@ -350,13 +325,7 @@ function YearSteps({ ctx, data, reload }) {
   const lead = ctx.canLead;
 
   const refresh = () => Promise.all([reload(), ctx.refreshItems()]);
-  const openClose = async () => {
-    const d = await reload();
-    const fresh = d?.versions.find((x) => x.id === v.id);
-    if (fresh?.status !== 'current') { toast(d ? `${name} is already closed.` : "Couldn't load this. Try again."); return; }
-    await ctx.refreshItems();
-    setClosing({ data: d, v: fresh });
-  };
+  const openClose = () => openRockClose({ ctx, toast, reload, v, name, setClosing });
 
   return (
     <>
@@ -459,7 +428,7 @@ const inWindow = (at, w) => { const d = String(at ?? '').slice(0, 10); return !!
  * practiced, how often someone was recognized for one, how many decisions it
  * guided, beside its score in the quarter's last survey round.
  */
-export function ValuesReview({ ctx, w, label }) {
+function ValuesReview({ ctx, w, label }) {
   const [score, setScore] = useState(null); // { round, by: behavior id -> { avg, n } }
   useEffect(() => { ctx.ensure?.('activity'); }, []);
   useEffect(() => {

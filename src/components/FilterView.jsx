@@ -1,18 +1,19 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { BNum, Tag, useToast } from './ui.jsx';
+import { BNum, Tag, useToast, Loading } from './ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import ItemTable from './ItemTable.jsx';
-import { ItemDialog, labelsFor, isOpen, personName, today } from './items.jsx';
+import { labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
-import { PostForm } from '../views/Connection.jsx';
 import { EXECUTE_FILTERS, WORKS_WITHOUT_EXECUTE, filterName, filterAbout } from '../lib/filters.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { IssueBoard } from './IssueWork.jsx';
 import Highlights from './Highlights.jsx';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import Attendance from './Attendance.jsx';
+import OpenItem from './OpenItem.jsx';
+import { PostForm } from './lazy.jsx';
 
 // Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
 const PeriodList = lazy(() => import('./FilterPeriod.jsx'));
@@ -24,7 +25,7 @@ const REVIEWS = {
   council_pulse: lazy(() => import('./CouncilPulse.jsx'))
 };
 const CouncilRecaps = lazy(() => import('./CouncilRecaps.jsx'));
-const loading = <p className="meta">Loading…</p>;
+const loading = <Loading />;
 const DAY = 86400000;
 
 /**
@@ -46,7 +47,7 @@ export function filterOf(ctx, ritual) {
  * On the others it is a strip at the top: its first paragraph, and Show for the
  * rest. The ritual says whether it starts open, collapsed or hidden.
  */
-export function PracticeStrip({ ritual, whole = false, prompted = false }) {
+function PracticeStrip({ ritual, whole = false, prompted = false }) {
   const text = String(ritual?.practice ?? '').trim();
   const start = whole ? 'open' : ritual?.practice_shows ?? 'collapsed';
   const [shows, setShows] = useState(start);
@@ -133,7 +134,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onB
   const Review = REVIEWS[key];
   if (Review) return <Suspense fallback={loading}><Review ctx={ctx} st={st} live={live} /></Suspense>;
   if (key === 'attendance') return <Attendance ctx={ctx} live={live} parentId={parentId} />;
-  if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<p className="meta">Loading…</p>}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
+  if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<Loading />}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
   // What came out of these sessions belongs to the people in them already: no owners to pick.
   if (key === 'commitments' && st.from === 'sessions') return <SessionItems ctx={ctx} k={key} st={st} />;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) {
@@ -452,10 +453,7 @@ function SamePeople({ ctx, ritual }) {
       <ItemTable ctx={ctx} kind="commitment" rows={rows} labels={labels} onOpen={setOpen}
         add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: other ? 'person' : 'org', requested_by: other, title: '' } })}>+ {labels.commitment.one}</button>}
         empty="Nothing open from last time." />
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run.added(saved); ctx.refreshItems(); }} />
-      )}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run.added(saved); ctx.refreshItems(); }} />
     </div>
   );
 }
@@ -522,10 +520,7 @@ function SessionItems({ ctx, k, st, ownerOk = () => true }) {
               add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: run.pair ? 'person' : 'org', requested_by: run.pair ?? null, title: '' } })}>+ {labels.commitment.one}</button>}
               empty={src === 'sessions' ? `Nothing yet from ${run.pair ? 'your one-to-ones' : 'these sessions'}. Add what you each promise here, and it's on this list next time.` : undefined} />
           ) : <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={view} />}
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
-      )}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
     </>
   );
 }

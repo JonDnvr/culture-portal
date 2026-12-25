@@ -18,7 +18,7 @@ export type Skill = {
   prompt: string;
 };
 
-export const SKILLS: Skill[] = [
+const SKILLS: Skill[] = [
   {
     id: 'execute_rules',
     title: 'Execute rules',

@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { saveItem, getFollowThrough, listPeriodData } from '../lib/api.js';
 import { Modal, useToast } from '../components/ui.jsx';
 import { Check } from '../components/listTools.jsx';
-import { ItemRow, ItemDialog, askCancel, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
+import { ItemRow, askCancel, labelsFor, isOpen, today, fmtDay } from '../components/items.jsx';
 import { aAn, keepsKind } from '../lib/itemCore.js';
 import { EMPTY_DATA } from '../lib/versions.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { Cairn, Converge } from '../components/badges.jsx';
 import ItemTable from '../components/ItemTable.jsx';
 import RocksView from './Rocks.jsx';
+import OpenItem from '../components/OpenItem.jsx';
+import { denverDay } from '../lib/dates.js';
 
 
 // The section each thing you owe was last in. Once it is done or cancelled it stays there,
@@ -65,7 +67,7 @@ export default function MyCommitments({ ctx }) {
 
   const mine = useMemo(() => {
     const t = today();
-    const week = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+    const week = denverDay(Date.now() + 7 * 86400000);
     const owe = items.filter((i) => i.kind === 'commitment' && i.owner_id === me && isOpen(i) && !i.is_draft && !i.archived);
     owe.forEach((i) => lastIn.set(i.id, i.due_on && i.due_on < t ? 'overdue' : i.due_on && i.due_on <= week ? 'week' : 'later'));
     const inSection = (key) => items.filter((i) => i.kind === 'commitment' && i.owner_id === me && !i.is_draft && !i.archived && lastIn.get(i.id) === key);
@@ -173,10 +175,7 @@ export default function MyCommitments({ ctx }) {
         onClose={() => setMeasureEdit(null)} onSaved={() => ctx.refreshItems()} />}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
 
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={items}
-          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={open} items={items} onClose={() => setOpen(null)} />
       {moving && <MoveDate item={moving} onClose={() => setMoving(null)}
         onMove={(d) => { setMoving(null); act(moving, { due_on: d }, moving.due_on && moving.due_on < today() ? 'Moved, but after its date had passed.' : 'Moved in time. It still counts as kept when you finish.'); }} />}
     </div>

@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
-import { useToast, RunMenu } from './ui.jsx';
+import { useToast, RunMenu, Loading } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
@@ -82,24 +82,24 @@ const openItem = (id, action = null) => {
 const svg = (children) => function Icon({ size = 15 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 };
-export const ThumbIcon = svg(<><path d="M7 11v9H4v-9z" /><path d="M7 11l4-7c1.3 0 2.2 1 2 2.3L12.5 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" /></>);
-export const CommentIcon = svg(<path d="M4 5h16v11H9l-5 4z" />);
-export const BulbIcon = svg(<><path d="M9 18h6" /><path d="M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></>);
-export const EyeIcon = svg(<><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>);
-export const BellIcon = svg(<><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 2.2H4.4z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></>);
-export const ClockIcon = svg(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>);
-export const SendIcon = svg(<><path d="M21 3 10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>);
-export const BookIcon = svg(<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /></>);
-export const LinkIcon = ({ size = 14 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
+const ThumbIcon = svg(<><path d="M7 11v9H4v-9z" /><path d="M7 11l4-7c1.3 0 2.2 1 2 2.3L12.5 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" /></>);
+const CommentIcon = svg(<path d="M4 5h16v11H9l-5 4z" />);
+const BulbIcon = svg(<><path d="M9 18h6" /><path d="M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></>);
+const EyeIcon = svg(<><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>);
+const BellIcon = svg(<><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 2.2H4.4z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></>);
+const ClockIcon = svg(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>);
+const SendIcon = svg(<><path d="M21 3 10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>);
+const BookIcon = svg(<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /></>);
+const LinkIcon = ({ size = 14 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>;
 const FlagIcon = svg(<><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
-export const CheckIcon = svg(<path d="m6 12 4 4 8-8" />);
-export const RefreshIcon = svg(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
-export const PlayIcon = svg(<path d="M8 5.5v13l10.5-6.5z" />);
-export const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z" />);
+const CheckIcon = svg(<path d="m6 12 4 4 8-8" />);
+const RefreshIcon = svg(<><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>);
+const PlayIcon = svg(<path d="M8 5.5v13l10.5-6.5z" />);
+const RecognizeIcon = svg(<path d="M12 2.6l2.86 5.8 6.4.93-4.63 4.5 1.1 6.37L12 17.2l-5.73 3 1.1-6.37-4.63-4.5 6.4-.93z" />);
 
 /** Counts as icons with numbers, each opening the record at the right place. */
 /** What hangs off a record (R10.10): a rock's or issue's own items, a theme's or measure's tied items. */
-export function tiedCount(ctx, kind, sub, id) {
+function tiedCount(ctx, kind, sub, id) {
   const items = (ctx?.items ?? []).filter((i) => !i.archived);
   if (kind === 'item' && ['rock', 'goal', 'issue', 'decision'].includes(sub)) return items.filter((i) => i.parent_id === id).length;
   if (kind === 'theme') return items.filter((i) => i.theme_id === id).length + (ctx.measures ?? []).filter((m) => m.theme_id === id && m.active !== false).length;
@@ -107,7 +107,7 @@ export function tiedCount(ctx, kind, sub, id) {
   return 0;
 }
 
-export function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = null }) {
+function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = null }) {
   const [seenOpen, setSeenOpen] = useState(false);
   const tied = ctx ? tiedCount(ctx, kind, sub, id) : 0;
   if (!c && !tied) return null;
@@ -159,7 +159,7 @@ function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
   const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
   return (
     <div className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
-      {rows === null ? <p className="meta">Loading…</p> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
+      {rows === null ? <Loading /> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
         <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
           <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
           <span className="seenlinet">{plain(x.text)}</span>
@@ -175,7 +175,7 @@ const IconBtn = ({ label, onClick, children, on = false }) => (
 );
 
 /** Opens any record, then hands the thread an action (compose, propose, comments...). */
-export function opener(ctx, kind) {
+function opener(ctx, kind) {
   if (kind === 'item') return openItem;
   return (id, action = null) => {
     if (kind === 'behavior') ctx.openBehavior?.(id); else ctx.openRecord?.(kind, id);
@@ -184,7 +184,7 @@ export function opener(ctx, kind) {
 }
 
 /** Hover actions for any record, from socialFor: icons with tooltips. */
-export function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = null, canPropose = true, extra = {} }) {
+function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = null, canPropose = true, extra = {} }) {
   const toast = useToast();
   const open = onOpen ?? opener(ctx, kind);
   const c = ctx.counts?.[id];

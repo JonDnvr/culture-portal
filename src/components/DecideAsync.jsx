@@ -14,7 +14,7 @@ export { measureAsItem, themeAsItem, aboutOfRun } from './AskForm.jsx';
  * input is in; the issue then closes and everyone asked hears the decision.
  */
 /** Opens the Ask for proposals form in the record's Proposals block, on its own page. */
-export const openAsk = (kind, id) => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind, id } }));
+const openAsk = (kind, id) => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind, id } }));
 
 /** On a behavior's, ritual's, system's or rhythm's page: Ask for proposals, or the open round's menu. */
 export function AskButton({ ctx, rec, reload }) {

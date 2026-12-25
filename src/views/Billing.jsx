@@ -47,7 +47,7 @@ function describe(e) {
 }
 
 /** One line saying where the organization stands, with its key date. */
-export function StatusLine({ billing }) {
+function StatusLine({ billing }) {
   const s = billing.state;
   const plan = PLAN_INFO[s.plan]?.name ?? s.plan;
   let line = '';

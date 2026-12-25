@@ -1,19 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { KIND_LABEL, fmtNum, fmtWeek, todayISO, bandsValid } from '../lib/periods.js';
-import { versionName, EMPTY_DATA } from '../lib/versions.js';
-import { reviewable, defaultPeriod, nextOf, ended, measuresIn, bandsOf, finalOf, standing, tally, howTo, BAR_MARKS } from '../lib/reviews.js';
+import { fmtNum, fmtWeek, todayISO, bandsValid } from '../lib/periods.js';
+import { versionName } from '../lib/versions.js';
+import { reviewable, defaultPeriod, nextOf, measuresIn, bandsOf, finalOf, standing, tally, howTo, BAR_MARKS } from '../lib/reviews.js';
 import { saveMeasureGoal, saveItem, planAhead } from '../lib/api.js';
 import { setDraftFinal } from '../lib/execute.js';
-import { useSessionRun } from '../lib/sessionRun.js';
 import { keepsKind } from '../lib/itemCore.js';
-import { fmtDay } from '../lib/dates.js';
-import { ZoneChip, NumCell, FinalDialog, usePeriodData, OpenNext, MilesNext } from './PeriodBar.jsx';
-import { ItemDialog, labelsFor, personName } from './items.jsx';
+import { ZoneChip, NumCell, FinalDialog, OpenNext, MilesNext } from './PeriodBar.jsx';
+import { labelsFor, personName } from './items.jsx';
 import { MeasureDialog } from './StrategyForms.jsx';
 import { issueOn } from './PickIt.jsx';
 import { ownerChoices } from './CloseOptions.jsx';
 import { useToast } from './ui.jsx';
 import './reviews.css';
+import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
+import OpenItem from './OpenItem.jsx';
 
 const WORD = { quarter: 'quarter', year: 'year', three_year: '3-year period' };
 const BANDS = [['threshold', 'Threshold'], ['target', 'Target'], ['stretch', 'Stretch']];
@@ -24,23 +24,10 @@ const BANDS = [['threshold', 'Threshold'], ['target', 'Target'], ['stretch', 'St
  */
 export default function GoalReview({ ctx, st }) {
   const horizons = st?.horizons?.length ? st.horizons : ['quarter'];
-  const [tab, setTab] = useState(null);
-  const kind = horizons.includes(tab) ? tab : horizons[0];
-  const run = useSessionRun();
-  const [data, reload, failed] = usePeriodData(ctx.org.id, { live: !!run?.running });
   return (
-    <div className="rv">
-      {horizons.length > 1 && (
-        <div className="tabs sub rv-tabs" role="group" aria-label="Horizon">
-          {horizons.map((h) => <button key={h} type="button" className="tab" aria-pressed={h === kind} onClick={() => setTab(h)}>{KIND_LABEL[h]}</button>)}
-        </div>
-      )}
-      {data === EMPTY_DATA
-        ? (failed
-          ? <p className="quiet">Couldn't load the numbers. <button type="button" className="xlink" onClick={() => reload(true)}>Try again</button></p>
-          : <p className="meta">Loading…</p>)
-        : <Horizon key={kind} ctx={ctx} kind={kind} data={data} reload={reload} run={run} />}
-    </div>
+    <ReviewFrame ctx={ctx} horizons={horizons} what="the numbers">
+      {({ kind, ...shared }) => <Horizon key={kind} ctx={ctx} kind={kind} {...shared} />}
+    </ReviewFrame>
   );
 }
 
@@ -151,22 +138,13 @@ function Horizon({ ctx, kind, data, reload, run }) {
 
   return (
     <>
-      <div className="rv-head">
-        <label className="meta" htmlFor={`rv-goal-${kind}`}>{KIND_LABEL[kind]}</label>
-        <select id={`rv-goal-${kind}`} className="field inline" value={v.id} onChange={(e) => setPick(e.target.value)}>
-          {list.map((x) => (
-            <option key={x.id} value={x.id}>
-              {versionName(x, ctx.org, null, { withDate: false })}
-              {x.status === 'closed' ? ` (closed ${fmtDay(x.ends_on)})` : ended(x, ctx.org, todayISO()) ? ' (ended, not closed)' : ' (under way)'}
-            </option>
-          ))}
-        </select>
+      <PeriodPick ctx={ctx} id={`rv-goal-${kind}`} kind={kind} list={list} v={v} onPick={setPick}>
         <span className="meta">
           {!current ? `Final values as ${name} closed.`
             : kind === 'three_year' ? 'Where the 3-year goals stand now.'
               : ctx.canLead ? `Check each final, then set ${next ? nextName : `next ${WORD[kind]}`}.` : `Owners can type the finals for their own ${nouns}.`}
         </span>
-      </div>
+      </PeriodPick>
 
       <p className="rv-count">
         <span><b>{count.atTarget}</b> of {count.total} at target or better</span>
@@ -247,7 +225,7 @@ function Horizon({ ctx, kind, data, reload, run }) {
 
       {measure && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measure} canEdit={ctx.canLead}
         onClose={() => setMeasure(null)} onSaved={() => ctx.refreshItems()} />}
-      {issue && <ItemDialog ctx={ctx} item={issue} strategy={ctx.strategy} items={ctx.items} onClose={() => setIssue(null)} onSaved={() => ctx.refreshItems()} />}
+      <OpenItem ctx={ctx} open={issue} onClose={() => setIssue(null)} />
       {closing && <FinalDialog ctx={ctx} mode="close" scope="measures" version={closing.v} data={closing.data} onClose={() => setClosing(null)}
         onDone={async () => { setPick(closing.v.id); setClosing(null); await reload(); }} />}
     </>

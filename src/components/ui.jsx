@@ -181,7 +181,7 @@ export function CategoryBadge({ name }) {
 const LEAVES = /^(cancel|close)$/i;
 
 /** Everything a person can set in a form, as one string to compare. */
-export function formState(root) {
+function formState(root) {
   if (!root) return '';
   return [...root.querySelectorAll('input, select, textarea, [contenteditable="true"], button[aria-pressed]')].map((el) => {
     if (el.tagName === 'BUTTON') return el.classList.contains('pwtoggle') ? '' : el.getAttribute('aria-pressed');
@@ -504,6 +504,21 @@ export function Empty({ children, action = null, match = false, onClear = null }
         : children}
       {!match && action && <div className="emptyact">{action}</div>}
     </div>
+  );
+}
+
+/** Waiting for something: in the flow of a part, or `page` for a whole page. */
+export function Loading({ page = false }) {
+  return page ? <div className="empty">Loading…</div> : <p className="meta">Loading…</p>;
+}
+
+/** A box beside a record, under its heading: the same on every page. */
+export function Box({ as: As = 'div', title, className = '', children }) {
+  return (
+    <As className={`threadbox${className ? ` ${className}` : ''}`}>
+      <h4 className="recaphead">{title}</h4>
+      {children}
+    </As>
   );
 }
 

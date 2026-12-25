@@ -188,7 +188,7 @@ export function Medal({ size = 44, solid = false, children }) {
 /* ----------------------------------------------------------------- fluency */
 
 /** Segments (one per step) that always fill clockwise from the top, whichever steps are done. */
-export function FluencyRing({ done, of = 5, size = 48 }) {
+function FluencyRing({ done, of = 5, size = 48 }) {
   const r = 17, c = 2 * Math.PI * r, seg = c / of, dash = seg - 4;
   return (
     <span className="ring" style={{ width: size, height: size }}>

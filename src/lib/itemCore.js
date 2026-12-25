@@ -4,6 +4,8 @@
  */
 
 // Each org can rename every kind, as it renames behaviors (Admin → Names).
+import { denverDay } from './dates.js';
+
 export const DEFAULT_LABELS = {
   theme: ['Theme', 'Themes'], initiative: ['Initiative', 'Initiatives'], outcome: ['Outcome', 'Outcomes'],
   measure: ['Measure', 'Measures'],
@@ -65,17 +67,22 @@ export const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight'
 export const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 export const isOpen = (i) => !CLOSED.has(i.state) && !i.archived;
 
-const denver = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-export const tomorrow = () => new Date(Date.parse(`${denver(Date.now())}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+export const tomorrow = () => new Date(Date.parse(`${denverDay(Date.now())}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
 
 /** Is a decision's check due? Once checked, it's due again only on a later date. Matches check_due() in the database. */
-export const checkDue = (i) => i?.kind === 'decision' && i.state === 'open' && !i.archived && !i.is_draft && !!i.check_on && i.check_on <= denver(Date.now())
-  && (!i.checked_at || denver(i.checked_at) < i.check_on);
+export const checkDue = (i) => i?.kind === 'decision' && i.state === 'open' && !i.archived && !i.is_draft && !!i.check_on && i.check_on <= denverDay(Date.now())
+  && (!i.checked_at || denverDay(i.checked_at) < i.check_on);
 export const CHECK_RESULT = { keep: 'Kept', adjust: 'Adjusted', undo: 'Undone' };
 
 /** What you owe now: your open commitments due within a week or overdue. */
 export function owedCount(items, userId) {
-  const soon = new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  const soon = denverDay(Date.now() + 7 * 86400000);
   return (items ?? []).filter((i) => i.kind === 'commitment' && i.owner_id === userId && isOpen(i) && !i.is_draft
     && i.due_on && i.due_on <= soon).length;
+}
+
+export function personName(ctx, userId) {
+  if (!userId) return '';
+  const p = (ctx.people ?? []).find((x) => x.user_id === userId);
+  return p?.display_name || p?.name || 'Someone';
 }

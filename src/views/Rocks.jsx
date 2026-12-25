@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
 import { setItemWeek, saveItem } from '../lib/api.js';
 import { CLOSED } from '../lib/itemCore.js';
-import { ItemDialog, labelsFor, personName, fmtDay } from '../components/items.jsx';
+import { labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
 import { RowSocial } from '../components/ListSocial.jsx';
 import PickIt from '../components/PickIt.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
 import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
+import OpenItem from '../components/OpenItem.jsx';
 
 /**
  * Rocks are the unit of work under themes and initiatives. One horizon and
@@ -85,10 +86,7 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
       {v && kind === 'year' && <YearView ctx={ctx} whose={whose} labels={labels} v={v} data={data} rocks={liveRocks} onEdit={onEdit} filters={filters} onCount={showCounted} />}
       {v && kind === 'three_year' && <ThreeYearView ctx={ctx} whose={whose} labels={labels} v={v} data={data} onEdit={onEdit} filters={filters} onCount={showCounted} />}
 
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

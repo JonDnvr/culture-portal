@@ -7,7 +7,7 @@ import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal, l
 import { zone, ZONES } from '../lib/periods.js';
 import { currentOf, latestIn } from '../lib/versions.js';
 import { Rich } from './RichText.jsx';
-import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink } from './ui.jsx';
+import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink, Box, Loading } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { keepsKind } from '../lib/itemCore.js';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
@@ -73,7 +73,7 @@ export function useSharedRecord(kind, id) {
 }
 
 /** Open any record from its label: items in their dialog, the rest as pages. */
-export function openLabel(ctx, l) {
+function openLabel(ctx, l) {
   if (l.kind === 'item') window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: l.id } }));
   else ctx.openRecord(l.kind, l.id);
 }
@@ -102,7 +102,7 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         {rec && (
           <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
             details={(people || (rec.ties ?? []).length > 0) && (
-              <div className="threadbox"><h4 className="recaphead">Details</h4>{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} /></div>
+              <Box title="Details">{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} /></Box>
             )} />
         )}
       </div>
@@ -153,9 +153,9 @@ export function SideBox({ title, rows }) {
   const list = (rows ?? []).filter(Boolean);
   if (!list.length) return null;
   return (
-    <div className="threadbox"><h4 className="recaphead">{title}</h4>
+    <Box title={title}>
       <div className="threadkv">{list.map(([k, v]) => <React.Fragment key={k}><span className="meta">{k}</span><span>{v}</span></React.Fragment>)}</div>
-    </div>
+    </Box>
   );
 }
 
@@ -164,16 +164,16 @@ export function TiedBox({ links }) {
   const list = (links ?? []).filter(Boolean);
   if (!list.length) return null;
   return (
-    <div className="threadbox"><h4 className="recaphead">Tied to</h4>
+    <Box title="Tied to">
       <div className="tagrow">{list.map((l) => (
         <Tag key={`${l.word}-${l.id ?? l.name}`} type={PILL[l.kind ?? String(l.word).toLowerCase()] ?? 'plain'} title={l.open ? `Open the ${String(l.word).toLowerCase()}` : l.word} onClick={l.open}>{l.name}</Tag>
       ))}</div>
-    </div>
+    </Box>
   );
 }
 
 /** By and For, the same on every kind. */
-export function People({ ctx, rec }) {
+function People({ ctx, rec }) {
   const person = (p) => (
     <span key={`${p.role}-${p.id ?? p.name}`} className="shellperson">
       <Avatar person={findPerson(ctx.people, { id: p.id, name: p.name })} name={p.name ?? personName(ctx, p.id)} size={20} />
@@ -257,15 +257,14 @@ export function RecordSide({ ctx, rec, reload, details = null, extraRelated = nu
 }
 
 /** Who follows this record, and how they hear. */
-export function Following({ ctx, rec, reload }) {
+function Following({ ctx, rec, reload }) {
   const toast = useToast();
   const who = rec.followers ?? [];
   async function toggle() {
     try { await setFollow(rec.kind, rec.id, !rec.following); reload(); } catch (e) { toast(e.message); }
   }
   return (
-    <div className="threadbox">
-      <h4 className="recaphead">Following <span className="meta">{who.length}</span></h4>
+    <Box title={<>Following <span className="meta">{who.length}</span></>}>
       {who.length > 0 && (
         <div className="threadavatars">
           {who.map((w) => <Avatar key={w.user_id ?? w.name} person={findPerson(ctx.people, { id: w.user_id, name: w.name })} name={w.name} size={26} />)}
@@ -273,30 +272,30 @@ export function Following({ ctx, rec, reload }) {
       )}
       <p className="meta">Mentions and replies reach your Inbox at once; everything else comes in one daily email.</p>
       <button type="button" className="btn ghost small" aria-pressed={!!rec.following} onClick={toggle}>{rec.following ? 'Stop following' : 'Follow'}</button>
-    </div>
+    </Box>
   );
 }
 
-export function Related({ ctx, rec, extra, box = false, skip = [] }) {
+function Related({ ctx, rec, extra, box = false, skip = [] }) {
   // What Details already shows (the item it is under) is not repeated here.
   const from = (rec.led_from ?? []).filter((l) => !skip.includes(l.id));
   const to = (rec.led_to ?? []).filter((l) => !skip.includes(l.id));
   if (!from.length && !to.length && !extra) return null;
-  return (
-    <section className={box ? 'threadbox' : 'shellpart'}>
-      <h4 className="recaphead">Related</h4>
+  const body = (
+    <>
       {from.length > 0 && <><div className="shelllabel">Led to it</div><div className="shellrels">{from.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {to.length > 0 && <><div className="shelllabel">Came from it</div><div className="shellrels">{to.map((l) => <Label key={l.id} ctx={ctx} l={l} />)}</div></>}
       {extra}
-    </section>
+    </>
   );
+  return box ? <Box as="section" title="Related">{body}</Box> : <section className="shellpart"><h4 className="recaphead">Related</h4>{body}</section>;
 }
 
 /**
  * Up to three questions that fit the record as it stands (R10.8): picked by
  * rules from its state, so they show at once, with no call to Miles.
  */
-export function suggestAsks(ctx, rec) {
+function suggestAsks(ctx, rec) {
   const it = rec.kind === 'item' ? (ctx.items ?? []).find((x) => x.id === rec.id) : null;
   const open = (rec.proposals ?? []).filter((p) => p.state === 'open');
   const t = String(rec.title ?? '').slice(0, 60);
@@ -325,7 +324,7 @@ export function suggestAsks(ctx, rec) {
 }
 
 /** Miles in the sidebar: an ask box, suggestions for this record, and the answer in place. */
-export function AskMiles({ ctx, rec, extra = null }) {
+function AskMiles({ ctx, rec, extra = null }) {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -355,8 +354,7 @@ export function AskMiles({ ctx, rec, extra = null }) {
     } catch (e) { toast(e.message); }
   }
   return (
-    <section className="threadbox shellmiles">
-      <h4 className="recaphead"><img className="milesmini" src="/miles.webp" alt="" /> Miles</h4>
+    <Box as="section" className="shellmiles" title={<><img className="milesmini" src="/miles.webp" alt="" /> Miles</>}>
       {extra && <div className="threadmilesx">{extra}</div>}
       <form className="milesask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
         <input type="text" className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
@@ -377,7 +375,7 @@ export function AskMiles({ ctx, rec, extra = null }) {
           </div>
         </div>
       )}
-    </section>
+    </Box>
   );
 }
 
@@ -407,7 +405,7 @@ export function TiedPage({ ctx, tie }) {
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
   const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'value' && (ctx.values ?? []).some((v) => v.id === tie.id) ? () => ctx.openRecord('value', tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
-  const list = rows === null ? <div className="empty">Loading…</div> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items and sessions show here once they name it.</div> : (
+  const list = rows === null ? <Loading page /> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items and sessions show here once they name it.</div> : (
     <>
       <div className="tagrow" style={{ margin: '8px 0 12px' }}>
         <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
@@ -425,13 +423,13 @@ export function TiedPage({ ctx, tie }) {
     // The sidebar: who owns it, then what it is tied to, the same boxes as an item's page.
     const details = (
       <>
-        <div className="threadbox"><h4 className="recaphead">Details</h4>
+        <Box title="Details">
           <div className="threadkv">{[
             (m || t) && kv('Owner', personName(ctx, (m ?? t).owner_id) || 'Nobody'),
             m && kv('Status', m.active === false ? 'Archived' : 'Active')
           ].filter(Boolean)}</div>
           {!m && <People ctx={ctx} rec={rec} />}
-        </div>
+        </Box>
         <TiedBox links={[theme && { kind: 'theme', word: L.theme?.one ?? 'Theme', id: theme.id, name: theme.title, open: () => ctx.openTied({ kind: 'theme', id: theme.id, name: theme.title }) }]} />
       </>
     );

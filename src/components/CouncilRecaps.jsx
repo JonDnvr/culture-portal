@@ -7,10 +7,10 @@ import {
 } from '../lib/council.js';
 import { listCouncilSessions, listCouncilNotes } from '../lib/councilData.js';
 import { askMiles } from '../lib/api.js';
-import { ItemDialog } from './items.jsx';
 import { Rich } from './RichText.jsx';
-import { showToast, confirmAction } from './ui.jsx';
+import { showToast, confirmAction, Loading } from './ui.jsx';
 import './council.css';
+import OpenItem from './OpenItem.jsx';
 
 const PRIORITY_WORDS = { 1: 'High', 2: 'Medium', 3: 'Low' };
 
@@ -108,7 +108,7 @@ export default function CouncilRecaps({ ctx, st = {} }) {
       </div>
       <p className="meta">Only sessions you can open show here, so this may not be every Team Council.</p>
 
-      {!got ? <p className="meta">Loading…</p> : got.error ? <p className="err" role="alert">The Team Councils didn't load. {got.error}</p>
+      {!got ? <Loading /> : got.error ? <p className="err" role="alert">The Team Councils didn't load. {got.error}</p>
         : !sessions.length ? <p className="quiet">No Team Council you can open was held from {fmtDay(range.from)} to {fmtDay(range.to)}.</p> : (
           <>
             <ul className="crlist">
@@ -188,14 +188,11 @@ export default function CouncilRecaps({ ctx, st = {} }) {
           </>
         )}
 
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpen(null)}
-          onSaved={async (saved) => {
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={async (saved) => {
             await ctx.refreshItems?.();
             // A new one from a note goes straight onto today's list.
             if (open.seed && saved?.id && run) await pick(saved.id);
           }} />
-      )}
     </div>
   );
 }

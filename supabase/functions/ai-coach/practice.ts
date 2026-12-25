@@ -10,7 +10,7 @@
 import { AiError, chat, claude, modelFor, recordRun } from '../_shared/ai.ts';
 import { PRACTICE_PARTS, cleanText, linesOf, newOnly, partOf } from '../_shared/practice.js';
 
-export const MAX_SEARCHES = 5;
+const MAX_SEARCHES = 5;
 const SEARCH_PRICE = 0.01;          // dollars each ($10 per 1,000)
 const LONG_PROMPT = 100_000;        // tokens; past this Claude Haiku 5.5 costs five times as much
 const LONG_RATE = 5;
@@ -80,7 +80,7 @@ const NO_SEARCH = 'There is no web search this time. Write from the input alone:
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 
 /** A website or note counts only when the person typed it themselves. */
-export function fromPerson(said: string[], website: unknown, note: unknown) {
+function fromPerson(said: string[], website: unknown, note: unknown) {
   const all = norm(said.join('\n'));
   let site = '';
   try {
@@ -96,7 +96,7 @@ export function fromPerson(said: string[], website: unknown, note: unknown) {
 }
 
 /** What the web-connected call is told: nothing but these. */
-export function researchInput(x: { org: string; behavior: any; values: string[]; wanted: string[]; website: string; note: string }) {
+function researchInput(x: { org: string; behavior: any; values: string[]; wanted: string[]; website: string; note: string }) {
   const b = x.behavior;
   const current = PRACTICE_PARTS.map((p: any) => {
     const v = b[p.field];
@@ -120,7 +120,7 @@ export function researchInput(x: { org: string; behavior: any; values: string[];
 
 type Used = { requests: Array<{ input: number; output: number }>; searches: number };
 
-export function costOf(used: Used, m: { model: string; inPerM: number; outPerM: number }) {
+function costOf(used: Used, m: { model: string; inPerM: number; outPerM: number }) {
   const tokens = used.requests.reduce((n, r) => {
     const rate = /haiku-5-5/.test(m.model) && r.input > LONG_PROMPT ? LONG_RATE : 1;
     return n + (r.input * m.inPerM + r.output * m.outPerM) * rate / 1e6;
@@ -201,7 +201,7 @@ async function research(model: string, system: string, ask: string, deadline: nu
 }
 
 /** Only https pages that came back from this call's own searches. */
-export function cleanSources(listed: unknown, found: Map<string, string>) {
+function cleanSources(listed: unknown, found: Map<string, string>) {
   const bare = (u: string) => u.replace(/\/+$/, '');
   const real = new Map([...found].map(([url, title]) => [bare(url), { url, title }]));
   const out = new Map<string, { url: string; title: string }>();
@@ -216,7 +216,7 @@ export function cleanSources(listed: unknown, found: Map<string, string>) {
 }
 
 /** The card's parts: new wording beside what is there, and only new lines for lists. */
-export function cardParts(draft: any, behavior: any, wanted: string[]) {
+function cardParts(draft: any, behavior: any, wanted: string[]) {
   const parts: any[] = [];
   for (const field of wanted) {
     const p: any = partOf(field);

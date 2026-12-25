@@ -25,7 +25,7 @@ export function thankSeed(item, who) {
 const active = (ctx, id) => id && id !== ctx.userId && (ctx.people ?? []).find((p) => p.user_id === id && p.in_org !== false && !p.inactive);
 
 /** The other people an item involved, each with what they did, most involved first. */
-export function peopleOn(ctx, item, extra = []) {
+function peopleOn(ctx, item, extra = []) {
   const L = labelsFor(ctx.org);
   const out = new Map();
   const add = (id, did) => { if (active(ctx, id) && !out.has(id)) out.set(id, did); };

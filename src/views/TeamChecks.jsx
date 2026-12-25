@@ -3,6 +3,7 @@ import { listTeamChecks } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
 import { QS, SECS, SEC_ORDER } from '../checks/questions.js';
 import { fmtDay } from '../lib/dates.js';
+import { Loading } from '../components/ui.jsx';
 
 /**
  * Combined results of the Team Culture Check, which runs in the surveys app at /checks. Leaders and admins see
@@ -56,7 +57,7 @@ export default function TeamChecks({ ctx }) {
       {start}
       {!leads && <p className="meta">Leaders and admins see a team's combined scores here.</p>}
       {err && <p className="err" role="alert">{err}</p>}
-      {leads && !err && rows == null && <p className="meta">Loading…</p>}
+      {leads && !err && rows == null && <Loading />}
       {rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered.</div>}
       {rows?.map((r, i) => <Result key={r.id} r={r} canRaise={keepsKind(ctx.org, 'issue')} before={rows.slice(i + 1).find((x) => x.team === r.team && x.result)} />)}
     </section>

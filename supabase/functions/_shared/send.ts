@@ -1,7 +1,7 @@
 // One short email with a button, through Resend, for account links and invitations.
 export const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? 'https://culture-portal.horizonlinegroup.com').replace(/\/+$/, '');
 
-export const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** Words someone typed, safe to put in an email to a stranger: one line, no links. */
 export const plain = (t: unknown, max = 80) => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S*/gi, '')

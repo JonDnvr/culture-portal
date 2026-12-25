@@ -4,7 +4,7 @@
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'Culture Portal <jon@horizonlinegroup.com>';
-export const COPY_TO = Deno.env.get('BILLING_COPY_TO') ?? 'jon@horizonlinegroup.com';
+const COPY_TO = Deno.env.get('BILLING_COPY_TO') ?? 'jon@horizonlinegroup.com';
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 

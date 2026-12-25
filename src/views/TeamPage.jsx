@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Icon } from '../components/icons.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
 import Section from '../components/Section.jsx';
@@ -7,17 +6,18 @@ import { Activity, SocialBar } from '../components/Activity.jsx';
 import { RecordSide, useSharedRecord } from '../components/RecordShell.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich } from '../components/RichText.jsx';
-import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen, keepsKind } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
-import { ItemDialog, ItemList } from '../components/items.jsx';
-import { RhythmList } from './Rhythms.jsx';
+import { ItemList } from '../components/items.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, deleteItem, inboxRead,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest,
   listTeamCards, makeTeamCard
 } from '../lib/api.js';
+import OpenItem from '../components/OpenItem.jsx';
+import { Attachments } from '../components/Attachments.jsx';
+import { RhythmList } from '../components/lazy.jsx';
 
 const fmt = fmtDay;
 
@@ -313,10 +313,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       {modal?.kind === 'edit' && <TeamEdit ctx={ctx} team={team} toast={toast} onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); }} />}
       {modal?.kind === 'archive' && <TeamArchive ctx={ctx} team={team} openCount={items.length} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.refreshTeams(); await ctx.refreshItems(); onBack(); }} />}
-      {openItem && (
-        <ItemDialog ctx={ctx} item={openItem.seed ? null : openItem} seed={openItem.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </section>
   );
 }

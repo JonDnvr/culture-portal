@@ -121,27 +121,6 @@ export function scheduleWords(r) {
 const sessionDay = (it) => it.scheduled_for ?? String(it.held_at ?? '').slice(0, 10);
 
 /**
- * Held: sessions in a row on the rhythm's own schedule, newest first. Today's
- * session not yet run doesn't break it, and a pause skips its dates.
- */
-export function heldStreak(r, sessions) {
-  if (!r || r.repeats === 'none') return 0;
-  const today = todayISO();
-  // An async run counts once at least half the people it was for responded.
-  const held = new Set(sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id && s.status !== 'open'
-    && !(s.async_invited && (s.async_responded ?? 0) * 2 < s.async_invited)).map(sessionDay));
-  const from = r.starts_on ?? today;
-  const dates = occurrences(r, from, today).reverse();
-  let n = 0;
-  for (const d of dates) {
-    if (held.has(d)) n += 1;
-    else if (d === today) continue;
-    else break;
-  }
-  return n;
-}
-
-/**
  * How often a rhythm was held lately: of its last `n` dates up to today (today
  * only once held), how many were held, with a mark per date, oldest first,
  * and the unit its schedule counts in (week, month, quarter, day).
@@ -156,16 +135,6 @@ export function heldOf(r, sessions, n = 8) {
   const dates = occurrences(r, from, today).filter((d) => d < today || held.has(d)).slice(-n);
   const marks = dates.map((d) => held.has(d));
   return { count: marks.filter(Boolean).length, of: marks.length, marks, unit };
-}
-
-/** Who scribes next: a fixed person, the facilitator, or the next attendee in turn. */
-export function nextScribe(r, sessions) {
-  if (r.scribe === 'fixed') return r.scribe_id ?? null;
-  if (r.scribe === 'facilitator') return r.facilitator_id ?? null;
-  const people = [...(r.people ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-  if (!people.length) return null;
-  const done = sessions.filter((s) => s.rhythm_id === r.id && !s.parent_id && s.system_category_id).length;
-  return people[done % people.length].user_id;
 }
 
 export { addDays, sessionDay };

@@ -6,7 +6,7 @@
 .hlg-link:hover{color:var(--hlg-accent,#0E3A52)}
 .hlg-auth{font-family:inherit;color:inherit}
 .hlg-auth .hlg-tabs{display:flex;gap:4px;margin:6px 0 14px;border-bottom:1px solid var(--line,#E4E4E0)}
-.hlg-auth .hlg-tab{padding:8px 14px;font-size:13px;font-weight:600;color:var(--muted,#5B6570);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.hlg-auth .hlg-tab{padding:8px 14px;font-size:13px;font-weight:600;color:var(--muted,#5B6570);cursor:pointer;margin-bottom:-1px}
 .hlg-auth .hlg-tab.on{color:var(--hlg-accent,#0E3A52);border-bottom-color:var(--hlg-accent,#0E3A52)}
 .hlg-auth .hlg-fg{margin-bottom:12px}
 .hlg-auth label{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}
@@ -270,7 +270,6 @@ body{padding:0!important}
 #hlg-pact-root .blk-track{position:relative;overflow:hidden}
 #hlg-pact-root .blk-rng{position:absolute;top:0;height:100%;background:rgba(31,42,55,.28);border-radius:4px}
 #hlg-pact-root .blk-rg{font-size:11px;color:#9AA3AB;font-weight:500}
-#hlg-pact-root .own-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
 /* the page around it: front.css has the header and layout it shares with the portal's home page */
 body{margin:0;background:var(--hlg-sand)}
 #hlg-pact-root .hlg-who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

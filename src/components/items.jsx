@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink, Box } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -14,12 +14,13 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
-export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
+import OpenItem from './OpenItem.jsx';
+export { DEFAULT_LABELS, labelsFor, personName, STATES, PRIORITY, isOpen };
 
 /* ------------------------------------------------------------ names */
 
@@ -28,16 +29,15 @@ const OUTCOME_TEXT = {
   late: 'Done late', missed: 'Missed'
 };
 
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export const today = todayISO;
 // One day format everywhere (lib/dates.js); kept here for the screens that import it from items.
 export { fmtDay };
-export const quarterLabel = (d) => {
+const quarterLabel = (d) => {
   if (!d) return '';
   const x = new Date(`${d}T12:00:00`);
   return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
 };
 
-export { ownerChoices };
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
@@ -46,11 +46,6 @@ export function OwnerSelect({ ctx, id, value, onChange }) {
 
 export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);
 
-export function personName(ctx, userId) {
-  if (!userId) return '';
-  const p = (ctx.people ?? []).find((x) => x.user_id === userId);
-  return p?.display_name || p?.name || 'Someone';
-}
 
 /** The one-word state shown on a row. */
 export function StateChip({ item }) {
@@ -625,8 +620,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </div>
           {shared ? (
             <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
-              details={<><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</>} />
-          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</aside>}
+              details={<><Box title="Details"><div className="threadkv">{rows}</div></Box>{tiedBox}</>} />
+          ) : <aside className="threadside"><Box title="Details"><div className="threadkv">{rows}</div></Box>{tiedBox}</aside>}
         </div>}
       </div>
     </div>
@@ -728,7 +723,7 @@ export function useMilesLines(items) {
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */
-export function sessionOf(ctx, iterationId) {
+function sessionOf(ctx, iterationId) {
   if (!iterationId) return null;
   const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
   if (!it) return 'a session';
@@ -905,8 +900,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
             )}
         </Section>
       ))}
-      {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-        onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} />
     </div>
   );
 }
@@ -965,7 +959,7 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
 
 const CLOSING = ['solved', 'dropped'];
 /** An issue about to close with no decision or action item on it. */
-export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && CLOSING.includes(state) && !CLOSING.includes(item.state)
+const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && CLOSING.includes(state) && !CLOSING.includes(item.state)
   && !(ctx.items ?? []).some((x) => x.parent_id === item.id && ['decision', 'commitment'].includes(x.kind));
 
 /**
@@ -977,7 +971,7 @@ export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && C
  * Marking an action item done asks which behaviors were used (none, one or
  * more); they count as practiced for its owner. Resolves true once saved.
  */
-export function askDone(item) {
+function askDone(item) {
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-done', { detail: { item, resolve } })));
 }
 

@@ -14,7 +14,7 @@ import { confirmAction, showToast } from './ui.jsx';
  * skipped. The steps are kept on the issue, so it opens where it stopped, in the
  * next session or on its own page.
  */
-export const STEPS = [['how_to', 'How to'], ['clarify', 'Clarify'], ['root', 'Root cause'], ['propose', 'Propose'], ['solve', 'Solve']];
+const STEPS = [['how_to', 'How to'], ['clarify', 'Clarify'], ['root', 'Root cause'], ['propose', 'Propose'], ['solve', 'Solve']];
 const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Someone';
 const stepName = (k) => STEPS.find(([x]) => x === k)?.[1];
 
@@ -152,7 +152,7 @@ function SolveStep({ ctx, item, act, may, run }) {
 }
 
 /** What was worked out on an issue, to read: its root cause, and the questions with their answers. */
-export function WorkedOut({ ctx, item }) {
+function WorkedOut({ ctx, item }) {
   const w = item.work ?? {};
   if (!w.root_cause && !w.questions?.length) return null;
   return (
@@ -168,7 +168,7 @@ export function WorkedOut({ ctx, item }) {
  * The steps bar and the step it's on. `at` null shows the bar alone. `move`
  * false: someone else moves the steps (a live session's facilitator).
  */
-export function IssueSteps({ ctx, item: given, at, onStep, move = true, page = false, onChanged = null, after = null }) {
+function IssueSteps({ ctx, item: given, at, onStep, move = true, page = false, onChanged = null, after = null }) {
   const run = useSessionRun();
   // What a save returned, until the lists catch up.
   const [mine, setMine] = useState(null);

@@ -28,16 +28,15 @@ body{background:var(--paper);color:var(--ink);font-family:"Newsreader",Georgia,s
   font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
 h1,h2,h3,h4{font-family:"Newsreader",Georgia,serif;font-weight:500;line-height:1.15;margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
-.shell{display:flex;min-height:100vh}
-.rail{width:236px;flex:0 0 236px;background:var(--rail);color:var(--rail-ink);padding:22px 16px;
-  position:sticky;top:0;height:100vh;overflow-y:auto}
+.rail{width:236px;flex:0 0 236px;background:var(--rail);color:var(--rail-ink);
+  position:sticky;overflow-y:auto}
 .brandmark{display:flex;gap:10px;align-items:flex-start;margin-bottom:24px}
 .chip{width:36px;height:36px;border-radius:3px;flex:0 0 36px;display:grid;place-items:center;
   font-family:"Archivo";font-weight:700;font-size:13px;color:#0E1614}
 .orgname{font-family:"Archivo";font-weight:600;font-size:15px;line-height:1.2}
 nav{display:flex;flex-direction:column;gap:2px}
 .navitem{font-family:"Archivo";font-size:14px;text-align:left;background:none;border:0;color:#C2D3CC;
-  padding:9px 10px;border-radius:4px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  padding:9px 10px;border-radius:4px;cursor:pointer;display:flex}
 .navitem:hover{background:rgba(255,255,255,.08);color:#fff}
 .navitem[aria-current="page"]{background:rgba(255,255,255,.13);color:#fff;font-weight:600}
 .navitem small{font-family:"Archivo";font-size:10.5px;color:#93A9A1;font-weight:400}
@@ -47,11 +46,11 @@ nav{display:flex;flex-direction:column;gap:2px}
 main{flex:1;min-width:0;padding:34px 40px 72px}
 .view{max-width:960px}
 .dateline{font-family:"Archivo";font-size:12px;color:var(--muted);margin-bottom:8px}
-.pagetitle{font-size:37px;letter-spacing:-.015em}
+.pagetitle{letter-spacing:-.015em}
 .lede{font-size:19px;color:var(--ink-soft);max-width:64ch;margin-top:10px}
 section{margin-top:36px}
-.sectionhead{display:flex;align-items:baseline;justify-content:space-between;gap:16px;
-  border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:16px;flex-wrap:wrap}
+.sectionhead{display:flex;justify-content:space-between;gap:16px;
+  border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:16px}
 .sectionhead h2{font-size:23px}
 .sectionhead .note{font-family:"Archivo";font-size:12.5px;color:var(--muted)}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 4px}
@@ -63,11 +62,9 @@ section{margin-top:36px}
 .pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:14px}
 .fcard{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:15px 17px;
-  text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:8px;width:100%}
-.fcard:hover{border-color:var(--spruce-soft)}
+  text-align:left;display:flex;flex-direction:column;gap:8px;width:100%}
 .fcard h3{font-size:19px}
 .fcard p{margin:0;font-size:15px;color:var(--ink-soft);line-height:1.5}
-.bnum{font-family:"Archivo";font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.04em}
 .tagrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
 .tag{font-family:"Archivo";font-size:10.5px;font-weight:500;border:1px solid var(--line);
   border-radius:3px;padding:2px 6px;color:var(--muted)}
@@ -93,7 +90,6 @@ section{margin-top:36px}
 .btn:hover{background:var(--spruce-soft);border-color:var(--spruce-soft)}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--spruce-soft)}
-.btn.small{padding:6px 11px;font-size:12.5px}
 .btn:disabled{opacity:.55;cursor:default}
 .btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
 textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=number],input[type=search],input[type=url],input[type=date],input[type=datetime-local],select.field{width:100%;background:var(--card);border:1px solid var(--line);
@@ -147,8 +143,7 @@ tr.flagged td.name{color:var(--flag)}
 .form{padding:30px 32px;max-height:78vh;overflow-y:auto}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--spruce);
   color:var(--paper);font-family:"Archivo";font-size:13.5px;padding:11px 18px;border-radius:4px;z-index:60}
-.notice{font-family:"Archivo";font-size:12.5px;color:var(--muted);border:1px dashed var(--line);
-  border-radius:4px;padding:10px 13px;margin-top:20px}
+.notice{font-family:"Archivo";font-size:12.5px;color:var(--muted)}
 .empty{font-family:"Archivo";font-size:14px;color:var(--muted);background:var(--card);
   border:1px solid var(--line);border-radius:5px;padding:18px}
 .ctable td:first-child{font-family:"Archivo";font-size:13px;font-weight:600;width:112px}
@@ -160,21 +155,19 @@ tr.flagged td.name{color:var(--flag)}
 .vcard .cnt{font-family:"Archivo";font-size:11.5px;color:var(--muted);margin-top:7px;display:block}
 @media (max-width:540px){
   .shell{flex-direction:column}
-  .rail{width:100%;flex:none;height:auto;position:static;padding:16px}
-  nav{flex-direction:row;flex-wrap:wrap}
+  .rail{padding:16px}
+  nav{flex-direction:row}
   .navitem small{display:none}
   .credit{width:100%}
   main{padding:22px 18px 60px}
-  .pagetitle{font-size:28px}
   .weekwrap{grid-template-columns:1fr}
 }
 @media print{.rail,.modalfoot,.btnrow,.notice,.tabs{display:none !important}
-  body{background:#fff}.scrim{position:static;background:none;padding:0}.modal{border:1px solid #999}}
+  .scrim{position:static;background:none;padding:0}.modal{border:1px solid #999}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
 
 /* --- additions for the React app --- */
 .pad{padding:40px}
-.signin{max-width:520px;margin:12vh auto;padding:0 24px}
 .err{color:var(--flag);font-family:"Archivo";font-size:13px;margin-top:10px}
 .meta{font-family:"Archivo";font-size:12.5px;color:var(--muted)}
 .quiet{font-size:15.5px;color:var(--ink-soft);margin-top:10px}
@@ -214,7 +207,6 @@ pre{font-family:"Archivo";font-size:13.5px;line-height:1.6;white-space:pre-wrap;
   border:1px solid var(--line);border-radius:4px;padding:14px;margin-top:14px;color:var(--ink-soft)}
 .form h3{font-size:21px;margin-bottom:6px}
 input[type=file]{font-family:"Archivo";font-size:13px}
-.rowactions{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .field.inline{width:auto;padding:5px 8px;font-family:"Archivo";font-size:12.5px}
 .signin .meta{line-height:1.5}
 .tworow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -232,7 +224,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 .record .kicker{font-family:"Archivo";font-size:12px;font-weight:600;color:var(--accent);margin-bottom:10px}
 .recordhead{border-left:3px solid var(--line);padding-left:16px;margin:14px 0 22px}
 .recordbehavior{font-size:29px;letter-spacing:-.015em;margin:6px 0}
-.recorddesc{font-size:16.5px;color:var(--ink-soft);margin:0 0 12px}
+.recorddesc{font-size:16.5px;color:var(--ink-soft)}
 .recordwho{font-size:24px;margin-top:6px}
 .byline{font-family:"Archivo";font-size:12.5px;color:var(--muted);margin:10px 0 18px}
 .recordbody{font-size:18px;line-height:1.65}
@@ -244,12 +236,11 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 .filelink{font-family:"Archivo";font-size:13.5px}
 
 /* --- pulse prompt --- */
-.pulsecheck{border-bottom:1px solid var(--line);background:var(--card)}
 .pulseinner{max-width:760px;padding:22px 40px 26px}
 .pulseinner h2{font-size:23px;margin-bottom:6px}
 .pulseitem{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
 .pulseitem h3{font-size:19px;margin:4px 0 4px}
-.scale{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.scale{display:flex;flex-wrap:wrap;margin-top:10px}
 @media (max-width:880px){.pulseinner{padding:18px}}
 
 /* --- cadence --- */
@@ -336,7 +327,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;padding-bottom:4px}
   .tab{flex:0 0 auto;white-space:nowrap}
   .field.inline{width:100%}
-  .sectionhead{flex-direction:column;align-items:flex-start;gap:8px}
   .tworow{grid-template-columns:1fr}
   .scrim{padding:0;align-items:stretch}
   .modal,.modal.wide{max-width:100%;width:100%;border-radius:0;min-height:100%}
@@ -346,7 +336,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   .row{flex-direction:column;align-items:flex-start;gap:8px}
   .rowactions{width:100%}
   .rowactions .field.inline{width:auto}
-  .recentrow{flex-wrap:wrap}
   .typetag{width:auto}
   .rr-side{text-align:left;display:flex;gap:10px}
   .metric .n{font-size:26px}
@@ -380,7 +369,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 .tag.tg-system{color:var(--t-system);border-color:var(--t-system)}
 .tag.tg-ritual{color:var(--t-ritual);border-color:var(--t-ritual)}
 .tag.tg-warn,.tag.warn{color:var(--t-warn);border-color:var(--t-warn)}
-.tag.tg-live,.tag.live{color:var(--accent);border-color:var(--accent)}
 
 /* --- headings keep their buttons and counts on the same line --- */
 .sectionhead{flex-wrap:nowrap;align-items:center}
@@ -388,7 +376,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
 .sectionhead .note .btn{margin-left:6px}
 .row{flex-wrap:nowrap}
 .row > div:first-child{min-width:0}
-.rowactions{margin-left:auto;flex-wrap:nowrap}
+.rowactions{margin-left:auto}
 
 /* --- pulse scale: signal text beside the rating, one line each --- */
 .scale{flex-direction:column;align-items:stretch;gap:6px}
@@ -428,7 +416,6 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   font-size:inherit;font-weight:700}
 /* a behavior number inside other text: always bold */
 .bn{font-weight:700}
-.tag.tg-behavior{color:var(--accent);border-color:var(--accent)}
 .btn.chosen{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* the rating signal stays on small screens; it wraps instead of disappearing */
@@ -502,7 +489,7 @@ html,body{overflow-x:clip;max-width:100%}
 .pickedwho{margin-top:8px}
 .profilehead{display:flex;gap:16px;align-items:center;margin-bottom:12px}
 .profilename{font-size:20px}
-.mebtn{display:flex;gap:9px;align-items:center;background:none;border:0;padding:4px 0;cursor:pointer;
+.mebtn{display:flex;gap:9px;align-items:center;background:none;border:0;cursor:pointer;
   color:inherit;text-align:left;font:inherit;margin-bottom:4px}
 .mebtn small{color:#93A9A1;font-size:10.5px}
 .mebtn:hover small{color:#DCE6E1;text-decoration:underline}
@@ -912,7 +899,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .mrate button{background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;font-size:13px;padding:1px 5px;opacity:.5}
 .mrate button:hover,.mrate button[aria-pressed="true"]{opacity:1;border-color:var(--line)}
 .milesErr{color:var(--flag);font-family:"Archivo";font-size:13.5px;margin:0}
-.milesask{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;border-top:1px solid var(--line)}
+.milesask{align-items:flex-end;padding:10px 12px;border-top:1px solid var(--line)}
 .milesask textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--paper);font-size:15px}
 .milesmeter{margin:0;padding:0 14px 10px;font-family:"Archivo";font-size:12px;color:var(--flag)}
 @media (max-width:540px){
@@ -1073,7 +1060,6 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .linkedset .fl{margin-top:0}
 .linkedtable{width:100%}
 .themecard .linked{margin-top:10px}
-.linkedhead{display:flex;align-items:baseline;gap:10px}
 .pencil{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px 4px;margin-left:4px;vertical-align:middle}
 .pencil:hover{color:var(--ink)}
 .statechip.st-archived{color:var(--muted);border-style:dashed;border-color:currentColor;font-style:italic}
@@ -1134,7 +1120,7 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 /* R9 slice 2, part 2: what a ritual shows when it runs */
 .practicewhole{border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin:6px 0 10px}
 .practicewhole .rich p:first-child{margin-top:0}
-.practicestrip{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:var(--paper2, rgba(0,0,0,.03));border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:4px 0 10px}
+.practicestrip{display:flex;gap:10px;align-items:baseline;background:var(--paper2, rgba(0,0,0,.03));border:1px solid var(--line);border-radius:6px;padding:6px 10px;margin:4px 0 10px}
 .practicestrip .pslabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .practicestrip .psbody{flex:1 1 300px;min-width:0}
 .practicestrip .psbody p{margin:0 0 4px}
@@ -1154,15 +1140,6 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .savedview{border-left:3px solid var(--line);padding-left:8px}
 
 /* R9.4 run times, agenda dragging */
-.runclockbar{display:flex;gap:10px;align-items:center;margin:0 0 10px}
-.runclock{display:inline-flex;gap:6px;align-items:baseline;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:999px;padding:3px 12px}
-.runclock b{font-size:18px}
-.runclock.small{padding:1px 8px}
-.runclock.small b{font-size:13px}
-.runclock .rclabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.runclock .rcof{color:var(--muted);font-size:12px}
-.runclock.over{border-color:#c0392b;color:#c0392b}
-.runclock.over .rcof{color:#c0392b}
 .xitem.current{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .partrow{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .part-meeting{border-left:3px solid var(--accent);padding-left:10px}
@@ -1273,7 +1250,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .teamcard .tf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto}
 /* Playbook: a system is one line until opened */
 /* A team's page */
-.teamcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:22px;margin-top:22px;align-items:start}
 .teampage .sectionhead h3{font-size:18px}
 .notice{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 15px;margin-top:10px}
 .notice.pinned{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
@@ -1282,8 +1258,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .pinlabel{font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .teamcard .tn.linkbtn{background:none;border:0;padding:0;text-align:left;font:inherit;font-size:18px;line-height:1.25;color:var(--ink);cursor:pointer;text-decoration:none}
 .teamcard .tn.linkbtn:hover{text-decoration:underline}
-.rhsec{margin-top:22px}
-.rhsec h3{font-size:18px}
 /* Live mode: one shared screen over the page */
 /* Under dialogs (50), so End's confirmation and the capture forms open over it. */
 .liveoverlay{position:fixed;inset:0;z-index:45;background:var(--paper);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
@@ -1361,7 +1335,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .nextwhen{font-family:"Archivo";font-size:18px;font-weight:700;color:var(--ink)}
 .nextsession .agendapart{margin-top:10px}
 .placement .ph .psys.linkbtn{text-decoration:none}
-.placement .ph .psys.linkbtn:hover{text-decoration:underline}
 .tworow.tight{gap:6px;grid-template-columns:auto 1fr}
 /* Items a session updated */
 /* R9.15: team faces under the name; header add buttons; system and ritual names open their page */
@@ -1479,16 +1452,11 @@ body.in-session .milespanel{top:0;z-index:53}
 .scribedraft .milessum{border-left:3px solid #9C7A3C;padding-left:10px;margin:8px 0}
 .scribedraft input.inline{min-width:220px;width:auto;display:inline-block}
 .scribedraft .mchanges li{margin:4px 0}
-.qrhead{margin-bottom:10px}
-.qrstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.qrstats>div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:grid;gap:2px}
-.qrstats b{font-family:var(--serif);font-size:24px;font-weight:500}
 .qrtable{width:100%;border-collapse:collapse}
 .qrtable td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 .qrtable td.num{text-align:right;white-space:nowrap}
 .qrmiles{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
 .qrmiles .milesmark{width:32px;height:32px;border-radius:50%}
-@media (max-width:540px){.qrstats{grid-template-columns:1fr}}
 .recordcard{border:1px solid var(--line);border-left:3px solid #9C7A3C;border-radius:6px;padding:10px 14px;background:var(--paper)}
 .recordcard ol{margin:0 0 8px;padding-left:20px;display:grid;gap:6px}
 .recordtry{margin:0 0 6px}
@@ -1573,9 +1541,7 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadib{height:30px;display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;font-family:"Archivo";font-size:12.5px}
 .threadib:hover{background:var(--paper);color:var(--ink)}
 .threadib[aria-pressed="true"]{color:var(--accent)}
-.threadactivity{margin-top:26px}
 .threadhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.threadhead .recaphead{margin:0;font-size:19px}
 .threadhead .field.inline{margin-left:auto}
 .threadc{display:flex;gap:10px;padding:8px 0}
 .threadc.compose{margin:6px 0 16px}
@@ -1592,16 +1558,15 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadcount{margin-left:auto;font-family:"Archivo";font-size:12.5px;color:var(--muted)}
 .threadreply{border-top:1px solid var(--line);padding-top:8px;margin:4px 0}
 .threadfeed{position:relative}
-.threadev{padding:5px 0 5px 4px;line-height:1.45}
+.threadev{line-height:1.45}
 .threadmode{padding:2px 0 4px}
-.threadprops{margin-top:22px}
 .threaddecided{border:1px solid var(--ok);border-radius:6px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
 .threadprop{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
 .threadprop.not_chosen,.threadprop.withdrawn{opacity:.7}
 .threadprop.chosen{background:color-mix(in srgb,var(--ok) 6%,transparent)}
-.threadvotes{display:flex;flex-direction:column;gap:6px;flex:0 0 56px}
-.threadvote{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:60px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink-soft);font-family:"Archivo";font-size:11px;font-weight:600;cursor:pointer}
-.threadvote b{font-size:16px;color:var(--ink);line-height:1.1}
+.threadvotes{display:flex;flex-direction:column;gap:6px}
+.threadvote{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink-soft);font-family:"Archivo";cursor:pointer}
+.threadvote b{color:var(--ink);line-height:1.1}
 .threadvote:hover:not(:disabled){border-color:var(--accent)}
 .threadvote:disabled{cursor:default}
 .threadvote[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
@@ -2014,8 +1979,6 @@ td .rowlink + .pickit{margin-left:8px}
 .stepdone>b{color:var(--ok);font-family:"Archivo";font-size:14px}
 .stepdone .btnrow{margin-top:10px}
 .stepbox{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 16px 14px;margin:0 0 16px}
-.stepboxhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.stepboxhead .recaphead{margin:0}
 .stepbox .stepsbar{margin-top:8px}
 .workedout{border-left:3px solid var(--line);padding:2px 0 2px 14px;margin:0 0 16px}
 .workedout p{margin:2px 0 8px}

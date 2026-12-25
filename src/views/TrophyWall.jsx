@@ -6,17 +6,17 @@ import {
   GoldStar, Crest, Seal, CairnDone, Medal, Scroll, Nodes, Converge, FluencyBadge, Lens
 } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail } from '../components/badgeDetails.jsx';
-import { PostForm, ShareRecord } from './Connection.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import HomeBadges from './HomeBadges.jsx';
-import { Attachments } from './Details.jsx';
 import {
   sessionRitualId, recentWeeks, botwStreak, cadenceOf, fullSet, cairnFor, gapClosed, weeklyEvents,
   executeAwards, PROMISE_MIN, PROMISE_PCT, ISSUES_MIN
 } from '../lib/gamify.js';
 import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
+import { PostForm, ShareRecord } from '../components/lazy.jsx';
+import { Attachments } from '../components/Attachments.jsx';
 
 const fmt = (iso) => fmtDay(iso);
 /** A date as the YYYY-MM-DD a date picker uses, in the viewer's own time zone. */

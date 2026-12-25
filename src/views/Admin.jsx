@@ -15,9 +15,7 @@ import {
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
-import { ValueForm } from './Value.jsx';
 import { isDraftText } from '../lib/drafts.js';
-import { Rotation } from './Cadence.jsx';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
 import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput, Switch, CheckOption } from '../components/ui.jsx';
 import { Crest, GoldStar } from '../components/badges.jsx';
@@ -25,6 +23,8 @@ import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
 import { DEFAULT_LABELS } from '../components/items.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { ValueForm } from '../components/lazy.jsx';
+import { Rotation } from '../components/Rotation.jsx';
 
 const NEW_TEAM = '__new__';
 
@@ -32,7 +32,7 @@ const NEW_TEAM = '__new__';
  * One dropdown for choosing, creating and moving: pick a team, or pick
  * "Create a new team" and name it on the spot.
  */
-export function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No team' }) {
+function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No team' }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   if (naming) {
@@ -925,7 +925,7 @@ function PurposeForm({ org, onClose, onDone, toast }) {
 }
 
 /** Turns what the server reported into one plain sentence for the admin. */
-export function welcomeMessage(who, welcome) {
+function welcomeMessage(who, welcome) {
   if (!welcome) return `${who} was added.`;
   if (welcome.sent) return `${who} was added, and the welcome email is on its way.`;
   if (welcome.reason === 'not requested') return `${who} was added. No welcome email was sent.`;

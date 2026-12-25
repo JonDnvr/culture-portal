@@ -1,10 +1,12 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { versionsOf, EMPTY_DATA } from '../lib/versions.js';
 import { usePeriodData, OpenNext } from './PeriodBar.jsx';
-import { labelsFor, isOpen, ItemDialog } from './items.jsx';
+import { labelsFor, isOpen } from './items.jsx';
 import { MeasureDialog, StrategyDialog } from './StrategyForms.jsx';
 import MeasuresView from '../views/Measures.jsx';
 import RocksView from '../views/Rocks.jsx';
+import OpenItem from './OpenItem.jsx';
+import { Loading } from './ui.jsx';
 
 // The rock review loads when a ritual shows it.
 const RockReview = lazy(() => import('./RockReview.jsx'));
@@ -45,14 +47,14 @@ export default function PeriodList({ ctx, k, st, ownerOk = () => true }) {
       {measure && <MeasureDialog ctx={ctx} labels={labels} strategy={ctx.strategy} measure={measure} canEdit={ctx.canLead}
         onClose={() => setMeasure(null)} onSaved={() => ctx.refreshItems()} />}
       {editing && <StrategyDialog ctx={ctx} labels={labels} {...editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
-      {rock && <ItemDialog ctx={ctx} item={null} seed={rock} strategy={ctx.strategy} items={ctx.items} onClose={() => setRock(null)} onSaved={() => ctx.refreshItems()} />}
+      <OpenItem ctx={ctx} open={rock && { seed: rock }} onClose={() => setRock(null)} />
     </>
   );
 }
 
 /** The rock review (R12.0), which took the quarterly review's place. */
-export function QuarterReview({ ctx, st, live }) {
-  return <Suspense fallback={<p className="meta">Loading…</p>}><RockReview ctx={ctx} st={st} live={live} /></Suspense>;
+function QuarterReview({ ctx, st, live }) {
+  return <Suspense fallback={<Loading />}><RockReview ctx={ctx} st={st} live={live} /></Suspense>;
 }
 
 function Strategy({ ctx }) {

@@ -30,13 +30,13 @@ const UPDATE = { story: updateStory, recognition: updateRecognition, iteration: 
 
 const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function canModify(ctx, kind, row) {
+function canModify(ctx, kind, row) {
   if (!row) return false;
   return OWNER[kind](row) === ctx.userId || ctx.canEdit || ctx.isSuper;
 }
 
 /** Asks first, always. Resolves true when the record is gone. */
-export async function removeRecord(ctx, kind, row, toast) {
+async function removeRecord(ctx, kind, row, toast) {
   const noun = NOUN[kind];
   let body = 'Its files go with it. This cannot be undone.';
   if (!row.is_draft && kind === 'recognition' && row.recipient_user_id) {
@@ -61,7 +61,7 @@ export async function removeRecord(ctx, kind, row, toast) {
   } catch (e) { toast(e.message); return false; }
 }
 
-export async function publishRecord(ctx, kind, row, toast) {
+async function publishRecord(ctx, kind, row, toast) {
   try {
     const saved = await UPDATE[kind](row.id, { isDraft: false });
     toast(`${upper(NOUN[kind])} published. Everyone can see it now.`);
@@ -77,7 +77,7 @@ export async function publishRecord(ctx, kind, row, toast) {
 }
 
 /** Archive or restore: off the lists until Archived is ticked; it still counts where it did. */
-export async function archiveToggle(ctx, kind, row, toast) {
+async function archiveToggle(ctx, kind, row, toast) {
   try {
     await archiveRecord(kind, row.id, !row.archived);
     toast(row.archived ? `${upper(NOUN[kind])} restored.` : `${upper(NOUN[kind])} archived. Tick Archived on its list to see it again.`);
@@ -178,3 +178,13 @@ export function draftSummary(ctx, kind, r) {
 
 export const draftDate = (kind, r) =>
   fmtDay(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at);
+
+/** Shown when editing a Draft. Unticked, saving new wording makes it final. */
+export function KeepDraft({ checked, onChange }) {
+  return (
+    <label className="checkline" style={{ marginTop: 12 }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>Keep as draft</span>
+    </label>
+  );
+}

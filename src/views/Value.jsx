@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { ItemHead, Tag, Modal, MoreMenu, copyLink, useToast, N } from '../components/ui.jsx';
+import { ItemHead, Tag, Modal, MoreMenu, copyLink, useToast, N, Box } from '../components/ui.jsx';
 import { PracticeFrame } from '../components/RecordShell.jsx';
 import { AskButton } from '../components/DecideAsync.jsx';
-import { KeepDraft } from './Behavior.jsx';
 import { updateValue, makeFinal } from '../lib/api.js';
 import { isDraftText, tagWord } from '../lib/drafts.js';
 import { Icon } from '../components/icons.jsx';
+import { KeepDraft } from '../components/records.jsx';
 
 /**
  * A value as a record of its own: the same thread as everything else. Members and leaders change its
@@ -43,12 +43,11 @@ export function ValuePage({ ctx, id }) {
         )}
         desc={<p className="lede">{v.description}</p>}
         details={(
-          <div className="threadbox">
-            <h4 className="recaphead">{term.Many} carrying it <span className="meta">{carried.length}</span></h4>
+          <Box title={<>{term.Many} carrying it <span className="meta">{carried.length}</span></>}>
             {carried.length ? (
               <ul className="vlist">{carried.map((b) => <li key={b.id}><button type="button" className="linkbtn" onClick={() => openBehavior(b.id)}><N n={b.number} /> {b.title}</button></li>)}</ul>
             ) : <p className="meta">No {term.one} carries this value yet.</p>}
-          </div>
+          </Box>
         )} />
       {editing && (
         <ValueForm value={v} term={term} keepable={draft} toast={toast} onClose={() => setEditing(false)}

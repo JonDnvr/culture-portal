@@ -9,7 +9,6 @@ import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, Empty } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
-import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL } from '../components/listTools.jsx';
 import { inCategory, categoriesOfValues } from '../lib/categories.js';
 import { onTeamAt } from '../lib/gamify.js';
@@ -22,6 +21,7 @@ import { fmtDay } from '../lib/dates.js';
 const PREVIEW = 260;
 
 import { tagWord } from '../lib/drafts.js';
+import { Attachments } from '../components/Attachments.jsx';
 
 const byIdExample = (ctx, id) => !!ctx.behaviors.find((b) => b.id === id)?.is_example;
 
@@ -43,6 +43,16 @@ function preview(text = '') {
     : { text: clean, more: false };
 }
 
+
+/** Under each card: open it, or send it. */
+function CardButtons({ onOpen, onShare }) {
+  return (
+    <div className="btnrow">
+      <button className="btn small" onClick={onOpen}>Open</button>
+      <button className="btn ghost small" onClick={onShare}>Email it</button>
+    </div>
+  );
+}
 
 export default function Connection({ ctx }) {
   const [tab, setTab] = useState('recognition');
@@ -133,10 +143,7 @@ export function Stories({ ctx }) {
                 {s.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
-              <div className="btnrow">
-                <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
-              </div>
+              <CardButtons onOpen={() => openRecord('story', s.id)} onShare={() => setModal({ kind: 'share', story: s })} />
               </div>
             </div>
           );
@@ -256,10 +263,7 @@ function Recognition({ ctx }) {
                   {x.row.archived && <Tag type="warn">Archived</Tag>}
                 </div>}
                 <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="award" id={x.id} title={x.title ?? ''} /></div>
-                <div className="btnrow">
-                  <button className="btn small" onClick={() => setOpenAward(x)}>Open</button>
-                  <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
-                </div>
+                <CardButtons onOpen={() => setOpenAward(x)} onShare={() => setSharing(x)} />
                 </div>
               </div>
             );
@@ -287,10 +291,7 @@ function Recognition({ ctx }) {
                 {r.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
-              <div className="btnrow">
-                <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
-              </div>
+              <CardButtons onOpen={() => openRecord('recognition', r.id)} onShare={() => setSharing(r)} />
               </div>
             </div>
           );

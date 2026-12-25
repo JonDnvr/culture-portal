@@ -27,8 +27,6 @@ export const unreadTeamPosts = (ctx) => {
 export const newTeamRows = (ctx) => (ctx.teamMembers ?? [])
   .filter((m) => m.user_id === ctx.userId && !m.left_on && m.added_by && !m.seen_at);
 
-const onTeamNow = (ctx, teamId, uid) => (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === uid && !m.left_on);
-
 /**
  * Everyone a live session is for, by id: its rhythm's people (the team's, the
  * chosen ones, or null for the whole org), else its team's, plus whoever the
@@ -51,4 +49,3 @@ export const liveForMe = (ctx, it) => {
   const ids = liveAudience(ctx, it);
   return !ids || ids.has(ctx.userId);
 };
-export { onTeamNow };

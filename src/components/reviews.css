@@ -10,7 +10,7 @@
 .rv .numcell{width:100%;min-width:0;height:30px;padding:3px 7px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);font-family:"Archivo";font-size:13px}
 
 /* Goal review: a table with room, cards without. */
-.rvg-row{display:grid;grid-template-columns:minmax(150px,1.6fr) 108px minmax(140px,1.3fr) 252px;gap:6px 14px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.rvg-row{display:grid;gap:6px 14px;align-items:start;border-bottom:1px solid var(--line)}
 .rvg-top{padding:0 0 5px;font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);align-items:end}
 .rvg-name{min-width:0;overflow-wrap:anywhere}
 .rvg-name .rowlink{text-align:left}
@@ -22,7 +22,7 @@
 .rvg-band{display:flex;flex-direction:column;gap:2px;min-width:0}
 .rvg-band .cellval{display:block}
 .rvg-bad{grid-column:1/-1;margin-top:0;font-size:12px}
-.rvg-lbl{display:none;font-size:11px}
+.rvg-lbl{font-size:11px}
 
 .rvbar{position:relative;height:8px;border-radius:4px;background:var(--line);margin:9px 6px 2px;max-width:260px;color:var(--ok)}
 .rvbar.rvz-unacceptable{color:var(--flag)}

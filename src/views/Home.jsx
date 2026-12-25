@@ -12,7 +12,7 @@ import { labelsFor, aAn, keepsKind } from '../lib/itemCore.js';
 import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
-import { personName } from '../components/items.jsx';
+import { personName } from '../lib/itemCore.js';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
@@ -309,10 +309,11 @@ function WaitingStack({ ctx }) {
     w.pattern && keepsKind(ctx.org, 'issue') && { key: 'p', soft: true, text: w.pattern.kind === 'rock' ? <><b>{w.pattern.title}</b> has been at risk {w.pattern.n} weeks running. Worth raising?</> : <>The date on <b>{w.pattern.title}</b> has moved {w.pattern.n} times. Worth raising?</>,
       label: `Raise ${aAn(labels.issue.one.toLowerCase())}`, go: () => fire('cp-new-item', { seed: { kind: 'issue', level: 'org', parent_id: w.pattern.id } }),
       close: () => close(`pattern:${w.pattern.id}`, { pattern: null }) },
-    ...(w.more ?? []).map((x) => ({ key: x.key, soft: true,
-      text: x.kind === 'issue' ? <><b>{x.title}</b> has come up in {x.n} sessions and is still open.</> : <><b>{x.title}</b> hasn't been practiced in {x.n} weeks.</>,
-      label: x.kind === 'issue' ? 'Open it' : 'See how to practice it',
-      go: () => (x.kind === 'issue' ? open(x.id) : ctx.openBehavior(x.id)),
+    // Only repeated issues: a database from before R12.1 may still send a behavior here.
+    ...(w.more ?? []).filter((x) => x.kind === 'issue').map((x) => ({ key: x.key, soft: true,
+      text: <><b>{x.title}</b> has come up in {x.n} sessions and is still open.</>,
+      label: 'Open it',
+      go: () => open(x.id),
       close: () => close(x.key, { more: w.more.filter((y) => y.key !== x.key) }) }))
   ].filter(Boolean);
   if (!rows.length) return null;

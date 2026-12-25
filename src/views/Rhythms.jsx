@@ -8,7 +8,6 @@ import { rhythmFromIcs } from '../lib/ics.js';
 import { CaptureDraft } from '../components/Capture.jsx';
 import { canCapture } from '../../supabase/functions/_shared/capture.js';
 import { setOnScreen } from '../lib/sessionScope.js';
-import { goLive as startLiveSession, AsyncStart } from './LiveSession.jsx';
 import { Modal, Tag, useToast, confirmDelete, Emailed, Empty, Switch, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { clickOpen, ListSocial } from '../components/ListSocial.jsx';
 import { AskButton } from '../components/DecideAsync.jsx';
@@ -19,14 +18,16 @@ import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
-import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
+import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
 import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
-import { RecordIteration, fmtClock } from './Cadence.jsx';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
+import OpenItem from '../components/OpenItem.jsx';
+import { goLive as startLiveSession, AsyncStart } from '../components/startSession.jsx';
+import { RecordIteration } from '../components/lazy.jsx';
 
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
@@ -46,7 +47,7 @@ const dayOffset = (min, part) => (min == null ? (part === 'after' ? 0 : null) : 
 const people = (ctx) => [...(ctx.people ?? [])].filter((p) => p.user_id && p.in_org !== false)
   .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
 
-export const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.created_by === ctx.userId || r.facilitator_id === ctx.userId));
+const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.created_by === ctx.userId || r.facilitator_id === ctx.userId));
 const sessionsOf = (ctx, r) => (ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id === r.id && !it.parent_id && it.system_category_id);
 
 /** The Rhythms tab: every rhythm you can see, with search and filters, and one opened as its own page. */
@@ -404,7 +405,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.refreshActivity(); }} />
       )}
       {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={async () => { await editing.made?.(); setEditing(false); ctx.reload(); }} />}
-      {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
+      <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </>
   );
 }
@@ -659,7 +660,7 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
 }
 
 /** What a seeded system already knows about its rhythm: how often, and how long. */
-export const SYSTEM_DEFAULTS = {
+const SYSTEM_DEFAULTS = {
   leadership_team: { repeats: 'weekly', minutes: 90 },
   standup: { repeats: 'weekdays', minutes: 15 },
   pact: { repeats: 'weekly', minutes: 50 },
@@ -670,7 +671,7 @@ export const SYSTEM_DEFAULTS = {
   same_page: { repeats: 'monthly', minutes: 180 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
-export function systemMinutes(ctx, sys) {
+function systemMinutes(ctx, sys) {
   if (!sys) return null;
   const seeded = SYSTEM_DEFAULTS[sys.seeded_from]?.minutes;
   if (seeded) return seeded;
@@ -1011,7 +1012,7 @@ export function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
 }
 
 /** How often a rhythm was held lately, as the Name page shows practice: Held 6 of 8 weeks, a dot for each. */
-export function HeldBadge({ held }) {
+function HeldBadge({ held }) {
   if (!held?.of) return null;
   const u = held.unit === 'day' ? 'days' : `${held.unit}s`;
   return <span className="chip gold"><Metronome size={13} /> Held {held.count} of {held.of} {held.of === 1 ? held.unit : u} <WeekMarks marks={held.marks} /></span>;

@@ -264,8 +264,6 @@ export const addToTeam = (...a) => impl.addToTeam(...a);
 export const leaveTeam = (...a) => impl.leaveTeam(...a);
 export const removeFromTeam = (...a) => impl.removeFromTeam(...a);
 export const keepTeam = (...a) => impl.keepTeam(...a);
-export const saveNotice = (...a) => impl.saveNotice(...a);
-export const pinNotice = (...a) => impl.pinNotice(...a);
 export const listItemFiles = (...a) => impl.listItemFiles(...a);
 export const listNoticeReads = (...a) => impl.listNoticeReads(...a);
 export const listMyNoticeReads = (...a) => impl.listMyNoticeReads(...a);
@@ -326,7 +324,7 @@ export const decisionMeasure = (...a) => impl.decisionMeasure(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, issueWork, deleteItem, listItemEvents, listItemEventsBetween, listMilesEvents,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, issueWork, deleteItem, listItemEventsBetween, listMilesEvents,
   getFollowThrough, updateBehaviorField, savePractice, undoPractice, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived
 } from './execute.js';

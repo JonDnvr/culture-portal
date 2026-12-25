@@ -211,6 +211,20 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
     );
   };
 
+  // The comment and the buttons every adopt form ends with.
+  const commentBox = (id) => (
+    <>
+      <label className="fl" htmlFor={id}>A comment, optional</label>
+      <textarea id={id} rows={2} value={choosing.comment} onChange={(e) => setChoosing({ ...choosing, comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+    </>
+  );
+  const adoptButtons = (go) => (
+    <div className="btnrow">
+      <button className="btn small" onClick={go}>Adopt it</button>
+      <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
+    </div>
+  );
+
   function ritualForm(p) {
     const set = (patch) => setChoosing({ ...choosing, ...patch });
     async function go() {
@@ -233,13 +247,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         <textarea id={`rp-${p.id}`} rows={3} value={choosing.practice} onChange={(e) => set({ practice: e.target.value })} placeholder={p.body} />
         <label className="fl" htmlFor={`rd-${p.id}`}>Description</label>
         <textarea id={`rd-${p.id}`} rows={2} value={choosing.description} onChange={(e) => set({ description: e.target.value })} />
-        <label className="fl" htmlFor={`rm-${p.id}`}>A comment, optional</label>
-        <textarea id={`rm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {commentBox(`rm-${p.id}`)}
         <p className="meta">This makes a draft change. Nobody sees it until you publish it.</p>
-        <div className="btnrow">
-          <button className="btn small" onClick={go}>Adopt it</button>
-          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
-        </div>
+        {adoptButtons(go)}
       </div>
     );
   }
@@ -261,13 +271,9 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
         <label className="fl" htmlFor={`pb-${p.id}`}>What changes</label>
         <textarea id={`pb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
-        <label className="fl" htmlFor={`pm-${p.id}`}>A comment, optional</label>
-        <textarea id={`pm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {commentBox(`pm-${p.id}`)}
         <p className="meta">The {rec.kind} stays as it is until you make the change with Edit.</p>
-        <div className="btnrow">
-          <button className="btn small" onClick={go}>Adopt it</button>
-          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
-        </div>
+        {adoptButtons(go)}
       </div>
     );
   }
@@ -294,15 +300,11 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         <input id={`vn-${p.id}`} type="text" className="field" value={choosing.name} onChange={(e) => set({ name: e.target.value })} />
         <label className="fl" htmlFor={`vd-${p.id}`}>What it means here</label>
         <textarea id={`vd-${p.id}`} rows={3} value={choosing.description} onChange={(e) => set({ description: e.target.value })} />
-        <label className="fl" htmlFor={`vm-${p.id}`}>A comment, optional</label>
-        <textarea id={`vm-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {commentBox(`vm-${p.id}`)}
         {draft && <label className="checkline"><input type="checkbox" checked={!!choosing.keep} onChange={(e) => set({ keep: e.target.checked })} /><span>Keep as draft</span></label>}
         <p className="meta">{!isNew ? 'This applies at once. The old wording stays in the history.'
           : ctx.org.has_example_content ? 'This adds a new value at once.' : 'This adds a new value at once, as a draft. This one stays as it is.'}</p>
-        <div className="btnrow">
-          <button className="btn small" onClick={go}>Adopt it</button>
-          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
-        </div>
+        {adoptButtons(go)}
       </div>
     );
   }
@@ -330,8 +332,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
           <input id={`bt-${p.id}`} type="text" className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
         <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
         <textarea id={`bb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
-        <label className="fl" htmlFor={`bc-${p.id}`}>A comment, optional</label>
-        <textarea id={`bc-${p.id}`} rows={2} value={choosing.comment} onChange={(e) => set({ comment: e.target.value })} placeholder="Everyone following hears what was adopted, with this." />
+        {commentBox(`bc-${p.id}`)}
         {p.user_id !== ctx.userId && (
           <label className="checkoption"><input type="checkbox" checked={choosing.award} onChange={(e) => set({ award: e.target.checked })} /><span>Give {p.name ?? 'them'} the Proposal Adopted award</span></label>
         )}
@@ -339,10 +340,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
         <p className="meta">{isNew
           ? `Once it's published, ${p.name ?? 'they'} is Fully Fluent on it: an adopted proposal counts like a story.`
           : `${p.name ?? 'They'} becomes Fully Fluent on ${bnum != null ? String(bnum).padStart(2, '0') : 'it'}: an adopted proposal counts like a story.`}</p>
-        <div className="btnrow">
-          <button className="btn small" onClick={go}>Adopt it</button>
-          <button className="btn ghost small" onClick={() => setChoosing(null)}>Cancel</button>
-        </div>
+        {adoptButtons(go)}
       </div>
     );
   }

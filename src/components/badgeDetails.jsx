@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   sessionRitualId, recentPeriods, practicedByBehavior, itemPractice, recognitionPractice, connectionByBehavior, fluencyFor,
-  FLUENCY_STEPS, weekKey, lastPeriods, cadenceOf, UNIT, inScope
+  FLUENCY_STEPS, lastPeriods, cadenceOf, UNIT, inScope
 } from '../lib/gamify.js';
 import { Modal, N, Avatar, findPerson } from './ui.jsx';
 import { labelsFor, relabel } from '../lib/itemCore.js';
@@ -183,4 +183,3 @@ export function RunList({ ctx, rows, onClose, empty }) {
   );
 }
 
-export { fluencyName, weekKey };

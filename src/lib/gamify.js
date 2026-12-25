@@ -17,24 +17,26 @@
  * - The week in progress never breaks a streak. It adds to it once logged.
  */
 
+import { denverDay } from './dates.js';
+
 const DAY = 86400000;
 
 /* ------------------------------------------------------------------ weeks */
 
-export function weekStart(d = new Date()) {
+function weekStart(d = new Date()) {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
   return x;
 }
 
-export const weekKey = (d) => {
+const weekKey = (d) => {
   const w = weekStart(d);
   return `${w.getFullYear()}-${String(w.getMonth() + 1).padStart(2, '0')}-${String(w.getDate()).padStart(2, '0')}`;
 };
 
 /** The last n week starts, oldest first, ending with this week. */
-export function lastWeeks(n, today = new Date()) {
+function lastWeeks(n, today = new Date()) {
   const start = weekStart(today);
   return Array.from({ length: n }, (_, i) => new Date(start.getTime() - (n - 1 - i) * 7 * DAY));
 }
@@ -76,7 +78,7 @@ export function rotationNote(cad) {
   return 'Rotates Monday';
 }
 
-export function periodStart(d = new Date(), cad = WEEKLY) {
+function periodStart(d = new Date(), cad = WEEKLY) {
   if (cad.kind === 'weekly') return weekStart(d);
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
@@ -91,7 +93,7 @@ export function periodStart(d = new Date(), cad = WEEKLY) {
   return x;
 }
 
-export function prevPeriod(start, cad = WEEKLY) {
+function prevPeriod(start, cad = WEEKLY) {
   const x = new Date(start);
   if (cad.kind === 'weekly') return new Date(x.getTime() - 7 * DAY);
   if (cad.kind === 'daily') {
@@ -103,7 +105,7 @@ export function prevPeriod(start, cad = WEEKLY) {
 }
 
 const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-export const periodKey = (d, cad = WEEKLY) => ymd(periodStart(d, cad));
+const periodKey = (d, cad = WEEKLY) => ymd(periodStart(d, cad));
 
 /** The last n period starts, oldest first, ending with the current one. */
 export function lastPeriods(n, cad = WEEKLY, today = new Date()) {
@@ -136,7 +138,7 @@ export function inScope(it, scope) {
 
 /** A date as 'YYYY-MM-DD' in the portal's time zone. */
 const dayOf = (w) => (typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
-  ? w : new Date(w ?? Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Denver' }));
+  ? w : denverDay(w ?? Date.now()));
 
 /**
  * Was this person on the team on that day? Their spans on each team come
@@ -149,7 +151,7 @@ export function onTeamAt(person, teamId, when = new Date()) {
 }
 
 /** Was this person there for the run: by name, with the whole org, or on a team it names, that day? */
-export function wasThere(it, person) {
+function wasThere(it, person) {
   if (!person) return false;
   const uid = person.user_id;
   if (it.recorded_by === uid || (it.practiced_user_ids ?? []).includes(uid) || it.practiced_org) return true;
@@ -165,7 +167,7 @@ const isPractice = (it, sessionId) =>
 
 /* ------------------------------------------------------ behavior of the week */
 
-export const SEAL_TIERS = [
+const SEAL_TIERS = [
   { weeks: 4, tier: 1, name: 'One Month Kept' },
   { weeks: 12, tier: 2, name: 'One Quarter Kept' },
   { weeks: 26, tier: 3, name: 'Half Year Kept' },
@@ -177,7 +179,7 @@ const PER_MONTH = { daily: 21, weekly: 4, monthly: 1 };
 const TIER_MONTHS = [1, 3, 6, 12];
 
 /** The highest seal a run has earned, and how many months its notches show. */
-export function sealFor(count, cad = WEEKLY) {
+function sealFor(count, cad = WEEKLY) {
   const per = PER_MONTH[cad.kind] ?? 4;
   let best = null;
   SEAL_TIERS.forEach((t, i) => { if (count >= TIER_MONTHS[i] * per) best = t; });
@@ -459,7 +461,7 @@ export function weeklyEvents(iterations, recognitions, stories, people, scope, w
  * - Issues Solved (team, org): at least 3 issues solved in the window.
  * - Spoke Up (you): issues you raised that were solved, whoever solved them.
  */
-export const EXECUTE_DAYS = 91;
+const EXECUTE_DAYS = 91;
 export const PROMISE_MIN = 5;
 export const PROMISE_PCT = 0.9;
 export const ISSUES_MIN = 3;

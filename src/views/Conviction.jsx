@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   getPulse, getPulseSheets, getCoverage, listPulseRounds, applyRitual
 } from '../lib/api.js';
-import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast, Modal } from '../components/ui.jsx';
+import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast, Modal, Loading } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
 import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
@@ -46,7 +46,7 @@ export default function Conviction({ ctx }) {
       {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'coverage' && <Coverage ctx={ctx} />}
-      {tab === 'team' && <Suspense fallback={<p className="meta">Loading…</p>}><TeamChecks ctx={ctx} /></Suspense>}
+      {tab === 'team' && <Suspense fallback={<Loading />}><TeamChecks ctx={ctx} /></Suspense>}
     </>
   );
 }
@@ -123,16 +123,21 @@ function PulseRounds({ ctx, rounds, onOpen }) {
   );
 }
 
+/** Each behavior's score in one survey round. */
+function useRoundScores(orgId, round) {
+  const [pulse, setPulse] = useState([]);
+  useEffect(() => {
+    if (!round) return;
+    getPulse(orgId, round.round).then(setPulse).catch(() => setPulse([]));
+  }, [orgId, round?.round]);
+  return pulse;
+}
+
 /* --------------------------------------------------------- summary ratings */
 
 function Summary({ ctx, rounds, round, onPick }) {
   const { org, behaviors, values, categories, term } = ctx;
-  const [pulse, setPulse] = useState([]);
-
-  useEffect(() => {
-    if (!round) return;
-    getPulse(org.id, round.round).then(setPulse).catch(() => setPulse([]));
-  }, [org.id, round?.round]);
+  const pulse = useRoundScores(org.id, round);
 
   const scored = pulse.filter((p) => p.responses > 0);
   const avg = scored.length
@@ -224,11 +229,7 @@ function Summary({ ctx, rounds, round, onPick }) {
 
 function DetailScores({ ctx, rounds, round, onPick }) {
   const { org, openBehavior, term } = ctx;
-  const [pulse, setPulse] = useState([]);
-  useEffect(() => {
-    if (!round) return;
-    getPulse(org.id, round.round).then(setPulse).catch(() => setPulse([]));
-  }, [org.id, round?.round]);
+  const pulse = useRoundScores(org.id, round);
 
   const scored = pulse.filter((p) => p.responses > 0).sort((a, b) => a.avg_score - b.avg_score);
   const unscored = pulse.filter((p) => !p.responses);
@@ -346,7 +347,7 @@ function SayAndDo({ ctx, rounds, round, onPick }) {
         <h2>Say and do</h2>
       </div>
       <p className="meta">What people said in round {shown.round}, beside what was recorded in the {of === 1 ? 'week' : `${of} weeks`} before it closed. It fills in each time a round closes.</p>
-      {pulse === null ? <div className="empty">Loading…</div> : !rows.length ? (
+      {pulse === null ? <Loading page /> : !rows.length ? (
         <div className="empty">Fewer than {MIN} people answered in round {shown.round}, so there is no score to compare.</div>
       ) : (
         <div className="saydo">
@@ -467,7 +468,7 @@ function Answers({ ctx, rounds, round, onPick }) {
         {sheets.length > 0 && <button className="btn ghost small" onClick={download}>Download CSV</button>}
       </div>
       <p className="meta">{privacy} A person's column number changes from round to round.</p>
-      {err ? <div className="empty">{err}</div> : !rows ? <p className="meta">Loading…</p> : !sheets.length ? (
+      {err ? <div className="empty">{err}</div> : !rows ? <Loading /> : !sheets.length ? (
         <div className="empty">Fewer than {MIN} people rated any one {term.one} in round {shown.round}, so its answers stay hidden.</div>
       ) : (
         <div className="tablewrap">

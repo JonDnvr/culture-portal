@@ -7,7 +7,7 @@ import {
 } from '../lib/council.js';
 import { listCouncilNotes, saveCouncilNote, watchCouncilNotes } from '../lib/councilData.js';
 import Section from './Section.jsx';
-import { showToast } from './ui.jsx';
+import { showToast, Loading } from './ui.jsx';
 import './council.css';
 
 const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Someone';
@@ -198,7 +198,7 @@ export default function CouncilPulse({ ctx, live = null }) {
   const runNow = useRef(run);
   runNow.current = run;
 
-  if (!ready) return <p className="meta">Loading…</p>;
+  if (!ready) return <Loading />;
   const rows = pulseRows({ execute, themes: ctx.strategy?.themes, notes: Object.values(notes) });
   const teamId = sessionTeam(live?.it, ctx.rhythms);
   const today = dayOf(Date.now());

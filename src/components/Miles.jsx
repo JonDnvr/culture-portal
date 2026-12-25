@@ -13,8 +13,9 @@ import { agendaOf } from '../lib/agenda.js';
 
 // Bands live with the Execute screen's period data; tell it to reload.
 const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
-import { ItemDialog, labelsFor, personName, fmtDay } from './items.jsx';
+import { labelsFor, personName, fmtDay } from './items.jsx';
 import { weekEnding, todayISO, CODES } from '../lib/periods.js';
+import OpenItem from './OpenItem.jsx';
 
 /**
  * Miles, the coach: a button at the far right of the top bar that opens a
@@ -520,8 +521,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
       {left !== null && left < 0.2 && (
         <p className="milesmeter">{left === 0 ? "This month's allowance is used up." : "Your organization has used most of this month's allowance."}</p>
       )}
-      {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items}
-        onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
+      <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </aside>
   );
 }
