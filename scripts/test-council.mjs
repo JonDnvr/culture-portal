@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pulseRows, rowTitle, sessionTeam, sessionName, themeWork, periodRange, periodBounds, periodChoices,
-  councilSystemIds, councilSessions, groupNotes, sessionIssues, milesMessage, issueFromNote, noteIncoming, keepBoth, mergeNotes, noteKey, MILES_MAX
+  councilSystemIds, councilSessions, groupNotes, sessionIssues, milesMessage, issueFromNote, openToEveryone, noteIncoming, keepBoth, mergeNotes, noteKey, MILES_MAX
 } from '../src/lib/council.js';
 
 const themes = [
@@ -130,6 +130,22 @@ test('an issue from a note keeps the team session as its source', () => {
   assert.equal(long.theme_id, null);
   assert.equal(long.title.length, 120);
   assert.ok(long.body.endsWith('and more'));
+});
+
+test('a note from a session not everyone can open is not copied into an issue', () => {
+  const rhythms = [{ id: 'all', visibility: 'org' }, { id: 'unset' }, { id: 'theirs', visibility: 'attendees_only' }, { id: 'admins', visibility: 'private' }];
+  const from = (session) => issueFromNote({ note: note('s', 't1', 'mood', 'Sam may leave\nKeep it close'), session: { id: 's', ...session } }, themes, rhythms);
+  for (const session of [{}, { rhythm_id: 'all' }, { rhythm_id: 'unset' }]) {
+    assert.equal(openToEveryone(session, rhythms), true);
+    assert.equal(from(session).title, 'Sam may leave');
+  }
+  // Private, about a private rhythm, or a rhythm that can't be found.
+  for (const session of [{ rhythm_id: 'theirs' }, { rhythm_id: 'admins' }, { rhythm_id: 'gone' }, { rhythm_id: 'all', about_rhythm_id: 'theirs' }]) {
+    assert.equal(openToEveryone(session, rhythms), false);
+    const got = from(session);
+    assert.deepEqual([got.title, got.body, got.theme_id, got.source_iteration_id], ['', '', 't1', 's']);
+  }
+  assert.equal(openToEveryone({ rhythm_id: 'all' }, undefined), false);
 });
 
 test('a note box takes in what others save without losing what is typed', () => {

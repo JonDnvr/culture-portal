@@ -182,9 +182,26 @@ export function milesMessage(groups, { period, nameOf, max = MILES_MAX }) {
   return { text: build(40).slice(0, max - end.length) + end, shortened: true };
 }
 
-/** An issue started from a note: the team's session is its source, so that team sees it and what comes of it. */
-export function issueFromNote({ note, session }, themes) {
-  const text = note.body.trim();
+/**
+ * Whether everyone in the organization can open a session. Its rhythm, and the
+ * rhythm it's about, must be open to the whole org. One you can't find counts
+ * as private: better to ask than to publish its words.
+ */
+export function openToEveryone(session, rhythms) {
+  return [session.rhythm_id, session.about_rhythm_id].every((id) => {
+    if (!id) return true;
+    const r = (rhythms ?? []).find((x) => x.id === id);
+    return !!r && (!r.visibility || r.visibility === 'org');
+  });
+}
+
+/**
+ * An issue started from a note: the team's session is its source, so that team
+ * sees it and what comes of it. The issue is for everyone, so a private
+ * session's words aren't copied into it.
+ */
+export function issueFromNote({ note, session }, themes, rhythms) {
+  const text = openToEveryone(session, rhythms) ? note.body.trim() : '';
   const first = text.split('\n')[0].trim();
   const theme = (themes ?? []).find((t) => t.id === note.theme_id && t.active);
   return {

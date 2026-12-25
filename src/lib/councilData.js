@@ -46,7 +46,7 @@ export async function listCouncilSessions(orgId, systemIds, range) {
   if (!systemIds.length) return { sessions: [], childOf: {} };
   const { since, before } = periodBounds(range);
   const { data, error } = await supabase.from('iterations')
-    .select('id, held_at, team_id, rhythm_id, system_category_id, status, is_draft, archived, parent_id')
+    .select('id, held_at, team_id, rhythm_id, about_rhythm_id, system_category_id, status, is_draft, archived, parent_id')
     .eq('org_id', orgId).in('system_category_id', systemIds).is('parent_id', null).eq('is_draft', false)
     .gte('held_at', since).lt('held_at', before).order('held_at', { ascending: false });
   if (error) throw new Error(error.message);

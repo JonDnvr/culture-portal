@@ -3,13 +3,13 @@ import { useSessionRun } from '../lib/sessionRun.js';
 import { labelsFor, isOpen, ISSUE_TYPE } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 import {
-  periodChoices, periodRange, councilSystemIds, councilSessions, sessionName, groupNotes, sessionIssues, milesMessage, issueFromNote, dayOf
+  periodChoices, periodRange, councilSystemIds, councilSessions, sessionName, groupNotes, sessionIssues, milesMessage, issueFromNote, openToEveryone, dayOf
 } from '../lib/council.js';
 import { listCouncilSessions, listCouncilNotes } from '../lib/councilData.js';
 import { askMiles } from '../lib/api.js';
 import { ItemDialog } from './items.jsx';
 import { Rich } from './RichText.jsx';
-import { showToast } from './ui.jsx';
+import { showToast, confirmAction } from './ui.jsx';
 import './council.css';
 
 const PRIORITY_WORDS = { 1: 'High', 2: 'Medium', 3: 'Low' };
@@ -33,7 +33,8 @@ export default function CouncilRecaps({ ctx, st = {} }) {
   const [open, setOpen] = useState(null);     // an item, or { seed }
   const [picking, setPicking] = useState(null);
 
-  useEffect(() => { ctx.ensure?.('strategy')?.catch?.(() => {}); }, []);
+  // Themes for the groups; rhythms to know which sessions everyone can open.
+  useEffect(() => { for (const g of ['strategy', 'rhythms']) ctx.ensure?.(g)?.catch?.(() => {}); }, []);
   useEffect(() => {
     let on = true;
     (async () => {
@@ -78,6 +79,16 @@ export default function CouncilRecaps({ ctx, st = {} }) {
     try { await run.pick(id, on); } catch (e) { showToast(e.message); }
     setPicking(null);
   };
+  // A note from a session not everyone can open isn't copied into an issue everyone sees.
+  const raiseFrom = async (note, session) => {
+    const word = labels.issue.one.toLowerCase();
+    if (!openToEveryone(session, ctx.rhythms) && !(await confirmAction({
+      title: 'This session was private',
+      body: `Everyone in the organization will see the ${word} you write, unless you change who can see it. The note isn't copied into it.`,
+      action: `Write the ${word}`, danger: false
+    }))) return;
+    setOpen({ seed: issueFromNote({ note, session }, ctx.strategy?.themes, ctx.rhythms) });
+  };
   const recap = (s) => (run
     // Leaving the session would stop it for you: the recap opens beside it.
     ? <a className="xlink" href={`/?open=iteration:${s.id}`} target="_blank" rel="noopener" aria-label={`Open the recap: ${nameOfSession(s)}, ${fmtDay(s.held_at)} (new tab)`}>Open recap ↗</a>
@@ -115,7 +126,7 @@ export default function CouncilRecaps({ ctx, st = {} }) {
                         <li key={note.id}>
                           <span className="grow cpsaid"><b>{nameOfSession(session)}</b> <span className="meta">{fmtDay(session.held_at)}</span><br />{note.body}</span>
                           <button type="button" className="capadd" aria-label={`Add ${labels.issue.one.toLowerCase()} from ${nameOfSession(session)} on ${g.title}, ${q.label.toLowerCase()}`}
-                            onClick={() => setOpen({ seed: issueFromNote({ note, session }, ctx.strategy?.themes) })}>+ {labels.issue.one}</button>
+                            onClick={() => raiseFrom(note, session)}>+ {labels.issue.one}</button>
                         </li>
                       ))}
                     </ul>
