@@ -3,11 +3,14 @@ import { addComment, addProposal, editComment, deleteComment, react, setFollow, 
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast, RunMenu } from './ui.jsx';
-import { HistoryLine, personName } from './items.jsx';
+import { HistoryLine, labelsFor, personName } from './items.jsx';
+import { filterName } from '../lib/filters.js';
+import { PART_NAME } from '../lib/agenda.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
 import { PARTS } from '../lib/ideas.js';
 import { pickablePeople } from './PersonPicker.jsx';
+import { openSection } from './Section.jsx';
 
 /** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
 export function AnsweredConcerns({ id }) {
@@ -28,7 +31,7 @@ export function AnsweredConcerns({ id }) {
  */
 
 export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
-const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP' };
+const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', migration: '' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 
@@ -172,8 +175,27 @@ const FIELD = {
   archived: (e) => (e.to_val === 'true' ? 'archived it' : 'restored it'),
   status: (e) => `changed it from ${STATUS[e.from_val] ?? e.from_val ?? 'none'} to ${STATUS[e.to_val] ?? e.to_val ?? 'none'}`,
   held_at: (e) => `moved it from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}`,
-  award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team'
+  award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team',
+  // Rituals and systems (R12).
+  practice: () => 'edited how to practice it',
+  rules: () => 'edited the rules',
+  cadence: (e) => `changed how often from "${e.from_val || 'none'}" to "${e.to_val || 'none'}"`,
+  filter: (e, labels) => `changed what it shows from ${filterName(e.from_val, labels)} to ${filterName(e.to_val, labels)}`,
+  minutes: (e) => `changed the run time from ${e.from_val || 'none'} to ${e.to_val || 'none'} minutes`,
+  settings: () => 'changed its settings',
+  practice_shows: (e) => `set the practice to show ${e.to_val === 'open' ? 'open' : e.to_val === 'hidden' ? 'hidden' : 'collapsed'}`,
+  behavior_added: (e, labels, term) => `tied it to the ${term} ${e.to_val}`,
+  behavior_removed: (e, labels, term) => `untied it from the ${term} ${e.to_val}`,
+  merged: (e) => `merged "${e.to_val}" into it`,
+  agenda_added: (e) => `added ${e.to_val} to the agenda, ${partWord(e.from_val)}`,
+  agenda_removed: (e) => `took ${e.to_val} off the agenda`,
+  agenda_replaced: (e) => `put ${e.to_val} on the agenda in place of ${e.from_val}`,
+  agenda_part: (e) => `moved ${e.to_val} from ${partWord(e.from_val)}`,
+  agenda_order: () => 'reordered the agenda',
+  agenda_minutes: (e) => `changed the minutes for ${e.to_val}${e.from_val ? ` from ${e.from_val}` : ''}`,
+  agenda_wording: (e) => `changed the wording of ${e.to_val} for this system`
 };
+const partWord = (p) => (PART_NAME[p] ?? p ?? '').toLowerCase();
 /** The icon on the timeline rail for one history event. */
 function evIcon(e) {
   const f = e.field ?? e.kind;
@@ -183,7 +205,8 @@ function evIcon(e) {
   if (f === 'status' || f === 'state') return ['solved', 'done', 'decided'].includes(e.to_val) ? 'check' : 'edit';
   return 'edit';
 }
-const LONG = ['body', 'notes', 'citation', 'description'];
+// Long text keeps what it was, to read and put back.
+const LONG = ['body', 'notes', 'citation', 'description', 'practice', 'rules', 'merged', 'agenda_wording'];
 
 function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   const [earlier, setEarlier] = useState(false);
@@ -192,7 +215,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   }
   return (
     <div className="meta histline">
-      {fmtDayTime(e.at)} · {e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e)} {viaWord(e.via)}
+      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? 'The system'} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {viaWord(e.via)}
       {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
       {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
     </div>
@@ -233,7 +256,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       if (action === 'seen') { setFilter('seen'); toFeed(); }
       if (action === 'history') { setFilter('history'); toFeed(); }
       if (action === 'reload') reload?.();
-      if (action === 'tied') setTimeout(() => document.getElementById(`tied-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 120);
+      if (action === 'tied') setTimeout(() => { openSection(`tied-${rec.id}`); document.getElementById(`tied-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); }, 120);
       // An Inbox row: the comment itself, shown and lit for a moment.
       if (String(action).startsWith('comment:')) {
         setFilter('all');

@@ -1371,6 +1371,16 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .placement .ph .psys.linkbtn:hover{text-decoration:underline}
 .raterecap .rate10{margin:6px 0 10px}
 .raterecap h4{margin:14px 0 6px}
+.madeby{margin:6px 0}
+.madeby .plainlist{margin:2px 0 0}
+.madeby .noowner{color:var(--muted)}
+.attendance .attlist li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.attendance .attlist .grow{flex:1 1 140px}
+.attendance select{min-height:36px}
+.samepeople{margin-top:14px}
+.slotwords{margin:0 0 6px 22px}
+.slotwords summary{cursor:pointer;font-size:13.5px;color:var(--muted);padding:4px 0}
+.slotwords textarea{width:100%}
 .tablefilters select.field.inline{max-width:240px}
 .lastsession .plainlist{font-size:13.5px;margin:6px 0}
 .lastnotes{font-size:13.5px;margin-top:6px;max-height:220px;overflow:auto}
@@ -2050,8 +2060,8 @@ td .rowlink + .pickit{margin-left:8px}
 .foldhead h4{font-size:15px}
 .foldhead .note{margin-left:auto;font-family:"Archivo";font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
 .foldhead .note .caprow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
-.foldbtn{display:inline-flex;align-items:center;gap:8px;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer;text-align:left}
-.foldmark{font-size:12px;color:var(--accent);display:inline-block;transition:transform .15s}
+.foldbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.foldmark{font-size:30px;line-height:1;width:26px;text-align:center;flex:0 0 auto;color:var(--accent);display:inline-block;transition:transform .15s}
 .foldbtn[aria-expanded="true"] .foldmark{transform:rotate(90deg)}
 .fold .fold{margin-top:14px}
 .fold .stepbox{margin-top:0}

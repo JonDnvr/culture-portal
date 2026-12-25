@@ -10,7 +10,7 @@ import {
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { agendaOf, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, inSystem, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
 import Rhythms, { RhythmForm } from './Rhythms.jsx';
 import TeamPage, { TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
@@ -25,7 +25,7 @@ import { AskButton, aboutOfRun } from '../components/DecideAsync.jsx';
 import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { openThread } from '../lib/socialKinds.js';
 import { PostForm } from './Connection.jsx';
-import { saveItem } from '../lib/api.js';
+import { linkItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
@@ -1078,8 +1078,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && (
-                            <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min })}
-                              async={ctx.canLead && (() => setModal({ kind: 'async', ritual: x.ritual }))} />
+                            <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min, fromSystem: s.id })}
+                              async={ctx.canLead && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
                           )}
                         </li>
                       ))}
@@ -1161,7 +1161,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
       )}
 
       {modal?.kind === 'runRitual' && (
-        <RecordIteration ctx={ctx} ritual={modal.ritual} suggested={modal.slotMin}
+        <RecordIteration ctx={ctx} ritual={modal.ritual} suggested={modal.slotMin} fromSystem={modal.fromSystem}
           readFor={modal.ritual.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : behaviors.filter((b) => b.rituals.some((x) => x.id === modal.ritual.id)).map((b) => b.id)}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
@@ -1169,7 +1169,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         <RecordIteration ctx={ctx} system={modal.s} placement={modal.p} readFor={modal.b ? [modal.b.id] : []}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
-      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} onClose={() => setModal(null)} />}
+      {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} fromSystem={modal.fromSystem ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'schedule' && <RhythmForm ctx={ctx} presetSystemId={modal.system.id} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
       {modal?.kind === 'editPlacement' && (
@@ -1177,6 +1177,31 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
     </section>
+  );
+}
+
+/** A slot's own questions and wording as they're saved: empty fields fall back to the ritual's. */
+function ownWords({ prompts, practice, talk, ...rest } = {}) {
+  const ask = (prompts ?? []).map((x) => x.trim()).filter(Boolean);
+  const text = String(practice ?? '').trim();
+  return { ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) };
+}
+
+/** One agenda row's "For this system only": questions and text used instead of the ritual's. */
+function SlotWords({ row, ritual, filter, onChange }) {
+  const st = row.settings ?? {};
+  const set = (k, v) => onChange({ ...st, [k]: v });
+  const id = `slot-${row.key}`;
+  const changed = Object.keys(ownWords(st)).length > 0;
+  return (
+    <details className="slotwords">
+      <summary>For this system only{changed ? <span className="meta"> · changed</span> : ''}<span className="srword"> ({ritual.name})</span></summary>
+      <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
+      <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
+      <label className="fl" htmlFor={`${id}-text`}>Text, in place of the ritual's own</label>
+      <textarea id={`${id}-text`} rows={4} value={st.practice ?? ''} placeholder={ritual.practice ?? ''} onChange={(e) => set('practice', e.target.value)} />
+      {(filter.key === 'check_in' || st.talk) && <CheckOption on={!!st.talk} set={(v) => set('talk', v)}>Talk these through, with no boxes to fill</CheckOption>}
+    </details>
   );
 }
 
@@ -1189,7 +1214,8 @@ export const SYSTEM_LIBRARY = [
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 50 minutes. The direct report leads.' },
   { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
   { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
-  { key: 'strategy_refresh', name: 'Strategy Refresh', about: 'Quarterly half or full day; yearly one or two day offsite.' },
+  { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
+  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' }
 ];
 
@@ -1284,7 +1310,7 @@ function RitualPicker({ ctx, value, onPick }) {
 function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
   const [meta, setMeta] = useState({ name: system.name ?? '', description: system.description ?? '', rules: system.rules ?? '', owner_id: system.owner_id ?? null });
   const [rows, setRows] = useState(() => agendaOf(ctx, system.id).map((x) => ({
-    key: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes, minutes: x.min ?? ''
+    key: x.id, id: x.id, ritual_id: x.ritual.id, part: x.part, delay_minutes: x.delay_minutes, minutes: x.min ?? '', settings: x.settings ?? {}
   })));
   const [pick, setPick] = useState('');
   const [pickPart, setPickPart] = useState('meeting');
@@ -1322,6 +1348,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       await setSystemAgenda(system.id, ordered.map((r) => {
         const m = r.minutes === '' || r.minutes == null ? null : Math.max(0, Number(r.minutes) || 0);
         return {
+          id: r.id, settings: ownWords(r.settings),
           ritual_id: r.ritual_id, part: r.part, position: (pos[r.part] = (pos[r.part] ?? -1) + 1),
           delay_minutes: r.delay_minutes,
           // Kept only when it differs from the ritual's own, so the ritual's changes still flow here.
@@ -1353,7 +1380,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
           onDrop={(e) => { e.preventDefault(); if (drag && !String(over).startsWith('row:')) moveTo(drag, part, null); endDrag(); }}>
           <div className="partlabel">{PART_NAME[part]}</div>
           {rows.filter((r) => r.part === part).map((r) => (
-            <div key={r.key} className={`agendarow${drag === r.key ? ' dragging' : ''}${over === `row:${r.key}` ? ' dragover' : ''}`}
+            <React.Fragment key={r.key}>
+            <div className={`agendarow${drag === r.key ? ' dragging' : ''}${over === `row:${r.key}` ? ' dragover' : ''}`}
               draggable onDragStart={(e) => { setDrag(r.key); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.key); }}
               onDragEnd={endDrag}
               onDragOver={(e) => { if (drag) { e.preventDefault(); e.stopPropagation(); if (over !== `row:${r.key}`) setOver(`row:${r.key}`); } }}
@@ -1369,6 +1397,8 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
               </select>
               <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Remove from the agenda" title="Remove from the agenda">✕</button>
             </div>
+            {ritual(r.ritual_id) && <SlotWords row={r} ritual={ritual(r.ritual_id)} filter={filterOf(ctx, ritual(r.ritual_id))} onChange={(v) => upd(r.key, 'settings', v)} />}
+            </React.Fragment>
           ))}
           {!rows.some((r) => r.part === part) && <p className="meta">Nothing here yet. Drop a ritual here.</p>}
         </div>
@@ -1510,7 +1540,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           {FILTER_GROUPS.map((g) => (
             <React.Fragment key={g}>
               <span className="tg">{g}</span>
-              {FILTERS.filter((x) => x.group === g).map((x) => (
+              {FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter)).map((x) => (
                 <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
               ))}
             </React.Fragment>
@@ -1637,7 +1667,14 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       <textarea id="rit-ask" rows={3} value={(st.prompts ?? []).join('\n')} onChange={(e) => setting('prompts', linesOf(e.target.value))} />
     </>
   );
-  if (filter === 'discussion') return prompts;
+  if (filter === 'discussion') {
+    return (
+      <>
+        {prompts}
+        <div className="tagrow"><CheckOption on={st.items === 'same_people'} set={(v) => setting('items', v ? 'same_people' : null)}>In a one-to-one, list the open {labels.commitment.many.toLowerCase()} between you from before</CheckOption></div>
+      </>
+    );
+  }
   if (filter === 'strategy') return <div className="tagrow"><CheckOption on={!!st.plan_ahead} set={(v) => setting('plan_ahead', v)}>Plan next quarter: its {labels.rock.many.toLowerCase()} and {labels.measure.many.toLowerCase()} show under the strategy</CheckOption></div>;
   if (['rocks', 'measures', 'status_request'].includes(filter)) {
     const col = filter === 'rocks' ? 'by_theme' : 'all_themes';
@@ -1690,6 +1727,7 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
         </div>
         <div className="tagrow">{room}{theme}
           <CheckOption on={st.raised === 'today'} set={(v) => setting('raised', v ? 'today' : null)}>Only ones raised today</CheckOption>
+          <CheckOption on={!!st.from_councils} set={(v) => setting('from_councils', v || null)}>Show what the Team Councils sent up, above the list</CheckOption>
         </div>
       </>
     );
@@ -1869,18 +1907,18 @@ export function RecordIteration(props) {
 }
 
 /** Starts Run It Here on the session screen, then gets out of the way. */
-function RunHere({ ctx, ritual, system, rhythm = null, scheduledFor = null, teamFor = null, parentSession = null, suggested = null, onClose, toast }) {
+function RunHere({ ctx, ritual, system, rhythm = null, scheduledFor = null, teamFor = null, parentSession = null, suggested = null, fromSystem = null, onClose, toast }) {
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    goLive(ctx, { system, ritual, rhythm, date: scheduledFor, teamId: teamFor ?? parentSession?.team_id ?? null, here: true, parentId: parentSession?.id ?? null, min: suggested })
+    goLive(ctx, { system, ritual, rhythm, date: scheduledFor, teamId: teamFor ?? parentSession?.team_id ?? null, here: true, parentId: parentSession?.id ?? null, min: suggested, fromSystem: fromSystem ?? parentSession?.system_category_id ?? null })
       .catch((e) => toast?.(e.message)).finally(() => onClose?.());
   }, []);
   return null;
 }
 
-function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, onClose, onDone, toast }) {
+function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, fromSystem = null, onClose, onDone, toast }) {
   const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;
@@ -2063,7 +2101,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   // Items added during the run point back to it once it's saved.
   const tieItems = async (iterationId) => {
     for (const x of added.filter((y) => y.kind !== 'award')) {
-      try { await saveItem(org.id, { id: x.id, source_iteration_id: iterationId }); } catch { /* the item stays; only the link is missing */ }
+      try { await linkItem(x.id, { source_iteration_id: iterationId, ...(x.ritualId ? { source_ritual_id: x.ritualId } : {}) }); } catch { /* the item stays; only the link is missing */ }
     }
     if (added.some((y) => y.kind !== 'award')) ctx.refreshItems?.();
   };
@@ -2150,7 +2188,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
         : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
-        : <RitualScreen ctx={ctx} ritual={ritual} onNotes={setFilterNotes} people={people} added={added} onRate={setRating}
+        : <RitualScreen ctx={ctx} ritual={inSystem(ctx, ritual, fromSystem ?? parentSession?.system_category_id ?? rhythm?.system_category_id)} parentId={parentSession?.id ?? null} onNotes={setFilterNotes} people={people} added={added} onRate={setRating}
             behaviorIds={ritual.applies_to_all ? ids : null} onBehaviors={ritual.applies_to_all ? setIds : null} />)}
       {ritual && (
         <CaptureBar ctx={ctx} ritual={ritual} added={added} onAdded={addItem} notesOpen
@@ -2198,7 +2236,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
                       </div>
                       {open && (
                         <div className="xbody">
-                          <RitualScreen ctx={ctx} ritual={r} people={people} added={added} onRate={setRating} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
+                          <RitualScreen ctx={ctx} ritual={inSystem(ctx, r, system?.id)} people={people} added={added} onRate={setRating} onNotes={(t) => setRitNotes((m) => ({ ...m, [r.id]: t }))}
                             behaviorIds={weekPick[r.id] ?? null} onBehaviors={(ids) => setWeekPick((m) => ({ ...m, [r.id]: ids }))} />
                           <CaptureBar ctx={ctx} ritual={r} added={added} onAdded={addItem} notesOpen={!!notesFor[r.id]}
                             onNotes={() => setNotesFor((m) => ({ ...m, [r.id]: !m[r.id] }))} />

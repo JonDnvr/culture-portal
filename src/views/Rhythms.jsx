@@ -666,6 +666,7 @@ export const SYSTEM_DEFAULTS = {
   leadership_council: { repeats: 'monthly', minutes: 60 },
   team_council: { repeats: 'monthly', minutes: 60 },
   strategy_refresh: { repeats: 'quarterly', minutes: 240 },
+  strategy_annual: { repeats: 'yearly', minutes: 480 },
   same_page: { repeats: 'monthly', minutes: 180 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */

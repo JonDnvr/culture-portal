@@ -1,11 +1,11 @@
 import Section from '../components/Section.jsx';
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
 } from '../lib/api.js';
-import { Tag, BNum, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
+import { Tag, BNum, N, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
@@ -201,6 +201,9 @@ export function AwardPage({ ctx, id }) {
   );
 }
 
+// What the council pulse noted in a session; it draws nothing when there's none.
+const CouncilNotes = lazy(() => import('../components/CouncilPulse.jsx').then((m) => ({ default: m.CouncilNotes })));
+
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
   if (it === undefined) return <div className="empty">Loading…</div>;
@@ -216,6 +219,7 @@ export function IterationPage({ ctx, id }) {
         {it.system && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
         {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
         {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
+        <Suspense fallback={null}><CouncilNotes ctx={ctx} iterationId={it.id} /></Suspense>
         <SessionItems ctx={ctx} iteration={it} />
         {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
         {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
@@ -340,7 +344,7 @@ function Practiced({ ctx, it }) {
 /** Who was invited and who was in the room, from a rhythm's session. */
 function SessionRoom({ ctx, room: given = null, it = null }) {
   const [loaded, setLoaded] = useState([]);
-  useEffect(() => { if (!given && it?.rhythm_id) listSessionPeople(it.id).then(setLoaded).catch(() => setLoaded([])); }, [it?.id]);
+  useEffect(() => { if (!given && it) listSessionPeople(it.id).then(setLoaded).catch(() => setLoaded([])); }, [it?.id]);
   const room = given ?? loaded;
   const names = (sts) => room.filter((x) => sts.includes(x.status)).map((x) => personName(ctx, x.user_id)).join(', ');
   return (
@@ -370,9 +374,9 @@ function SessionRoom({ ctx, room: given = null, it = null }) {
 function SessionRun({ ctx, it, reload, roomLater = false }) {
   const [run, setRun] = useState(null);
   const [mailing, setMailing] = useState(null);
-  // From a rhythm: who was invited and who was in the room.
+  // Who was invited and who was in the room, from a rhythm or marked in the session.
   const [room, setRoom] = useState([]);
-  useEffect(() => { if (it.rhythm_id) listSessionPeople(it.id).then(setRoom).catch(() => setRoom([])); }, [it.id]);
+  useEffect(() => { listSessionPeople(it.id).then(setRoom).catch(() => setRoom([])); }, [it.id]);
   const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
   const toast = useToast();
   const agenda = agendaOf(ctx, it.system_category_id).filter((x) => !x.ritual.archived || (it.included ?? []).some((k) => k.ritualId === x.ritual.id));
@@ -556,6 +560,8 @@ function RunList({ ctx, runs, title }) {
   );
 }
 
+const flat = (t) => plainText(t ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
 export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const [ritual, reload] = useRecord(getRitual, id);
   const [runs, setRuns] = useState([]);
@@ -604,12 +610,8 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const desc = (
     <>
       {ritual.practice ? <Rich text={ritual.practice} /> : <p className="quiet">No practice written yet.{mayEdit ? ' Choose Edit to add one.' : ''}</p>}
-      {ritual.description && <p className="meta">{ritual.description}</p>}
-      <div className="tagrow">
-        {ritual.applies_to_all
-          ? <Tag type="ritual">Applies to every {ctx.term.one}</Tag>
-          : (ritual.behaviors ?? []).map((b) => <BehaviorTag key={b.id} behavior={b} onClick={() => ctx.openBehavior(b.id)} />)}
-      </div>
+      {/* The description is often the practice's first line: don't say it twice. */}
+      {ritual.description && !flat(ritual.practice).includes(flat(ritual.description).replace(/[.…]+$/, '')) && <p className="meta">{ritual.description}</p>}
     </>
   );
   const details = (
@@ -623,6 +625,9 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         ritual.created_at && ['Made', fmtDay(ritual.created_at)]
       ]} />
       <TiedBox links={[
+        ...(ritual.applies_to_all
+          ? [{ word: ctx.term.One, kind: 'behavior', name: `Applies to every ${ctx.term.one}` }]
+          : (ritual.behaviors ?? []).map((b) => ({ word: ctx.term.One, kind: 'behavior', id: b.id, name: <><N n={b.number} /> {b.title}</>, open: () => ctx.openBehavior(b.id) }))),
         ...systems.map((s) => ({ word: 'System', id: s.id, name: s.name, open: () => ctx.openRecord('system', s.id) })),
         ...rhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) }))
       ]} />

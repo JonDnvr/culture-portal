@@ -10,21 +10,25 @@ export const FILTERS = [
   { key: 'check_in', name: 'Written check-in', group: 'Talk and culture', about: 'Each person answers the prompts; a Blocked answer can become an issue.' },
   { key: 'measures', name: 'Measures', group: 'Execute', about: "This week's numbers and zones, as on the Measures tab." },
   { key: 'rocks', name: 'Rocks', group: 'Execute', about: "This week's codes, as on the Rocks tab." },
+  { key: 'goal_review', name: 'Goal review', group: 'Execute', about: 'The goals for the period, each one to close or set.' },
+  { key: 'theme_review', name: 'Theme review', group: 'Execute', about: 'Each theme for the period: keep it, change it or close it.' },
   { key: 'issues', name: 'Issues', group: 'Execute', about: 'Work issues to decisions and commitments.' },
   { key: 'commitments', name: 'Commitments', group: 'Execute', about: 'Status from each owner, as on the Commitments tab.' },
   { key: 'headlines', name: 'Headlines', group: 'Execute', about: 'Decisions told to this rhythm, and short headlines.' },
   { key: 'strategy', name: 'Strategy', group: 'Execute', about: 'Themes, initiatives, rocks and measures together.' },
-  { key: 'quarter_review', name: 'Quarterly review', group: 'Execute', about: 'The quarter against its bands, rocks delivered and follow-through; then Miles drafts next quarter.' },
+  { key: 'quarter_review', name: 'Rock review', group: 'Execute', about: 'The rocks for the period: what was delivered and what carries on.' },
+  { key: 'council_pulse', name: 'Council pulse', group: 'Talk and culture', about: 'Progress, relevance and mood on each theme, talked through together.' },
+  { key: 'attendance', name: 'Attendance', group: 'Talk and culture', about: 'Who is here: mark each person, and add anyone else who came.' },
   { key: 'wrap_up', name: 'Rating and recap', group: 'Talk and culture', about: 'What came out of the session, who else needs to hear, and everyone rates it 1 to 10.' },
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
   { key: 'status_request', name: 'Status request', group: 'Execute', about: 'Each owner updates their rocks, measures and commitments.' },
   { key: 'decide_async', name: 'Decide Async', group: 'Execute', about: "One item, its write-up and everyone's comments. For an issue, its owner decides." },
-  { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.' }
+  { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.', retired: true }
 ];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
-export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'decide_async']);
+export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'theme_review', 'decide_async']);
 // These still work with Execute off: they read measures and action items, or the one thing asked about.
 export const WORKS_WITHOUT_EXECUTE = new Set(['measures', 'commitments', 'status_request', 'decide_async']);
 import { relabel } from './itemCore.js';
