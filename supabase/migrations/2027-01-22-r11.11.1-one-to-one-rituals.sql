@@ -14,16 +14,69 @@ returns boolean language sql immutable set search_path = public as $$
 $$;
 revoke execute on function is_one_to_one(text, text) from public, anon, authenticated;
 
+-- Who decides ----------------------------------------------------------------
+
+-- A commitment with a decision right is an outcome handed over: act (decide and
+-- act), share (decide and share), consult (consult, then decide) or together.
+alter table items add column if not exists decision_right text;
+alter table items drop constraint if exists items_decision_right;
+alter table items add constraint items_decision_right
+  check (decision_right is null or (kind = 'commitment' and decision_right in ('act', 'share', 'consult', 'together')));
+
+-- An outcome needs no date. Finished or dropped without one, it was neither kept
+-- nor missed. One dated later has that as its first date. (Runs after
+-- items_before, by name; a date taken off after it passed still counts.)
+create or replace function items_outcome_undated()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.decision_right is not null then
+    new.first_due_on := coalesce(new.first_due_on, new.due_on);
+    if new.due_on is null and new.outcome in ('kept', 'kept_moved', 'cancelled_in_time') then new.outcome := null; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists items_outcome_undated on items;
+create trigger items_outcome_undated before insert or update on items for each row execute function items_outcome_undated();
+
+create or replace function items_right_history()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into item_events (item_id, org_id, kind, from_val, to_val, via, by)
+  values (new.id, new.org_id, 'decision_right', old.decision_right, new.decision_right,
+          coalesce(nullif(current_setting('cp.via', true), ''), 'portal'), auth.uid());
+  return new;
+end $$;
+drop trigger if exists items_right_history on items;
+create trigger items_right_history after update on items for each row
+  when (old.decision_right is distinct from new.decision_right) execute function items_right_history();
+
+-- Who decides can be changed by whoever may change the item, and by the other
+-- person on an item kept between two. Nothing else about it changes here.
+create or replace function set_decision_right(p_item uuid, p_right text)
+returns items language plpgsql security definer set search_path = public as $$
+declare i items;
+begin
+  select * into i from items where id = p_item;
+  if i.id is null or i.kind <> 'commitment' or not can_see_item(i)
+     or not (can_change_item(i) or (i.level = 'person' and i.requested_by is not distinct from auth.uid())) then
+    raise exception 'You can''t change that item.';
+  end if;
+  update items set decision_right = p_right where id = p_item returning * into i;
+  return i;
+end $$;
+revoke execute on function set_decision_right(uuid, text) from public, anon;
+grant execute on function set_decision_right(uuid, text) to authenticated;
+
 -- 2. The library ------------------------------------------------------------
 
 insert into ritual_library (key, name, filter, minutes, settings, practice, practice_shows)
 values
   ('light_check_in', 'Lightweight check-in', 'discussion', 15,
    $j${"prompts":["How are you, really?","How do you feel about last week?","What are you doing this week?","How can I help?"]}$j$::jsonb,
-   E'A short, frequent check-in between a manager and each team member. Once a week, 15 minutes.\n\nOpen with a people-first question, so connection and purpose get airtime alongside the work. It''s hard to be motivated when your leader barely knows you or doesn''t seem to care whether you succeed.\n\nIt''s a good way to start building PACT with less formal, regular conversations, and it''s the least every leader should do. Move to the full PACT one-to-one when you''re both ready.\n\nThe idea of light, frequent check-ins comes from Marcus Buckingham''s book *Love + Work*.',
+   E'A short, frequent check-in between a manager and each team member. Once a week, 15 minutes.\n\nOpen with a people-first question, so connection and purpose get airtime alongside the work. It''s hard to be motivated when your leader barely knows you or doesn''t seem to care whether you succeed.\n\nIt''s a good way to start building PACT with less formal, regular conversations, and it''s the least every leader should do. Move to the full PACT one-to-one when you''re both ready.',
    'open'),
-  ('decision_rights', 'Decision rights', 'discussion', 5,
-   $j${"prompts":["What outcome are you taking on, and what does good look like?","Which of the four applies to it?","Where are you ready for more say?"]}$j$::jsonb,
+  ('decision_rights', 'Decision rights', 'commitments', 5,
+   $j${"show":"outcomes","prompts":["Where are you ready for more say?"]}$j$::jsonb,
    E'Delegate outcomes, not just tasks. Then make sure you both know who decides what. For each outcome, agree which one applies:\n\n1. **Decide and act.** Make the decision and take action on your own.\n2. **Decide and share.** Make the decision, then tell me.\n3. **Consult, then decide.** Ask me for context before you decide.\n4. **Decide together.** Gather options, and we decide before you act.\n\nThis builds ownership while giving support. As someone''s capabilities grow, relax their decision rights. The more leaders practice this and avoid rescuing, the more everyone feels coordinated, productive and accomplished in working toward a common purpose.\n\nSkip it when nothing new has been handed over and nothing needs to change.',
    'open')
 on conflict (key) do update
@@ -299,6 +352,49 @@ begin
   return r.id;
 end $$;
 revoke execute on function email_item_create(uuid, uuid, jsonb, text) from public, anon, authenticated;
+
+-- Follow-through ------------------------------------------------------------
+
+-- As R8's, less outcomes with no date: they are neither kept nor missed.
+create or replace function my_follow_through(p_org uuid)
+returns json language sql stable security definer set search_path = public as $$
+  with mine as (
+    select * from items i
+     where i.org_id = p_org and i.owner_id = auth.uid() and i.kind = 'commitment' and not i.is_draft
+  ),
+  q as (select quarter_start(p_org, portal_today()) as start),
+  quarter as (
+    select m.* from mine m, q
+     where coalesce(m.closed_at::date, m.due_on) >= q.start
+       and (m.state in ('done','cancelled') or m.due_on < portal_today())
+       and not (m.decision_right is not null and m.due_on is null and m.outcome is null)
+  ),
+  last_broken as (
+    select max(coalesce(case when m.outcome in ('late','missed') then m.first_due_on end,
+                        case when m.state not in ('done','cancelled') then m.due_on end)) as d
+      from mine m
+     where m.outcome in ('late','missed')
+        or (m.state not in ('done','cancelled') and m.due_on < portal_today())
+  ),
+  first_made as (select min(created_at)::date as d from mine)
+  select json_build_object(
+    'quarter_start', (select start from q),
+    'closed', (select count(*) from quarter),
+    'honored', (select count(*) from quarter where outcome in ('kept','kept_moved','cancelled_in_time')),
+    'kept_first_date', (select count(*) from quarter where outcome = 'kept'),
+    'moved_in_time', (select count(*) from quarter where outcome = 'kept_moved'),
+    'cancelled_in_time', (select count(*) from quarter where outcome = 'cancelled_in_time'),
+    'broken', (select count(*) from quarter
+                where outcome in ('late','missed') or (state not in ('done','cancelled') and due_on < portal_today())),
+    'last_broken_on', (select d from last_broken),
+    'word_kept_weeks', case when (select d from first_made) is null then 0
+      else ((portal_today() - greatest(coalesce((select d from last_broken), (select d from first_made)),
+                                       (select d from first_made))) / 7) end,
+    'open', (select count(*) from mine where state not in ('done','cancelled')),
+    'overdue', (select count(*) from mine where state not in ('done','cancelled') and due_on < portal_today())
+  )
+  where is_member(p_org);
+$$;
 
 -- 6. Organizations already here (once) --------------------------------------
 
