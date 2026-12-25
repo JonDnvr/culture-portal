@@ -28,6 +28,7 @@ import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
+import { isOneToOne } from '../_shared/oneToOne.js';
 import * as weekly from './weekly.ts';
 import * as recommend from './recommend.ts';
 
@@ -1195,9 +1196,9 @@ async function captureNotice(r: Row, preview = false) {
   }
   const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
-  const pact = ['pact', 'same_page'].includes(sys?.seeded_from);
+  const pair = isOneToOne(sys);
   const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript or a meeting summary (from Zoom, Teams or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
-    `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pact ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
+    `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pair ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
     `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };

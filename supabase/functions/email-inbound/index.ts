@@ -24,6 +24,7 @@ import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
 import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
 import { inSlot, slotSettings, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
+import { captureOn, oneToOneWithoutRhythm } from '../_shared/oneToOne.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -809,20 +810,6 @@ async function sessionFor(r: Row, at: Date) {
   return (its ?? []).find((x: Row) => x.scheduled_for === day || new Date(x.held_at).toLocaleDateString('en-CA', { timeZone: TZ }) === day) ?? its?.[0] ?? null;
 }
 
-/**
- * Whether a rhythm takes transcripts and meeting summaries: Capture on, and for a
- * one-to-one (PACT, Same Page), each of its people has said yes too.
- */
-async function captureOn(r: Row | null) {
-  if (!r?.capture) return false;
-  const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
-  if (!['pact', 'same_page'].includes(sys?.seeded_from)) return true;
-  const { data: ppl } = await admin.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);
-  const team = r.team_id ? (await admin.from('team_members').select('user_id').eq('team_id', r.team_id).is('left_on', null)).data ?? [] : [];
-  const ids = [...new Set([...(ppl ?? []), ...team].map((x: Row) => x.user_id))];
-  return ids.length > 0 && ids.every((u) => (r.capture_ok ?? []).includes(u));
-}
-
 /** A transcript pasted or uploaded on a session's page: a draft on that session. */
 async function transcriptForSession(req: Request, body: Row) {
   const auth = req.headers.get('Authorization') ?? '';
@@ -834,11 +821,12 @@ async function transcriptForSession(req: Request, body: Row) {
   if (!may) return json({ error: 'Only whoever runs or recorded this session can add its transcript.' }, 403);
   const text = String(body.text ?? '').trim();
   if (text.length < 40) return json({ error: 'That is too short to be a transcript.' }, 400);
-  const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id').eq('id', id).single();
+  const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id, ritual_id').eq('id', id).single();
   const { data: org } = await admin.from('organizations').select('id, name, item_labels, execute_enabled, rhythms_enabled').eq('id', it.org_id).single();
   const r = it.rhythm_id ? (await admin.from('rhythms').select('id, name, system_category_id, capture, capture_ok, team_id').eq('id', it.rhythm_id).maybeSingle()).data : null;
   if (!canCapture(org)) return json({ error: `Capture is part of Practice, and Practice is off for ${org.name}.` }, 403);
-  if (r && !(await captureOn(r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
+  if (r && !(await captureOn(admin, r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
+  if (await oneToOneWithoutRhythm(admin, it)) return json({ error: 'A one-to-one needs both people to turn Capture on, in a rhythm. This session has none.' }, 403);
   const kind = body.kind === 'summary' ? 'a meeting summary' : 'a transcript';
   const d = await draftFrom(org, text, { r, it, userId: user.id, kind });
   if (!d.summary && !d.proposals.length && !d.attendance.length) return json({ error: "Miles couldn't read that just now. Try again in a minute." }, 503);
@@ -887,7 +875,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
     && /(summary|recap|transcript|meeting notes|copilot|gemini)/i.test(`${mail.subject ?? ''} ${String(mail.text ?? '').slice(0, 3000)}`);
   const source = attached ? 'transcript' : summaryFrom ? 'summary' : 'email';
   const practice = canCapture(org);
-  if (!practice || !(await captureOn(r))) {
+  if (!practice || !(await captureOn(admin, r))) {
     const what = source === 'email' ? 'notes' : `a ${source}`;
     await inbound(`${what} for ${r.name}, but ${practice ? 'Capture' : 'Practice'} is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
     const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: practice ? 'Capture is off for this rhythm' : `Practice is off for ${org.name}`,
