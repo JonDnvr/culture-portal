@@ -24,7 +24,7 @@ import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
 import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
 import { inSlot, slotSettings, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
-import { captureOn, oneToOneWithoutRhythm } from '../_shared/oneToOne.js';
+import { captureOn, oneToOneWithoutRhythm, isOneToOne, rhythmPeople, keptBetween } from '../_shared/oneToOne.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -519,12 +519,19 @@ async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row
     ms.this_week = x.value;
   }
 
-  // New items, theirs, tied to the session when there is one.
+  // New items, theirs, tied to the session when there is one. The database keeps
+  // a one-to-one session's between the two; with no session yet, the rhythm says.
+  let between: string[] | null = null;
+  if (!it && w.r?.system_category_id && (read.new_items ?? []).length) {
+    const { data: sys } = await admin.from('system_categories').select('seeded_from').eq('id', w.r.system_category_id).maybeSingle();
+    if (isOneToOne(sys)) between = await rhythmPeople(admin, w.r);
+  }
   for (const x of read.new_items ?? []) {
     const due = x.due_on ?? plusDays(today(), 7);
     const priority = x.priority ? PRI[x.priority] : x.kind === 'issue' ? 2 : null;
     const team = it?.team_id ?? w.r?.team_id ?? null;
-    const fields = { kind: x.kind, title: x.title, body: x.details ?? null, due_on: due, priority, source_iteration_id: it?.id ?? null, level: team ? 'team' : 'org', team_id: team };
+    const wide = { kind: x.kind, title: x.title, body: x.details ?? null, due_on: due, priority, source_iteration_id: it?.id ?? null, level: team ? 'team' : 'org', team_id: team };
+    const fields = between ? keptBetween(wide, tok.user_id, between) : wide;
     const id = newId();
     const { data: itemId, error } = await admin.rpc('email_item_create', { p_user: tok.user_id, p_org: tok.org_id, p_fields: fields, p_change: id });
     if (error) { skipped.push({ n: x.n, what: `Add ${labelOf(org, x.kind).toLowerCase()} “${x.title}”`, why: error.message }); continue; }

@@ -452,7 +452,7 @@ function SamePeople({ ctx, ritual }) {
     <div className="samepeople">
       <div className="partlabel">{labels.commitment.many} from before</div>
       <ItemTable ctx={ctx} kind="commitment" rows={rows} labels={labels} onOpen={setOpen}
-        add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: other ? 'person' : 'org', requested_by: other, title: '' } })}>+ {labels.commitment.one}</button>}
+        add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: run.oneToOne || other ? 'person' : 'org', requested_by: other, title: '' } })}>+ {labels.commitment.one}</button>}
         empty="Nothing open from last time." />
       <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run.added(saved); ctx.refreshItems(); }} />
     </div>
@@ -518,7 +518,7 @@ function SessionItems({ ctx, k, st, ownerOk = () => true }) {
                 <button type="button" aria-pressed={src === 'sessions'} onClick={() => setSrc('sessions')}>{run.pair ? 'From our one-to-ones' : 'From these sessions'}</button>
                 <button type="button" aria-pressed={src === 'all'} onClick={() => setSrc('all')}>{run.pair ? 'All of ours' : 'All open'}</button>
               </div>}
-              add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: run.pair ? 'person' : 'org', requested_by: run.pair ?? null, title: '' } })}>+ {labels.commitment.one}</button>}
+              add={<button type="button" className="capadd" onClick={() => setOpen({ seed: { kind: 'commitment', level: run.oneToOne ? 'person' : 'org', requested_by: run.pair ?? null, title: '' } })}>+ {labels.commitment.one}</button>}
               empty={src === 'sessions' ? `Nothing yet from ${run.pair ? 'your one-to-ones' : 'these sessions'}. Add what you each promise here, and it's on this list next time.` : undefined} />
           ) : <ItemTable ctx={ctx} kind={kind} rows={rows} labels={labels} onOpen={setOpen} view={view} />}
       <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />

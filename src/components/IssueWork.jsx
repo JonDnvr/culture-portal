@@ -123,8 +123,9 @@ function SolveStep({ ctx, item, act, may, run }) {
       const save = async (x) => {
         // Between two people, both see what came of it.
         const other = [item.owner_id, item.created_by, item.requested_by, run?.pair].find((u) => u && u !== x.owner_id && u !== ctx.userId) ?? null;
-        const made = await saveItem(ctx.org.id, { level: item.level ?? 'org', team_id: item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: bs,
-          ...(from ? { source_iteration_id: from } : {}), ...(item.level === 'person' ? { requested_by: other } : {}), ...x });
+        const level = run?.oneToOne ? 'person' : item.level ?? 'org';
+        const made = await saveItem(ctx.org.id, { level, team_id: level === 'person' ? null : item.team_id ?? null, parent_id: item.id, state: 'open', behavior_ids: bs,
+          ...(from ? { source_iteration_id: from } : {}), ...(level === 'person' ? { requested_by: other } : {}), ...x });
         run?.added(made);
       };
       if (d.on) await save({ kind: 'decision', title: d.title.trim(), owner_id: ctx.userId, check_on: d.check || null, value_ids: d.values ?? [] });

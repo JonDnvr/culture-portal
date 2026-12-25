@@ -21,6 +21,7 @@ import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
 import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
+import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
@@ -359,7 +360,9 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: {
                 kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
-                level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null
+                ...(isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id))
+                  ? keptBetween({}, ctx.userId, r.people.map((p) => p.user_id))
+                  : { level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null })
               } })}>+ {labels[k].one}</button>
             ))}
           </span>

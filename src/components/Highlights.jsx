@@ -76,7 +76,7 @@ export default function Highlights({ ctx, onNotes = null }) {
   };
   const shared = rows.length > 0 && [...run.people].filter((x) => !rows.some((h) => h.user_id === x));
   const seedItem = (h, as) => ({ kind: 'issue', issue_type: as === 'idea' ? 'idea' : 'blocker', title: h.body.slice(0, 120), body: h.body.length > 120 ? h.body : '',
-    level: run.pair ? 'person' : 'org', requested_by: run.pair ?? null, behavior_ids: [] });
+    level: run.oneToOne ? 'person' : 'org', requested_by: run.pair ?? null, behavior_ids: [] });
   return (
     <div className="hlwrap">
       {rows.length > 0 && (

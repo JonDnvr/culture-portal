@@ -31,7 +31,7 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail } from '../components/lazy.jsx';
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
-import { agendaOf } from '../lib/agenda.js';
+import { isOneToOne, agendaOf } from '../lib/agenda.js';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 
@@ -499,7 +499,9 @@ function SessionItems({ ctx, iteration }) {
     .map((id) => (ctx.items ?? []).find((i) => i.id === id)).filter((i) => i && i.kind !== 'notice');
   const [lines, reloadLines] = useMilesLines([...rows, ...updated]);
   const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
-    level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null,
+    ...(isOneToOne((ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === iteration.system_category_id),
+      iteration.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === iteration.ritual_id))
+      ? { level: 'person', team_id: null } : { level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null }),
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
   return (
     <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}
