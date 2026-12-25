@@ -136,6 +136,20 @@ Only champions and admins can use it. For anyone else, don't call it: say they c
 Writing a behavior itself is a different job (write_culture).`
   },
   {
+    id: 'what_to_change',
+    title: 'What to change: behavior, ritual or system',
+    when: 'Someone raises a concern that keeps happening, or asks to propose a change to a behavior, ritual or system.',
+    needs: ['sessions'],
+    words: /\b(propos(e|al)|keeps? (happening|coming up|slipping)|(isn'?t|not) working|should (change|be changed)|(change|fix|improve|update)\b.*\b(behaviou?r|ritual|system|meeting|agenda))\b/i,
+    prompt: `SKILL: WHAT TO CHANGE. Turn a concern into a proposal with propose_change.
+Pick the one thing that would fix it:
+- A behavior, when people don't know what is expected of them, or its wording lets the problem through. Word it as something you could see someone do this week, in one or two plain sentences.
+- A ritual, when the expectation is clear but the habit that practices it isn't happening, runs long or misses the point. Say what happens, how long it takes and who starts it.
+- A system (a recurring meeting and its agenda), when the trouble is which rituals run, their order, how often it meets or its rules. Name the change to the agenda or the rules.
+If the problem is one event, a task or a person, it is not a proposal: offer an issue instead, and never write a proposal about a person.
+Ask at most one question before drafting, and none when you can tell. Keep the wording short, in the person's own words, with no names. Then call propose_change. If it answers that open proposals exist and one covers the concern, offer to add their view there as a comment. Say the card is theirs to check and post, and a champion or admin decides.`
+  },
+  {
     id: 'write_culture',
     title: 'Writing values and behaviors',
     when: 'Writing or rewriting values, behaviors, rules or rituals from scratch.',
@@ -185,7 +199,7 @@ export function autoSkills(page: any, message: string): string[] {
   // Filling in how to practice an existing behavior isn't writing a new one.
   if (out.has('practice_content') && !/\bnew\b/i.test(message)) out.delete('write_culture');
   // At most three at once, the most specific first.
-  const order = ['sessions', 'weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'practice_content', 'write_culture', 'execute_rules'];
+  const order = ['what_to_change', 'sessions', 'weekly_update', 'quarter_close', 'work_issue', 'design_measure', 'practice_content', 'write_culture', 'execute_rules'];
   return order.filter((id) => out.has(id)).slice(0, 3);
 }
 
