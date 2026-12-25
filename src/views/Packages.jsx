@@ -64,14 +64,14 @@ function TurnOn({ ctx, ask, onClose, onTurnOn }) {
     <Modal title={`Turn on ${ask.name}`} onClose={onClose} asksOnLeave={false}
       footer={<>
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className={p?.systems.length ? 'btn ghost' : 'btn'} disabled={!p || busy} onClick={() => go(null)}>{p?.systems.length ? 'Turn on, schedule later' : 'Turn on'}</button>
+        <button type="button" className={p?.systems.length ? 'btn ghost' : 'btn'} disabled={!p || busy} onClick={() => go(null)}>Turn on</button>
         {!!p?.systems.length && <button type="button" className="btn" disabled={busy} onClick={() => go(p.systems[0].id)}>Turn on and schedule</button>}
       </>}>
       {!p ? <p className="quiet">Loading…</p> : (
         <>
           {p.systems.length > 0 && (
             <ul className="plainlist">
-              {p.systems.map((s) => <li key={s.id}><b>{s.name}</b>{s.minutes ? ` · ${s.minutes} min` : ''}{s.about && <span className="meta"> · {s.about}</span>}</li>)}
+              {p.systems.map((s) => <li key={s.id}><b>{s.name}</b>{s.about && <span className="meta"> · {s.about}</span>}</li>)}
             </ul>
           )}
           {p.new.length > 0 && <p><b>New rituals:</b> {p.new.join(', ')}</p>}
@@ -151,10 +151,15 @@ export default function Packages({ ctx }) {
       <div className="panel">
         <h3>Stage {stage} of {levels.length}: {levels[stage - 1]?.name}</h3>
         <ol className="stages">
-          {levels.map((p) => <li key={p.key} className={`pill${p.level <= stage ? ' on' : ''}`} aria-current={p.level === stage ? 'step' : undefined}>{p.level}. {p.name}</li>)}
+          {levels.map((p) => (
+            <li key={p.key} className={p.level < stage ? 'done' : undefined} aria-current={p.level === stage ? 'step' : undefined}>
+              {p.level < stage ? <><span aria-hidden="true">✓</span><span className="srword">Done:</span></> : `${p.level}.`} {p.name}
+            </li>
+          ))}
         </ol>
         {stage === levels.length ? <p className="meta">Everything is on.</p> : (
           <>
+            <p className="sublabel">Pace</p>
             <div className="tagrow" role="group" aria-label="Pace">
               {PACES.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={pace === v} onClick={() => change({ pace: v })}>{t}</button>)}
             </div>

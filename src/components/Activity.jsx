@@ -1,4 +1,3 @@
-import { keepsKind } from '../lib/itemCore.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
@@ -12,6 +11,7 @@ import { Icon } from './icons.jsx';
 import { PARTS } from '../lib/ideas.js';
 import { pickablePeople } from './PersonPicker.jsx';
 import Section, { openSection } from './Section.jsx';
+import { keepsKind } from '../lib/itemCore.js';
 
 /** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
 export function AnsweredConcerns({ id }) {

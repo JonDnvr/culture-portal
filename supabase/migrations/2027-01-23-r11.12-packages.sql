@@ -39,9 +39,9 @@ create policy "read packages" on packages for select using (true);
 
 insert into packages (key, name, kind, level, position, about, systems, needs_execute) values
   ('start', 'Start here', 'level', 1, 1, '5 minutes a week. Behavior of the week, Highlights and Recognize.', '{}', false),
-  ('team_rhythm', 'Team rhythm', 'level', 2, 2, '15 minutes a day.', '{standup}', false),
-  ('leadership', 'Leadership team', 'level', 3, 3, 'Weekly and monthly.', '{leadership_team,same_page}', true),
-  ('strategy', 'Strategy', 'level', 4, 4, 'Quarterly and yearly.', '{strategy_refresh,strategy_annual}', true),
+  ('team_rhythm', 'Team rhythm', 'level', 2, 2, 'Standup, 15 minutes a day.', '{standup}', false),
+  ('leadership', 'Leadership team', 'level', 3, 3, 'Leadership Team Meeting weekly, Same Page Meeting monthly.', '{leadership_team,same_page}', true),
+  ('strategy', 'Strategy', 'level', 4, 4, 'Quarterly and Annual Strategy Refresh.', '{strategy_refresh,strategy_annual}', true),
   ('one_to_ones', 'One-to-ones', 'addon', null, 5, 'A short check-in, and the PACT one-to-one.', '{light_check_in,pact}', false),
   ('councils', 'Councils', 'addon', null, 6, 'Team and Leadership Councils, monthly.', '{leadership_council,team_council}', true),
   ('thinking_time', 'Thinking time', 'addon', null, 7, 'Weekly, 2 hours, on your own.', '{thinking_time}', false)
@@ -193,6 +193,31 @@ drop trigger if exists held_guard on rituals;
 create trigger held_guard before update on rituals for each row execute function held_guard();
 drop trigger if exists held_guard on rhythms;
 create trigger held_guard before update on rhythms for each row execute function held_guard();
+
+-- Archiving by hand (R9.3), and marking what a held system also uses, so it
+-- comes back with that system's package.
+create or replace function archive_system(sys uuid, on_off boolean)
+returns int language plpgsql security definer set search_path = public as $$
+declare o uuid; mine uuid; n int;
+begin
+  select org_id, created_by into o, mine from system_categories where id = sys;
+  if o is null then raise exception 'That system is gone.'; end if;
+  if not (can_edit(o) or (can_lead(o) and mine = auth.uid())) then
+    raise exception 'Only admins and champions, or the leader who made it, archive a system.';
+  end if;
+  update system_categories set archived = on_off where id = sys;
+  update rituals r set archived = on_off,
+         held_by_package = r.held_by_package or (on_off and not r.archived and exists (
+           select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
+            where x.ritual_id = r.id and s.id <> sys and s.held_by_package))
+   where r.org_id = o and not r.applies_to_all
+     and r.id in (select ritual_id from ritual_systems where system_category_id = sys)
+     and not exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
+                      where x.ritual_id = r.id and s.id <> sys and not s.archived);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function archive_system(uuid, boolean) to authenticated;
 
 -- Practice comes on with a package that needs it, so the switch also lets the
 -- rollout functions through.
@@ -384,9 +409,7 @@ begin
    where org_id = o and not archived and seeded_from = any (now_on) and not (seeded_from = any (new_on));
   select coalesce(array_agg(id), '{}') into held from system_categories where org_id = o and held_by_package;
   return json_build_object(
-    'systems', (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name, 'about', s.description,
-        'minutes', (select sum(coalesce(x.minutes, t.minutes))::int from ritual_systems x join rituals t on t.id = x.ritual_id
-                     where x.system_category_id = s.id and x.part = 'meeting')) order by s.position, s.name), '[]')
+    'systems', (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name, 'about', s.description) order by s.position, s.name), '[]')
       from system_categories s where s.id = any (adds)),
     'new', (select coalesce(json_agg(t.name order by t.name), '[]') from rituals t
              where t.org_id = o and t.held_by_package and exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))),

@@ -31,7 +31,7 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
@@ -137,7 +137,7 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
           { label: 'Rituals', on: mode.rituals, set: (v) => setMode((m) => ({ ...m, rituals: v })), def: true },
           { label: 'Archived', on: fl.showArchived, set: fl.setShowArchived }
         ]} />
-      {ctx.canLead && (ctx.allSystems ?? []).some((s) => s.held_by_package) && (
+      {ctx.canLead && anyHeld(ctx) && (
         <p className="meta">More comes with later stages. See <button type="button" className="xlink" onClick={() => onShow('packages')}>Packages</button>.</p>
       )}
       {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}

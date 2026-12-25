@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { replay, applyFile } from './db-chain.mjs';
 import { keepsKind } from '../src/lib/itemCore.js';
 import { WORKS_WITHOUT_EXECUTE, filterAbout } from '../src/lib/filters.js';
@@ -169,6 +169,37 @@ test('a ritual shared between two packages stays while either is on; Closure goe
   assert.ok(await has('Closure'));
 });
 
+test('archiving by hand what a held system also uses does not lose it', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { val, one } = helpers(db);
+  const w = await makeOrg(db, 'By Hand');
+  await roll(db, w.user, w.org, 2);
+  const standup = await w.sys('standup');
+  const checkIn = await w.rit('Check-in');
+  const state = () => one('select archived, held_by_package from rituals where id = $1', [checkIn]);
+  const archive = (on) => as(db, w.user, () => db.query('select archive_system($1, $2)', [standup, on]));
+
+  await archive(true);
+  assert.deepEqual(await state(), { archived: true, held_by_package: true });
+  await archive(false);
+  assert.deepEqual(await state(), { archived: false, held_by_package: false });
+
+  await archive(true);
+  await roll(db, w.user, w.org, 3);
+  assert.deepEqual(await state(), { archived: false, held_by_package: false });
+  assert.equal(await val('select archived from system_categories where id = $1', [standup]), true, 'their own archive stays');
+});
+
+test('every rollout_status caller uses the parameter the migration declares', () => {
+  const [, param] = readFileSync(`${repo}/supabase/migrations/${NAME}`, 'utf8').match(/function rollout_status\((\w+) uuid\)/);
+  const found = readdirSync(`${repo}/src`, { recursive: true }).map((f) => `src/${f}`)
+    .concat(readdirSync(`${repo}/supabase/functions`, { recursive: true }).map((f) => `supabase/functions/${f}`))
+    .filter((f) => /\.(js|jsx|ts)$/.test(f))
+    .flatMap((f) => [...readFileSync(`${repo}/${f}`, 'utf8').matchAll(/['"]rollout_status['"],\s*\{\s*(\w+)\s*:/g)].map((m) => m[1]));
+  assert.ok(found.length >= 2, 'the app and Miles both ask');
+  assert.deepEqual([...new Set(found)], [param]);
+});
+
 test('who may change it, and what is refused', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const { val } = helpers(db);
@@ -210,7 +241,7 @@ test('the preview says what a change adds and hides', { skip }, async () => {
   const preview = (stage, addons) => as(db, w.user, async () => (await db.query('select rollout_preview($1, $2, $3) p', [w.org, stage, addons])).rows[0].p);
   const up = await preview(3, []);
   assert.deepEqual(up.systems.map((s) => s.name), ['Leadership Team Meeting', 'Same Page Meeting', 'Standup']);
-  assert.ok(up.systems.every((s) => s.minutes > 0));
+  assert.ok(up.systems.every((s) => !('minutes' in s)));
   assert.ok(up.new.includes('Check-in') && up.kept.includes('Recognize'));
   await roll(db, w.user, w.org, 3);
   await insert(db, 'rhythms', { org_id: w.org, system_category_id: await w.sys('standup'), name: 'Huddle', starts_at: '09:00', ends_at: '09:15' });

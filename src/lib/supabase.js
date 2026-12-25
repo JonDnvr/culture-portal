@@ -424,7 +424,6 @@ export async function seedSystem(orgId, key) {
   return data;
 }
 
-/** R9: archive a system, or bring it back; returns how many rituals went with it. */
 /* ------------------------------------------------------------------ packages */
 const rpc = async (name, args) => {
   const { data, error } = await supabase.rpc(name, args);
@@ -442,6 +441,7 @@ export async function listPackages() {
   return data;
 }
 
+/** R9: archive a system, or bring it back; returns how many rituals went with it. */
 export async function archiveSystem(systemId, on) {
   const { data, error } = await supabase.rpc('archive_system', { sys: systemId, on_off: on });
   if (error) throw error;

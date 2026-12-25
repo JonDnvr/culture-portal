@@ -2122,10 +2122,13 @@ td .rowlink + .pickit{margin-left:8px}
 .packages h3{margin:22px 0 8px}
 .packages .panel h3,.readycard h3{margin:0 0 6px}
 .readycard{margin:14px 0;border-color:var(--accent)}
-.stages{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}
-.stages li.pill{cursor:default;margin:0}
-.stages li.pill.on{border-color:var(--accent);color:var(--accent);font-weight:600}
-.stages li.pill[aria-current]{background:var(--accent);color:#fff}
+.packages .panel ol.stages{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:0;padding:0;font-family:"Archivo";font-size:12.5px;color:var(--muted)}
+.packages .panel .stages li{margin:0}
+.packages .panel .stages li[aria-current]{color:var(--accent);font-weight:700}
+.packages .sublabel{font-family:"Archivo";font-size:12px;color:var(--muted);margin:14px 0 5px}
+.packages .panel > :last-child{margin-bottom:0}
 .packages .row{flex-wrap:wrap}
-.row.addon > div{flex:1}
+.packages .row.addon{padding-top:3px;padding-bottom:3px}
+.packages .row.addon > div{flex:1 1 100%;width:100%}
+.packages .row.addon .checkoption{margin:0 0 8px}
 .heldnote{display:block}

@@ -643,7 +643,7 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
 
 /** One line on which packages the organization has on, so nothing from a later one is suggested without saying so. */
 async function packagesContext(db: any, orgId: string) {
-  const { data } = await db.rpc('rollout_status', { p_org: orgId });
+  const { data } = await db.rpc('rollout_status', { o: orgId });
   const off = (data?.packages ?? []).filter((p: any) => !p.on);
   if (!off.length) return '';
   const name = (p: any) => (p.kind === 'level' ? `${p.name} (stage ${p.level})` : p.name);

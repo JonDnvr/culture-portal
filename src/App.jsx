@@ -1335,7 +1335,8 @@ function EmailPrefs({ org, onClose }) {
           <>
             <p className="sublabel">Topics</p>
             <div className="weeklychecks">
-              {PREF_TOPICS.map(([k, name]) => (
+              {/* No themes without Execute; the saved choice stays as it is. */}
+              {PREF_TOPICS.filter(([k]) => k !== 'themes' || org?.execute_enabled).map(([k, name]) => (
                 <CheckOption key={k} on={!off.includes(k)} set={(v) => setOff((o) => (v ? o.filter((x) => x !== k) : [...o, k]))}>{k === 'themes' ? word(org, 'theme', true) : k === 'behavior' ? `${org?.behavior_label || 'Behavior'} of the week` : name}</CheckOption>
               ))}
             </div>

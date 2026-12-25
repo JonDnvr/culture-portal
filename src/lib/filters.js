@@ -38,3 +38,6 @@ export const filterName = (key, labels) => relabel(FILTER[key]?.name ?? 'Discuss
 export const filterAbout = (key, labels, org = null) => relabel(key === 'status_request' && org && !org.execute_enabled
   ? 'Each owner updates their commitments.' : FILTER[key]?.about ?? '', labels);
 
+
+/** Whether a package that is off holds any of the org's systems (R11.12). */
+export const anyHeld = (ctx) => (ctx.allSystems ?? []).some((s) => s.held_by_package);
