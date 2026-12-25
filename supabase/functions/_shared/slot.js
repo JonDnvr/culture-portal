@@ -1,12 +1,14 @@
 /**
  * A ritual as it runs in one system (R12): the agenda slot's own questions and
  * wording win over the ritual's. `talk` turns a check-in into questions to talk
- * through instead of boxes. The portal and the emails both read it from here.
+ * through instead of boxes. `filterSettings` are the org's own filter's, whose
+ * questions a talked check-in keeps. The portal and the emails both read it
+ * from here.
  */
-export function inSlot(ritual, slot) {
+export function inSlot(ritual, slot, filterSettings = null) {
   if (!ritual || !slot || !Object.keys(slot).length) return ritual;
   const { practice, talk, prompts, ...rest } = slot;
-  const ask = prompts?.length ? prompts : talk ? ritual.settings?.prompts ?? ['Yesterday', 'Today', 'Blocked'] : null;
+  const ask = prompts?.length ? prompts : talk ? ritual.settings?.prompts ?? filterSettings?.prompts ?? ['Yesterday', 'Today', 'Blocked'] : null;
   return {
     ...ritual,
     ...(practice ? { practice } : {}),
@@ -29,7 +31,10 @@ export async function inRunWording(db, it, rituals) {
   const systems = [...new Set(rituals.map((r) => systemOf(r.id)).filter(Boolean))];
   if (!systems.length) return rituals;
   const { data } = await db.from('ritual_systems').select('system_category_id, ritual_id, part, settings').in('system_category_id', systems);
-  return rituals.map((r) => inSlot(r, slotSettings((data ?? []).filter((x) => x.system_category_id === systemOf(r.id)), r.id)));
+  const slotOf = (r) => slotSettings((data ?? []).filter((x) => x.system_category_id === systemOf(r.id)), r.id);
+  const cids = [...new Set(rituals.filter((r) => r.custom_filter_id && slotOf(r)?.talk).map((r) => r.custom_filter_id))];
+  const { data: filters } = cids.length ? await db.from('ritual_filters').select('id, settings').in('id', cids) : { data: [] };
+  return rituals.map((r) => inSlot(r, slotOf(r), (filters ?? []).find((f) => f.id === r.custom_filter_id)?.settings));
 }
 
 /** The settings of a ritual's slot in one system's agenda rows: that section's, else any. */

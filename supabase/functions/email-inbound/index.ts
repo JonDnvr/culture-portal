@@ -268,9 +268,10 @@ async function rhythmRituals(about: Row[], systemId: string | null) {
   if (!ids.length) return [];
   const { data: found } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings').in('id', ids);
   const { data: slots } = systemId ? await admin.from('ritual_systems').select('ritual_id, part, settings').eq('system_category_id', systemId) : { data: [] };
-  const rituals = (found ?? []).map((r: Row) => inSlot(r, slotSettings(slots ?? [], r.id, about.find((a: Row) => a.ritual_id === r.id)?.part)));
-  const cids = [...new Set((rituals ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
+  const cids = [...new Set((found ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
   const { data: customs } = cids.length ? await admin.from('ritual_filters').select('id, base, settings').in('id', cids) : { data: [] };
+  const rituals = (found ?? []).map((r: Row) => inSlot(r, slotSettings(slots ?? [], r.id, about.find((a: Row) => a.ritual_id === r.id)?.part),
+    (customs ?? []).find((c: Row) => c.id === r.custom_filter_id)?.settings));
   const NOT_ANSWERED = new Set(['rsvp', 'invite', 'wrap_up', 'items_owned', 'awards', 'behavior_week', ...NOT_BY_REPLY]);
   let n = 0;
   return ids.map((id) => {

@@ -689,10 +689,11 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?
   const counts: { d: Due; n: number; waiting: boolean }[] = [];
   for (const d of due) {
     const { data: found } = await admin.from('rituals').select('*').eq('id', d.slot.ritual_id).single();
-    // This system's own questions and wording (R12).
-    const ritual = inSlot(found, d.slot.settings);
     let custom = null;
-    if (ritual.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', ritual.custom_filter_id).maybeSingle());
+    if (found.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', found.custom_filter_id).maybeSingle());
+    // This system's own questions and wording (R12). A talked check-in drops the filter.
+    const ritual = inSlot(found, d.slot.settings, custom?.settings);
+    if (!ritual.custom_filter_id) custom = null;
     const key = custom?.base ?? ritual.filter ?? 'discussion';
     const session = d.slot.part === 'after' ? await sessionFor(r, d.date) : null;
     const ctx = { r, org, ritual: { ...ritual, custom }, key, date: d.date, part: d.slot.part, session, labels: org.item_labels ?? null };

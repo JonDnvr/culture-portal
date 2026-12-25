@@ -34,7 +34,8 @@ function agendaIndex(rituals) {
 export function inSystem(ctx, ritual, systemId, part = 'meeting') {
   if (!ritual || !systemId) return ritual;
   const rows = agendaOf(ctx, systemId).filter((x) => x.ritual.id === ritual.id).map((x) => ({ ritual_id: ritual.id, part: x.part, settings: x.settings }));
-  return inSlot(ritual, slotSettings(rows, ritual.id, part));
+  const custom = (ctx.ritualFilters ?? []).find((f) => f.id === ritual.custom_filter_id);
+  return inSlot(ritual, slotSettings(rows, ritual.id, part), custom?.settings);
 }
 
 /** One-to-ones: what comes out of them starts out just between the two people, and so does a new rhythm. */

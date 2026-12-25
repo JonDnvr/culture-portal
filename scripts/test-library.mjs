@@ -267,6 +267,20 @@ test("a run takes the wording of its block's system, its own, or its rhythm's", 
   assert.equal(await said({}), 'its own');
 });
 
+test("a slot's questions win over an org filter's, and a talked check-in keeps the filter's", async () => {
+  const ritual = { id: 'r1', filter: 'check_in', custom_filter_id: 'c1', settings: {} };
+  const filter = { prompts: ['Filter question'] };
+  // As filterOf and the emails merge them: the filter's settings under the ritual's.
+  const asked = (slot) => { const r = inSlot(ritual, slot, filter); return { ...(r.custom_filter_id ? filter : {}), ...r.settings }.prompts; };
+  assert.deepEqual(asked({ prompts: ['Slot question'] }), ['Slot question']);
+  assert.deepEqual(asked({ practice: 'Only wording.' }), ['Filter question']);
+  assert.deepEqual(asked({ talk: true }), ['Filter question']);
+  assert.deepEqual(asked({ talk: true, prompts: ['Slot question'] }), ['Slot question']);
+  const rows = { ritual_systems: [{ system_category_id: 's1', ritual_id: 'r1', part: 'meeting', settings: { talk: true } }], ritual_filters: [{ id: 'c1', settings: filter }] };
+  const db = { from: (table) => ({ select: () => ({ in: async () => ({ data: rows[table] }) }) }) };
+  assert.deepEqual((await inRunWording(db, { system_category_id: 's1' }, [ritual]))[0].settings.prompts, ['Filter question']);
+});
+
 test('the retired filter still reads, and only the reviews that need Execute ask for it', () => {
   assert.equal(filterName('items_owned', null), 'New items owned');
   assert.equal(FILTER.items_owned.retired, true);
