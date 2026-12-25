@@ -2091,6 +2091,7 @@ td .rowlink + .pickit{margin-left:8px}
 .weeklylines { list-style: none; padding: 0; margin: 0 0 12px; }
 .weeklylines li { border-top: 1px solid var(--line); padding: 10px 0; }
 .weeklylines li p { margin: 2px 0 8px; }
+.weeklylines li:first-child { border-top: 0; }
 .weeklylines li.out p { text-decoration: line-through; opacity: .6; }
 .weeklydesk textarea, .weeklyown textarea { width: 100%; box-sizing: border-box; }
 .weeklyown { margin: 10px 0; }
@@ -2099,4 +2100,5 @@ td .rowlink + .pickit{margin-left:8px}
 .weeklyprefs legend { font-weight: 600; padding: 0; }
 .weeklychecks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
 .weeklywhen { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.weeklywhen .field { color: var(--ink); }
 .dripick { margin-bottom: 10px; max-width: 360px; }

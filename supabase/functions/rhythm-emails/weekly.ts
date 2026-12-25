@@ -166,7 +166,7 @@ function mailOf(d: Deps, org: Row, p: Row, c: Row, replyTo: string | null, test 
   const foot = `You get this because you belong to ${esc(org.name)}. A copy is in your portal Inbox. <a href="${esc(d.link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> changes what it covers or turns this email off.`;
   return {
     from: d.from, to: [p.email], subject: `${test ? '[Test] ' : ''}${c.subject}`, ...(replyTo ? { reply_to: replyTo } : {}),
-    html: cardEmail({ accent: org.accent, orgName: org.name, kicker: 'Your week', title: c.subject, inner: `<div style="padding:0 30px 18px;font-size:16px">${renderHtml(c, { url, reply: !!replyTo })}</div>`, foot }),
+    html: cardEmail({ accent: org.accent, orgName: org.name, kicker: shortDay(c.date), title: `Your week at ${org.name}`, inner: `<div style="padding:0 30px 18px;font-size:16px">${renderHtml(c, { url, reply: !!replyTo })}</div>`, foot }),
     text: `${renderText(c, { url, reply: !!replyTo })}\n\n---\nA copy is in your portal Inbox. Email preferences: ${d.link('emailprefs')}`
   };
 }

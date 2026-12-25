@@ -46,8 +46,8 @@ export function WeeklyIssuePage({ ctx, id, onBack }) {
       {issue === null && <p className="empty">That weekly email isn't there any more.</p>}
       {issue && (
         <>
-          <div className="dateline">Your week · {shortDay(issue.on_date)}</div>
-          <h1 className="pagetitle">{issue.subject}</h1>
+          <div className="dateline">{shortDay(issue.on_date)}</div>
+          <h1 className="pagetitle">Your week at {ctx.org.name}</h1>
           <Sections content={issue.content} />
           <p className="meta"><button type="button" className="xlink" onClick={() => ctx.openEmailPrefs()}>Email preferences</button></p>
         </>
@@ -82,7 +82,7 @@ function DeskSection({ ctx, s, act, busy }) {
   const off = busy || gone;
   const isOrg = !s.team_id;
   const lines = s.lines ?? [];
-  const topicName = (k) => TOPICS.find(([x]) => x === k)?.[1] ?? (k === 'themes' ? word(ctx.org, 'theme', true) : 'Team news');
+  const topicName = (k) => (k === 'behavior' ? `${ctx.org.behavior_label || 'Behavior'} of the week` : null) ?? TOPICS.find(([x]) => x === k)?.[1] ?? (k === 'themes' ? word(ctx.org, 'theme', true) : 'Team news');
   const ordered = TOPICS.flatMap(([k]) => lines.filter((l) => (l.id === s.lead ? 'big' : l.topic === 'big' && s.lead ? l.home : l.topic) === k));
   // The chosen lead first, as the email will have it.
   ordered.sort((a, b) => (b.id === s.lead) - (a.id === s.lead));
@@ -190,7 +190,7 @@ export function PreviewMine({ ctx, onClose }) {
         <>
           <p className="meta">{res.drafted ? `From the draft for ${shortDay(res.date)}.` : `From the record as it stands, in plain words. The draft for ${shortDay(res.date)} isn't written yet.`}{res.held ? ' It is held.' : ''} Nothing was sent.</p>
           {res.content
-            ? <><h3>{res.content.subject}</h3><Sections content={res.content} links={false} /></>
+            ? <><p className="meta">Subject: {res.content.subject}</p><Sections content={res.content} links={false} /></>
             : <p>There's no real news yet, so nothing would be sent to you.</p>}
         </>
       )}

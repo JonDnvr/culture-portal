@@ -297,9 +297,9 @@ export function pressing(w, org) {
   const due_ = (x) => ({ text: `${clip(x.title, 70)}, ${x.late ? 'was due' : 'due'} ${shortDay(x.due)}`, link: `item:${x.id}` });
   return [
     ...(w.due ?? []).filter((x) => x.late).map(due_),
-    ...(w.weigh ?? []).map((x) => ({ text: `Weigh in on ${clip(x.title, 70)}${x.until ? ` by ${shortDay(x.until)}` : ''}`, link: `${x.kind}:${x.id}:proposals` })),
+    ...(w.weigh ?? []).map((x) => ({ text: `Weigh in on “${clip(x.title, 70)}”${x.until ? ` by ${shortDay(x.until)}` : ''}`, link: `${x.kind}:${x.id}:proposals` })),
     ...(w.due ?? []).filter((x) => !x.late).map(due_),
-    ...(w.choose ?? []).map((x) => ({ text: `Choose from ${x.n} ${x.n === 1 ? 'proposal' : 'proposals'} on ${clip(x.title, 60)}`, link: `item:${x.id}:proposals` })),
+    ...(w.choose ?? []).map((x) => ({ text: `Choose from ${x.n} ${x.n === 1 ? 'proposal' : 'proposals'} on “${clip(x.title, 60)}”`, link: `item:${x.id}:proposals` })),
     ...(w.check ?? []).map((x) => ({ text: `Did it work? ${clip(x.title, 70)}`, link: `item:${x.id}` })),
     ...(w.thank ?? []).map((x) => ({ text: `Thank ${x.name} for ${clip(x.title, 60)}`, link: `thank:${x.id}:${x.who}` })),
     ...(w.pattern ? [{ text: w.pattern.kind === 'rock' ? `${clip(w.pattern.title, 60)} has been at risk ${w.pattern.n} weeks running` : `The date on ${clip(w.pattern.title, 60)} has moved ${w.pattern.n} times`, link: `raise:${w.pattern.id}` }] : []),
