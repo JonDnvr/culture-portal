@@ -11,9 +11,11 @@
   # arrive as blob: and data: URLs, which img-src and media-src have to allow.
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; media-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'self' https://horizonlinegroup.com https://*.horizonlinegroup.com; base-uri 'self'; form-action 'self' https://checkout.stripe.com
 
-# Hashed file names never change contents, so they can be cached forever.
+# Never `immutable`: mid-release a missing file is answered with index.html and
+# status 200, and that copy must not outlive a few minutes. A hashed file never
+# changes, so a stale good copy is still used while it is checked again.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=600, stale-while-revalidate=31536000
 
 # The entry point must not be cached, or a deploy takes hours to reach people.
 /index.html
