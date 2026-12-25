@@ -12,7 +12,9 @@ const TeamChecks = lazy(() => import('./TeamChecks.jsx'));
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
 export default function Conviction({ ctx }) {
-  const [tab, setTab] = useState('summary');
+  // A link from a plan opens the Team Culture Check tab.
+  const [tab, setTab] = useState(() => window.__cpSurveyTab ?? (new URLSearchParams(window.location.search).get('check') === 'team' ? 'team' : 'summary'));
+  useEffect(() => { window.__cpSurveyTab = null; }, []);
   // Pulse rounds, newest first, and the one the score tabs show. The open
   // round when nothing is picked.
   const [rounds, setRounds] = useState([]);

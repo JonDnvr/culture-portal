@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { TOPICS, TOPIC_QUESTIONS, noteKey, mergeNotes, pulseRows, groupNotes, topicGroups, milesMessage, contextFrom } from '../src/lib/council.js';
 import { FILTER, EXECUTE_FILTERS } from '../src/lib/filters.js';
+import { latestResults } from '../src/lib/teamChecks.js';
 import { parseMoney, formatMoney, budgetTotal } from '../src/lib/money.js';
 import { canCombine, combinedAway, combinedDone, workedRock } from '../src/lib/reviews.js';
 
@@ -308,4 +309,18 @@ test('a budget is never negative, and a close does not copy it into next year', 
   await assert.rejects(db.query('update initiatives set budget = -1 where id = $1', [made]), /initiatives_budget_check/);
   await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', '{}')`, [version]));
   assert.deepEqual(await all('select budget from initiatives where carried_from = $1', [made]), [{ budget: null }]);
+});
+
+/* ------------------------------------------------------------ team checks */
+
+test('beside a plan: each team, its latest survey that has a result, and the one before', () => {
+  const rows = [
+    { id: 'a3', team: 'a', teamName: 'Ops', result: null },
+    { id: 'b1', team: 'b', teamName: 'Field', result: { n: 3 } },
+    { id: 'a2', team: 'a', teamName: 'Ops', result: { n: 4 } },
+    { id: 'c1', team: 'c', teamName: 'New', result: null },
+    { id: 'a1', team: 'a', teamName: 'Ops', result: { n: 5 } }
+  ];
+  assert.deepEqual(latestResults(rows).map((x) => [x.r.id, x.before?.id ?? null]), [['b1', null], ['a2', 'a1']]);
+  assert.deepEqual(latestResults(null), []);
 });

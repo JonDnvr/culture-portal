@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
 import { versionName, versionWeeks, currentOf, fiscalOf, windowOf } from '../lib/versions.js';
 import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo, canCombine, workedRock } from '../lib/reviews.js';
@@ -11,7 +11,8 @@ import { labelsFor, personName } from './items.jsx';
 import { StrategyDialog } from './StrategyForms.jsx';
 import { issueOn } from './PickIt.jsx';
 import { ownerChoices } from './CloseOptions.jsx';
-import { useToast } from './ui.jsx';
+import { useToast, Loading } from './ui.jsx';
+import Section from './Section.jsx';
 import './reviews.css';
 import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
 import OpenItem from './OpenItem.jsx';
@@ -48,6 +49,18 @@ function Step({ n, title, children }) {
       <h4><span className="rv-num" aria-hidden="true">{n}</span>{title}</h4>
       {children}
     </section>
+  );
+}
+
+const TeamCheckResults = lazy(() => import('./TeamCheckResults.jsx'));
+
+/** For leaders, while planning: how the teams answered. Closed to start, and loaded once opened. */
+function TeamCheckPanel({ ctx }) {
+  if (!ctx.canLead) return null;
+  return (
+    <Section k="review.teamcheck" title="Team Culture Check" level={5}>
+      <Suspense fallback={<Loading />}><TeamCheckResults ctx={ctx} /></Suspense>
+    </Section>
   );
 }
 
@@ -281,6 +294,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
           <MilesNext ctx={ctx} title={`${current ? 'Next' : 'This'} quarter's ${rocksWord}`} label={`Draft ${nextWord}'s ${rocksWord} with Miles`} onDraft={draft}
             about={`Miles drafts ${rock} cards from this review, to save or skip.`} />
         )}
+        <TeamCheckPanel ctx={ctx} />
       </Step>
 
       <div className="partlabel" style={{ marginTop: 22 }}>Follow-through</div>
@@ -433,6 +447,7 @@ function YearSteps({ ctx, data, reload }) {
             {total !== null && <p className="rv-sum">Total budget for {nextName}: <b>{formatMoney(total)}</b></p>}
           </>
         )}
+        <TeamCheckPanel ctx={ctx} />
       </Step>
 
       {editing && <StrategyDialog ctx={ctx} labels={labels} table="initiatives" row={editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}
