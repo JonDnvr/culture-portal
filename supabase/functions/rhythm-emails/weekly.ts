@@ -24,9 +24,11 @@ const whenWords = (date: string, time: string) => `${shortDay(date)} at ${timeWo
 
 const must = <T>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); return r.data; };
 
+/** Who can sign in and so may be sent it: everyone active, or the champion alone when the plan has lapsed. */
 async function people(d: Deps, orgId: string) {
+  const full = must(await d.admin.rpc('access_full', { p_org: orgId }));
   return (must(await d.admin.from('memberships').select('user_id, display_name, email, role, email_opt_out, email_replies, inactive, week_emails, weekly_off, weekly_teams, weekly_me').eq('org_id', orgId)) as Row[])
-    .filter((m) => m.user_id && !m.inactive);
+    .filter((m) => m.user_id && (m.role === 'champion' || (full && !m.inactive)));
 }
 const teamsOf = async (d: Deps, orgId: string) =>
   must(await d.admin.from('teams').select('id, name, private, dri_id').eq('org_id', orgId).eq('archived', false).eq('is_example', false).order('name')) as Row[];
