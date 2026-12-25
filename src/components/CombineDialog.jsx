@@ -1,0 +1,59 @@
+import React, { useState } from 'react';
+import { combineRocks } from '../lib/api.js';
+import { combinedDone } from '../lib/reviews.js';
+import { Modal, useToast } from './ui.jsx';
+import { labelsFor, OwnerSelect, hasOwner } from './items.jsx';
+import { FootErr } from './StrategyForms.jsx';
+
+/**
+ * Two planned rocks become one (R11.9.1). `keep` stays, with the title, owner
+ * and "done means" set here; the other is archived and its work moves across.
+ */
+export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
+  const labels = labelsFor(ctx.org);
+  const rock = labels.rock.one.toLowerCase();
+  const [otherId, setOtherId] = useState(others[0]?.id);
+  const [title, setTitle] = useState(keep.title);
+  const [owner, setOwner] = useState(keep.owner_id);
+  const [typed, setTyped] = useState(null);   // until typed in, "done means" follows the choice
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const other = others.find((r) => r.id === otherId) ?? others[0];
+  if (!other) return null;
+  const done = typed ?? combinedDone(keep, other);
+
+  const save = async () => {
+    setErr('');
+    if (!title.trim()) { setErr('Give it a title.'); return; }
+    if (!hasOwner(ctx, owner)) { setErr(`Choose an owner. Every ${rock} has one.`); return; }
+    setBusy(true);
+    try {
+      await combineRocks(keep.id, other.id, { title: title.trim(), ownerId: owner, doneMeans: done });
+      toast('Combined.');
+      await onDone();
+    } catch (e) { setErr(e.message); setBusy(false); }
+  };
+
+  return (
+    <Modal title={`Combine ${labels.rock.many.toLowerCase()}`} onClose={onClose}
+      footer={<>
+        <FootErr err={err} />
+        <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+      </>}>
+      <p className="meta">Keeping: {keep.title}</p>
+      <label className="fl" htmlFor="cb-other">Combine with</label>
+      <select id="cb-other" className="field" value={other.id} onChange={(e) => setOtherId(e.target.value)}>
+        {others.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+      </select>
+      <label className="fl" htmlFor="cb-title">Title of the combined {rock}</label>
+      <input id="cb-title" type="text" className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <label className="fl" htmlFor="cb-owner">Owner</label>
+      <OwnerSelect ctx={ctx} id="cb-owner" value={owner} onChange={setOwner} />
+      <label className="fl" htmlFor="cb-done">Done means</label>
+      <textarea id="cb-done" className="field" rows={3} value={done} onChange={(e) => setTyped(e.target.value)} />
+      <p>"{other.title}" is archived, and its {labels.commitment.many.toLowerCase()}, {labels.issue.many.toLowerCase()} and attachments move to this one.</p>
+    </Modal>
+  );
+}

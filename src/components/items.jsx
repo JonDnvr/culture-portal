@@ -314,7 +314,10 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {f.kind === 'rock' && (
         <>
           <label className="fl" htmlFor="it-done">Done means</label>
-          <input id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />
+          {/* Two combined rocks each keep a line of their own. */}
+          {String(f.done_means ?? '').includes('\n')
+            ? <textarea id="it-done" className="field" rows={3} value={f.done_means} onChange={set('done_means')} />
+            : <input id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />}
         </>
       )}
       {f.kind === 'decision' && f.state === 'open' && <CheckDate id="it-check" value={f.check_on} onChange={(v) => setF({ ...f, check_on: v || null })} />}
@@ -684,6 +687,15 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
   const who = e.via === 'migration' ? 'Portal update' : personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
   const via = e.via === 'migration' ? '' : e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
+  // Two rocks became one: the line leads to the other, which keeps its comments.
+  if (e.kind === 'combined') {
+    const other = (ctx.items ?? []).find((i) => i.id === e.to_val);
+    return (
+      <div className="meta histline">{when} · {e.from_val === 'into' ? 'Combined into' : 'Combined with'}{' '}
+        {other ? <button type="button" className="xlink" onClick={() => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: other.id } }))}>{other.title}</button> : e.note ?? 'another record'} · {who}{via}
+      </div>
+    );
+  }
   const text = {
     created: 'created it',
     state: `changed it from ${e.from_val} to ${e.to_val}`,

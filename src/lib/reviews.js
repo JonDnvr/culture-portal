@@ -14,6 +14,22 @@ const RECENT_DAYS = 42;
 const has = (x) => x !== null && x !== undefined && x !== '';
 const newestClose = (a, b) => String(b.ends_on).localeCompare(String(a.ends_on)) || String(b.closed_at).localeCompare(String(a.closed_at));
 
+/* ------------------------------------------------------------ combined rocks */
+
+/** A rock that was combined into another (R11.9.1): it isn't carried, counted or closed again. */
+export const combinedAway = (i) => !!(i?.archived && i.combined_into);
+/** Can this rock be combined with another? Open, published and not private. */
+export const canCombine = (r) => r.kind === 'rock' && isOpen(r) && !r.is_draft && r.level !== 'private';
+/** Both rocks' "done means", each on its own line. */
+export const combinedDone = (a, b) => [a, b].map((x) => String(x?.done_means ?? '').trim()).filter(Boolean).join('\n');
+/** The rock still being worked for one that carried: its copy, or what the copy was combined into. */
+export function workedRock(items, rock) {
+  const copy = (items ?? []).find((x) => x.carried_from === rock.id);
+  if (!copy) return rock;
+  const now = combinedAway(copy) ? (items ?? []).find((x) => x.id === copy.combined_into) : copy;
+  return now && !now.archived ? now : rock;
+}
+
 /* ------------------------------------------------------------ periods */
 
 /** What a review can show: the current period, then the closed ones, newest first. */

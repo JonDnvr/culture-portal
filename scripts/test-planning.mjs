@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { TOPICS, TOPIC_QUESTIONS, noteKey, mergeNotes, pulseRows, groupNotes, topicGroups, milesMessage, contextFrom } from '../src/lib/council.js';
 import { FILTER, EXECUTE_FILTERS } from '../src/lib/filters.js';
+import { canCombine, combinedAway, combinedDone, workedRock } from '../src/lib/reviews.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const R119 = '2027-01-18-r11.9.1-planning.sql';
@@ -175,4 +176,106 @@ test('notes save the old way and with a group, and a group note keeps to its sha
   for (const [who, can] of [['anon', false], ['authenticated', true]]) {
     assert.equal(await val(`select has_function_privilege($1, 'save_council_note(uuid, uuid, text, text, text, text)', 'execute')`, [who]), can, who);
   }
+});
+
+/* ------------------------------------------------------------ combining rocks */
+
+test('a combined rock is followed to the one being worked, and counts nowhere else', () => {
+  const items = [
+    { id: 'old', kind: 'rock' },
+    { id: 'copy', kind: 'rock', carried_from: 'old', archived: true, combined_into: 'keep' },
+    { id: 'keep', kind: 'rock' }
+  ];
+  assert.equal(workedRock(items, items[0]).id, 'keep');
+  assert.equal(workedRock(items.slice(0, 2), items[0]).id, 'old');
+  assert.equal(combinedAway(items[1]), true);
+  assert.equal(combinedAway({ archived: false, combined_into: 'keep' }), false, 'restored, it is a rock again');
+  assert.equal(combinedDone({ done_means: 'Signed. ' }, { done_means: 'Shipped.' }), 'Signed.\nShipped.');
+  assert.equal(combinedDone({ done_means: '' }, { done_means: 'Shipped.' }), 'Shipped.');
+  assert.equal(canCombine({ kind: 'rock', state: 'open' }), true);
+  for (const x of [{ state: 'done' }, { is_draft: true }, { level: 'private' }, { archived: true }]) {
+    assert.equal(canCombine({ kind: 'rock', state: 'open', ...x }), false, JSON.stringify(x));
+  }
+});
+
+test('combine_rocks moves the work, keeps the history, and a close does not bring the other back', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, migration);
+  const { val, one, all } = helpers(db);
+  const { org, user } = await makeOrg(db);
+  const worker = await member(db, org, 'member', 'worker');
+  const gone = await member(db, org, 'member', 'gone');
+  await db.query('update memberships set inactive = true where user_id = $1', [gone]);
+  await uid(db, user);
+  const theme = await val(`insert into themes (org_id, title) values ($1, 'Grow') returning id`, [org]);
+  const theme2 = await val(`insert into themes (org_id, title) values ($1, 'Care') returning id`, [org]);
+  const real = await val(`insert into initiatives (org_id, theme_id, year, title) values ($1, $2, 2026, 'New market') returning id`, [org, theme]);
+  const behaviors = (await all(`insert into behaviors (org_id, number, title, description) values ($1, 1, 'Listen', 'x'), ($1, 2, 'Act', 'x') returning id`, [org])).map((x) => x.id);
+  const rock = async (title, more = {}) => {
+    const row = { org_id: org, kind: 'rock', level: 'org', title, owner_id: user, created_by: user, ...more };
+    const keys = Object.keys(row);
+    return val(`insert into items (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id`, keys.map((k) => row[k]));
+  };
+  const keep = await rock('Keep', { theme_id: theme, done_means: 'A.', body: 'First.', behavior_ids: [behaviors[0]] });
+  const other = await rock('Other', { theme_id: theme, initiative_id: real, done_means: 'B.', body: 'Second.', behavior_ids: behaviors, owner_id: worker });
+  const stranger = await rock('Elsewhere', { theme_id: theme2 });
+  const task = await rock('Call them', { kind: 'commitment', parent_id: other });
+  const issue = await rock('How to', { kind: 'issue', parent_id: other });
+  await db.query(`insert into item_attachments (item_id, storage_path, file_name) values ($1, $2, 'plan.pdf')`, [other, `${org}/notices/${other}/plan.pdf`]);
+  await db.query(`insert into record_comments (org_id, kind, record_id, user_id, body) values ($1, 'item', $2, $3, 'Watch this.')`, [org, other, worker]);
+  const version = await val('select version_id from items where id = $1', [keep]);
+  await uid(db, '');
+
+  const combine = (who, a = keep, b = other, title = 'Both', owner = worker) =>
+    as(db, who, () => val('select combine_rocks($1, $2, $3, $4, $5)', [a, b, title, owner, 'A.\nB.']));
+  await assert.rejects(combine(worker), /Only leaders/);
+  await assert.rejects(combine(user, keep, keep), /two different/);
+  await assert.rejects(combine(user, keep, task), /Only rocks/);
+  await assert.rejects(combine(user, keep, other, '  '), /title/);
+  await assert.rejects(combine(user, keep, other, 'Both', gone), /owner/);
+  await assert.rejects(combine(user, keep, other, 'Both', null), /owner/);
+  for (const [change, back, message] of [["state = 'done'", "state = 'open'", /open/], ['archived = true', 'archived = false', /archived/],
+    ["level = 'private'", "level = 'org'", /not two rocks|private/], ['is_draft = true', 'is_draft = false', /draft/]]) {
+    await db.query(`update items set ${change} where id = $1`, [other]);
+    await assert.rejects(combine(user), message, change);
+    await db.query(`update items set ${back} where id = $1`, [other]);
+  }
+  const elsewhere = await makeOrg(db, 'Elsewhere Inc');
+  await assert.rejects(combine(elsewhere.user), /Only leaders/);
+  assert.equal(await val(`select has_function_privilege('anon', 'combine_rocks(uuid, uuid, text, uuid, text)', 'execute')`), false);
+
+  const notices = await val('select count(*)::int from notifications');
+  assert.equal(await combine(user), keep);
+  assert.equal(await val('select count(*)::int from notifications'), notices, 'no notifications');
+  const k = await one('select * from items where id = $1', [keep]);
+  assert.deepEqual([k.title, k.owner_id, k.done_means, k.body, k.theme_id, k.initiative_id, k.state, k.archived],
+    ['Both', worker, 'A.\nB.', 'First.\n\nSecond.', theme, real, 'open', false]);
+  assert.deepEqual(k.behavior_ids, behaviors);
+  const o = await one('select archived, state, combined_into from items where id = $1', [other]);
+  assert.deepEqual(o, { archived: true, state: 'open', combined_into: keep });
+  for (const id of [task, issue]) assert.equal(await val('select parent_id from items where id = $1', [id]), keep);
+  assert.equal(await val('select item_id from item_attachments'), keep);
+  assert.equal(await val(`select count(*)::int from record_comments where record_id = $1`, [other]), 1, 'comments stay');
+  assert.equal(await val(`select count(*)::int from record_follows where kind = 'item' and record_id = $1 and user_id = $2`, [keep, worker]), 1);
+  const events = await all(`select item_id, from_val, to_val, note from item_events where kind = 'combined' order by from_val desc`);
+  assert.deepEqual(events, [{ item_id: keep, from_val: 'with', to_val: other, note: 'Other' }, { item_id: other, from_val: 'into', to_val: keep, note: 'Both' }]);
+  await assert.rejects(combine(user), /archived/);
+
+  // A third into the first pair: what led to the kept rock leads on.
+  await as(db, user, () => val('select combine_rocks($1, $2, $3, $4, $5)', [stranger, keep, 'All', user, '']));
+  assert.equal(await val('select combined_into from items where id = $1', [other]), stranger);
+  assert.equal(await val('select theme_id from items where id = $1', [stranger]), theme2, 'its own theme stays');
+  assert.equal(await val('select theme_id from initiatives where id = (select initiative_id from items where id = $1)', [stranger]), theme2);
+
+  // Closing carries the one rock, not the two combined into it.
+  await as(db, user, () => val(`select close_version($1, current_date, null, '', '{}', '{}')`, [version]));
+  assert.deepEqual((await all(`select title from items where kind = 'rock' and version_id <> $1 order by title`, [version])).map((x) => x.title), ['All']);
+  await assert.rejects(as(db, user, () => val('select combine_rocks($1, $2, $3, $4, $5)', [keep, other, 'x', user, ''])), /closed|open|archived/);
+});
+
+test('the migration runs twice after rocks have been combined', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, migration);
+  await applyFile(db, migration);
+  assert.equal(await helpers(db).val(`select count(*)::int from pg_proc where proname in ('close_version', 'combine_rocks', 'seed_system', 'save_council_note')`), 4);
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
 import { versionName, versionWeeks, currentOf, fiscalOf, windowOf } from '../lib/versions.js';
-import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo } from '../lib/reviews.js';
+import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo, canCombine, workedRock } from '../lib/reviews.js';
 import { planAhead, saveItem, setItemWeek, listPulseRounds, getPulse } from '../lib/api.js';
 import { itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { keepsKind, isOpen } from '../lib/itemCore.js';
@@ -15,6 +15,7 @@ import { useToast } from './ui.jsx';
 import './reviews.css';
 import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
 import OpenItem from './OpenItem.jsx';
+import CombineDialog from './CombineDialog.jsx';
 
 const THEN = [['done', 'Done'], ['carry', 'Carry'], ['drop', 'Drop']];
 const THEN_WORD = { done: 'Done', carry: 'Carried forward', drop: 'Dropped' };
@@ -93,6 +94,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
   const [open, setOpen] = useState(null);
   const [closing, setClosing] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [combining, setCombining] = useState(null);
   const v = list.find((x) => x.id === pick) ?? defaultPeriod(list, todayISO());
   if (!v) return <p className="quiet">No quarter to review yet.</p>;
 
@@ -155,6 +157,8 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
   // Planning: the period after the one reviewed.
   const nextRocks = next ? allRocks.filter((r) => r.version_id === next.id && r.state !== 'dropped').sort(byTheme) : [];
   const nextWord = current ? 'next quarter' : 'this quarter';
+  // Two planned rocks can become one while their period is open.
+  const combinable = ctx.canLead && next && next.status !== 'closed' ? nextRocks.filter(canCombine) : [];
   const draft = async () => {
     if (current) await planAhead(ctx.org.id, 'rocks', 'quarter');
     await reload();
@@ -186,7 +190,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
             const code = codeOf(r);
             const canCode = current && weeks.length > 0 && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
             // Once a rock has carried, its copy is the one still being worked.
-            const live = allRocks.find((x) => x.carried_from === r.id) ?? r;
+            const live = workedRock(ctx.items, r);
             const issue = keepsKind(ctx.org, 'issue') ? issueOn(ctx, 'rock', live) : null;
             const canRaise = keepsKind(ctx.org, 'issue') && !issue && live.level !== 'private' && isOpen(live);
             const theme = themes.find((t) => t.id === r.theme_id)?.title;
@@ -202,7 +206,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
                   <RockOwner ctx={ctx} rock={r} period={v} onChange={(o) => setOwner(r, o)} />
                   <span>{code ? CODES[code].label : 'No code yet'}{theme ? ` · ${theme}` : ''}{r.carried_from ? ' · carried in' : ''}</span>
                 </div>
-                <div className="meta" style={{ marginTop: 4 }}>{r.done_means ? <>Done means: {r.done_means}</> : 'Done means: not written yet.'}</div>
+                <div className="meta rv-done" style={{ marginTop: 4 }}>{r.done_means ? <>Done means: {r.done_means}</> : 'Done means: not written yet.'}</div>
                 <div className="rv-actions">
                   {current && ctx.canLead && DECIDE(r.state)
                     ? <ThenPick value={thenOf(r)} label={r.title} onChange={(k) => setChosen((c) => ({ ...c, [r.id]: k }))} />
@@ -255,8 +259,13 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
                   <div className="rv-meta meta">
                     <RockOwner ctx={ctx} rock={r} period={next} onChange={(o) => setOwner(r, o)} />
                     {r.carried_from && <span>carried in</span>}
-                    {r.done_means && <span>Done means: {r.done_means}</span>}
+                    {r.done_means && <span className="rv-done">Done means: {r.done_means}</span>}
                   </div>
+                  {combinable.length > 1 && canCombine(r) && (
+                    <div className="rv-actions">
+                      <button type="button" className="xlink rowlink" aria-label={`Combine ${r.title} with another ${rock}`} onClick={() => setCombining(r)}>Combine</button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -281,6 +290,8 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
       <ValuesReview ctx={ctx} w={w} label={name} />
 
       <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
+      {combining && <CombineDialog ctx={ctx} keep={combining} others={combinable.filter((r) => r.id !== combining.id)}
+        onClose={() => setCombining(null)} onDone={async () => { setCombining(null); await refresh(); }} />}
       {closing && <FinalDialog ctx={ctx} mode="close" scope="rocks" version={closing.v} data={closing.data} picks={chosen} onClose={() => setClosing(null)}
         onDone={async () => { setPick(closing.v.id); setClosing(null); setChosen({}); await refresh(); }} />}
     </>

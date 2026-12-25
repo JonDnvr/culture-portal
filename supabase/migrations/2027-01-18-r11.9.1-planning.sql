@@ -236,4 +236,173 @@ begin
   perform set_config('cp.via', '', true);
 end $r1191$;
 
+-- 3. Two rocks combined while planning --------------------------------------
+
+-- Where a combined rock went. No foreign key: items already point at items, and
+-- another link would break the portal's embedded reads.
+alter table items add column if not exists combined_into uuid;
+
+-- Keep one rock, put the other into it: both say what done means, the other's
+-- work moves across, and the other is archived with its state as it was. Its
+-- comments stay on it.
+create or replace function combine_rocks(p_keep uuid, p_other uuid, p_title text, p_owner uuid, p_done_means text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  k items; o items; ver period_versions;
+  named text := btrim(coalesce(p_title, ''));
+  ini uuid; thm uuid; under uuid;
+begin
+  if p_keep is null or p_other is null or p_keep = p_other then raise exception 'Choose two different rocks.'; end if;
+  select * into k from items where id = p_keep;
+  if k.id is null or not can_lead(k.org_id) then raise exception 'Only leaders, champions and admins can combine rocks.'; end if;
+  -- The period first, as a close takes it, then both rocks in id order.
+  select * into ver from period_versions where id = k.version_id for share;
+  perform 1 from items where id in (p_keep, p_other) order by id for update;
+  select * into k from items where id = p_keep;
+  select * into o from items where id = p_other;
+  if o.id is null or o.org_id <> k.org_id or not can_see_item(k) or not can_see_item(o) then
+    raise exception 'Those are not two rocks you can combine.';
+  end if;
+  if k.kind <> 'rock' or o.kind <> 'rock' then raise exception 'Only rocks are combined.'; end if;
+  if ver.id is null or k.version_id is distinct from ver.id or o.version_id is distinct from ver.id then
+    raise exception 'Both have to be in the same period.';
+  end if;
+  if ver.status = 'closed' then raise exception 'That period is closed.'; end if;
+  if k.state in ('done', 'cancelled', 'dropped', 'solved', 'carried') or o.state in ('done', 'cancelled', 'dropped', 'solved', 'carried') then
+    raise exception 'Both have to be open.';
+  end if;
+  if k.archived or o.archived then raise exception 'One of them is archived.'; end if;
+  if k.level = 'private' or o.level = 'private' then raise exception 'A private one stays on its own.'; end if;
+  if k.is_draft or o.is_draft then raise exception 'Publish the draft first.'; end if;
+  if named = '' then raise exception 'Give it a title.'; end if;
+  if not exists (select 1 from memberships m where m.org_id = k.org_id and m.user_id = p_owner and not m.inactive) then
+    raise exception 'Choose an owner who is in the organization.';
+  end if;
+
+  -- The kept rock's theme and initiative stay; the other's fill what is empty.
+  -- A theme's stand-in initiative counts as empty beside a real one under it.
+  thm := k.theme_id;
+  ini := k.initiative_id;
+  select theme_id into under from initiatives where id = o.initiative_id and not is_default;
+  if under is not null and under = thm and exists (select 1 from initiatives where id = ini and is_default) then ini := o.initiative_id; end if;
+  if ini is null and o.initiative_id is not null
+     and (thm is null or thm = (select theme_id from initiatives where id = o.initiative_id)) then
+    ini := o.initiative_id;
+  end if;
+  thm := coalesce(thm, o.theme_id);
+
+  update items set
+      title = named,
+      owner_id = p_owner,
+      done_means = nullif(btrim(coalesce(p_done_means, '')), ''),
+      body = case when btrim(coalesce(o.body, '')) = '' then k.body
+                  when btrim(coalesce(k.body, '')) = '' then o.body
+                  else k.body || E'\n\n' || o.body end,
+      behavior_ids = k.behavior_ids || array(select x from unnest(o.behavior_ids) x where x <> all (k.behavior_ids)),
+      value_ids = k.value_ids || array(select x from unnest(o.value_ids) x where x <> all (k.value_ids)),
+      theme_id = thm,
+      initiative_id = ini,
+      parent_id = case when k.parent_id = o.id then nullif(o.parent_id, k.id) else k.parent_id end
+    where id = k.id;
+
+  update items set parent_id = k.id where parent_id = o.id and id <> k.id;
+  update item_attachments set item_id = k.id where item_id = o.id;
+  insert into record_follows (org_id, kind, record_id, user_id)
+  select f.org_id, f.kind, k.id, f.user_id from record_follows f where f.kind = 'item' and f.record_id = o.id
+  on conflict do nothing;
+  -- Whatever was combined into the other now leads here.
+  update items set combined_into = k.id where combined_into = o.id;
+  update items set archived = true, combined_into = k.id where id = o.id;
+
+  insert into item_events (item_id, org_id, kind, from_val, to_val, note, via, by)
+  values (k.id, k.org_id, 'combined', 'with', o.id::text, o.title, 'portal', auth.uid()),
+         (o.id, k.org_id, 'combined', 'into', k.id::text, named, 'portal', auth.uid());
+  return k.id;
+end $$;
+revoke execute on function combine_rocks(uuid, uuid, text, uuid, text) from public, anon;
+grant execute on function combine_rocks(uuid, uuid, text, uuid, text) to authenticated;
+
+-- close_version as R8.4 left it, with one change: a rock that was combined into
+-- another is not carried forward again.
+create or replace function close_version(p_version uuid, p_close date, p_fiscal date, p_name text,
+                                         p_final jsonb, p_decisions jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  v period_versions; nxt uuid; n_fiscal date; r record; d text; new_ini uuid;
+  carried int := 0; closed int := 0;
+begin
+  select * into v from period_versions where id = p_version for update;
+  if v.id is null then raise exception 'No such version.'; end if;
+  if not can_lead(v.org_id) then raise exception 'Only leaders, champions and admins can close.'; end if;
+  if v.status <> 'current' then raise exception 'Only the current version can be closed.'; end if;
+  if p_close is null or p_close < v.starts_on then raise exception 'The close date can''t be before the version started.'; end if;
+  p_fiscal := coalesce(p_fiscal, v.fiscal_start);
+  n_fiscal := period_end(v.kind, p_fiscal) + 1;
+
+  update period_versions set status = 'closed', ends_on = p_close, fiscal_start = p_fiscal,
+         name = nullif(trim(coalesce(p_name, '')), ''), final = coalesce(p_final, '{}'::jsonb),
+         closed_at = now(), closed_by = auth.uid()
+   where id = v.id;
+
+  select id into nxt from period_versions where org_id = v.org_id and scope = v.scope and kind = v.kind and status = 'ahead';
+  if nxt is not null then
+    update period_versions set status = 'current', starts_on = p_close + 1, fiscal_start = n_fiscal where id = nxt;
+  else
+    insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+    values (v.org_id, v.scope, v.kind, 'current', n_fiscal, p_close + 1) returning id into nxt;
+  end if;
+
+  if v.scope = 'rocks' and v.kind = 'year' then
+    update initiatives set year = extract(year from p_fiscal)::int where version_id = v.id;
+    for r in select * from initiatives where version_id = v.id and state = 'open' loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        insert into initiatives (org_id, theme_id, year, version_id, title, description, owner_id, done_means, carried_from, is_example)
+        values (r.org_id, r.theme_id, extract(year from n_fiscal)::int, nxt, r.title, r.description, r.owner_id, r.done_means, r.id, r.is_example);
+        update initiatives set state = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update initiatives set state = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if v.scope = 'rocks' and v.kind = 'quarter' then
+    update items set quarter_start = p_fiscal where version_id = v.id;
+    for r in select * from items where version_id = v.id and kind = 'rock'
+               and state not in ('done','cancelled','dropped','solved','carried')
+               and not (archived and combined_into is not null) loop
+      d := coalesce(p_decisions->>(r.id::text), 'carry');
+      if d = 'carry' then
+        select id into new_ini from initiatives where carried_from = r.initiative_id order by year desc limit 1;
+        insert into items (org_id, kind, level, team_id, title, body, owner_id, created_by, requested_by,
+                           theme_id, initiative_id, parent_id, version_id, quarter_start, due_on, done_means, behavior_ids,
+                           source, carried_from, series_id, is_example)
+        values (r.org_id, 'rock', r.level, r.team_id, r.title, r.body, r.owner_id, auth.uid(), r.requested_by,
+                r.theme_id, coalesce(new_ini, r.initiative_id), r.parent_id, nxt, n_fiscal, period_end('quarter', n_fiscal),
+                r.done_means, r.behavior_ids, r.source, r.id, coalesce(r.series_id, r.id), r.is_example);
+        update items set state = 'carried', outcome = 'carried' where id = r.id;
+        carried := carried + 1;
+      else
+        update items set state = case d when 'done' then 'done' else 'dropped' end,
+                         outcome = case d when 'done' then 'done' else 'dropped' end where id = r.id;
+        closed := closed + 1;
+      end if;
+    end loop;
+  end if;
+
+  if v.scope = 'measures' then
+    insert into measure_goals (org_id, measure_id, kind, starts_on, version_id, threshold, target, stretch)
+    select g.org_id, g.measure_id, v.kind, n_fiscal, nxt, g.threshold, g.target, g.stretch
+      from measure_goals g join measures m on m.id = g.measure_id and m.active
+     where g.version_id = v.id
+    on conflict (measure_id, version_id) do nothing;
+  end if;
+
+  return json_build_object('carried', carried, 'closed', closed, 'next', nxt);
+end $$;
+revoke execute on function close_version(uuid, date, date, text, jsonb, jsonb) from public, anon;
+grant execute on function close_version(uuid, date, date, text, jsonb, jsonb) to authenticated;
+
 notify pgrst, 'reload schema';

@@ -215,6 +215,10 @@ const rpc = async (fn, args) => {
   return data;
 };
 
+/** Put one rock into another: the first is kept, the second archived. */
+export const combineRocks = (keepId, otherId, { title, ownerId, doneMeans }) =>
+  rpc('combine_rocks', { p_keep: keepId, p_other: otherId, p_title: title, p_owner: ownerId, p_done_means: doneMeans });
+
 /** Close the current version on a date; the ahead one (or a new one) goes live. */
 export const closeVersion = (versionId, closeDate, fiscalStart, name, final, decisions) =>
   rpc('close_version', { p_version: versionId, p_close: closeDate, p_fiscal: fiscalStart, p_name: name ?? '', p_final: final ?? {}, p_decisions: decisions ?? {} });
