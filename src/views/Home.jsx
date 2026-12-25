@@ -13,6 +13,7 @@ import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
 import { personName } from '../lib/itemCore.js';
+import { ReadyHome } from '../components/lazy.jsx';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
@@ -37,6 +38,7 @@ export default function Home({ ctx }) {
       )}
 
       <WaitingStack ctx={ctx} />
+      {ctx.canLead && <ReadyHome ctx={ctx} />}
 
       {week && (
         <section>

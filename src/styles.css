@@ -2117,3 +2117,15 @@ td .rowlink + .pickit{margin-left:8px}
 /* Outcomes fit the session's pane: what good looks like takes the slack and wraps. */
 .mtable.ptable.outcometable td{white-space:normal}
 @media (min-width:761px){.outcometable th,.outcometable td{padding-left:8px;padding-right:8px}.mtable.ptable.outcometable td.name{width:22%;min-width:150px}.outcometable select.field{max-width:170px}}
+
+/* Packages (R11.12) */
+.packages h3{margin:22px 0 8px}
+.packages .panel h3,.readycard h3{margin:0 0 6px}
+.readycard{margin:14px 0;border-color:var(--accent)}
+.stages{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}
+.stages li.pill{cursor:default;margin:0}
+.stages li.pill.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.stages li.pill[aria-current]{background:var(--accent);color:#fff}
+.packages .row{flex-wrap:wrap}
+.row.addon > div{flex:1}
+.heldnote{display:block}

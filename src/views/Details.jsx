@@ -29,7 +29,7 @@ import { filterOf } from '../components/FilterView.jsx';
 import { useRecent } from '../components/listTools.jsx';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
-import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail } from '../components/lazy.jsx';
+import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail, HeldNote } from '../components/lazy.jsx';
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
 import { isOneToOne, isOwnTime, agendaOf } from '../lib/agenda.js';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
@@ -586,6 +586,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         {ritual.minutes ? <Tag type="plain">{ritual.minutes} min</Tag> : null}
         {last ? <span className="statechip tone-good">Last run {fmtDay(last.held_at)}</span> : <Tag type="warn">Never run</Tag>}
         {ritual.archived && <Tag type="warn">Archived</Tag>}
+        {ritual.held_by_package && <HeldNote ctx={ctx} ritual={ritual} />}
       </>}
       actions={<>
         {ctx.canLead && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
@@ -594,7 +595,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         {mayEdit && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
         <MoreMenu items={[
           { label: 'Copy link', onClick: () => copyLink(recordLink('ritual', ritual.id)) },
-          mayEdit && !ritual.applies_to_all && { label: ritual.archived ? 'Restore' : 'Archive', onClick: async () => {
+          mayEdit && !ritual.applies_to_all && !ritual.held_by_package && { label: ritual.archived ? 'Restore' : 'Archive', onClick: async () => {
             try { await updateRitual(ritual.id, { archived: !ritual.archived }); toast(ritual.archived ? 'Ritual restored.' : "Ritual archived. Playbook's Archived box shows it again."); reload(); ctx.reload(); }
             catch (e) { toast(e.message); }
           } },

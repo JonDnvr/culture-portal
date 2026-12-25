@@ -384,7 +384,7 @@ begin
    where org_id = o and not archived and seeded_from = any (now_on) and not (seeded_from = any (new_on));
   select coalesce(array_agg(id), '{}') into held from system_categories where org_id = o and held_by_package;
   return json_build_object(
-    'systems', (select coalesce(json_agg(json_build_object('name', s.name, 'about', s.description,
+    'systems', (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name, 'about', s.description,
         'minutes', (select sum(coalesce(x.minutes, t.minutes))::int from ritual_systems x join rituals t on t.id = x.ritual_id
                      where x.system_category_id = s.id and x.part = 'meeting')) order by s.position, s.name), '[]')
       from system_categories s where s.id = any (adds)),
