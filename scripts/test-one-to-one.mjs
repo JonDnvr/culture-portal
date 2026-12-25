@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { ONE_TO_ONE_SYSTEMS, ONE_TO_ONE_RITUALS, isOneToOne, captureOn, oneToOneWithoutRhythm } from '../supabase/functions/_shared/oneToOne.js';
+import { ONE_TO_ONE_SYSTEMS, ONE_TO_ONE_RITUALS, isOneToOne, captureOn, oneToOneWithoutRhythm, keptBetween, allMayRead } from '../supabase/functions/_shared/oneToOne.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-22-r11.11.1-one-to-one-rituals.sql';
@@ -41,8 +41,8 @@ async function makeOrg(db, name) {
   const rit = (n) => val('select id from rituals where org_id = $1 and name = $2', [org, n]);
   return { org, user, sys, rit };
 }
-const agenda = async (db, system) => (await db.query(
-  `select r.name from ritual_systems rs join rituals r on r.id = rs.ritual_id where rs.system_category_id = $1 and rs.part = 'meeting' order by rs.position`, [system])).rows.map((x) => x.name);
+const agenda = async (db, system, part = 'meeting') => (await db.query(
+  `select r.name from ritual_systems rs join rituals r on r.id = rs.ritual_id where rs.system_category_id = $1 and rs.part = $2 order by rs.position`, [system, part])).rows.map((x) => x.name);
 const SNAPSHOT = ['ritual_library', 'rituals', 'ritual_systems', 'system_categories', 'record_events', 'iterations', 'rhythms', 'data_marks'];
 const snapshot = async (db) => Object.fromEntries(await Promise.all(SNAPSHOT.map(async (t) =>
   [t, (await db.query(`select to_jsonb(x)::text j from ${t} x order by 1`)).rows.map((r) => r.j)])));
@@ -56,6 +56,8 @@ test('a new organization has both', { skip }, async () => {
   const light = await one('select name, description from system_categories where id = $1', [await sys('light_check_in')]);
   assert.deepEqual(light, { name: LIGHT, description: 'Weekly, 15 minutes. A manager and one team member.' });
   assert.deepEqual(await agenda(db, await sys('light_check_in')), [LIGHT]);
+  assert.deepEqual(await agenda(db, await sys('light_check_in'), 'before'), ['Session invite']);
+  assert.deepEqual(await agenda(db, await sys('light_check_in'), 'after'), []);
   const check = await one('select filter, minutes, settings, practice_shows, practice, seeded_from from rituals where id = $1', [await rit(LIGHT)]);
   assert.deepEqual([check.filter, check.minutes, check.practice_shows, check.seeded_from], ['discussion', 15, 'open', 'light_check_in']);
   assert.deepEqual(check.settings.prompts, ['How are you, really?', 'How do you feel about last week?', 'What are you doing this week?', 'How can I help?']);
@@ -102,6 +104,7 @@ test('organizations already here get both once, keeping what they changed', { sk
   assert.deepEqual(after.rhythms, running.rhythms);
   assert.deepEqual(await agenda(db, await plain.sys('pact')), PACT);
   assert.deepEqual(await agenda(db, await plain.sys('light_check_in')), [LIGHT]);
+  assert.deepEqual(await agenda(db, await plain.sys('light_check_in'), 'before'), ['Session invite']);
   assert.equal(await val('select description from system_categories where id = $1', [await plain.sys('pact')]), NEW);
   assert.deepEqual(await agenda(db, pact), ['Topics', 'People first', 'Coaching', 'Transparent feedback', 'Promises', 'Decision rights']);
   assert.equal(await val('select description from system_categories where id = $1', [pact]), 'Ours.');
@@ -153,7 +156,8 @@ test('Miles and the weekly email never see the check-in, as a system or run alon
   const raise = (source, f) => insert(db, 'items', { org_id: w.org, kind: 'issue', created_by: w.user, behavior_ids: [behavior], source_iteration_id: source, title: 'LEAK', ...f });
   const three = async (sources, f) => { for (const [n, source] of sources.entries()) await raise(source, { created_at: new Date(Date.now() - (3 + n) * 864e5).toISOString(), ...f }); };
   // Even shared with the organization, an issue from one is no evidence.
-  await three([inSystem, alone, inSystem], { level: 'org' });
+  await three([inSystem, alone, inSystem], {});
+  await db.query(`update items set level = 'org' where org_id = $1`, [w.org]);   // even shared on purpose
   const signals = () => val('select miles_signals($1)', [w.org]);
   assert.deepEqual(await signals(), []);
   await three([other, other, other], { level: 'org', title: 'Fine' });
@@ -197,4 +201,145 @@ test('Capture needs both people’s yes, and a rhythm to hold them', async () =>
   assert.equal(await oneToOneWithoutRhythm(db, { ritual_id: 'first' }), false);
   assert.equal(await oneToOneWithoutRhythm(db, { system_category_id: 'team', ritual_id: 'check' }), false);
   assert.equal(await oneToOneWithoutRhythm(db, { rhythm_id: 'r', ritual_id: 'check' }), false);
+});
+
+/* ------------------------------------------------ what a one-to-one makes */
+
+const uid = (db, id) => db.query(`select set_config('test.uid', $1, false)`, [id ?? '']);
+/** Run as a signed-in person, under row level security. */
+async function as(db, user, fn) {
+  await uid(db, user);
+  await db.exec('set role authenticated');
+  try { return await fn(); } finally { await db.exec('reset role'); await uid(db, ''); }
+}
+
+/** An organization with two in a one-to-one, a third member and a leader outside it. */
+async function pairWorld(db) {
+  const { val, one, all } = helpers(db);
+  const w = await makeOrg(db, 'Pairs');
+  await db.query(`update organizations set execute_enabled = true, rhythms_enabled = true, plan = 'unlimited', trial_ends_at = current_date + 90 where id = $1`, [w.org]);
+  const who = {};
+  for (const [name, role] of [['boss', 'member'], ['report', 'member'], ['third', 'member'], ['leader', 'leader']]) {
+    who[name] = await val('insert into auth.users (email) values ($1) returning id', [`${name}@${w.org}.test`]);
+    await db.query('insert into memberships (org_id, user_id, role, display_name, email) values ($1, $2, $3, $4, $5)', [w.org, who[name], role, name, `${name}@${w.org}.test`]);
+  }
+  const team = (await insert(db, 'teams', { org_id: w.org, name: 'Ops' })).id;
+  for (const u of Object.values(who)) await insert(db, 'team_members', { org_id: w.org, team_id: team, user_id: u });
+  const rhythm = async (system, f = {}) => {
+    const id = (await insert(db, 'rhythms', { org_id: w.org, system_category_id: system, name: 'R', visibility: 'attendees_only', audience: 'people', ...f })).id;
+    if (!f.team_id) for (const [position, u] of [who.boss, who.report].entries()) await insert(db, 'rhythm_people', { rhythm_id: id, user_id: u, position });
+    return id;
+  };
+  const session = async (f) => (await insert(db, 'iterations', { org_id: w.org, recorded_by: who.boss, held_at: new Date().toISOString(), ...f })).id;
+  /** A new item as each screen or function sends it, added by the boss. */
+  const add = async (f, { by = who.boss, link = false } = {}) => {
+    const { source_iteration_id: source, ...row } = { kind: 'commitment', level: 'org', title: 'Do it', owner_id: by, created_by: by, ...f };
+    const id = await as(db, by, async () => {
+      const keys = Object.keys(row).concat('org_id', link ? [] : 'source_iteration_id');
+      const made = (await db.query(`insert into items (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning id`,
+        [...Object.values(row), w.org, ...(link ? [] : [source])])).rows[0].id;
+      // Saved first, tied to the run afterwards (the block's buttons, Miles).
+      if (link) await db.query('update items set source_iteration_id = $1 where id = $2', [source, made]);
+      return made;
+    });
+    return one('select * from items where id = $1', [id]);
+  };
+  const reads = async (id) => {
+    const seen = [];
+    for (const [name, u] of Object.entries(who)) if (await as(db, u, () => val('select count(*)::int from items where id = $1', [id]))) seen.push(name);
+    return seen;
+  };
+  return { ...w, who, team, rhythm, session, add, reads, val, one, all };
+}
+
+test('what a PACT, Same Page or check-in session makes is read by the two alone, however it is saved', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  const { who, val } = w;
+  const cases = {};
+  for (const key of ['pact', 'same_page', 'light_check_in']) {
+    const system = await w.sys(key);
+    cases[key] = await w.session({ system_category_id: system, rhythm_id: await w.rhythm(system) });
+    cases[`${key} without a rhythm`] = await w.session({ system_category_id: system, live_invites: `{${who.report}}` });
+  }
+  cases['check-in run alone'] = await w.session({ ritual_id: await w.rit(LIGHT), live_invites: `{${who.report}}` });
+  cases['a ritual block of one'] = await w.session({ ritual_id: await w.rit(LIGHT), parent_id: cases.light_check_in });
+  for (const [name, source] of Object.entries(cases)) {
+    for (const link of [false, true]) {
+      const x = await w.add({ source_iteration_id: source, level: 'team', team_id: w.team }, { link });
+      assert.deepEqual([x.level, x.team_id, x.requested_by, x.owner_id], ['person', null, who.report, who.boss], `${name}, linked ${link}`);
+      assert.deepEqual(await w.reads(x.id), ['boss', 'report'], name);
+    }
+    const unowned = await w.add({ source_iteration_id: source, owner_id: null, kind: 'issue' });
+    assert.deepEqual([unowned.owner_id, unowned.requested_by], [who.boss, who.report], name);
+    // Theirs, to the other: the one who added it and the owner still both read it.
+    const theirs = await w.add({ source_iteration_id: source, owner_id: who.report, level: 'person' });
+    assert.deepEqual(await w.reads(theirs.id), ['boss', 'report'], name);
+    const mine = await w.add({ source_iteration_id: source, level: 'private' });
+    assert.equal(mine.level, 'private', 'never widened');
+  }
+  // Nobody else hears of it: no notice, no follow, nothing in the weekly email.
+  assert.equal(await val('select count(*)::int from notifications where user_id = any ($1)', [`{${who.third},${who.leader}}`]), 0);
+  assert.equal(await val("select count(*)::int from record_follows where kind = 'item' and user_id = any ($1)", [`{${who.third},${who.leader}}`]), 0);
+  const from = new Date(Date.now() - 864e5).toISOString(), to = new Date(Date.now() + 864e5).toISOString();
+  for (const sql of ['select weekly_org_facts($1, $2, $3)', 'select weekly_team_facts($1, $2, $3)']) {
+    const facts = await val(sql, [sql.includes('team_facts') ? w.team : w.org, from, to]);
+    assert.doesNotMatch(JSON.stringify(facts), /Do it/);
+  }
+  assert.doesNotMatch(JSON.stringify(await val('select miles_signals($1)', [w.org])), /Do it/);
+  // The owner may share it afterwards, and it stays shared.
+  const x = await w.add({ source_iteration_id: cases.pact });
+  await as(db, who.boss, () => db.query(`update items set level = 'org', source_iteration_id = source_iteration_id, title = 'Shared' where id = $1`, [x.id]));
+  assert.equal(await val('select level from items where id = $1', [x.id]), 'org');
+});
+
+test('a session that is not a two-person one-to-one', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  const system = await w.sys('leadership_team');
+  const leadership = await w.session({ system_category_id: system, rhythm_id: await w.rhythm(system, { audience: 'team', team_id: w.team }) });
+  for (const [f, level] of [[{ level: 'org' }, 'org'], [{ level: 'team', team_id: w.team }, 'team'], [{ level: 'person', requested_by: w.who.third }, 'person']]) {
+    for (const link of [false, true]) {
+      const x = await w.add({ source_iteration_id: leadership, ...f }, { link });
+      assert.deepEqual([x.level, x.team_id, x.requested_by], [level, f.team_id ?? null, f.requested_by ?? null]);
+    }
+  }
+  const ritual = await w.session({ ritual_id: await w.rit('People first') });
+  assert.equal((await w.add({ source_iteration_id: ritual })).level, 'org', 'a PACT ritual run alone is as before');
+  // One-to-one, but who the other is can't be told: still not wider than what it names.
+  const alone = await w.session({ ritual_id: await w.rit(LIGHT) });
+  const x = await w.add({ source_iteration_id: alone });
+  assert.deepEqual([x.level, x.requested_by], ['person', null]);
+  const three = await w.session({ ritual_id: await w.rit(LIGHT), live_invites: `{${w.who.report},${w.who.third}}` });
+  assert.equal((await w.add({ source_iteration_id: three })).requested_by, null);
+});
+
+test('a reply by email: the session’s or the rhythm’s one-to-one keeps a new item between the two', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await pairWorld(db);
+  const { who, val } = w;
+  const system = await w.sys('light_check_in');
+  const source = await w.session({ system_category_id: system, rhythm_id: await w.rhythm(system) });
+  const create = (fields) => val(`select email_item_create($1, $2, $3, 'c1')`, [who.report, w.org, JSON.stringify(fields)]);
+  const wide = { kind: 'commitment', title: 'By email', due_on: '2027-01-08', level: 'team', team_id: w.team };
+  const tied = await create({ ...wide, source_iteration_id: source });
+  assert.deepEqual(await w.reads(tied), ['boss', 'report']);
+  // No session yet: the function says who.
+  const early = await create(keptBetween({ ...wide, source_iteration_id: null }, who.report, [who.boss, who.report]));
+  assert.deepEqual(await w.reads(early), ['boss', 'report']);
+  await assert.rejects(create({ ...wide, level: 'person', requested_by: '00000000-0000-0000-0000-000000000001' }), /Not a member/);
+  assert.equal(await val(`select has_function_privilege('authenticated', 'email_item_create(uuid, uuid, jsonb, text)', 'execute')`), false);
+});
+
+test('what a transcript or a rhythm’s page sends, and what a shared email may list', () => {
+  const x = keptBetween({ title: 't', owner_id: null, level: 'team', team_id: 'T' }, 'me', ['me', 'you']);
+  assert.deepEqual([x.owner_id, x.level, x.team_id, x.requested_by], ['me', 'person', null, 'you']);
+  assert.equal(keptBetween({ owner_id: 'you' }, 'me', ['me', 'you']).requested_by, 'you');
+  assert.equal(keptBetween({ owner_id: 'a' }, 'boss', ['a', 'b']).requested_by, 'b');
+  for (const ids of [[], ['me'], ['me', 'a', 'b']]) assert.deepEqual([keptBetween({}, 'me', ids).level, keptBetween({}, 'me', ids).requested_by], ['person', null]);
+  const item = { level: 'person', owner_id: 'a', requested_by: 'b', created_by: 'a' };
+  assert.equal(allMayRead(item, ['a', 'b']), true);
+  assert.equal(allMayRead(item, ['a', 'b', 'c']), false);
+  assert.equal(allMayRead({ ...item, level: 'private', requested_by: null }, ['a', 'b']), false);
+  assert.equal(allMayRead({ ...item, level: 'team' }, ['c']), true);
 });
