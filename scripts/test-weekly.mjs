@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { addDays, isSendDate, draftDate, nextSend, due, checkLine, parseLines, prompt, draftOrg, draftTeam, recheck, compose, arrange, renderHtml, renderText, prefsOf } from '../supabase/functions/_shared/weekly.js';
+import { addDays, isSendDate, draftDate, nextSend, due, checkLine, parseLines, prompt, draftOrg, draftTeam, recheck, compose, arrange, renderHtml, renderText, prefsOf, measureText, template } from '../supabase/functions/_shared/weekly.js';
 import { draft, tell, send, run, preview } from '../supabase/functions/rhythm-emails/weekly.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -833,6 +833,25 @@ test('Preview mine and the test use Miles, pay once, say when it is plain, and k
   await db.query(`update weekly_previews set made_at = now() - interval '2 hours'`);
   await preview(d, w.o, me, now, false);
   assert.ok(d.calls.length > calls, 'after an hour it asks again');
+});
+
+test('a measure reads as the portal means it, in the template, the check and the prompt', () => {
+  const m = (unit, value, previous) => ({ id: 'measure:1', kind: 'measure', title: 'Calls', unit, numbers: { value, previous }, teams: [] });
+  for (const [unit, value, previous, now, before] of [
+    ['#', 4, 3, '4', '3'], [null, 4, 3, '4', '3'], ['%', 85, 80, '85%', '80%'], ['$', 1200, 950, '$1,200', '$950'],
+    ['$M', 4.5, 4, '$4.5M', '$4M'], ['$', -50, -20, '-$50', '-$20'], ['days', 12, 14, '12 days', '14 days']
+  ]) {
+    const f = m(unit, value, previous);
+    assert.equal(measureText(value, unit), now);
+    assert.equal(template(f, org).text, `Calls: ${now}, ${value > previous ? 'up' : 'down'} from ${before}.`);
+    assert.ok(checkLine({ text: `Calls are at ${now}, from ${before}.`, facts: ['measure:1'] }, [f]), `${unit}: ${now}`);
+    const sent = prompt('org', org, [f]).user;
+    assert.ok(sent.includes(JSON.stringify({ value: now, previous: before })), sent);
+  }
+  assert.ok(checkLine({ text: 'Calls reached 85%.', facts: ['measure:1'] }, [m('%', 85, null)]));
+  assert.ok(checkLine({ text: 'Calls reached $1,200.', facts: ['measure:1'] }, [m('$', 1200, null)]));
+  assert.ok(checkLine({ text: 'Calls are at 3.14 days.', facts: ['measure:1'] }, [m('days', 3.14159, null)]), 'as rounded');
+  assert.ok(!checkLine({ text: 'Calls reached 86%.', facts: ['measure:1'] }, [m('%', 85, null)]));
 });
 
 test('addDays crosses months', () => assert.equal(addDays('2027-01-31', 1), '2027-02-01'));
