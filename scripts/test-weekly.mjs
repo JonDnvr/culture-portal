@@ -229,7 +229,7 @@ test('the migration is safe to run twice; no new function is open to anon; setti
       ('set_team_dri', 'set_my_weekly', 'can_edit_edition', 'clear_dri_on_leave', 'clear_dri_on_inactive', 'schedule_weekly_email', 'organizations_weekly_job', 'organizations_weekly_stamp', 'inbox'))
       and has_function_privilege('anon', oid, 'execute')`);
   assert.deepEqual(open, []);
-  for (const f of ['weekly_org_facts(uuid, timestamptz, timestamptz)', 'weekly_team_facts(uuid, timestamptz, timestamptz)', 'weekly_praise(uuid, uuid, timestamptz, timestamptz)', 'weekly_items(uuid, uuid, timestamptz, timestamptz, boolean)']) {
+  for (const f of ['weekly_org_facts(uuid, timestamptz, timestamptz, uuid)', 'weekly_team_facts(uuid, timestamptz, timestamptz)', 'weekly_praise(uuid, uuid, timestamptz, timestamptz)', 'weekly_items(uuid, uuid, timestamptz, timestamptz, boolean)']) {
     assert.equal(await val(`select has_function_privilege('authenticated', $1, 'execute')`, [f]), false, f);
   }
 });
@@ -572,8 +572,16 @@ test('the job drafts on the day before and sends on the day; Miles unavailable s
   await run(d, w.o, `${draftDate(date)}T07:30`);
   assert.equal(await val('select count(*)::int from weekly_issues'), 0);
   assert.equal(await val('select count(*)::int from weekly_editions'), 3);
+  // The behavior of the week moves on, and new records arrive, between the preview and the send.
+  const next = (await insert(db, 'behaviors', { org_id: w.o, number: 2, title: 'Speak up', description: 'Say it.', is_draft: false })).id;
+  await db.query('update organizations set weekly_behavior_id = $1 where id = $2', [next, w.o]);
+  for (let i = 0; i < 14; i += 1) await insert(db, 'recognitions', { org_id: w.o, author_id: w.who.sam, author_name: 'Sam Ortiz', recipient: 'Pat Quill', behavior_id: w.behavior, body: `Later ${i}` });
   await run(d, w.o, `${date}T07:30`);
   const all = await issues(db);
+  const sent = JSON.stringify(all[0].content);
+  assert.match(sent, /Behavior of the week: Own it/, 'as previewed');
+  assert.match(sent, /Great with the client/, 'not crowded out');
+  assert.doesNotMatch(sent, /Later \d/);
   assert.equal(all.length, 7);
   assert.ok(!all[0].content.sections.some((s) => s.key === 'themes'), 'Execute off');
   await run(d, w.o, `${date}T08:30`);

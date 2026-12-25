@@ -432,7 +432,8 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 revoke execute on function weekly_items(uuid, uuid, timestamptz, timestamptz, boolean) from public, anon, authenticated;
 
-create or replace function weekly_org_facts(p_org uuid, p_from timestamptz, p_to timestamptz)
+-- p_behavior: the behavior a drafted line was about, so a rotation since doesn't drop it.
+create or replace function weekly_org_facts(p_org uuid, p_from timestamptz, p_to timestamptz, p_behavior uuid default null)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare o organizations; x boolean; out jsonb; more jsonb; b behaviors; idea record;
 begin
@@ -461,7 +462,7 @@ begin
                'numbers', jsonb_build_object('value', v.value, 'previous', (select p.value from measure_values p where p.measure_id = m.id and p.week_ending < v.week_ending order by p.week_ending desc limit 1)),
                'teams', '[]'::jsonb)
         from measures m join lateral (select value, week_ending, entered_at from measure_values where measure_id = m.id order by week_ending desc limit 1) v on true
-       where m.org_id = p_org and m.active and v.entered_at > p_from and v.entered_at <= p_to
+       where m.org_id = p_org and m.active and v.entered_at > p_from
       union all
       select jsonb_build_object('id', 'theme:' || t.id, 'kind', 'theme', 'link', 'theme:' || t.id, 'title', weekly_text(t.title, 120),
                'numbers', jsonb_build_object('done', count(*)), 'teams', '[]'::jsonb)
@@ -472,8 +473,8 @@ begin
   end if;
 
   -- The behavior of the week, with its newest idea and a question to talk over.
-  select * into b from behaviors where id = o.weekly_behavior_id and org_id = p_org and not archived and not is_draft and not is_example;
-  if b.id is null then
+  select * into b from behaviors where id = coalesce(p_behavior, o.weekly_behavior_id) and org_id = p_org and not archived and not is_draft and not is_example;
+  if b.id is null and p_behavior is null then
     select * into b from behaviors where org_id = p_org and not archived and not is_draft and not is_example order by number limit 1;
   end if;
   if b.id is not null then
@@ -487,8 +488,8 @@ begin
   end if;
   return out;
 end $$;
-revoke execute on function weekly_org_facts(uuid, timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function weekly_org_facts(uuid, timestamptz, timestamptz) to service_role;
+revoke execute on function weekly_org_facts(uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function weekly_org_facts(uuid, timestamptz, timestamptz, uuid) to service_role;
 
 -- Only what every current member of the team can open: its team and
 -- organization items, never private ones, and published praise for its people.

@@ -34,7 +34,8 @@ const teamsOf = async (d: Deps, orgId: string) =>
   must(await d.admin.from('teams').select('id, name, private, dri_id').eq('org_id', orgId).eq('archived', false).eq('is_example', false).order('name')) as Row[];
 const membersOfTeams = async (d: Deps, orgId: string) =>
   must(await d.admin.from('team_members').select('team_id, user_id').eq('org_id', orgId).is('left_on', null)) as Row[];
-const orgFacts = async (d: Deps, orgId: string, from: string, to: string) => must(await d.admin.rpc('weekly_org_facts', { p_org: orgId, p_from: from, p_to: to })) as Row[];
+const orgFacts = async (d: Deps, orgId: string, from: string, to: string, behavior: string | null = null) =>
+  must(await d.admin.rpc('weekly_org_facts', { p_org: orgId, p_from: from, p_to: to, p_behavior: behavior })) as Row[];
 const teamFacts = async (d: Deps, teamId: string, from: string, to: string) => must(await d.admin.rpc('weekly_team_facts', { p_team: teamId, p_from: from, p_to: to })) as Row[];
 const editionsFor = async (d: Deps, orgId: string, date: string) => must(await d.admin.from('weekly_editions').select('*').eq('org_id', orgId).eq('on_date', date)) as Row[];
 
@@ -133,11 +134,13 @@ export async function tell(d: Deps, org: Row, date: string) {
 /** The stored editions as they may go right now: rechecked against the record. */
 async function ready(d: Deps, org: Row, eds: Row[]) {
   const main = eds.find((e) => !e.team_id);
-  const now = new Date().toISOString();
+  // The same span as the draft: what arrived since waits for the next issue, and can't crowd out what was previewed.
+  const to = (e: Row) => e.drafted_at ?? new Date().toISOString();
+  const behavior = main.lines.flatMap((l: Row) => l.facts).find((f: string) => f.startsWith('behavior:'))?.slice(9) ?? null;
   const teams = await teamsOf(d, org.id);
   const own = eds.filter((e) => e.team_id && teams.some((t) => t.id === e.team_id));
   const keepOut = own.flatMap((e) => e.keep_out ?? []);
-  const lines = recheck(main.lines, await orgFacts(d, org.id, main.period_from, now), org, keepOut);
+  const lines = recheck(main.lines, await orgFacts(d, org.id, main.period_from, to(main), behavior), org, keepOut);
   const offers = (main.offers_used ?? []).map((id: string) => {
     const t = teams.find((x) => x.id === id);
     const e = own.find((x) => x.team_id === id);
@@ -146,7 +149,7 @@ async function ready(d: Deps, org: Row, eds: Row[]) {
   const byTeam = [];
   for (const e of own.filter((x) => !x.held)) {
     const t = teams.find((x) => x.id === e.team_id)!;
-    byTeam.push({ id: t.id, name: t.name, lines: recheck(e.lines, await teamFacts(d, t.id, e.period_from, now), org), lead: e.lead, note: e.note });
+    byTeam.push({ id: t.id, name: t.name, lines: recheck(e.lines, await teamFacts(d, t.id, e.period_from, to(e)), org), lead: e.lead, note: e.note });
   }
   return { edition: { lines, lead: main.lead, note: main.note, offers }, teams: byTeam };
 }
