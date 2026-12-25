@@ -47,7 +47,7 @@ export async function listItems(orgId) {
 
 const ITEM_FIELDS = ['kind', 'level', 'team_id', 'title', 'body', 'owner_id', 'requested_by', 'theme_id', 'initiative_id',
   'parent_id', 'issue_type', 'period_kind', 'quarter_start', 'measure_id', 'target', 'done_means', 'state', 'track',
-  'outcome_reason', 'due_on', 'priority', 'version_id', 'archived', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft', 'check_on', 'value_ids'];
+  'outcome_reason', 'due_on', 'priority', 'version_id', 'archived', 'behavior_ids', 'source_iteration_id', 'source', 'is_draft', 'check_on', 'value_ids', 'decision_right'];
 
 export async function saveItem(orgId, item) {
   const fields = {};
@@ -71,6 +71,13 @@ export async function issueWork(id, what, data = {}) {
   const { data: row, error } = await supabase.rpc('issue_work', { p_item: id, p_do: what, p_data: data });
   if (error) throw new Error(error.message);
   return row;
+}
+
+/** Who decides, alone: the other person in a one-to-one may set it too (R11.11.1). */
+export async function setDecisionRight(id, right) {
+  const { data, error } = await supabase.rpc('set_decision_right', { p_item: id, p_right: right || null });
+  if (error) throw new Error(/row-level/.test(error.message) ? "You can't change that item." : error.message);
+  return data;
 }
 
 export async function deleteItem(id) {

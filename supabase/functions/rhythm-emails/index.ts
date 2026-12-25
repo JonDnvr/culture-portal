@@ -29,6 +29,7 @@ import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 import { isOneToOne, allMayRead } from '../_shared/oneToOne.js';
+import { unscored } from '../_shared/decisionRights.js';
 import * as weekly from './weekly.ts';
 import * as recommend from './recommend.ts';
 
@@ -813,13 +814,13 @@ async function teamRecord(org: Row, team: Row, month: string) {
       itIds.length ? admin.from('session_people').select('iteration_id, status').in('iteration_id', itIds) : { data: [] },
       itIds.length ? admin.from('session_ratings').select('rating').in('iteration_id', itIds) : { data: [] },
       itIds.length ? admin.from('items').select('kind, state, priority').in('source_iteration_id', itIds) : { data: [] },
-      admin.from('items').select('kind, state, outcome, due_on, closed_at, team_id, owner_id').eq('org_id', org.id).eq('kind', 'commitment').eq('is_draft', false)
+      admin.from('items').select('kind, state, outcome, due_on, closed_at, team_id, owner_id, decision_right').eq('org_id', org.id).eq('kind', 'commitment').eq('is_draft', false)
         .or(`team_id.eq.${team.id}${ids.length ? `,owner_id.in.(${ids.join(',')})` : ''}`)
     ]);
     const marked = (people.data ?? []).filter((p: Row) => p.status !== 'invited');
     const present = marked.filter((p: Row) => IN_ROOM.has(p.status)).length;
     const rs = (ratings.data ?? []).map((r: Row) => r.rating);
-    const due = (owed.data ?? []).filter((i: Row) => {
+    const due = (owed.data ?? []).filter((i: Row) => !unscored(i)).filter((i: Row) => {
       const d = i.closed_at ? String(i.closed_at).slice(0, 10) : i.due_on;
       return d && d >= from && d < to && (['done', 'cancelled'].includes(i.state) || (i.due_on && i.due_on < nowMountain().slice(0, 10)));
     });

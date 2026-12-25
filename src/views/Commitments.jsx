@@ -100,7 +100,7 @@ export default function MyCommitments({ ctx }) {
 
   const cancel = async (i) => {
     if (!(await askCancel(i))) return;
-    act(i, { state: 'cancelled' }, i.due_on && i.due_on < today() ? 'Cancelled after its date, so it counts as missed.' : 'Cancelled in time. Your streak is safe.');
+    act(i, { state: 'cancelled' }, !i.due_on ? 'Cancelled.' : i.due_on < today() ? 'Cancelled after its date, so it counts as missed.' : 'Cancelled in time. Your streak is safe.');
   };
   const actions = (i) => (
     <>
@@ -228,7 +228,7 @@ function MoveDate({ item, onClose, onMove }) {
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={() => onMove(d)} disabled={!d || d === item.due_on}>Move</button>
       </>}>
-      <p className="meta">{item.title} · now due {fmtDay(item.due_on)}</p>
+      <p className="meta">{item.title} · {item.due_on ? `now due ${fmtDay(item.due_on)}` : 'no date yet'}</p>
       <label className="fl" htmlFor="mv-d">New date</label>
       <input id="mv-d" type="date" className="field" value={d} min={today()} onChange={(e) => setD(e.target.value)} autoFocus />
       {item.due_on && item.due_on < today() && <p className="err">Its date has passed, so moving it now still counts as missed.</p>}

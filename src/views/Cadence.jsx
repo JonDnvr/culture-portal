@@ -1567,6 +1567,14 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       </>
     );
   }
+  if (filter === 'commitments' && st.show === 'outcomes') {
+    return (
+      <>
+        <p className="meta">Lists the open outcomes of the people here, with who decides each, and adds new ones.</p>
+        {prompts}
+      </>
+    );
+  }
   if (filter === 'commitments') {
     return (
       <>

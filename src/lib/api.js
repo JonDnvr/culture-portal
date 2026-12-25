@@ -336,7 +336,7 @@ export const decisionMeasure = (...a) => impl.decisionMeasure(...a);
 
 /* Execute (R8) and the edits Miles proposes (server only) */
 export {
-  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, issueWork, deleteItem, listItemEventsBetween, listMilesEvents,
+  listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, setDecisionRight, issueWork, deleteItem, listItemEventsBetween, listMilesEvents,
   getFollowThrough, updateBehaviorField, savePractice, undoPractice, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived, combineRocks
 } from './execute.js';

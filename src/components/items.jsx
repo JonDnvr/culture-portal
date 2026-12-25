@@ -4,7 +4,7 @@ import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, 
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
-import { saveItem, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
+import { saveItem, setDecisionRight, addComment, deleteItem, undoEmailChange, listMilesEvents } from '../lib/api.js';
 import { useSharedRecord, RecordParts, Ties, RecordSide, TiedBox } from './RecordShell.jsx';
 import Section from './Section.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
@@ -14,7 +14,7 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName, DECISION_RIGHTS, rightName, canSetRight } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -66,7 +66,7 @@ export function StateChip({ item }) {
 /** Cancelling a commitment asks first, and says what it does to your record. */
 export const askCancel = (item) => confirmAction({
   title: `Cancel "${item.title}"?`,
-  body: item.due_on && item.due_on < today() ? "Its date has passed, so cancelling it now counts as missed." : "It comes off what you owe. Its date hasn't passed, so your streak is safe.",
+  body: !item.due_on ? 'It comes off what you owe.' : item.due_on < today() ? "Its date has passed, so cancelling it now counts as missed." : "It comes off what you owe. Its date hasn't passed, so your streak is safe.",
   action: 'Yes, cancel it', keep: 'Keep it'
 });
 
@@ -77,6 +77,7 @@ export function ItemRow({ ctx, item, labels, onOpen, children, showKind = true, 
   if (item.due_on) bits.push(`due ${fmtDay(item.due_on)}`);
   if (item.kind === 'rock' && item.quarter_start) bits.push(quarterLabel(item.quarter_start));
   if (item.kind === 'issue' && item.issue_type && item.issue_type !== 'blocker') bits.push(item.issue_type === 'idea' ? 'Idea' : 'Insight');
+  if (item.decision_right) bits.push(rightName(item.decision_right));
   if (item.is_draft) bits.push('draft');
   if (item.level === 'private') bits.push('only you see it');
   // With its own pill (Commitments): the pill beside the title, then the icons and buttons on a line of their own.
@@ -170,12 +171,13 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
     if (!hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
-    if (f.kind === 'commitment' && !f.due_on) { setErr('A commitment needs a date.'); return; }
+    if (f.kind === 'commitment' && !f.due_on && !f.decision_right) { setErr('A commitment needs a date.'); return; }
     if (f.level === 'private' && f.owner_id !== ctx.userId) { setErr('Only me works for something you own. Pick who can see it.'); return; }
     if (f.kind === 'rock' && !f.initiative_id && !f.theme_id && themes.length) { setErr(`Pick the ${labels.initiative.one.toLowerCase()} or ${labels.theme.one.toLowerCase()} this moves.`); return; }
     setBusy(true);
     try {
       const row = { ...f, team_id: f.level === 'team' ? (f.team_id || ctx.myTeamId) : f.team_id };
+      if (f.kind !== 'commitment') delete row.decision_right;
       if (f.level === 'team' && !row.team_id) throw new Error("You're not on a team yet, so this can't be a team item.");
       // An issue closing with nothing on it asks first.
       if (item && !(await askIssueClose(ctx, item, f.state))) { setBusy(false); return; }
@@ -302,6 +304,22 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         </>
       )}
       {f.kind === 'commitment' && <Toward ctx={ctx} labels={labels} f={f} setF={setF} parents={parents} />}
+      {f.kind === 'commitment' && (
+        <>
+          <label className="fl" htmlFor="it-right">Who decides, optional</label>
+          <select id="it-right" className="field" value={f.decision_right ?? ''} onChange={(e) => setF({ ...f, decision_right: e.target.value || null })}>
+            <option value="">None</option>
+            {DECISION_RIGHTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+          {f.decision_right && <p className="meta">{DECISION_RIGHTS.find(([v]) => v === f.decision_right)?.[2]}</p>}
+          {f.decision_right && (
+            <>
+              <label className="fl" htmlFor="it-good">What good looks like</label>
+              <input id="it-good" className="field" value={f.done_means ?? ''} onChange={set('done_means')} />
+            </>
+          )}
+        </>
+      )}
       {f.kind !== 'commitment' && parents.length > 0 && (
         <>
           <label className="fl" htmlFor="it-parent">{f.kind === 'decision' ? 'Solves' : 'Under'}, optional</label>
@@ -462,7 +480,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
       if (patch.state === 'done' && f.kind === 'commitment' && f.state !== 'done') { if (await askDone({ ...item, ...f })) { setF((x) => ({ ...x, state: 'done' })); onSaved?.(); reloadShared(); } return; }
       if (patch.state === 'cancelled' && f.kind === 'commitment' && !(await askCancel(f))) return;
       if (patch.state && !(await askIssueClose(ctx, item, patch.state))) return;
-      const saved = await saveItem(ctx.org.id, { id: item.id, ...patch });
+      const saved = 'decision_right' in patch ? await setDecisionRight(item.id, patch.decision_right) : await saveItem(ctx.org.id, { id: item.id, ...patch });
       setF((x) => ({ ...x, ...patch }));
       onSaved?.(saved);
       reloadShared();
@@ -511,6 +529,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     f.kind === 'decision' && f.state === 'open' && row('check', 'Check if it worked', f.check_on && !(f.checked_at && !checkDue({ ...item, ...f }) && f.check_on <= today()) ? fmtDay(f.check_on) : 'No date',
       canChange ? <input id="d-check" autoFocus type="date" className="field" defaultValue={f.check_on ?? ''} onChange={(e) => persist({ check_on: e.target.value || null })} /> : null),
     f.kind === 'decision' && f.check_result && row('checked', 'Last checked', <>{CHECK_RESULT[f.check_result]}{f.checked_at ? ` ${fmtDay(f.checked_at)}` : ''}{f.checked_by ? ` by ${personName(ctx, f.checked_by) || 'someone'}` : ''}</>, null),
+    f.kind === 'commitment' && row('right', 'Who decides', rightName(f.decision_right).replace('none', 'None'),
+      canSetRight(ctx, f) ? sel('d-right', f.decision_right, [<option key="" value="">None</option>, ...DECISION_RIGHTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)], (v) => persist({ decision_right: v || null })) : null),
     row('level', 'Who sees it', (LEVELS.find(([v]) => v === f.level)?.[1] ?? f.level) + (team ? `: ${team}` : ''),
       sel('d-level', f.level, LEVELS.filter(([v]) => v !== 'private' || f.level === 'private' || (f.kind === 'commitment' && f.owner_id === ctx.userId)).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ level: v }))),
     parent && row('parent', f.kind === 'decision' ? 'Solves' : 'Under', <span className="xlink" role="link" onClick={(e) => { e.stopPropagation(); openThat(parent.id); }}>{parent.title}</span>, null),
@@ -596,7 +616,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           <div className="recorddesc">
             {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
               : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
-            {f.done_means && <p className="donemeans"><b>Done means:</b> {f.done_means}</p>}
+            {f.done_means && <p className="donemeans"><b>{f.decision_right ? 'What good looks like' : 'Done means'}:</b> {f.done_means}</p>}
           </div>
         )}
         {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
@@ -712,6 +732,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     behaviors: 'changed the behaviors practiced',
     proposal: `proposed "${e.to_val ?? ''}"`,
     proposal_chosen: `chose "${e.to_val ?? ''}"${e.note ? `: ${e.note}` : ''}`,
+    decision_right: `changed who decides: ${rightName(e.from_val)} → ${rightName(e.to_val)}`,
     checked: `checked if it worked: ${{ keep: 'kept it', adjust: 'adjusted it', undo: 'undid it' }[e.to_val] ?? e.to_val}`,
     priority: `changed the priority from ${PRIORITY[e.from_val] ?? 'none'} to ${PRIORITY[e.to_val] ?? 'none'}`,
     code: `coded the week ending ${fmtDay(e.from_val)} ${e.to_val} (${CODES[e.to_val]?.label ?? e.to_val})`

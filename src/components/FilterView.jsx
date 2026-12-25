@@ -12,6 +12,7 @@ import { IssueBoard } from './IssueWork.jsx';
 import Highlights from './Highlights.jsx';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import Attendance from './Attendance.jsx';
+import Outcomes from './Outcomes.jsx';
 import OpenItem from './OpenItem.jsx';
 import { PostForm } from './lazy.jsx';
 
@@ -92,7 +93,7 @@ export default function RitualScreen({ ctx, ritual, onNotes, initial = null, peo
       {f.settings.items === 'same_people' && <SamePeople ctx={ctx} ritual={ritual} />}
       {f.key !== 'discussion' && (
         <div className="filterscreen">
-          <div className="partlabel">{f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
+          <div className="partlabel">{f.settings.show === 'outcomes' ? 'Outcomes' : f.name}{f.custom ? ` · ${filterName(f.key, labelsFor(ctx.org))}` : ''}</div>
           <FilterBody ctx={ctx} f={f} ritual={ritual} onNotes={onNotes} initial={initial} people={people} behaviorIds={behaviorIds} onBehaviors={onBehaviors} live={live} added={added} onRate={onRate} parentId={parentId} />
         </div>
       )}
@@ -137,6 +138,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onB
   if (key === 'attendance') return <Attendance ctx={ctx} live={live} parentId={parentId} />;
   if (['measures', 'rocks', 'strategy'].includes(key)) return <Owners people={people} st={st}>{(ok) => <Suspense fallback={<Loading />}><PeriodList ctx={ctx} k={key} st={st} ownerOk={ok} /></Suspense>}</Owners>;
   // What came out of these sessions belongs to the people in them already: no owners to pick.
+  if (key === 'commitments' && st.show === 'outcomes') return <Outcomes ctx={ctx} />;
   if (key === 'commitments' && st.from === 'sessions') return <SessionItems ctx={ctx} k={key} st={st} />;
   if (['issues', 'commitments', 'headlines', 'status_request', 'items_owned'].includes(key)) {
     return (

@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { RowSocial, clickOpen } from './ListSocial.jsx';
-import { ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
+import { ISSUE_TYPE, checkDue, CHECK_RESULT, DECISION_RIGHTS, rightName, unscored, canSetRight } from '../lib/itemCore.js';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
-import { saveItem } from '../lib/api.js';
+import { saveItem, setDecisionRight } from '../lib/api.js';
 import { ListBar, Check } from './listTools.jsx';
 import PickIt from './PickIt.jsx';
 import { Empty } from './ui.jsx';
@@ -125,6 +125,7 @@ function resultText(i) {
   if (i.kind !== 'commitment') return '';
   if (i.outcome) return { kept: 'Kept', kept_moved: 'Kept, moved', cancelled_in_time: 'Cancelled in time', late: 'Done late', missed: 'Missed' }[i.outcome] ?? i.outcome;
   if (i.due_on && i.due_on < today()) return 'Overdue';
+  if (unscored(i) || (i.decision_right && !i.due_on)) return '';
   if (i.due_on && i.first_due_on && i.due_on !== i.first_due_on) return 'Moved, on time';
   return 'On time';
 }
@@ -150,11 +151,11 @@ function tiedTo(ctx, i, labels) {
   return '';
 }
 
-function columnsFor(kind, ctx, labels, onOpen, onTied) {
+function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
   const items = ctx.items ?? [];
   const parentTitle = (i) => items.find((x) => x.id === i.parent_id)?.title ?? '';
   const title = { key: 'title', label: labels[kind].one, value: (i) => i.title, main: true,
-    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div><PickIt ctx={ctx} kind={kind} row={i} /></> };
+    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div>{!outcomes && <PickIt ctx={ctx} kind={kind} row={i} />}</> };
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
@@ -216,10 +217,25 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     ];
   }
   if (kind === 'commitment') {
+    const due = { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '',
+      show: (i) => <DueCell value={i.due_on} canSet={canSet(i) && !i.archived && !CLOSED_STATES.has(i.state)} label={`Due date of ${i.title}`} onChange={(v) => saveField(i, { due_on: v })} /> };
+    // Who decides: a tag in every list, changed in place in the outcomes block.
+    const right = { key: 'right', label: 'Who decides', value: (i) => (i.decision_right ? rightName(i.decision_right) : ''), filter: true,
+      show: (i) => (!i.decision_right ? <span className="gap">&mdash;</span>
+        : outcomes && canSetRight(ctx, i) && !i.archived
+          ? <select className="field inline" value={i.decision_right} aria-label={`Who decides on ${i.title}`}
+            onChange={async (e) => { try { await setDecisionRight(i.id, e.target.value); await ctx.refreshItems?.(); } catch (x) { window.alert(x.message); } }}>
+            {DECISION_RIGHTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          </select>
+          : <span className="statechip st-closed">{rightName(i.decision_right)}</span>) };
+    if (outcomes) {
+      return [{ ...title, label: 'Outcome', sort: (i) => i.created_at }, owner('Owner'),
+        { key: 'done_means', label: 'What good looks like', value: (i) => i.done_means ?? '' }, right, due];
+    }
     return [
       title, owner('Owner'),
-      { key: 'due_on', label: 'Due', value: (i) => i.due_on ?? '',
-        show: (i) => <DueCell value={i.due_on} canSet={canSet(i) && !i.archived && !CLOSED_STATES.has(i.state)} label={`Due date of ${i.title}`} onChange={(v) => saveField(i, { due_on: v })} /> },
+      ...(items.some((i) => i.decision_right) ? [right] : []),
+      due,
       priorityCol,
       status,
       { key: 'result', label: 'Result', value: resultText, filter: true, show: (i) => <span className={`statechip resultchip ${RESULT_TONE[resultText(i)] ?? ''}`}>{resultText(i)}</span> },
@@ -239,12 +255,12 @@ function columnsFor(kind, ctx, labels, onOpen, onTied) {
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> }];
 }
 
-export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied, lead, add, empty }) {
-  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied), [kind, ctx, labels]);
+export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied, lead, add, empty, outcomes = false }) {
+  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied, outcomes), [kind, ctx, labels, outcomes]);
   return (
-    <DataTable cols={cols} rows={rows} noun={labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass="itemtable"
+    <DataTable cols={cols} rows={rows} noun={outcomes ? 'outcomes' : labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass={outcomes ? 'itemtable outcometable' : 'itemtable'}
       filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right} lead={lead} add={add} empty={empty} rowOpen={onOpen}
       search={(r) => [r.title, r.body].join(' ')}
-      initialSort={view?.sort ?? { key: kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
+      initialSort={view?.sort ?? { key: outcomes ? 'title' : kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />
   );
 }
