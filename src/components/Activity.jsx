@@ -10,7 +10,7 @@ import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { Icon } from './icons.jsx';
 import { PARTS } from '../lib/ideas.js';
 import { pickablePeople } from './PersonPicker.jsx';
-import { openSection } from './Section.jsx';
+import Section, { openSection } from './Section.jsx';
 
 /** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
 export function AnsweredConcerns({ id }) {
@@ -245,6 +245,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
 
   useEffect(() => {
     const run = (action) => {
+      // Taking someone to Activity opens it, without changing what they chose.
+      if (/^(comments|proposals|seen|history|compose)$|^comment:/.test(action)) openSection(`activity-${rec.id}`);
       // A count opens Activity filtered to it.
       const toFeed = () => setTimeout(() => document.getElementById(`activity-${rec.id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 60);
       if (action === 'comments') { setFilter('comments'); toFeed(); }
@@ -275,7 +277,11 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
       }
       if (action === 'propose_new') openPropose(rec.kind === 'value' ? 'new_value' : 'new_behavior');
       if (action === 'idea') window.dispatchEvent(new CustomEvent('cp-idea', { detail: { id: rec.id } }));
-      if (action === 'compose') { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); }
+      if (action === 'compose') {
+        // Right away if the box is there (a phone only shows its keyboard on a tap), else once it is drawn.
+        const write = () => { box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); box.current?.focus(); };
+        if (box.current) write(); else setTimeout(write, 60);
+      }
     };
     const pending = window.__cpPending;
     if (pending && pending.kind === rec.kind && pending.id === rec.id) { window.__cpPending = null; run(pending.action); }
@@ -400,9 +406,8 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   );
 
   return (
-    <section className="shellpart threadactivity" id={`activity-${rec.id}`}>
+    <Section k="activity" title="Activity" id={`activity-${rec.id}`} className="threadactivity" startsOpen>
       <div className="threadhead">
-        <h4 className="recaphead">Activity</h4>
         <div className="seg small" role="group" aria-label="Show">
           {[['all', 'All'], ['comments', 'Comments'], ...(isB ? [['seen', 'Seen in action']] : []), ...(canPropose || (rec.proposals ?? []).length ? [['proposals', 'Proposals']] : []), ['history', 'History']].map(([k, l]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
@@ -461,6 +466,6 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
           : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
         {!entries.length && <p className="threadempty">{filter === 'history' ? 'No changes yet. Edits, status moves and closes show here.' : filter === 'comments' ? 'No comments yet. Comment to ask a question or add context; type @ to bring someone in.' : filter === 'proposals' ? 'No proposals yet. Propose a change and others can support it or raise a concern; the owner chooses one to close it.' : 'Nothing yet. Comment, react, or propose a change. Follow it to hear when something happens.'}</p>}
       </div>
-    </section>
+    </Section>
   );
 }

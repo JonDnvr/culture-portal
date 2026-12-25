@@ -1573,9 +1573,7 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadib{height:30px;display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;font-family:"Archivo";font-size:12.5px}
 .threadib:hover{background:var(--paper);color:var(--ink)}
 .threadib[aria-pressed="true"]{color:var(--accent)}
-.threadactivity{margin-top:26px}
 .threadhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.threadhead .recaphead{margin:0;font-size:19px}
 .threadhead .field.inline{margin-left:auto}
 .threadc{display:flex;gap:10px;padding:8px 0}
 .threadc.compose{margin:6px 0 16px}

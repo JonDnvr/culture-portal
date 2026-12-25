@@ -1397,7 +1397,9 @@ async function answeredConcerns(item: Row, since: string) {
 function weekMail(org: Row, p: Row, w: Row, addr: string | null, botw: Row | null = null) {
   const n = (k: string) => (w[k] ?? []).length;
   const waiting = n('weigh') + n('choose') + n('check');
-  if (!waiting && !n('due') && !n('thank') && !w.pattern && !n('more')) return null;
+  // Only repeated issues: a database from before R12.1 may still send a behavior here.
+  const more = (w.more ?? []).filter((x: Row) => x.kind === 'issue');
+  if (!waiting && !n('due') && !n('thank') && !w.pattern && !more.length) return null;
   const word = (k: string) => kindWord(org, k).toLowerCase();
   const day = (d: string) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   const row = (text: string, label: string, open: string) => `<li style="margin:0 0 10px">${text}<br><a href="${esc(link(open))}" style="font-family:Arial,sans-serif;font-size:13px;color:#3F5951">${esc(label)}</a></li>`;
@@ -1413,9 +1415,7 @@ function weekMail(org: Row, p: Row, w: Row, addr: string | null, botw: Row | nul
     n('due') > 8 ? `<p>And ${n('due') - 8} more. ${button('Open your list', link('mine'))}</p>` : '',
     part('Someone to thank', (w.thank ?? []).map((x: Row) => row(x.kind === 'issue' ? `<b>${esc(x.name)}</b> solved the ${esc(word('issue'))} you raised, ${esc(x.title)}` : `<b>${esc(x.name)}</b> finished what you asked for, ${esc(x.title)}`, 'Recognize them', `thank:${x.id}:${x.who}`))),
     w.pattern ? part('A pattern worth raising', [row(w.pattern.kind === 'rock' ? `<b>${esc(w.pattern.title)}</b> has been at risk ${w.pattern.n} weeks running` : `The date on <b>${esc(w.pattern.title)}</b> has moved ${w.pattern.n} times`, `Raise it as ${/^[aeiou]/i.test(word('issue')) ? 'an' : 'a'} ${word('issue')}`, `raise:${w.pattern.id}`)]) : '',
-    part('Also worth a look', (w.more ?? []).map((x: Row) => (x.kind === 'issue'
-      ? row(`<b>${esc(x.title)}</b> has come up in ${x.n} sessions and is still open`, 'Open it', `item:${x.id}`)
-      : row(`<b>${esc(x.title)}</b> hasn't been practiced in ${x.n} weeks`, 'See how to practice it', `behavior:${x.id}`)))),
+    part('Also worth a look', more.map((x: Row) => row(`<b>${esc(x.title)}</b> has come up in ${x.n} sessions and is still open`, 'Open it', `item:${x.id}`))),
     botw ? `<p style="margin:18px 0 4px"><b>${esc(botw.title)}</b></p>` +
       (botw.ideas.length ? `<ul style="margin:4px 0;padding-left:20px">${botw.ideas.map((x: Row) => `<li>${esc(x.name)}, ${PART_A[x.part].replace(/^a /, '')}: ${esc(x.body)}</li>`).join('')}</ul>` : '') +
       (botw.question ? `<p style="margin:6px 0">To talk about: ${esc(botw.question)}</p>` : '') +
