@@ -1923,7 +1923,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
     if (busy) return;
     if ((added.length || snap() !== first.current) && !(await confirmAction({
       title: initial ? 'Leave without saving?' : isSession ? 'Discard this session?' : 'Discard this run?',
-      body: initial ? 'Changes you made here are not saved.' : `Nothing from it is saved: the clock${isSession ? ', the rituals ticked' : ''} and the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
+      body: initial ? 'Changes you made here are not saved.' : `Nothing from it is saved: ${isSession ? 'the rituals ticked and ' : ''}the notes.${added.length ? ` The ${added.length === 1 ? 'item' : `${added.length} items`} you added stay, without a link to this run.` : ''} Save as draft keeps it instead.`,
       action: 'Discard'
     }))) return;
     onClose();
@@ -2005,7 +2005,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
                 })}
               </div>
               <p className="meta">
-                Open a ritual to run it: its clock runs while it's the one open, and the session clock runs throughout. Each one ticked is recorded as its own iteration on this session's date, and
+                Open a ritual to run it. Each one ticked is recorded as its own iteration on this session's date, and
                 credits the {term.many} it carries ({term.one} of the week for the weekly practice).
               </p>
             </>
