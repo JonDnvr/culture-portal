@@ -3,6 +3,7 @@ import PersonPicker from './PersonPicker.jsx';
 import { useToast } from './ui.jsx';
 import { getLiveSession, listSessionPeople, setRoomStatus } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
+import { agendaOf } from '../lib/agenda.js';
 import { IN_ROOM } from '../lib/rhythm.js';
 
 /** What each mark reads as, in a session's list and in the Attendance ritual. */
@@ -17,13 +18,26 @@ export function leadsSession(ctx, it) {
 }
 
 /**
+ * Run on its own as an After ritual (from the rhythm's page or its email), the
+ * session it belongs to is the rhythm's latest one, held in the last two weeks.
+ */
+function afterOf(ctx, it) {
+  if (!it?.ritual_id || it.parent_id || !it.rhythm_id) return null;
+  const sys = (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id)?.system_category_id;
+  if (!sys || !agendaOf(ctx, sys).some((x) => x.ritual.id === it.ritual_id && x.part === 'after')) return null;
+  return (ctx.activity?.iterations ?? [])
+    .filter((x) => x.rhythm_id === it.rhythm_id && !x.parent_id && x.system_category_id && !x.is_draft && x.status !== 'live' && Date.now() - new Date(x.held_at) < 14 * 86400000)
+    .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)))[0]?.id ?? null;
+}
+
+/**
  * The Attendance filter: everyone invited, each marked, and anyone else who
  * came. Run after a session, it marks that session, not its own run. Leads
  * mark; everyone else reads.
  */
 export default function Attendance({ ctx, live = null, parentId = null }) {
   const toast = useToast();
-  const of = live?.it?.parent_id ?? parentId;
+  const of = live?.it?.parent_id ?? parentId ?? afterOf(ctx, live?.it);
   const [parent, setParent] = useState(null);
   const [theirs, setTheirs] = useState([]);
   const load = (id) => listSessionPeople(id).then((rows) => setTheirs(rows ?? []));

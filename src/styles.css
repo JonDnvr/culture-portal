@@ -1378,6 +1378,9 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .attendance .attlist .grow{flex:1 1 140px}
 .attendance select{min-height:36px}
 .samepeople{margin-top:14px}
+.rateprompt{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 14px}
+.rateprompt h4{margin-top:0}
+.rateprompt textarea{width:100%}
 .slotwords{margin:0 0 6px 22px}
 .slotwords summary{cursor:pointer;font-size:13.5px;color:var(--muted);padding:4px 0}
 .slotwords textarea{width:100%}

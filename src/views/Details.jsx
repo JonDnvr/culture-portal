@@ -3,7 +3,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
-  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed
+  updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed, rateSession
 } from '../lib/api.js';
 import { Tag, BNum, N, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
@@ -20,6 +20,7 @@ export { TiedPage } from '../components/RecordShell.jsx';
 import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
+import { liveAudience } from '../lib/teams.js';
 import { ItemRow, ItemDialog, labelsFor, personName, useMilesLines } from '../components/items.jsx';
 import { SessionCapture } from '../components/Capture.jsx';
 import { canCapture } from '../../supabase/functions/_shared/capture.js';
@@ -252,6 +253,7 @@ export function IterationPage({ ctx, id }) {
         )}
       </div>
 
+      {it.system && !it.parent_id && <RatePrompt ctx={ctx} it={it} />}
       {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
         <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
       )}
@@ -261,6 +263,41 @@ export function IterationPage({ ctx, id }) {
         : <p className="quiet">No notes were written for this run.</p>}
       <Attachments files={it.attachments ?? []} />
     </RecordShell>
+  );
+}
+
+/**
+ * The wrap-up email's "Rate the session" lands here: anyone it was for who
+ * hasn't rated can, for two weeks after.
+ */
+function RatePrompt({ ctx, it }) {
+  const [ask, setAsk] = useState(false);
+  const [rating, setRating] = useState(null);
+  const [comment, setComment] = useState('');
+  const toast = useToast();
+  useEffect(() => {
+    if (it.is_draft || ['live', 'open'].includes(it.status) || Date.now() - new Date(it.held_at) > 14 * 86400000) return;
+    Promise.all([listSessionPeople(it.id), listRatings(it.id)]).then(([room, rated]) => {
+      const seat = (room ?? []).find((x) => x.user_id === ctx.userId)?.status;
+      const audience = liveAudience(ctx, it);
+      const wasFor = seat ? !['absent', 'absent_notice'].includes(seat) : !audience || audience.has(ctx.userId);
+      setAsk(wasFor && !(rated ?? []).some((x) => x.user_id === ctx.userId));
+    }).catch(() => {});
+  }, [it.id]);
+  if (!ask) return null;
+  const send = async () => {
+    try { await rateSession(it.id, rating, comment); toast('Thanks. Your rating is in.'); setAsk(false); } catch (e) { toast(e.message); }
+  };
+  return (
+    <div className="rateprompt raterecap">
+      <h4>How was this session?</h4>
+      <div className="rate10" role="group" aria-label="Your rating, 1 to 10">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <button key={n} type="button" className="pill" aria-pressed={rating === n} onClick={() => setRating(n)}>{n}</button>)}
+      </div>
+      <label className="fl" htmlFor="rp-comment">A comment for the facilitator, optional</label>
+      <textarea id="rp-comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <button type="button" className="btn small" disabled={!rating} onClick={send}>Rate it</button>
+    </div>
   );
 }
 
