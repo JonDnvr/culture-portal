@@ -25,6 +25,7 @@ import {
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
 import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, Reminder, Loading } from './components/ui.jsx';
+import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
@@ -465,7 +466,10 @@ function App() {
 
   useEffect(() => {
     // Coming back to the tab announces the same sign-in again. Only a different person is a new session.
-    const take = (s) => setSession((now) => (now && s && now.user?.id === s.user?.id ? now : s));
+    const take = (s) => {
+      foldsBelongTo(s?.user?.id ?? null);
+      setSession((now) => (now && s && now.user?.id === s.user?.id ? now : s));
+    };
     getSession().then((s) => take(s ?? null)).catch(() => take(null));
     const { data: sub } = onAuthChange(take);
     return () => sub.subscription.unsubscribe();
