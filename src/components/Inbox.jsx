@@ -12,6 +12,7 @@ const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wro
 /** What happened, between the name and the record's title. */
 function did(i) {
   const idea = PARTS[i.part]?.one;
+  if (i.kind === 'dri') return 'made you the DRI of';
   if (i.kind === 'idea_added') return `added your ${idea ?? 'idea'} to the list on`;
   if (i.kind === 'final') return 'made final:';
   if (i.kind === 'invite') return 'invites your ideas, starting with';
@@ -80,6 +81,7 @@ export function InboxPage({ ctx }) {
 
   function go(i) {
     if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
+    if (i.kind === 'weekly' || i.kind === 'weekly_preview') { ctx.openRecord(i.kind === 'weekly' ? 'weekly' : 'weeklydesk', i.record_id); return; }
     // Opens the record at the comment it is about (R10.10).
     const action = i.comment_id ? `comment:${i.comment_id}` : i.kind === 'asked' ? 'proposals' : null;
     if (i.record_kind === 'behavior') { if (action) window.__cpPending = { kind: 'behavior', id: i.record_id, action }; ctx.openBehavior?.(i.record_id); }
@@ -120,7 +122,9 @@ export function InboxPage({ ctx }) {
         <div className="inboxlist">
           {shown.map((i) => (
             <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
-              <span className="t"><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</span>
+              <span className="t">{i.kind === 'weekly' ? <><b>Your weekly email</b> · {i.title}</>
+                : i.kind === 'weekly_preview' ? <><b>To look over</b> · {i.title}</>
+                  : <><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</>}</span>
               {i.text && <span className="meta inboxtext">{i.text}</span>}
               <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
             </button>

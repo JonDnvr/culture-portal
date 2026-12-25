@@ -57,6 +57,14 @@ export const setAutoAdvance = (...a) => impl.setAutoAdvance(...a);
 export const setBotwCadence = (...a) => impl.setBotwCadence(...a);
 export const setEmailOptOut = (...a) => impl.setEmailOptOut(...a);
 export const getMyEmailPrefs = (...a) => impl.getMyEmailPrefs(...a);
+export const setMyWeekly = (...a) => impl.setMyWeekly(...a);
+export const setTeamDri = (...a) => impl.setTeamDri(...a);
+export const getWeeklyDesk = (...a) => impl.getWeeklyDesk(...a);
+export const weeklyEdit = (...a) => impl.weeklyEdit(...a);
+export const getWeeklyIssue = (...a) => impl.getWeeklyIssue(...a);
+export const weeklyChangeLoses = (...a) => impl.weeklyChangeLoses(...a);
+export const weeklyPreview = (...a) => impl.weeklyPreview(...a);
+export const recordExists = (...a) => impl.recordExists(...a);
 export const listTeamEmails = (...a) => impl.listTeamEmails(...a);
 
 /* billing */

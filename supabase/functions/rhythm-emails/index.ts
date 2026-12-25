@@ -12,6 +12,9 @@
 // The jobs post { orgId }, or { orgId, rhythmId, onDate, event: 'session' },
 // with the header x-cron-secret; { preview: true } lists and sends nothing.
 //
+// The weekly email (weekly.ts) has its own job per organization, posting
+// { weekly: true, orgId }, and a preview for champions: { weeklyPreview, test? }.
+//
 // Called by a signed-in person who runs the rhythm, it is Send now:
 //   { rhythmId, ritualId, part: 'before' | 'after', onDate: 'YYYY-MM-DD', test?: true }
 // A test goes only to the caller and is not logged.
@@ -23,6 +26,7 @@ import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
+import * as weekly from './weekly.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -1286,26 +1290,6 @@ const ideaCount = (parts: string[]) => ['tip', 'point', 'question'].map((k) => {
   return n ? `${n} ${n === 1 ? PART_A[k].replace(/^a /, '') : PART_MANY[k]}` : '';
 }).filter(Boolean).join(', ');
 
-/** The behavior of the week with its newest ideas and a question, once its wording is final. */
-async function botwIdeas(org: Row, today: string) {
-  const q = () => admin.from('behaviors').select('id, title, questions, is_example').eq('org_id', org.id).eq('archived', false).eq('is_draft', false);
-  const { data: set } = org.weekly_behavior_id ? await q().eq('id', org.weekly_behavior_id).maybeSingle() : { data: null };
-  const b = set ?? (await q().order('number').limit(1).maybeSingle()).data;
-  if (!b || b.is_example) return null;
-  const { data: found } = await admin.from('record_comments').select('user_id, part, body').eq('org_id', org.id).eq('kind', 'behavior').eq('record_id', b.id).not('part', 'is', null).order('created_at', { ascending: false }).limit(10);
-  const all = found ?? [];
-  const asked = all.find((x: Row) => x.part === 'question');
-  const listed = (b.questions ?? []) as string[];
-  const ideas = all.filter((x: Row) => x !== asked).slice(0, 3);
-  const who = await names(org.id, [...new Set(ideas.map((x: Row) => x.user_id))] as string[]);
-  return {
-    id: b.id, title: b.title,
-    ideas: ideas.map((x: Row) => ({ name: who[x.user_id] ?? 'Someone', part: x.part, body: String(x.body).slice(0, 160) })),
-    // The list's questions take turns, a week each.
-    question: asked?.body?.slice(0, 200) ?? (listed.length ? listed[Math.floor(Date.parse(`${today}T12:00:00Z`) / 6048e5) % listed.length] : null)
-  };
-}
-
 /** Once, after drafts are finished: ask everyone for ideas, starting with one behavior. */
 async function ideasInvite(orgId: string, behaviorId: string, by: string | null, preview = false) {
   const { data: org } = await admin.from('organizations').select('*').eq('id', orgId).single();
@@ -1389,74 +1373,6 @@ async function answeredConcerns(item: Row, since: string) {
   return `<p style="margin:14px 0 4px"><b>${v.length === 1 ? 'The concern raised, and the answer' : 'The concerns raised, and the answers'}</b></p><ul>${v.map((x: Row) => `<li style="margin:0 0 8px">${esc(x.change_mind)}<br><span style="color:#3E4A46"><b>Answer:</b> ${esc(x.answer)}</span></li>`).join('')}</ul>`;
 }
 
-/**
- * Your week (R11.3): one email on Monday, at the org's send time, with what
- * Home shows under Waiting on you. Nobody gets an empty one, nobody gets two,
- * and My week in Email preferences turns it off. Like every meeting email it
- * goes only while the org's Rhythm emails are on.
- */
-function weekMail(org: Row, p: Row, w: Row, addr: string | null, botw: Row | null = null) {
-  const n = (k: string) => (w[k] ?? []).length;
-  const waiting = n('weigh') + n('choose') + n('check');
-  // Only repeated issues: a database from before R12.1 may still send a behavior here.
-  const more = (w.more ?? []).filter((x: Row) => x.kind === 'issue');
-  if (!waiting && !n('due') && !n('thank') && !w.pattern && !more.length) return null;
-  const word = (k: string) => kindWord(org, k).toLowerCase();
-  const day = (d: string) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const row = (text: string, label: string, open: string) => `<li style="margin:0 0 10px">${text}<br><a href="${esc(link(open))}" style="font-family:Arial,sans-serif;font-size:13px;color:#3F5951">${esc(label)}</a></li>`;
-  const part = (title: string, rows: string[]) => (rows.length ? `<p style="margin:18px 0 4px"><b>${esc(title)}</b></p><ul style="margin:4px 0;padding-left:20px">${rows.join('')}</ul>` : '');
-  const late = (w.due ?? []).filter((x: Row) => x.late).length;
-  const html = [
-    part('Waiting on you', [
-      ...(w.weigh ?? []).map((x: Row) => row(`Weigh in on <b>${esc(x.title)}</b>${x.until ? ` by ${esc(deadline(x.until))}` : ''}`, 'Weigh in', `${x.kind}:${x.id}:proposals`)),
-      ...(w.choose ?? []).map((x: Row) => row(`${x.n} ${x.n === 1 ? 'proposal' : 'proposals'} on <b>${esc(x.title)}</b> for you to choose from`, 'Choose', `item:${x.id}:proposals`)),
-      ...(w.check ?? []).map((x: Row) => row(`Did it work? You decided <b>${esc(x.title)}</b>`, 'Keep, adjust or undo it', `item:${x.id}`))
-    ]),
-    part(late ? `Due by Sunday, ${late} overdue` : 'Due by Sunday', (w.due ?? []).slice(0, 8).map((x: Row) => row(`<b>${esc(x.title)}</b>, ${esc(word(x.kind))}, ${x.late ? '<span style="color:#8E3B2F">was due' : '<span>due'} ${esc(day(x.due))}</span>`, 'Open it', `item:${x.id}`))),
-    n('due') > 8 ? `<p>And ${n('due') - 8} more. ${button('Open your list', link('mine'))}</p>` : '',
-    part('Someone to thank', (w.thank ?? []).map((x: Row) => row(x.kind === 'issue' ? `<b>${esc(x.name)}</b> solved the ${esc(word('issue'))} you raised, ${esc(x.title)}` : `<b>${esc(x.name)}</b> finished what you asked for, ${esc(x.title)}`, 'Recognize them', `thank:${x.id}:${x.who}`))),
-    w.pattern ? part('A pattern worth raising', [row(w.pattern.kind === 'rock' ? `<b>${esc(w.pattern.title)}</b> has been at risk ${w.pattern.n} weeks running` : `The date on <b>${esc(w.pattern.title)}</b> has moved ${w.pattern.n} times`, `Raise it as ${/^[aeiou]/i.test(word('issue')) ? 'an' : 'a'} ${word('issue')}`, `raise:${w.pattern.id}`)]) : '',
-    part('Also worth a look', more.map((x: Row) => row(`<b>${esc(x.title)}</b> has come up in ${x.n} sessions and is still open`, 'Open it', `item:${x.id}`))),
-    botw ? `<p style="margin:18px 0 4px"><b>${esc(botw.title)}</b></p>` +
-      (botw.ideas.length ? `<ul style="margin:4px 0;padding-left:20px">${botw.ideas.map((x: Row) => `<li>${esc(x.name)}, ${PART_A[x.part].replace(/^a /, '')}: ${esc(x.body)}</li>`).join('')}</ul>` : '') +
-      (botw.question ? `<p style="margin:6px 0">To talk about: ${esc(botw.question)}</p>` : '') +
-      `<p style="margin:6px 0">${button('Add an idea', link(`behavior:${botw.id}:idea`))}</p>` : ''
-  ].join('');
-  const bits = [waiting ? `${waiting} waiting` : '', n('due') ? `${n('due')} due` : '', n('thank') ? `${n('thank')} ${n('thank') === 1 ? 'person' : 'people'} to thank` : '', !waiting && !n('due') && !n('thank') ? 'a pattern worth a look' : ''].filter(Boolean);
-  const box = addr ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words. Say what's done or moved, or who you want to thank and what for. Miles saves the changes to your items and drafts the thank-you for you to post. You get an email back listing each one, with Undo.</p>` : '';
-  const m = itemMail(org, p, 'Your week', `Your week: ${bits.join(', ')}`, html + box, addr, 'My week is on in your email preferences');
-  m.html = m.html.replace('turns these emails off.', 'turns this Monday email off.');
-  m.text = m.text.replace('turns these emails off:', 'turns this Monday email off:');
-  return m;
-}
-
-async function week(org: Row, now: string, preview: boolean) {
-  const today = now.slice(0, 10);
-  if (new Date(`${today}T12:00:00Z`).getUTCDay() !== 1 || now.slice(11, 16) < sendTime(org)) return [];
-  const { data: people } = await admin.from('memberships').select('user_id, display_name, email, email_replies, inactive').eq('org_id', org.id).eq('week_emails', true);
-  const { data: done } = await admin.from('week_sends').select('user_id').eq('org_id', org.id).eq('on_date', today);
-  const sent = new Set((done ?? []).map((x: Row) => x.user_id));
-  const out: string[] = [];
-  const botw = await botwIdeas(org, today);
-  for (const p of (people ?? []).filter((x: Row) => x.email && !x.inactive && !sent.has(x.user_id))) {
-    try {
-      const { data: w, error } = await admin.rpc('week_for', { p_org: org.id, p_user: p.user_id });
-      if (error) throw error;
-      const addr = preview ? null : await replyToken(org, p, 'week', { on_date: today }, new Date(Date.now() + 6 * 86400000).toISOString());
-      const m = w ? weekMail(org, p, w, addr, botw) : null;
-      if (!m) continue;
-      if (!preview) {
-        // Claimed before it goes, so two runs at once never send it twice.
-        const { error: taken } = await admin.from('week_sends').insert({ user_id: p.user_id, org_id: org.id, on_date: today });
-        if (taken) continue;
-        try { await deliver([m]); } catch (e) { await admin.from('week_sends').delete().match({ user_id: p.user_id, org_id: org.id, on_date: today }); throw e; }
-      }
-      out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} "${m.subject}"`);
-    } catch (e) { console.error(org.name, 'week', e); out.push(`${org.name}: a Monday email failed, ${e instanceof Error ? e.message : (e as Row)?.message ?? e}`); }
-  }
-  return out;
-}
-
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1471,7 +1387,6 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
     if (!event) done.push(...await digest(org, now, preview));
-    if (!event) done.push(...await week(org, now, preview));
     if (!event) done.push(...await teamCards(org, now, preview));
     let rq = admin.from('rhythms').select('*').eq('org_id', org.id).eq('archived', false).is('paused_at', null);
     if (event) rq = rq.eq('id', event.rhythmId);
@@ -1492,6 +1407,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   }
   return done;
 }
+
+const weeklyDeps: weekly.Deps = { admin, from: FROM, link, write: milesWrites, deliver, replyToken };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -1532,15 +1449,8 @@ Deno.serve(async (req) => {
     if (body.ideasInvite) { try { return json(await ideasInvite(String(body.ideasInvite), String(body.behavior), body.by ? String(body.by) : null, !!body.preview)); } catch (e) { console.error('ideasInvite', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // The last comment asked for just came in (a trigger on session_answers): tell the owner.
     if (body.allIn) { try { return json({ sent: await aboutReady(String(body.allIn), 'all', !!body.preview) }); } catch (e) { console.error('allIn', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
-    // One person's Monday email, made and never sent.
-    if (body.checkWeek && body.orgId) {
-      const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
-      const { data: p } = await admin.from('memberships').select('user_id, display_name, email, email_replies').eq('org_id', body.orgId).eq('user_id', body.checkWeek).single();
-      const { data: w, error } = await admin.rpc('week_for', { p_org: body.orgId, p_user: body.checkWeek });
-      if (error) return json({ error: error.message }, 500);
-      const m = weekMail(org, p, w, 'reply+preview@example.com', await botwIdeas(org, nowMountain().slice(0, 10)));
-      return json({ week: w, subject: m?.subject ?? null, text: m?.text ?? null, html: m?.html ?? null });
-    }
+    // The weekly email: its organization's own job (R11.10).
+    if (body.weekly && body.orgId) { try { return json({ now: nowMountain(), done: await weekly.run(weeklyDeps, String(body.orgId), nowMountain()) }); } catch (e) { console.error('weekly', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); } }
     // Team cards only, as of a given morning ({ teamCards: true, orgId, at }): makes them, sends nothing.
     if (body.teamCards && body.orgId) {
       const { data: org } = await admin.from('organizations').select('*').eq('id', body.orgId).single();
@@ -1557,7 +1467,13 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor, weeklyPreview } = await req.json().catch(() => ({}));
+  if (weeklyPreview) {
+    const { data: may } = await asUser.rpc('can_edit', { p_org: weeklyPreview });
+    if (!may) return json({ error: 'Only a champion or admin can preview the weekly email.' }, 403);
+    try { return json(await weekly.preview(weeklyDeps, String(weeklyPreview), user, nowMountain(), !!test)); }
+    catch (e) { console.error('weeklyPreview', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
+  }
   if (captureFor) {
     const { data: r } = await asUser.from('rhythms').select('*').eq('id', captureFor).maybeSingle();
     if (!r) return json({ error: "That rhythm isn't one you can see." }, 404);
