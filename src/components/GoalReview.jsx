@@ -164,7 +164,7 @@ function Horizon({ ctx, kind, data, reload, run }) {
         <span className="meta">
           {!current ? `Final values as ${name} closed.`
             : kind === 'three_year' ? 'Where the 3-year goals stand now.'
-              : ctx.canLead ? `Check each final, then set ${nextName}.` : `Owners can type the finals for their own ${nouns}.`}
+              : ctx.canLead ? `Check each final, then set ${next ? nextName : `next ${WORD[kind]}`}.` : `Owners can type the finals for their own ${nouns}.`}
         </span>
       </div>
 
