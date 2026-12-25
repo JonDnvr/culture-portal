@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
+import { inSlot, slotSettings, inRunWording } from '../supabase/functions/_shared/slot.js';
+import { FILTER, EXECUTE_FILTERS, filterName } from '../src/lib/filters.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const R12 = '2027-01-16-r12.0-ritual-library.sql';
@@ -233,4 +235,42 @@ test('rituals and systems keep a history, and only signed-in people can seed', {
     ['merge_ritual(uuid, uuid, text[])', 'authenticated', false], ['seed_ritual(uuid, text, text)', 'authenticated', false], ['decide_async_ritual(uuid)', 'anon', false]]) {
     assert.equal(await val('select has_function_privilege($1, $2, $3)', [who, fn, 'execute']), can, `${who} ${fn}`);
   }
+});
+
+test("a system's own questions and wording win over the ritual's", () => {
+  const ritual = { id: 'r1', filter: 'check_in', practice: 'Say how you are.', settings: { prompts: ['Yesterday'], limit: 3 } };
+  assert.equal(inSlot(ritual, {}), ritual);
+  const own = inSlot(ritual, { prompts: ['Relevance'], practice: 'State of the business.' });
+  assert.deepEqual(own.settings, { prompts: ['Relevance'], limit: 3 });
+  assert.equal(own.practice, 'State of the business.');
+  assert.equal(own.filter, 'check_in');
+  // Talked through: the questions as a guide, not boxes.
+  const talk = inSlot({ ...ritual, custom_filter_id: 'c1' }, { talk: true });
+  assert.deepEqual([talk.filter, talk.custom_filter_id, talk.settings.prompts], ['discussion', null, ['Yesterday']]);
+  const rows = [{ ritual_id: 'r1', part: 'before', settings: { practice: 'before' } }, { ritual_id: 'r1', part: 'meeting', settings: { practice: 'meeting' } }];
+  assert.equal(slotSettings(rows, 'r1').practice, 'meeting');
+  assert.equal(slotSettings(rows, 'r1', 'before').practice, 'before');
+  assert.equal(slotSettings(rows, 'r2'), null);
+});
+
+test("a run takes the wording of its block's system, its own, or its rhythm's", async () => {
+  const slots = [['s1', 'from s1'], ['s2', 'from s2']].map(([system_category_id, practice]) => ({ system_category_id, ritual_id: 'r1', part: 'meeting', settings: { practice } }));
+  const db = { from: (table) => ({ select: () => ({
+    in: async (column, ids) => ({ data: slots.filter((x) => ids.includes(x.system_category_id)) }),
+    eq: () => ({ maybeSingle: async () => ({ data: { system_category_id: 's2' } }) })
+  }) }) };
+  const rituals = [{ id: 'r1', practice: 'its own' }];
+  const said = async (it) => (await inRunWording(db, it, rituals))[0].practice;
+  assert.equal(await said({ system_category_id: 's1' }), 'from s1');
+  assert.equal(await said({ system_category_id: 's1', live_blocks: [{ ritual_id: 'r1', system_id: 's2' }] }), 'from s2');
+  assert.equal(await said({ rhythm_id: 'h' }), 'from s2');
+  assert.equal(await said({}), 'its own');
+});
+
+test('the retired filter still reads, and only the reviews that need Execute ask for it', () => {
+  assert.equal(filterName('items_owned', null), 'New items owned');
+  assert.equal(FILTER.items_owned.retired, true);
+  assert.equal(filterName('quarter_review', null), 'Rock review');
+  for (const k of ['quarter_review', 'theme_review']) assert.ok(EXECUTE_FILTERS.has(k), k);
+  for (const k of ['goal_review', 'council_pulse', 'attendance']) assert.ok(FILTER[k] && !EXECUTE_FILTERS.has(k), k);
 });
