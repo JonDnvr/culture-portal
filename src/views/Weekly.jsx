@@ -57,6 +57,7 @@ export function WeeklyIssuePage({ ctx, id, onBack }) {
 }
 
 const TOPICS = [['big', 'The big thing'], ['behavior', 'Behavior of the week'], ['teams', null], ['celebrate', 'Worth celebrating'], ['decided', 'Decided'], ['themes', null]];
+const isBig = (s, l) => !s.team_id && (s.lead ? l.id === s.lead : l.topic === 'big');
 
 /** A one-line box that saves when you say so. */
 function OwnLine({ label, saved, onSave, busy, placeholder }) {
@@ -82,7 +83,8 @@ function DeskSection({ ctx, s, act, busy }) {
   const off = busy || gone;
   const isOrg = !s.team_id;
   const lines = s.lines ?? [];
-  const topicName = (k) => (k === 'behavior' ? `${ctx.org.behavior_label || 'Behavior'} of the week` : null) ?? TOPICS.find(([x]) => x === k)?.[1] ?? (k === 'themes' ? word(ctx.org, 'theme', true) : 'Team news');
+  const topicName = (k) => (k === 'behavior' ? `${ctx.org.behavior_label || 'Behavior'} of the week` : null) ??
+    (k === 'decided' && lines.some((l) => l.facts[0]?.startsWith('solved:')) ? 'Decided and solved' : null) ?? TOPICS.find(([x]) => x === k)?.[1] ?? (k === 'themes' ? word(ctx.org, 'theme', true) : 'Team news');
   const ordered = TOPICS.flatMap(([k]) => lines.filter((l) => (l.id === s.lead ? 'big' : l.topic === 'big' && s.lead ? l.home : l.topic) === k));
   // The chosen lead first, as the email will have it.
   ordered.sort((a, b) => (b.id === s.lead) - (a.id === s.lead));
@@ -95,6 +97,7 @@ function DeskSection({ ctx, s, act, busy }) {
       </div>
       {s.held && <p className="meta">{isOrg ? 'Holding the organization section holds the whole email: nothing goes to anyone.' : 'This team\'s section will be left out.'}</p>}
       {!lines.length && <p className="meta">Nothing is drafted for this section.</p>}
+      {!isOrg && lines.length > 1 && <p className="meta">Each person sees the numbers and the first two of the rest that their copy doesn't already say.</p>}
       <ul className="weeklylines">
         {ordered.map((l) => {
           const lead = l.id === s.lead;
@@ -102,7 +105,8 @@ function DeskSection({ ctx, s, act, busy }) {
           return (
             <li key={l.id} className={out ? 'out' : undefined}>
               <span className="sublabel">{lead ? 'The big thing' : topicName(l.topic === 'big' && s.lead ? l.home : l.topic)}</span>
-              <p>{l.text}{l.why && <><br /><b>Why it matters:</b> {l.why}</>}</p>
+              {isBig(s, l) && <p><b>{l.head}</b><br /><span className="meta">The headline, and the email's subject.</span></p>}
+              <p>{(isBig(s, l) && l.under) || l.text}{l.why && <><br /><b>Why it matters:</b> {l.why}</>}</p>
               {l.facts.some((f) => kept.has(f)) && <p className="meta">A team's DRI is keeping this out.</p>}
               <div className="btnrow">
                 <button type="button" className="btn ghost small" disabled={off} aria-label="Move up" onClick={() => act(s.id, 'up', l.id)}>↑</button>
@@ -196,7 +200,8 @@ export function PreviewMine({ ctx, onClose }) {
       {!res && !err && <Loading />}
       {res && (
         <>
-          <p className="meta">{res.drafted ? `From the draft for ${shortDay(res.date)}.` : `From the record as it stands, in plain words. The draft for ${shortDay(res.date)} isn't written yet.`}{res.held ? ' It is held.' : ''} Nothing was sent.</p>
+          <p className="meta">{res.drafted ? `From the draft for ${shortDay(res.date)}.` : `From the record as it stands. The draft for ${shortDay(res.date)} isn't written yet, so the wording may differ.`}{res.held ? ' It is held.' : ''} Nothing was sent.</p>
+          {res.plain && <p className="meta">Miles couldn't write this one, so it is in plain words.</p>}
           {res.content
             ? <><p className="meta">Subject: {res.content.subject}</p><Sections content={res.content} links={false} /></>
             : <p>There's no real news yet, so nothing would be sent to you.</p>}

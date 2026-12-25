@@ -317,6 +317,20 @@ end $$;
 revoke execute on function weekly_change_loses(uuid, boolean, int, time, text) from public, anon;
 grant execute on function weekly_change_loses(uuid, boolean, int, time, text) to authenticated, service_role;
 
+-- The wording Miles gave someone's "Preview mine", kept an hour so the test
+-- send doesn't pay for it again. No edition; only the edge function reads it.
+create table if not exists weekly_previews (
+  org_id uuid not null references organizations (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  on_date date not null,
+  editions jsonb not null,
+  made_at timestamptz not null default now(),
+  primary key (org_id, user_id)
+);
+alter table weekly_previews enable row level security;
+revoke all on weekly_previews from anon, authenticated;
+grant all on weekly_previews to service_role;
+
 /* ------------------------------------------------------------ the desk */
 
 /** May this person change this edition: champions and admins any, a DRI their team's. */
@@ -404,10 +418,10 @@ begin
   elsif p_op = 'unlead' then e.lead := null;
   elsif p_op in ('note', 'offer') then
     if char_length(btrim(coalesce(p_arg, ''))) > 300 then raise exception 'Keep it to 300 characters.'; end if;
-    if p_op = 'note' then e.note := nullif(btrim(p_arg), '');
+    if p_op = 'note' then e.note := weekly_text(p_arg, 300);
     else
       if e.team_id is null or v_private then raise exception 'A private team''s news stays with the team.'; end if;
-      e.offer := nullif(btrim(p_arg), '');
+      e.offer := weekly_text(p_arg, 300);
     end if;
   elsif p_op in ('hold', 'release') then e.held := p_op = 'hold';
   elsif p_op in ('keep', 'unkeep') then
@@ -443,9 +457,35 @@ grant execute on function weekly_edit(uuid, text, text) to authenticated, servic
 -- survey or check results, concerns or votes.
 
 create or replace function weekly_text(p text, p_max int default 280)
-returns text language sql immutable set search_path = public as $$
-  select nullif(left(btrim(regexp_replace(regexp_replace(coalesce(p, ''), '<[^>]+>', ' ', 'g'), '\s+', ' ', 'g')), p_max), '');
-$$;
+returns text language plpgsql immutable set search_path = public as $$
+declare s text := replace(coalesce(p, ''), chr(13), ''); m text[]; pair text[];
+begin
+  s := regexp_replace(s, '</?[a-zA-Z][^>]*>|<!--[^>]*>', ' ', 'g');
+  -- Line marks: code fences, rules, headings, quotes and list marks.
+  s := regexp_replace(s, '(^|\n)[ \t]*```[a-zA-Z0-9]*', '\1', 'g');
+  s := regexp_replace(s, '(^|\n)[ \t]*([-*_][ \t]*){3,}(?=\n|$)', '\1', 'g');
+  s := regexp_replace(s, '(^|\n)[ \t]*(#{1,6}|>+)[ \t]+', '\1', 'g');
+  s := regexp_replace(s, '(^|\n)[ \t]*([-*+]|[0-9]{1,2}[.)])[ \t]+(\[[ xX]\][ \t]+)?', '\1', 'g');
+  -- Links and pictures keep their words.
+  s := regexp_replace(s, '!?\[([^]]*)\]\([^)]*\)', '\1', 'g');
+  s := regexp_replace(s, '`+([^`]*)`+', '\1', 'g');
+  -- Emphasis. Two asterisks are never ordinary writing; a single one or an
+  -- underscore goes only when it hugs words, so 5 * 3 and snake_case stay.
+  s := regexp_replace(s, '\*{2,}|~~', '', 'g');
+  s := regexp_replace(s, '(^|[^[:alnum:]_])__([^_[:space:]]([^_]*[^_[:space:]])?)__(?![[:alnum:]_])', '\1\2', 'g');
+  s := regexp_replace(s, '(^|[^[:alnum:]*])\*([^*[:space:]]([^*]*[^*[:space:]])?)\*(?![[:alnum:]*])', '\1\2', 'g');
+  s := regexp_replace(s, '(^|[^[:alnum:]_])_([^_[:space:]]([^_]*[^_[:space:]])?)_(?![[:alnum:]_])', '\1\2', 'g');
+  s := regexp_replace(s, '\\([][\\`*_{}()#+.!>~-])', '\1', 'g');
+  foreach pair slice 1 in array array[['&nbsp;', ' '], ['&lt;', '<'], ['&gt;', '>'], ['&quot;', '"'], ['&apos;', ''''], ['&mdash;', '—'], ['&ndash;', '–'],
+                                      ['&hellip;', '…'], ['&rsquo;', '’'], ['&lsquo;', '‘'], ['&rdquo;', '”'], ['&ldquo;', '“']] loop
+    s := replace(s, pair[1], pair[2]);
+  end loop;
+  for m in select regexp_matches(s, '&#([0-9]{2,6});', 'g') loop
+    if m[1]::int between 32 and 1114111 and m[1]::int not between 55296 and 57343 then s := replace(s, '&#' || m[1] || ';', chr(m[1]::int)); end if;
+  end loop;
+  s := replace(replace(s, '&#x27;', ''''), '&amp;', '&');
+  return nullif(left(btrim(regexp_replace(s, '\s+', ' ', 'g')), p_max), '');
+end $$;
 revoke execute on function weekly_text(text, int) from public, anon, authenticated;
 
 create or replace function weekly_open_team(p_team uuid)

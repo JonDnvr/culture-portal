@@ -349,6 +349,7 @@ function client(db) {
       select(c) { if (s.op === 'select') s.cols = c ?? '*'; else s.returning = c; return q; },
       insert(d) { s.op = 'insert'; s.data = d; return q; },
       update(d) { s.op = 'update'; s.data = d; return q; },
+      upsert(d, o) { s.op = 'upsert'; s.data = d; s.key = o.onConflict; return q; },
       eq: (c, v) => filter(c, '=', v), lt: (c, v) => filter(c, '<', v), gte: (c, v) => filter(c, '>=', v),
       is(c, v) { s.where.push(`${c} is ${v === null ? 'null' : v}`); return q; },
       in(c, v) { s.where.push(v.length ? `${c} in (${v.map(bind).join(',')})` : 'false'); return q; },
@@ -362,7 +363,11 @@ function client(db) {
         const where = () => (s.where.length ? ` where ${s.where.join(' and ')}` : '');
         let out;
         if (s.op === 'select') out = await rows(`select ${s.cols} from ${table}${where()}${s.order}${s.limit}`, s.args);
-        else {
+        else if (s.op === 'upsert') {
+          const keys = Object.keys(s.data);
+          const val = (k) => bind(k === 'editions' ? JSON.stringify(s.data[k]) : param(s.data[k]));
+          out = await rows(`insert into ${table} (${keys.join(',')}) values (${keys.map(val).join(',')}) on conflict (${s.key}) do update set ${keys.map((k) => `${k} = excluded.${k}`).join(', ')} returning *`, s.args);
+        } else {
           const types = Object.fromEntries((await db.query(`select column_name c, data_type d from information_schema.columns where table_name = $1`, [table])).rows.map((r) => [r.c, r.d]));
           const val = (k, v) => bind(types[k] === 'jsonb' ? JSON.stringify(v) : param(v));
           if (s.op === 'insert') {
@@ -612,7 +617,6 @@ test('an empty organization gets nothing, and Preview mine and a test send stay 
   assert.deepEqual(d.mail.map((m) => m.to), [['Cleo.Park@test.example']]);
   assert.match(d.mail[0].subject, /^\[Test\] /);
   assert.equal(await val('select count(*)::int from weekly_issues'), 0);
-  assert.equal(d.calls.length, 0);
 });
 
 /* ------------------------------------------------------------ changes to the schedule */
@@ -709,6 +713,126 @@ test('a new time that leaves no chance to look it over steps past that date', { 
   await t.db.query('alter table organizations enable trigger organizations_weekly_stamp');
   await t.set({ weekly_time: '00:00' });
   assert.equal(await nextDate(t.db, t.w.o), addDays(tomorrow, 1), 'the settings screen names the one after');
+});
+
+/* ------------------------------------------------------------ how it reads */
+
+test('a fact appears once in one copy: the team section passes over it, and only then', () => {
+  const praise = (n, team = []) => ({ id: `recognition:${n}`, kind: 'recognition', for: 'Dana Lee', by: 'Sam Ortiz', text: `Praise ${n}`, teams: team, link: `recognition:${n}` });
+  const numbers = { id: 'numbers:t', kind: 'numbers', numbers: { done: 2, solved: 0, on_track: 0, at_risk: 0, blocked: 0 }, teams: ['t'] };
+  // The first is the big thing, the second sits under Worth celebrating, and both are the team's too.
+  const lines = draftOrg([praise(1, ['t']), praise(2, ['t'])], org);
+  const team = { id: 't', name: 'Ops', lines: draftTeam([numbers, praise(1), praise(2), praise(3), praise(4), praise(5)], org) };
+  assert.equal(team.lines.length, 5, 'drafted with a couple to spare');
+  const told = (edition, x = {}) => {
+    const c = compose({ org, edition: { lines: edition }, teams: [team], prefs: { ...prefsOf({}), ...x }, date: 'd' });
+    return c.sections.find((s) => s.key === 'teams').items.map((i) => i.text.match(/Praise \d/)?.[0] ?? 'numbers');
+  };
+  assert.deepEqual(told(lines), ['numbers', 'Praise 3', 'Praise 4']);
+  assert.deepEqual(told(lines, { off: ['celebrate'] }), ['numbers', 'Praise 2', 'Praise 3'], 'topic turned off: the team keeps it');
+  assert.deepEqual(told(recheck([{ ...lines[0] }, { ...lines[1], out: true }], [praise(1, ['t']), praise(2, ['t'])], org)), ['numbers', 'Praise 2', 'Praise 3'], 'left out: the same');
+  const c = compose({ org, edition: { lines }, teams: [{ id: 't', name: 'Ops', lines: draftTeam([praise(1), praise(2)], org) }], prefs: prefsOf({}), date: 'd' });
+  assert.ok(!c.sections.some((s) => s.key === 'teams'), 'nothing left to say: no section');
+});
+
+test('Miles writes the headline, held to the facts, with the record\'s words as the fallback', () => {
+  const big = (head) => draftOrg(facts, org, [{ topic: 'big', head, text: 'Dana Lee finished 3 bids.', why: null, facts: ['recognition:1'] }], { members })[0];
+  assert.equal(big('Dana Lee finished 3 bids').head, 'Dana Lee finished 3 bids');
+  for (const bad of ['Morgan Reyes finished the bids', 'Dana Lee finished 9 bids', 'Dana '.repeat(14).trim(), 'one two three four five six seven eight nine ten eleven']) {
+    assert.equal(big(bad).head, 'Stayed late', bad);
+    assert.equal(big(bad).text, 'Dana Lee finished 3 bids.', 'the line itself stands');
+  }
+  assert.equal(parseLines('{"lines":[{"topic":"big","head":"A good week.","text":"x","facts":[]}]}')[0].head, 'A good week');
+  const c = compose({ org, edition: { lines: [big('Dana Lee finished 3 bids')] }, prefs: prefsOf({}), date: 'd' });
+  assert.equal(c.subject, 'Dana Lee finished 3 bids');
+  assert.match(prompt('org', org, facts).system, /about 8 words/);
+});
+
+test('templates do not say a thing twice', () => {
+  const decision = { id: 'decision:1', kind: 'decision', title: 'Open Saturdays', for: 'Sam Ortiz', teams: [] };
+  const story = { id: 'story:1', kind: 'story', by: 'Sam Ortiz', text: 'The crew came back on a Sunday. Nobody asked them to.', behavior: 'Own it', teams: [] };
+  const shown = (fs) => compose({ org, edition: { lines: draftOrg(fs, org) }, prefs: prefsOf({}), date: 'd' });
+  const alone = shown([decision]);
+  assert.equal(alone.subject, 'Open Saturdays');
+  assert.equal(alone.sections[0].items[0].text, 'Decided, and Sam Ortiz has it.');
+  const under = shown([story, decision]);
+  assert.equal(under.subject, 'The crew came back on a Sunday');
+  assert.equal(under.sections[0].items[0].why, 'It\'s “Own it” in practice.');
+  assert.equal(under.sections.find((s) => s.key === 'decided').items[0].text, 'Open Saturdays.');
+  assert.equal(draftOrg([{ ...story, text: 'Own it, all week.' }], org)[0].why, null, 'the headline already says it');
+  // Moved back under its heading, the line still names what it is about.
+  const lines = draftOrg([decision, story], org);
+  const moved = arrange(lines, lines.find((l) => l.facts[0] === 'story:1').id);
+  assert.ok(moved.filter((l) => l.topic !== 'big').every((l) => !l.text.startsWith('Decided, and')));
+});
+
+test('solved goes with Decided; among themes what moved comes first', () => {
+  const all = [{ id: 'story:1', kind: 'story', by: 'Sam Ortiz', text: 'A story', teams: [] },
+    { id: 'solved:1', kind: 'solved', title: 'Van keys', teams: [] },
+    { id: 'rocks:org', kind: 'rocks', numbers: { on_track: 3, at_risk: 0, blocked: 0 }, teams: [] },
+    { id: 'measure:1', kind: 'measure', title: 'Calls', numbers: { value: 4, previous: 4 }, teams: [] },
+    { id: 'theme:1', kind: 'theme', title: 'Grow', numbers: { done: 2 }, teams: [] },
+    { id: 'rock:1', kind: 'rock', title: 'New site', teams: [] }];
+  const c = compose({ org, edition: { lines: draftOrg(all.filter((f) => f.kind !== 'rock'), org) }, prefs: prefsOf({}), date: 'd' });
+  assert.equal(c.sections.find((s) => s.key === 'decided').head, 'Decided and solved');
+  const themes = c.sections.find((s) => s.key === 'themes').items.map((i) => i.text);
+  assert.ok(themes[0].includes('Grow'), themes.join(' | '));
+  assert.equal(themes[1], 'Rocks: 3 on track.');
+  assert.ok(draftOrg(all, org).filter((l) => l.topic === 'themes').every((l) => l.facts[0] !== 'measure:1'), 'an unmoved measure waits');
+});
+
+test('Markdown and HTML come out of what is quoted; ordinary characters stay', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { val } = helpers(db);
+  const read = (s) => val('select weekly_text($1)', [s]);
+  for (const [said, shown] of [
+    ['When **everyone **else was ignoring', 'When everyone else was ignoring'],
+    ['__Bold__ and _leaning_ and *stressed* and ~~struck~~', 'Bold and leaning and stressed and struck'],
+    ['See [the plan](https://x.example/a) and ![a van](v.png)', 'See the plan and a van'],
+    ['## Heading\n- one\n* two\n1. three\n> quoted\n---\nend', 'Heading one two three quoted end'],
+    ['Run `npm test` today', 'Run npm test today'],
+    ['<p>Fish &amp; chips&nbsp;&mdash; &#8220;good&#8221;</p>', 'Fish & chips — “good”'],
+    ['5 * 3 * 2 is 30, see snake_case_name and a_b, C# too', '5 * 3 * 2 is 30, see snake_case_name and a_b, C# too'],
+    ['2 < 3 and 4 > 1; 2026 was good', '2 < 3 and 4 > 1; 2026 was good'],
+    ['3 * 4', '3 * 4']
+  ]) assert.equal(await read(said), shown, said);
+  // What a person types at the desk is cleaned the same way.
+  const w = await world(db);
+  await plant(db, w);
+  const d = deps(db);
+  await draft(d, await orgRow(db, w.o), await nextDate(db, w.o));
+  const ed = await val('select id from weekly_editions where team_id is null');
+  await as(db, w.who.champion, () => db.query(`select weekly_edit($1, 'note', 'Thanks **all**')`, [ed]));
+  assert.equal(await val('select note from weekly_editions where id = $1', [ed]), 'Thanks all');
+});
+
+test('Preview mine and the test use Miles, pay once, say when it is plain, and keep it from others', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { val } = helpers(db);
+  const w = await world(db);
+  await plant(db, w);
+  const now = new Date().toLocaleString('sv-SE', { timeZone: 'America/Denver' }).slice(0, 16).replace(' ', 'T');
+  const me = { id: w.who.champion };
+  const off = deps(db);
+  const plain = await preview(off, w.o, me, now, false);
+  assert.ok(plain.plain && plain.content.sections.length, 'no allowance: plain words, and it says so');
+  assert.equal(await val('select count(*)::int from weekly_previews'), 0, 'plain words are not kept');
+
+  const decision = await val(`select 'decision:' || id from items where title = 'Open on Saturdays'`);
+  const d = deps(db, { write: async (org, job) => (job === 'weekly' ? JSON.stringify({ lines: [{ topic: 'decided', text: 'We will open on Saturdays.', facts: [decision] }] }) : null) });
+  const p = await preview(d, w.o, me, now, false);
+  const calls = d.calls.length;
+  assert.ok(calls >= 1 && !p.plain);
+  assert.match(JSON.stringify(p.content), /We will open on Saturdays\./);
+  const t = await preview(d, w.o, me, now, true);
+  assert.equal(d.calls.length, calls, 'the test reuses the wording');
+  assert.match(d.mail[0].text, /We will open on Saturdays\./);
+  assert.ok(!t.plain);
+  assert.equal(await val('select count(*)::int from weekly_editions'), 0, 'no edition saved');
+  for (const who of [w.who.champion, w.who.plain]) await assert.rejects(as(db, who, () => db.query('select * from weekly_previews')), /permission denied/);
+  await db.query(`update weekly_previews set made_at = now() - interval '2 hours'`);
+  await preview(d, w.o, me, now, false);
+  assert.ok(d.calls.length > calls, 'after an hour it asks again');
 });
 
 test('addDays crosses months', () => assert.equal(addDays('2027-01-31', 1), '2027-02-01'));

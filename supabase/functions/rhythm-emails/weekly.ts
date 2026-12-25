@@ -47,13 +47,15 @@ async function periodFrom(d: Deps, orgId: string, date: string) {
   return new Date(Math.max(from, Date.now() - 45 * DAY)).toISOString();
 }
 
-/** The organization's lines and each team's, from the facts; Miles words them when there is room. */
-async function write(d: Deps, org: Row, from: string, ai: boolean) {
+/** The organization's lines and each team's (or only those in `only`), from the facts; Miles words them when there is room. */
+async function write(d: Deps, org: Row, from: string, only: Set<string> | null = null) {
   const to = new Date().toISOString();
   const members = (await people(d, org.id)).map((m) => m.display_name).filter(Boolean);
+  let asked = false;
   const ask = async (scope: string, facts: Row[], team: string | null = null) => {
     // A behavior alone, or a team's numbers alone, needs no writer.
-    if (!ai || !facts.some((f) => f.kind !== 'behavior' && f.kind !== 'numbers')) return [];
+    if (!facts.some((f) => f.kind !== 'behavior' && f.kind !== 'numbers')) return [];
+    asked = true;
     const p = prompt(scope, org, facts, team);
     const text = await d.write(org.id, 'weekly', p.system, p.user, 1200).catch(() => null);
     return text ? parseLines(text) : [];
@@ -63,11 +65,12 @@ async function write(d: Deps, org: Row, from: string, ai: boolean) {
   const teams = [];
   const on = new Set((await membersOfTeams(d, org.id)).map((m) => m.team_id));
   for (const t of await teamsOf(d, org.id)) {
-    if (!on.has(t.id)) continue;
+    if (!on.has(t.id) || (only && !only.has(t.id))) continue;
     const tf = await teamFacts(d, t.id, from, to);
     teams.push({ team: t, lines: draftTeam(tf, org, await ask('team', tf, t.name), { members }) });
   }
-  return { lines, teams, to };
+  const worded = [...lines, ...teams.flatMap((t) => t.lines)].some((l: Row) => l.miles);
+  return { lines, teams, to, plain: asked && !worded };
 }
 
 /** Drafts the edition for a date, once. */
@@ -75,7 +78,7 @@ export async function draft(d: Deps, org: Row, date: string) {
   const had = await editionsFor(d, org.id, date);
   if (had.some((e) => !e.team_id)) return false;
   const from = await periodFrom(d, org.id, date);
-  const w = await write(d, org, from, true);
+  const w = await write(d, org, from);
   // Teams first: the organization's row marks the date as drafted.
   for (const t of w.teams) {
     if (had.some((e) => e.team_id === t.team.id)) continue;
@@ -98,7 +101,8 @@ export async function tell(d: Deps, org: Row, date: string) {
   if (!champions.length) champions = everyone.filter((m) => m.role === 'admin' || m.role === 'owner');
   const planned = eds.filter((e) => e.lines.length);
   const time = weeklyConfig(org).time;
-  const list = (e: Row) => `<ul style="margin:4px 0;padding-left:20px">${e.lines.map((l: Row) => `<li>${esc(l.text)}</li>`).join('')}</ul>`;
+  const said = (l: Row) => (l.topic === 'big' ? `${l.head}: ${l.under ?? l.text}` : l.text);
+  const list = (e: Row) => `<ul style="margin:4px 0;padding-left:20px">${e.lines.map((l: Row) => `<li>${esc(said(l))}</li>`).join('')}</ul>`;
   const dri = (e: Row) => teams.find((t) => t.id === e.team_id)?.dri_id ?? null;
   const mails: Row[] = [];
   let told = 0;
@@ -123,7 +127,7 @@ export async function tell(d: Deps, org: Row, date: string) {
     mails.push({
       from: d.from, to: [p.email], subject: title,
       html: cardEmail({ accent: org.accent, orgName: org.name, kicker: 'Weekly email', title: "What's planned", inner: `<div style="padding:12px 30px 20px;font-size:16px">${body}</div>` }),
-      text: `It goes out ${when} unless you hold it.\n\n${show.map((e) => `${name(e)}\n${e.lines.map((l: Row) => `- ${l.text}`).join('\n') || 'Nothing drafted.'}`).join('\n\n')}\n\nLook it over: ${d.link(open)}`
+      text: `It goes out ${when} unless you hold it.\n\n${show.map((e) => `${name(e)}\n${e.lines.map((l: Row) => `- ${said(l)}`).join('\n') || 'Nothing drafted.'}`).join('\n\n')}\n\nLook it over: ${d.link(open)}`
     });
   }
   await d.admin.from('weekly_editions').update({ told_at: new Date().toISOString() }).in('id', eds.map((e) => e.id));
@@ -244,10 +248,24 @@ export async function run(d: Deps, orgId: string, now: string) {
   return out;
 }
 
+/** Miles's wording for someone's own preview, reused for an hour. No edition is saved. */
+async function ownWording(d: Deps, org: Row, userId: string, date: string) {
+  const kept = must(await d.admin.from('weekly_previews').select('on_date, editions, made_at').eq('org_id', org.id).eq('user_id', userId)) as Row[];
+  if (kept[0]?.on_date === date && Date.now() - Date.parse(kept[0].made_at) < 3600000) return { eds: kept[0].editions as Row[], plain: false };
+  const mine = new Set((await membersOfTeams(d, org.id)).filter((m) => m.user_id === userId).map((m) => m.team_id));
+  const from = await periodFrom(d, org.id, date);
+  const w = await write(d, org, from, mine);
+  const stamp = { period_from: from, drafted_at: w.to };
+  const eds: Row[] = [{ lines: w.lines, ...stamp }, ...w.teams.map((t) => ({ team_id: t.team.id, lines: t.lines, ...stamp }))];
+  // Plain words aren't kept, so the next look can ask Miles again.
+  if (!w.plain) must(await d.admin.from('weekly_previews').upsert({ org_id: org.id, user_id: userId, on_date: date, editions: eds, made_at: w.to }, { onConflict: 'org_id,user_id' }));
+  return { eds, plain: w.plain };
+}
+
 /**
  * A champion's or admin's own copy, as it would read: from the next drafted
- * edition, or from the record now in plain words. Nothing is saved, and a test
- * goes only to whoever asked.
+ * edition, or worded now from the record. No edition is saved, and a test goes
+ * only to whoever asked.
  */
 export async function preview(d: Deps, orgId: string, user: { id: string; email?: string }, now: string, test: boolean) {
   const org = must(await d.admin.from('organizations').select('*').eq('id', orgId).single()) as Row;
@@ -256,16 +274,13 @@ export async function preview(d: Deps, orgId: string, user: { id: string; email?
   const next = nextSend(cfg, now) ?? nextSend({ ...cfg, anchor: null }, now) ?? today;
   let eds = (await editionsFor(d, orgId, next)).filter((e) => e.state === 'draft');
   const drafted = eds.some((e) => !e.team_id);
-  if (!drafted) {
-    const from = await periodFrom(d, orgId, next);
-    const w = await write(d, org, from, false);
-    eds = [{ lines: w.lines, period_from: from }, ...w.teams.map((t) => ({ team_id: t.team.id, lines: t.lines, period_from: from }))];
-  }
+  let plain = false;
+  if (!drafted) ({ eds, plain } = await ownWording(d, org, user.id, next));
   const content = await ready(d, org, eds);
   const me = (await people(d, orgId)).find((m) => m.user_id === user.id) ?? { user_id: user.id, email: user.email };
   const tm = await membersOfTeams(d, orgId);
   const c = await issueFor(d, org, me, content, new Set(tm.filter((m) => m.user_id === user.id).map((m) => m.team_id)), next);
-  const out = { date: next, drafted, held: !!eds.find((e) => !e.team_id)?.held, content: c };
+  const out = { date: next, drafted, plain, held: !!eds.find((e) => !e.team_id)?.held, content: c };
   if (!test) return out;
   if (!c) return { ...out, sent: 0 };
   const to = (me as Row).email || user.email;

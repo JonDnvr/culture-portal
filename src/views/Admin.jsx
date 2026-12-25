@@ -54,7 +54,7 @@ function WeeklySetting({ ctx, toast }) {
   };
   async function test() {
     setBusy(true);
-    try { const r = await weeklyPreview(org.id, true); toast(r.sent ? `A test went to ${r.to}.` : "There's no real news yet, so there is nothing to send."); }
+    try { const r = await weeklyPreview(org.id, true); toast(r.sent ? `A test went to ${r.to}.${r.plain ? " Miles couldn't write it, so it is in plain words." : ''}` : "There's no real news yet, so there is nothing to send."); }
     catch (err) { toast(err.message); } finally { setBusy(false); }
   }
   const at = (v) => new Date(`2000-01-01T${v}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
