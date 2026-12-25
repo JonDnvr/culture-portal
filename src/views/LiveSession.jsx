@@ -44,7 +44,7 @@ function LiveClock({ from, min, title, stopped = null }) {
 }
 
 /** A system's In the session blocks, or the one ritual, as a live session's agenda. */
-export function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null }) {
+function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null }) {
   // One ritual run from a system's agenda keeps that system's wording.
   if (ritual) return [{ ritual_id: ritual.id, min: ritual.minutes ?? null, ...(fromSystem ? { system_id: fromSystem } : {}) }];
   return agendaOf(ctx, system.id).filter((x) => x.part === 'meeting' && !x.ritual.archived)
@@ -82,7 +82,7 @@ export async function goLive(ctx, { system = null, ritual = null, rhythm = null,
  * Start an async run: open until `until` for whoever it's for, answered on
  * each person's own time. Returns the session; the caller emails it.
  */
-export async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null, behaviorIds = null, fromSystem = null }) {
+async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null, behaviorIds = null, fromSystem = null }) {
   const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => ({ ...b, behavior_ids: behaviorIds ?? liveCredit(ctx, [b]) }));
   const team = teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null;
   const audience = liveAudience(ctx, { rhythm_id: rhythm?.id ?? null, team_id: team, recorded_by: ctx.userId });
@@ -828,12 +828,12 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
 }
 
 /** Asks for the async email once a run is open, as a story asks for the team email. */
-export function offerAsyncShare(it) {
+function offerAsyncShare(it) {
   window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }));
 }
 
 /** What Miles is asked when an email's Update with Miles opens a ritual: the start of a question to finish. */
-export function milesAsk(ctx, ritual, name) {
+function milesAsk(ctx, ritual, name) {
   const key = filterOf(ctx, ritual).key;
   const lead = `I'm answering "${ritual.name}" in ${name} on my own time. `;
   // The organization's own words for each kind, as the email uses.

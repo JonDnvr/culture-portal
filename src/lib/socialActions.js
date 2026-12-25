@@ -10,7 +10,7 @@ const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { deta
 
 export const tellStory = (behaviorId, from = null, body = '') => fire('cp-post', { kind: 'story', seed: { behaviorId, from, body } });
 // Practice it: a run of the weekly practice ritual, credited to this behavior. `way` is live, here or async.
-export const practiceIt = (behaviorId, way = 'here') => fire('cp-practice', { behaviorId, way });
+const practiceIt = (behaviorId, way = 'here') => fire('cp-practice', { behaviorId, way });
 /** The ways this person can practice a behavior, for RunMenu: starting one others join is for leaders. */
 export const practiceWays = (behaviorId, canLead) => ({
   live: canLead ? () => practiceIt(behaviorId, 'live') : null,

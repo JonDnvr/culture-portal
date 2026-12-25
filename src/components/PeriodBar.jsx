@@ -16,7 +16,7 @@ import { numberFrom } from '../lib/calc.js';
 const fmtDate = fmtDay;
 
 /** Where a version stands, in a few words. */
-export function versionState(v, org) {
+function versionState(v, org) {
   if (!v) return { key: 'none', label: '' };
   if (v.status === 'closed' && v.archived) return { key: 'archived', label: `Archived · ${fmtDate(v.ends_on)}` };
   if (v.status === 'closed') return { key: 'closed', label: `Closed ${fmtDate(v.ends_on)}${v.revised_at ? ', revised' : ''}` };

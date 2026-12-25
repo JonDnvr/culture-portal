@@ -428,7 +428,7 @@ const inWindow = (at, w) => { const d = String(at ?? '').slice(0, 10); return !!
  * practiced, how often someone was recognized for one, how many decisions it
  * guided, beside its score in the quarter's last survey round.
  */
-export function ValuesReview({ ctx, w, label }) {
+function ValuesReview({ ctx, w, label }) {
   const [score, setScore] = useState(null); // { round, by: behavior id -> { avg, n } }
   useEffect(() => { ctx.ensure?.('activity'); }, []);
   useEffect(() => {

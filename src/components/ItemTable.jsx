@@ -121,7 +121,7 @@ const day = (s) => (s ? String(s).slice(0, 10) : '');
 function statusText(i) {
   return (STATES[i.kind] ?? []).find(([v]) => v === i.state)?.[1] ?? i.state;
 }
-export function resultText(i) {
+function resultText(i) {
   if (i.kind !== 'commitment') return '';
   if (i.outcome) return { kept: 'Kept', kept_moved: 'Kept, moved', cancelled_in_time: 'Cancelled in time', late: 'Done late', missed: 'Missed' }[i.outcome] ?? i.outcome;
   if (i.due_on && i.due_on < today()) return 'Overdue';
@@ -131,7 +131,7 @@ export function resultText(i) {
 const RESULT_TONE = { Kept: 'st-good', 'Kept, moved': 'st-good', 'Cancelled in time': 'st-closed', 'Done late': 'st-bad', Missed: 'st-bad', Overdue: 'st-bad', 'Moved, on time': 'st-warn', 'On time': 'st-open' };
 
 /** The thing an issue is tied to, to open it: { item } | { measure } | { initiative } | { theme }. */
-export function tiedTarget(ctx, i) {
+function tiedTarget(ctx, i) {
   const s = ctx.strategy ?? {};
   if (i.parent_id) { const r = (ctx.items ?? []).find((x) => x.id === i.parent_id); if (r) return { item: r }; }
   if (i.measure_id) { const m = (ctx.measures ?? []).find((x) => x.id === i.measure_id); if (m) return { measure: m }; }
@@ -141,7 +141,7 @@ export function tiedTarget(ctx, i) {
 }
 
 /** What an issue is tied to: a rock, a measure, an initiative or a theme. */
-export function tiedTo(ctx, i, labels) {
+function tiedTo(ctx, i, labels) {
   const s = ctx.strategy ?? {};
   if (i.parent_id) { const r = (ctx.items ?? []).find((x) => x.id === i.parent_id); if (r) return `${labels[r.kind]?.one ?? ''}: ${r.title}`; }
   if (i.measure_id) { const m = (ctx.measures ?? []).find((x) => x.id === i.measure_id); if (m) return `${labels.measure.one}: ${m.name}`; }

@@ -387,16 +387,6 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
   );
 }
 
-function List({ title, items }) {
-  if (!items?.length) return null;
-  return (
-    <div className="block">
-      <h4>{title}</h4>
-      <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
-    </div>
-  );
-}
-
 /** Shown when editing a Draft. Unticked, saving new wording makes it final. */
 export function KeepDraft({ checked, onChange }) {
   return (

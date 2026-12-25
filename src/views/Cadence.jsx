@@ -1820,66 +1820,6 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, pa
 
 export const fmtClock = (secs) => { const t = Math.max(0, Math.floor(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
-/** Time so far against the suggested minutes; red once it runs over. */
-/**
- * The clock for one run: the session's total and each block's time, kept
- * outside React state so a tick redraws only the clock faces, not the run
- * window and whatever lists are open in it.
- */
-function makeRunClock(running) {
-  const c = { running, total: 0, blocks: {}, current: null, last: Date.now(), subs: new Set() };
-  c.tick = () => {
-    const now = Date.now(); const d = (now - c.last) / 1000; c.last = now;
-    if (!c.running) return;
-    c.total += d;
-    if (c.current) c.blocks[c.current] = (c.blocks[c.current] ?? 0) + d;
-    c.subs.forEach((f) => f());
-  };
-  c.setRunning = (on) => { c.tick(); c.running = on; c.last = Date.now(); c.subs.forEach((f) => f()); };
-  c.setCurrent = (id) => { c.tick(); c.current = id; };
-  return c;
-}
-
-/** Redraws its caller once a second while the clock runs. */
-function useClockTick(clock) {
-  const [, setN] = useState(0);
-  useEffect(() => {
-    if (!clock) return undefined;
-    const f = () => setN((n) => n + 1);
-    clock.subs.add(f);
-    return () => clock.subs.delete(f);
-  }, [clock]);
-}
-
-/** The session's clock face, with Pause. */
-function TotalClock({ clock, min, label }) {
-  useClockTick(clock);
-  return (
-    <div className="runclockbar">
-      <RunClock secs={clock.total} min={min} label={label} />
-      <button type="button" className="btn ghost small" onClick={() => clock.setRunning(!clock.running)}>{clock.running ? 'Pause' : 'Resume'}</button>
-    </div>
-  );
-}
-
-/** One block's clock face, or its suggested minutes before it has run. */
-function BlockClock({ clock, id, min, isCurrent }) {
-  useClockTick(clock);
-  return clock.blocks[id] || isCurrent
-    ? <RunClock secs={clock.blocks[id] ?? 0} min={min} small />
-    : <span className="meta">{minWords(min)}</span>;
-}
-
-function RunClock({ secs, min, label, small = false }) {
-  const over = min && secs > min * 60;
-  return (
-    <span className={`runclock${small ? ' small' : ''}${over ? ' over' : ''}`} title={min ? `Suggested ${min} min` : 'No suggested run time'}>
-      {label && <span className="rclabel">{label}</span>}
-      <b>{fmtClock(secs)}</b>{min ? <span className="rcof"> of {min}:00</span> : null}
-    </span>
-  );
-}
-
 /**
  * One dialog for running a ritual or a system session. Opened from Cadence, a
  * behavior page, a Details page or Conviction, it behaves the same everywhere.
@@ -2045,26 +1985,14 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   const [ritIds, setRitIds] = useState(() => [...new Set(included.map((k) => k.ritual_id))]);
   const [openRit, setOpenRit] = useState(() => new Set());
 
-  // Run time (R9.4): a clock for the whole run, and in a session one for each
-  // ritual while it's the one open. Each ritual's suggested minutes come with it.
-  // The form records or edits a session; running one happens on the session screen.
-  const live = false;
-  const [clock] = useState(() => makeRunClock(live));
-  const [current, setCurrentState] = useState(null);
-  const setCurrent = (id) => { clock.setCurrent(id); setCurrentState(id); };
-  useEffect(() => {
-    if (!live) return undefined;
-    const t = setInterval(clock.tick, 1000);
-    return () => clearInterval(t);
-  }, [clock, live]);
+  // The form records or edits a session; running one, and timing it, happens on the session screen.
+  const [current, setCurrent] = useState(null);      // the block last opened
   const slotMin = Object.fromEntries(agenda.filter((x) => x.part === 'meeting').map((x) => [x.ritual.id, x.min]));
   const minOf = (r) => slotMin[r.id] ?? r.minutes ?? null;
-  const planned = isSession ? offered.filter((r) => !r.applies_to_all || inMeeting.some((x) => x.ritual.id === r.id)).reduce((a, r) => a + (minOf(r) ?? 0), 0)
-    : (suggested ?? ritual?.minutes ?? null);
   const openBlock = (r) => {
     const isOpen = openRit.has(r.id);
     flip(openRit, setOpenRit, r.id);
-    if (isOpen) { if (clock.current === r.id) setCurrent(null); return; }
+    if (isOpen) { if (current === r.id) setCurrent(null); return; }
     setCurrent(r.id);
     if (!ritIds.includes(r.id)) setRitIds((ids2) => [...ids2, r.id]);
   };
@@ -2088,7 +2016,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   const wantedRituals = () => ritIds
     .map((id) => offered.find((r) => r.id === id) ?? ctx.rituals.find((r) => r.id === id))
     .filter(Boolean)
-    .map((r) => ({ ritualId: r.id, behaviorIds: creditFor(r), runSeconds: clock.blocks[r.id] ? Math.round(clock.blocks[r.id]) : null }));
+    .map((r) => ({ ritualId: r.id, behaviorIds: creditFor(r) }));
 
   const name = ritual?.name ?? system?.name;
   const script = ritual ? ritual.practice : null;
@@ -2161,7 +2089,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   );
 
   // Cancelling asks first only when it would lose something: notes, answers,
-  // ticks, picks, files or items added. The clock alone isn't worth keeping.
+  // ticks, picks, files or items added.
   const snap = () => JSON.stringify([ids, notes, when, runBy, practiced, files.length, removeIds, ritIds, filterNotes, ritNotes, blockNotes, roomTouched, rating]);
   const first = useRef(null);
   if (first.current === null) first.current = snap();
@@ -2183,9 +2111,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
     <Modal title={heading} onClose={cancel} asksOnLeave={false} wide
       footer={<FormButtons mode={mode} busy={busy} onCancel={cancel} onSave={save} publishLabel="Publish Session" />}>
       {parentSession && <p className="meta">Part of the {parentSession.system?.name ?? 'system'} session on {fmtDay(parentSession.held_at)}: its date follows that session.</p>}
-      {live
-        ? <TotalClock clock={clock} min={planned} label={isSession ? 'Session' : 'Run time'} />
-        : initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
+      {initial?.run_seconds ? <p className="meta">Ran {fmtClock(initial.run_seconds)}.</p> : null}
       {ritual && (initial
         ? (script ? <div className="practicewhole"><Rich text={script} /></div> : <p className="quiet">No practice written yet.</p>)
         : <RitualScreen ctx={ctx} ritual={inSystem(ctx, ritual, fromSystem ?? parentSession?.system_category_id ?? rhythm?.system_category_id)} parentId={parentSession?.id ?? null} onNotes={setFilterNotes} people={people} added={added} onRate={setRating}
@@ -2230,9 +2156,9 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
                           {on ? '✓ ' : ''}{r.name}
                         </button>
                         <span className="meta">{filterOf(ctx, r).name}</span>
-                        {live ? <BlockClock clock={clock} id={r.id} min={minOf(r)} isCurrent={current === r.id} /> : <span className="meta">{minWords(minOf(r))}</span>}
+                        <span className="meta">{minWords(minOf(r))}</span>
                         <button type="button" className="linkbtn xmore" aria-expanded={open}
-                          onClick={() => openBlock(r)}>{open ? 'Close' : clock.blocks[r.id] && current !== r.id ? 'Back to it' : 'Open'}</button>
+                          onClick={() => openBlock(r)}>{open ? 'Close' : 'Open'}</button>
                       </div>
                       {open && (
                         <div className="xbody">

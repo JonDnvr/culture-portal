@@ -53,7 +53,7 @@ export default function PeriodList({ ctx, k, st, ownerOk = () => true }) {
 }
 
 /** The rock review (R12.0), which took the quarterly review's place. */
-export function QuarterReview({ ctx, st, live }) {
+function QuarterReview({ ctx, st, live }) {
   return <Suspense fallback={<Loading />}><RockReview ctx={ctx} st={st} live={live} /></Suspense>;
 }
 

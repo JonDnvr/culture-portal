@@ -5,7 +5,7 @@ import { showToast } from './ui.jsx';
 const APPS = [['google', 'Google'], ['outlook', 'Outlook'], ['apple', 'Apple']];
 
 /** Where each calendar takes a subscription from a link. */
-export function subscribeUrl(app, link, name) {
+function subscribeUrl(app, link, name) {
   const cal = link.replace(/^https?:/, 'webcal:');
   if (app === 'google') return `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(cal)}`;
   if (app === 'outlook') return `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(link)}&name=${encodeURIComponent(name)}`;

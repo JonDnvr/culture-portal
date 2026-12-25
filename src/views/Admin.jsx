@@ -32,7 +32,7 @@ const NEW_TEAM = '__new__';
  * One dropdown for choosing, creating and moving: pick a team, or pick
  * "Create a new team" and name it on the spot.
  */
-export function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No team' }) {
+function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No team' }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   if (naming) {
@@ -925,7 +925,7 @@ function PurposeForm({ org, onClose, onDone, toast }) {
 }
 
 /** Turns what the server reported into one plain sentence for the admin. */
-export function welcomeMessage(who, welcome) {
+function welcomeMessage(who, welcome) {
   if (!welcome) return `${who} was added.`;
   if (welcome.sent) return `${who} was added, and the welcome email is on its way.`;
   if (welcome.reason === 'not requested') return `${who} was added. No welcome email was sent.`;

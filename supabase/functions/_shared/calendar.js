@@ -10,13 +10,13 @@ import { occurrences } from './rhythm.js';
 const TZ = 'America/Denver';
 const DAY = 86400000;
 const iso = (d) => d.toISOString().slice(0, 10);
-export const addDays = (s, n) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * DAY));
+const addDays = (s, n) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * DAY));
 const hhmm = (t) => (t ? String(t).slice(0, 5).replace(':', '') : null);
 const plusHour = (t) => { const h = Math.min(23, Number(t.slice(0, 2)) + 1); return `${String(h).padStart(2, '0')}${h === 23 && t.slice(0, 2) === '23' ? '59' : t.slice(2)}`; };
 const clean = (s) => String(s ?? '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
 
 /** A line may hold 75 bytes; the rest goes on the next line after a space. */
-export function fold(line) {
+function fold(line) {
   const enc = new TextEncoder();
   const out = [];
   let cur = '';

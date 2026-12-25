@@ -19,7 +19,7 @@ const BehaviorForm = lazy(() => import('../views/Behavior.jsx').then((m) => ({ d
  */
 
 /** Adopted changes waiting to be published (admins only). */
-export function ChangesWaiting({ ctx, rec, reload }) {
+function ChangesWaiting({ ctx, rec, reload }) {
   const toast = useToast();
   const [keep, setKeep] = useState(false);
   const list = rec?.changes ?? [];
@@ -62,7 +62,7 @@ function ImportedFields({ ctx, f }) {
 }
 
 /** Comments anywhere that were tagged with this behavior. */
-export function SeenInAction({ ctx, rec }) {
+function SeenInAction({ ctx, rec }) {
   const list = rec?.seen ?? [];
   const [all, setAll] = useState(false);
   if (!list.length) return null;

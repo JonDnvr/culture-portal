@@ -73,7 +73,7 @@ export function useSharedRecord(kind, id) {
 }
 
 /** Open any record from its label: items in their dialog, the rest as pages. */
-export function openLabel(ctx, l) {
+function openLabel(ctx, l) {
   if (l.kind === 'item') window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: l.id } }));
   else ctx.openRecord(l.kind, l.id);
 }
@@ -173,7 +173,7 @@ export function TiedBox({ links }) {
 }
 
 /** By and For, the same on every kind. */
-export function People({ ctx, rec }) {
+function People({ ctx, rec }) {
   const person = (p) => (
     <span key={`${p.role}-${p.id ?? p.name}`} className="shellperson">
       <Avatar person={findPerson(ctx.people, { id: p.id, name: p.name })} name={p.name ?? personName(ctx, p.id)} size={20} />
@@ -257,7 +257,7 @@ export function RecordSide({ ctx, rec, reload, details = null, extraRelated = nu
 }
 
 /** Who follows this record, and how they hear. */
-export function Following({ ctx, rec, reload }) {
+function Following({ ctx, rec, reload }) {
   const toast = useToast();
   const who = rec.followers ?? [];
   async function toggle() {
@@ -276,7 +276,7 @@ export function Following({ ctx, rec, reload }) {
   );
 }
 
-export function Related({ ctx, rec, extra, box = false, skip = [] }) {
+function Related({ ctx, rec, extra, box = false, skip = [] }) {
   // What Details already shows (the item it is under) is not repeated here.
   const from = (rec.led_from ?? []).filter((l) => !skip.includes(l.id));
   const to = (rec.led_to ?? []).filter((l) => !skip.includes(l.id));
@@ -295,7 +295,7 @@ export function Related({ ctx, rec, extra, box = false, skip = [] }) {
  * Up to three questions that fit the record as it stands (R10.8): picked by
  * rules from its state, so they show at once, with no call to Miles.
  */
-export function suggestAsks(ctx, rec) {
+function suggestAsks(ctx, rec) {
   const it = rec.kind === 'item' ? (ctx.items ?? []).find((x) => x.id === rec.id) : null;
   const open = (rec.proposals ?? []).filter((p) => p.state === 'open');
   const t = String(rec.title ?? '').slice(0, 60);
@@ -324,7 +324,7 @@ export function suggestAsks(ctx, rec) {
 }
 
 /** Miles in the sidebar: an ask box, suggestions for this record, and the answer in place. */
-export function AskMiles({ ctx, rec, extra = null }) {
+function AskMiles({ ctx, rec, extra = null }) {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);

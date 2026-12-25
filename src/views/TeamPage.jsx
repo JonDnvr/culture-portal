@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Icon } from '../components/icons.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
 import Section from '../components/Section.jsx';

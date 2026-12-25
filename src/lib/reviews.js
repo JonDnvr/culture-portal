@@ -9,7 +9,7 @@ import { versionsOf, fiscalOf } from './versions.js';
 import { isOpen } from './itemCore.js';
 
 /** A close counts as "just closed" for six weeks. */
-export const RECENT_DAYS = 42;
+const RECENT_DAYS = 42;
 
 const has = (x) => x !== null && x !== undefined && x !== '';
 const newestClose = (a, b) => String(b.ends_on).localeCompare(String(a.ends_on)) || String(b.closed_at).localeCompare(String(a.closed_at));
@@ -95,7 +95,7 @@ export function finalOf(measure, v, values, org) {
 }
 
 // The bar runs from 0 to a score of 12, so there is room past stretch (10).
-export const BAR_MAX = 12;
+const BAR_MAX = 12;
 export const barAt = (s) => Math.max(0, Math.min(100, (s / BAR_MAX) * 100));
 export const BAR_MARKS = { threshold: barAt(10 / 3), target: barAt(20 / 3), stretch: barAt(10) };
 

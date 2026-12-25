@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { addComment, addProposal, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
+import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast, RunMenu } from './ui.jsx';
@@ -30,7 +30,7 @@ export function AnsweredConcerns({ id }) {
  * sit above it, in the social bar and the action bar.
  */
 
-export const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
+const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
 const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', migration: '' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
@@ -233,11 +233,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const [reply, setReply] = useState(null);
   const isB = rec.kind === 'behavior';
   const isR = (PRACTICE_KINDS.includes(rec.kind) && !isB) || rec.kind === 'value';
-  // One switch: Comment, or what to propose. A behavior has two kinds of proposal.
-  const proposeAs = isB ? 'change' : isR ? 'change' : 'solution';
   // Proposing has its own box above (R10.10, Proposals); this one is for comments.
-  const mode = 'comment';
-  const ptype = null;
   const openPropose = (as) => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: rec.kind, id: rec.id, as } }));
   const [seen, setSeen] = useState('');
   const [tagOpen, setTagOpen] = useState(false);
@@ -288,7 +284,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     const on = (ev) => { if (ev.detail?.kind === rec.kind && ev.detail?.id === rec.id) run(ev.detail.action); };
     window.addEventListener('cp-thread', on);
     return () => window.removeEventListener('cp-thread', on);
-  }, [rec.kind, rec.id, proposeAs]);
+  }, [rec.kind, rec.id]);
 
   const all = rec.comments ?? [];
   const tops = all.filter((c) => !c.parent_id);
@@ -310,8 +306,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     if (!body.trim()) return;
     setBusy(true);
     try {
-      if (!parentId && mode === 'propose') await addProposal(ctx.org.id, rec.kind, rec.id, body, ptype);
-      else await addComment(ctx.org.id, rec.kind, rec.id, body, parentId, !parentId && seen ? [seen] : null);
+      await addComment(ctx.org.id, rec.kind, rec.id, body, parentId, !parentId && seen ? [seen] : null);
       if (parentId) setReply(null); else { setText(''); setSeen(''); }
       reload();
     } catch (e) { toast(e.message); }
@@ -422,10 +417,10 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         <Avatar person={me} name={me?.display_name ?? personName(ctx, ctx.userId)} size={32} />
         <div className="threadcompose">
           <div className="threadmode">
-            <span className="meta">{mode === 'propose' ? 'People can support it or raise a concern. Everyone following hears.' : `Everyone following this ${word} hears by email.`}</span>
+            <span className="meta">Everyone following this {word} hears by email.</span>
           </div>
-          <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label={mode === 'propose' ? 'Propose' : 'Add a comment'}
-            placeholder={mode === 'propose' ? (isB ? (ptype === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isR ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?') : 'Add a comment'}
+          <textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }} onSelect={(e) => setCaret(e.target.selectionStart)} aria-label="Add a comment"
+            placeholder="Add a comment"
             onKeyDown={(e) => {
               if (picks.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pickName(picks[0]); return; }
               if (e.key === 'Escape' && atQ !== null) { setCaret(-1); return; }
@@ -442,7 +437,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
           )}
           <div className="threadtools">
             <button type="button" className="threadib" aria-label="Mention someone" title="Mention someone: type @ and a name" onClick={mention}><Icon name="at" size={17} /></button>
-            {mode === 'comment' && rec.kind !== 'ritual' && (ctx.behaviors ?? []).length > 0 && (
+            {rec.kind !== 'ritual' && (ctx.behaviors ?? []).length > 0 && (
               <span className="threadrw">
                 <button type="button" className="threadib" aria-label="Tag a behavior" aria-expanded={tagOpen} title="Tag a behavior this shows" onClick={() => setTagOpen(!tagOpen)}><Icon name="hash" size={17} /></button>
                 {tagOpen && (
@@ -455,7 +450,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
               </span>
             )}
             {tagged && <span className="threadchip">{String(tagged.number).padStart(2, '0')} {tagged.title}<button type="button" aria-label="Remove the tag" onClick={() => setSeen('')}>×</button></span>}
-            <button className="btn small threadpost" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : mode === 'propose' ? 'Propose' : 'Comment'}</button>
+            <button className="btn small threadpost" disabled={busy || !text.trim()} onClick={() => post()}>{busy ? 'Posting…' : 'Comment'}</button>
           </div>
         </div>
       </div>

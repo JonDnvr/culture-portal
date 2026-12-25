@@ -10,7 +10,7 @@ import { startDecideAsync, decidePrompts, sendRhythmEmail } from '../lib/api.js'
 export const measureAsItem = (m) => ({ id: m.id, kind: 'measure', title: m.name, body: m.note ?? '', owner_id: m.owner_id ?? null, state: m.active === false ? 'done' : 'open' });
 export const themeAsItem = (t) => ({ id: t.id, kind: 'theme', title: t.title, body: t.description ?? '', owner_id: t.owner_id ?? null, state: t.active === false ? 'done' : 'open' });
 /** A behavior, ritual, system or rhythm in an item's shape. Nobody owns one: an admin or champion adopts, or whoever runs the rhythm. */
-export const practiceAsItem = (kind, r) => ({ id: r.id, kind, title: r.title ?? r.name, body: '', owner_id: null, state: r.archived ? 'done' : 'open' });
+const practiceAsItem = (kind, r) => ({ id: r.id, kind, title: r.title ?? r.name, body: '', owner_id: null, state: r.archived ? 'done' : 'open' });
 const isPractice = (item) => PRACTICE_KINDS.includes(item?.kind);
 const PRACTICE_LIST = {
   behavior: (ctx) => ctx.behaviors, ritual: (ctx) => ctx.allRituals ?? ctx.rituals, system: (ctx) => ctx.allSystems ?? ctx.systems, rhythm: (ctx) => ctx.rhythms, value: (ctx) => ctx.values

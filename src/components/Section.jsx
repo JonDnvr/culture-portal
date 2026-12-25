@@ -11,7 +11,7 @@ const key = (k) => `cp.sec2.${k}`;
 /** Open a section someone is being taken to. Opening it this way isn't remembered as their choice. */
 export const openSection = (id) => window.dispatchEvent(new CustomEvent('cp-section', { detail: id }));
 
-export function useFold(k, initial = false) {
+function useFold(k, initial = false) {
   const [open, setOpen] = useState(() => {
     try { const v = localStorage.getItem(key(k)); return v == null ? initial : v === '1'; } catch { return initial; }
   });

@@ -19,7 +19,7 @@ const md = (s: string) => `${s.slice(5, 7)}/${s.slice(8, 10)}`;
 
 const codeOf = (r: any) => r.status_code ?? (r.state === 'done' ? 'C' : null);
 /** Any R off track; any Y or unreported rock at risk; else on track. Dropped rocks don't count. */
-export function initiativeStatus(rocks: any[]) {
+function initiativeStatus(rocks: any[]) {
   const codes = rocks.map(codeOf).filter((c) => c !== 'D');
   if (!codes.length) return null;
   if (codes.includes('R')) return 'off';

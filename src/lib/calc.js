@@ -3,7 +3,7 @@
  * + - * / and parentheses, decimals, and unary minus; no eval. Returns null
  * for anything it can't read.
  */
-export function calc(text) {
+function calc(text) {
   const s = String(text ?? '').replace(/^\s*=/, '').replace(/[\s,$]/g, '').replace(/[×x]/g, '*').replace(/÷/g, '/');
   let i = 0;
   const num = () => {

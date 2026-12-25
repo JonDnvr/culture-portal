@@ -53,14 +53,6 @@ export function describe(kind, start, org) {
 
 export const shift = (p, n, org) => describe(p.kind, addMonths(p.start, MONTHS[p.kind] * n), org);
 
-/** The periods of `kind` that make up `p`, newest first: quarters of a year, years of a 3-year. */
-export function parts(p, org) {
-  const kind = p.kind === 'three_year' ? 'year' : 'quarter';
-  const out = [];
-  for (let s = p.start; s <= p.end; s = addMonths(s, MONTHS[kind])) out.push(describe(kind, s, org));
-  return out.reverse();
-}
-
 /** Week-ending Fridays inside the period, newest first. */
 export function weeksIn(p) {
   const out = [];
@@ -133,12 +125,6 @@ export function closeValue(values, p) {
     if (v.week_ending >= p.start && v.week_ending <= p.end && (!best || v.week_ending > best.week_ending)) best = v;
   }
   return best;
-}
-
-export function trend(now, prior, direction = 'up') {
-  const a = num(now), b = num(prior);
-  if (a === null || b === null || a === b) return a === null || b === null ? null : 'flat';
-  return (direction === 'down' ? a < b : a > b) ? 'improving' : 'declining';
 }
 
 export const fmtNum = (x) => {

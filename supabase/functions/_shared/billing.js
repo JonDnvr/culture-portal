@@ -17,7 +17,7 @@
 
 export const TRIAL_DAYS = 30;
 export const GRACE_DAYS = 7;
-export const TRIAL_WARN_DAYS = 7;
+const TRIAL_WARN_DAYS = 7;
 
 /** What a new organization is quoted until the super user sets its own rates. */
 export const DEFAULT_RATES = {
@@ -41,16 +41,8 @@ const DAY = 86400000;
 /** A plain yyyy-mm-dd, compared as text. */
 export const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
 export const addDays = (iso, n) => isoDay(new Date(iso + 'T12:00:00Z').getTime() + n * DAY);
-export const daysBetween = (fromIso, toIso) =>
+const daysBetween = (fromIso, toIso) =>
   Math.round((new Date(toIso + 'T12:00:00Z') - new Date(fromIso + 'T12:00:00Z')) / DAY);
-
-/** The last day a period starting on `startIso` covers, a month or a year on. */
-export function periodEnd(startIso, cycle) {
-  const d = new Date(startIso + 'T12:00:00Z');
-  if (cycle === 'yearly') d.setUTCFullYear(d.getUTCFullYear() + 1);
-  else d.setUTCMonth(d.getUTCMonth() + 1);
-  return addDays(isoDay(d), -1);
-}
 
 export function rateFor(org, plan = org?.plan, cycle = org?.billing_cycle) {
   if (!plan || plan === 'free' || !cycle) return 0;
@@ -104,12 +96,6 @@ export function accessState(org, today) {
   if (org.trial_ends_at) return { status: 'trial_ended', full: false, plan, since: org.trial_ends_at };
   return { status: 'lapsed', full: false, plan };
 }
-
-/** The plan whose seat count applies right now. */
-export const effectivePlan = (org, today) => {
-  const s = accessState(org, today);
-  return s.full ? s.plan : 'free';
-};
 
 export const STATUS_LABEL = {
   override: 'Arranged by Horizon Line',

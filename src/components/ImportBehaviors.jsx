@@ -27,7 +27,7 @@ const toBase64 = (file) => new Promise((ok, no) => {
 const copyText = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 
 /** Suggestions from an answer, matched to this organization's own record. */
-export function prepare(text, ctx, source) {
+function prepare(text, ctx, source) {
   const { behaviors, values = [], categories = [], rituals = [], systems = [] } = ctx;
   const { list } = parseImport(text);
   const byNumber = (n) => behaviors.find((b) => Number(b.number) === Number(n)) ?? null;
@@ -56,7 +56,7 @@ export function prepare(text, ctx, source) {
 }
 
 /** What a kept update changes: only the fields it says something different about. */
-export function changesOf(s, b) {
+function changesOf(s, b) {
   const f = {};
   if (!b) return f;
   for (const k of BEHAVIOR_KEYS) {

@@ -6,7 +6,7 @@ import stone from '../assets/horizon-stone.webp';
 import logo from '../assets/hlg-logo.webp';
 
 export const PORTAL = '/';
-export const SITE = { home: 'https://horizonlinegroup.com/' };
+const SITE = { home: 'https://horizonlinegroup.com/' };
 /** Where each check lives. */
 export const CHECK_URL = Object.fromEntries(CHECK_PAGES.map((c) => [c.kind, c.href]));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -240,7 +240,7 @@ export function frame(root, { here, title, sub, keep, landing }) {
 
 /* ------------------------------------------------------------ inviting people */
 
-export function parseEmails(text) {
+function parseEmails(text) {
   const all = [...new Set(String(text ?? '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
   return { valid: all.filter(validEmail), invalid: all.filter((x) => !validEmail(x)) };
 }

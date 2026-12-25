@@ -47,7 +47,7 @@ export function filterOf(ctx, ritual) {
  * On the others it is a strip at the top: its first paragraph, and Show for the
  * rest. The ritual says whether it starts open, collapsed or hidden.
  */
-export function PracticeStrip({ ritual, whole = false, prompted = false }) {
+function PracticeStrip({ ritual, whole = false, prompted = false }) {
   const text = String(ritual?.practice ?? '').trim();
   const start = whole ? 'open' : ritual?.practice_shows ?? 'collapsed';
   const [shows, setShows] = useState(start);

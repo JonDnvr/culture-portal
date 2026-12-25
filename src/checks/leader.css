@@ -7,14 +7,13 @@
 #hlg-pact-root .btn-ghost:hover{background:#eef2f6}
 #hlg-pact-root .btn-link:hover{color:var(--navy)}
 #hlg-pact-root .lede{font-size:15px;color:#2A3540;margin-bottom:18px}
-#hlg-pact-root .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0 24px}
 #hlg-pact-root .prog-bar{height:6px;background:#EAEAE6;border-radius:6px;overflow:hidden}
 #hlg-pact-root .q-num{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--navy)}
 #hlg-pact-root .sbtn{font-family:inherit;font-size:17px;font-weight:700;height:52px;border:1.5px solid var(--line);border-radius:11px;background:#fff;cursor:pointer;color:#33414D;transition:all .12s;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
 #hlg-pact-root .sbtn.sel{color:#fff;transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.12)}
 #hlg-pact-root .anchors{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;font-size:14px;font-weight:500;color:#25303B;line-height:1.6;border-top:1px solid #F0F0EC;padding-top:14px}
 #hlg-pact-root .anchors .an{padding:0}
-#hlg-pact-root .res-h{font-size:26px;font-weight:600;letter-spacing:-.01em;margin:14px 0 4px}
+#hlg-pact-root .res-h{font-weight:600;letter-spacing:-.01em;margin:14px 0 4px}
 #hlg-pact-root .res-sub{font-size:14px;color:var(--muted);margin-bottom:20px}
 #hlg-pact-root .section-h{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--navy);margin:26px 0 12px;padding-bottom:7px;border-bottom:1px solid var(--line)}
 #hlg-pact-root .focus-card{border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:0 11px 11px 0;padding:15px 17px;margin-bottom:12px;background:#fff}
@@ -47,9 +46,9 @@
 #hlg-pact-root .err-msg{font-size:12.5px;color:var(--do);font-weight:600;margin-top:6px}
 #hlg-pact-root .ok-msg{font-size:12.5px;color:var(--lead);font-weight:600;margin-top:6px}
 #hlg-pact-root .saved-note{font-size:13px;color:var(--lead);font-weight:600;display:flex;align-items:center;gap:7px}
-#hlg-pact-root .tabs{display:flex;gap:6px;margin-bottom:14px}
-#hlg-pact-root .tab{flex:1;text-align:center;font-size:12.5px;font-weight:600;padding:8px 4px;border-radius:8px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--muted);font-family:inherit}
-#hlg-pact-root .tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+#hlg-pact-root .tabs{display:flex;margin-bottom:14px}
+#hlg-pact-root .tab{font-weight:600;cursor:pointer;font-family:inherit}
+#hlg-pact-root .tab.on{border-color:var(--navy)}
 #hlg-pact-root .acct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
 #hlg-pact-root .acct-hi{font-size:22px;font-weight:600;letter-spacing:-.01em}
 #hlg-pact-root .acct-email{font-size:13px;color:var(--muted);margin-top:2px}

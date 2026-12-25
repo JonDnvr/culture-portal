@@ -14,13 +14,13 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import OpenItem from './OpenItem.jsx';
-export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
+export { DEFAULT_LABELS, labelsFor, STATES, PRIORITY, isOpen };
 
 /* ------------------------------------------------------------ names */
 
@@ -32,13 +32,12 @@ const OUTCOME_TEXT = {
 export const today = todayISO;
 // One day format everywhere (lib/dates.js); kept here for the screens that import it from items.
 export { fmtDay };
-export const quarterLabel = (d) => {
+const quarterLabel = (d) => {
   if (!d) return '';
   const x = new Date(`${d}T12:00:00`);
   return `Q${Math.floor(x.getMonth() / 3) + 1} ${x.getFullYear()}`;
 };
 
-export { ownerChoices };
 
 /** Every theme, initiative, measure and item has an owner; this picks one. */
 export function OwnerSelect({ ctx, id, value, onChange }) {
@@ -729,7 +728,7 @@ export function useMilesLines(items) {
 }
 
 /** "Weekly LTM, Nov 25": the ritual or system run an item was raised in. */
-export function sessionOf(ctx, iterationId) {
+function sessionOf(ctx, iterationId) {
   if (!iterationId) return null;
   const it = (ctx.activity?.iterations ?? []).find((x) => x.id === iterationId);
   if (!it) return 'a session';
@@ -965,7 +964,7 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
 
 const CLOSING = ['solved', 'dropped'];
 /** An issue about to close with no decision or action item on it. */
-export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && CLOSING.includes(state) && !CLOSING.includes(item.state)
+const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && CLOSING.includes(state) && !CLOSING.includes(item.state)
   && !(ctx.items ?? []).some((x) => x.parent_id === item.id && ['decision', 'commitment'].includes(x.kind));
 
 /**
@@ -977,7 +976,7 @@ export const needsCloseCheck = (ctx, item, state) => item?.kind === 'issue' && C
  * Marking an action item done asks which behaviors were used (none, one or
  * more); they count as practiced for its owner. Resolves true once saved.
  */
-export function askDone(item) {
+function askDone(item) {
   return new Promise((resolve) => window.dispatchEvent(new CustomEvent('cp-done', { detail: { item, resolve } })));
 }
 

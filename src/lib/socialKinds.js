@@ -48,11 +48,6 @@ function socialOf(kind, sub) {
   return kind === 'item' ? ITEM[sub] ?? PROPOSABLE : KINDS[kind] ?? PLAIN; // story, award
 }
 
-export const has = (kind, sub, what) => {
-  const s = socialFor(kind, sub);
-  return s.actions.includes(what) || s.counts.includes(what);
-};
-
 /** What a round is about, as { kind, id }: an item, theme, measure, behavior, ritual, system or rhythm. Null for a session. */
 export const roundAbout = (it) => (it?.about_id ? { kind: it.about_kind, id: it.about_id } : null);
 

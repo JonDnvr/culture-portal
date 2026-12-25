@@ -31,7 +31,7 @@ export async function getSession() {
  * auth.getUser(), it makes no network call. The server still checks the token
  * on every request, so nothing here decides who may do what.
  */
-export async function localUser() {
+async function localUser() {
   const { data } = await supabase.auth.getSession();
   return data.session?.user ?? null;
 }
@@ -238,7 +238,7 @@ export async function updateBehavior(behaviorId, fields) {
 }
 
 /** The 6Cs a behavior carries, replacing what it had. None is fine. */
-export async function setBehaviorCategories(behaviorId, categories) {
+async function setBehaviorCategories(behaviorId, categories) {
   const { error: delErr } = await supabase.from('behavior_categories').delete().eq('behavior_id', behaviorId);
   if (delErr) throw delErr;
   if (!categories.length) return;
@@ -809,7 +809,7 @@ export async function listBehaviors(orgId) {
   return data;
 }
 
-export async function setBehaviorValues(behaviorId, valueIds) {
+async function setBehaviorValues(behaviorId, valueIds) {
   const { error: delErr } = await supabase
     .from('behavior_values')
     .delete()
@@ -1321,11 +1321,6 @@ export async function reorderBehaviors(orgId, orderedIds) {
     const { error } = await supabase.from('behaviors').update({ number: i + 1 }).eq('id', id);
     if (error) throw error;
   }
-}
-
-export async function updateSystemCategory(id, fields) {
-  const { error } = await supabase.from('system_categories').update(fields).eq('id', id);
-  if (error) throw error;
 }
 
 /* ------------------------------------------- joining: three ways in */
@@ -2097,46 +2092,6 @@ export async function keepTeam(memberId) {
 }
 
 /* ------------------------------------------------------------------ notices */
-
-const fileKind = (f) => (f.type?.startsWith('image/') ? 'image' : f.type?.startsWith('video/') ? 'video' : 'file');
-
-/**
- * Post or edit a notice on a team: a title, formatted text, and files. Pinned
- * puts it above the rest on the team's page.
- */
-export async function saveNotice(orgId, { id = null, teamId, title, body, pinned, addFiles = [], removeFileIds = [] }) {
-  const clean = String(title ?? '').trim();
-  if (!clean) throw new Error('Give the notice a title.');
-  const user = await localUser();
-  const row = { title: clean, body: body?.trim() || null };
-  if (pinned !== undefined) row.pinned_at = pinned ? new Date().toISOString() : null;
-  const q = id
-    ? supabase.from('items').update(row).eq('id', id)
-    : supabase.from('items').insert({ ...row, org_id: orgId, kind: 'notice', level: 'team', team_id: teamId, owner_id: user.id, created_by: user.id });
-  const { data, error } = await q.select().single();
-  if (error) throw new Error(error.message.includes('notice') ? error.message : "That notice couldn't be saved.");
-  if (removeFileIds.length) {
-    const { data: gone } = await supabase.from('item_attachments').delete().in('id', removeFileIds).select('storage_path');
-    const paths = (gone ?? []).map((x) => x.storage_path);
-    if (paths.length) await supabase.storage.from('story-media').remove(paths).catch(() => {});
-  }
-  for (const file of addFiles) {
-    const path = `${orgId}/notices/${data.id}/${Date.now()}-${file.name}`;
-    const { error: upErr } = await supabase.storage.from('story-media').upload(path, file, { contentType: file.type });
-    if (upErr) throw upErr;
-    const { error: rowErr } = await supabase.from('item_attachments').insert({
-      item_id: data.id, storage_path: path, file_name: file.name, mime_type: file.type, byte_size: file.size, kind: fileKind(file)
-    });
-    if (rowErr) throw rowErr;
-  }
-  if (!id) await markNoticesRead([data.id]);
-  return data;
-}
-
-export async function pinNotice(id, pinned) {
-  const { error } = await supabase.from('items').update({ pinned_at: pinned ? new Date().toISOString() : null }).eq('id', id);
-  if (error) throw new Error('Only whoever posted it, or an admin, can pin it.');
-}
 
 /** Files on these items. */
 export async function listItemFiles(itemIds) {

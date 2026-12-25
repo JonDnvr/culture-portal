@@ -13,7 +13,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usage } from '../_shared/ai.ts';
 import { TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, resolveTool, editRules } from './tools.ts';
-import { SKILLS, autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
+import { autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
 import { draftFromDocument } from './document.ts';
 import { PRACTICE_TOOL, draftPracticeCard } from './practice.ts';

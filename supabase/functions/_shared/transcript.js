@@ -12,7 +12,7 @@ const clock = (t) => {
 };
 
 /** WebVTT cues into lines, joining a speaker's back-to-back cues. */
-export function vttToText(vtt) {
+function vttToText(vtt) {
   const out = [];
   let at = null;
   for (const block of String(vtt).replace(/\r/g, '').split(/\n{2,}/)) {
@@ -34,7 +34,7 @@ export function vttToText(vtt) {
 }
 
 /** The text of a .docx: each paragraph on its own line. */
-export async function docxToText(bytes) {
+async function docxToText(bytes) {
   const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   // The end of the central directory, then each entry's local header.

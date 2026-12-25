@@ -47,7 +47,7 @@ const dayOffset = (min, part) => (min == null ? (part === 'after' ? 0 : null) : 
 const people = (ctx) => [...(ctx.people ?? [])].filter((p) => p.user_id && p.in_org !== false)
   .sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
 
-export const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.created_by === ctx.userId || r.facilitator_id === ctx.userId));
+const canRunRhythm = (ctx, r) => ctx.canEdit || (ctx.canLead && (r.created_by === ctx.userId || r.facilitator_id === ctx.userId));
 const sessionsOf = (ctx, r) => (ctx.activity?.iterations ?? []).filter((it) => it.rhythm_id === r.id && !it.parent_id && it.system_category_id);
 
 /** The Rhythms tab: every rhythm you can see, with search and filters, and one opened as its own page. */
@@ -660,7 +660,7 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
 }
 
 /** What a seeded system already knows about its rhythm: how often, and how long. */
-export const SYSTEM_DEFAULTS = {
+const SYSTEM_DEFAULTS = {
   leadership_team: { repeats: 'weekly', minutes: 90 },
   standup: { repeats: 'weekdays', minutes: 15 },
   pact: { repeats: 'weekly', minutes: 50 },
@@ -671,7 +671,7 @@ export const SYSTEM_DEFAULTS = {
   same_page: { repeats: 'monthly', minutes: 180 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
-export function systemMinutes(ctx, sys) {
+function systemMinutes(ctx, sys) {
   if (!sys) return null;
   const seeded = SYSTEM_DEFAULTS[sys.seeded_from]?.minutes;
   if (seeded) return seeded;
@@ -1012,7 +1012,7 @@ export function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
 }
 
 /** How often a rhythm was held lately, as the Name page shows practice: Held 6 of 8 weeks, a dot for each. */
-export function HeldBadge({ held }) {
+function HeldBadge({ held }) {
   if (!held?.of) return null;
   const u = held.unit === 'day' ? 'days' : `${held.unit}s`;
   return <span className="chip gold"><Metronome size={13} /> Held {held.count} of {held.of} {held.of === 1 ? held.unit : u} <WeekMarks marks={held.marks} /></span>;

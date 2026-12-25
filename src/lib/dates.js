@@ -3,7 +3,7 @@
  * "Dec 5, 2025" in any other; with the time, "Sat, Dec 5, 9:21 PM". Days
  * as 'YYYY-MM-DD' are in the portal's own time zone (America/Denver).
  */
-export { todayISO, addDays } from './rhythm.js';
+export { todayISO } from './rhythm.js';
 
 /** The day an instant falls on in the portal's time zone, as 'YYYY-MM-DD'. */
 export const denverDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });

@@ -181,7 +181,7 @@ export function CategoryBadge({ name }) {
 const LEAVES = /^(cancel|close)$/i;
 
 /** Everything a person can set in a form, as one string to compare. */
-export function formState(root) {
+function formState(root) {
   if (!root) return '';
   return [...root.querySelectorAll('input, select, textarea, [contenteditable="true"], button[aria-pressed]')].map((el) => {
     if (el.tagName === 'BUTTON') return el.classList.contains('pwtoggle') ? '' : el.getAttribute('aria-pressed');
