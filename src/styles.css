@@ -2080,3 +2080,23 @@ td .rowlink + .pickit{margin-left:8px}
 .weekideas{margin:10px 0;font-size:14px;overflow-wrap:anywhere}
 .weekideas ul{margin:6px 0;padding-left:20px}
 .draftsline .checkline{margin:0}
+
+/* The weekly email (R11.10) */
+.weekly { max-width: 620px; overflow-wrap: anywhere; }
+.weekly h2 { font-size: 19px; margin: 20px 0 6px; }
+.weekly h3 { font-size: 13px; margin: 10px 0 2px; color: var(--muted); }
+.weekly p { margin: 0 0 8px; }
+.weeklydesk { margin-bottom: 16px; overflow-wrap: anywhere; }
+.weeklydesk .sectionhead { flex-wrap: wrap; gap: 8px; }
+.weeklylines { list-style: none; padding: 0; margin: 0 0 12px; }
+.weeklylines li { border-top: 1px solid var(--line); padding: 10px 0; }
+.weeklylines li p { margin: 2px 0 8px; }
+.weeklylines li.out p { text-decoration: line-through; opacity: .6; }
+.weeklydesk textarea, .weeklyown textarea { width: 100%; box-sizing: border-box; }
+.weeklyown { margin: 10px 0; }
+.weeklyoffer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+.weeklyprefs { border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 8px 0; padding: 10px 0; min-width: 0; }
+.weeklyprefs legend { font-weight: 600; padding: 0; }
+.weeklychecks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
+.weeklywhen { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.dripick { margin-bottom: 10px; max-width: 360px; }

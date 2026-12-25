@@ -1594,12 +1594,13 @@ export async function listRhythmSends(rhythmId) {
 export async function getMyEmailPrefs() {
   const user = await localUser();
   const { data: rows } = await supabase.from('memberships')
-    .select('email_opt_out, meeting_emails, brief_emails, async_emails, email_replies, reminders, digest_emails, week_emails')
+    .select('email_opt_out, meeting_emails, brief_emails, async_emails, email_replies, reminders, digest_emails, week_emails, weekly_off, weekly_teams, weekly_me')
     .eq('user_id', user?.id ?? '').limit(1);
   const m = rows?.[0] ?? {};
   return {
     shares: !m.email_opt_out, meetings: m.meeting_emails !== false, briefs: m.brief_emails !== false,
-    async: m.async_emails !== false, replies: m.email_replies !== false, reminders: m.reminders === true, digest: m.digest_emails !== false, week: m.week_emails !== false
+    async: m.async_emails !== false, replies: m.email_replies !== false, reminders: m.reminders === true, digest: m.digest_emails !== false, week: m.week_emails !== false,
+    weeklyOff: m.weekly_off ?? [], weeklyTeams: m.weekly_teams !== false, weeklyMe: m.weekly_me !== false
   };
 }
 
@@ -2590,6 +2591,25 @@ export async function makeCalendarLink(app) {
 export const myCalendar = () => call('my_calendar');
 export const resetCalendarLinks = () => call('reset_calendar_links');
 export const setWeekEmails = (on) => call('set_my_week_emails', { p_on: on });
+
+/* ------------------------------------------------- the weekly email and team DRIs (R11.10) */
+
+export const setMyWeekly = ({ on, off, teams, me }) => call('set_my_weekly', { p_on: on, p_off: off, p_teams: teams, p_me: me });
+export const setTeamDri = (teamId, userId) => call('set_team_dri', { p_team: teamId, p_user: userId || null });
+export const getWeeklyDesk = (orgId) => call('weekly_desk', { p_org: orgId });
+export const weeklyEdit = (editionId, op, arg = null) => call('weekly_edit', { p_edition: editionId, p_op: op, p_arg: arg });
+export const weeklyPreview = (orgId, test = false) => invokeFunction('rhythm-emails', { weeklyPreview: orgId, test });
+/** What you were sent, or null: only your own can be read. */
+export async function getWeeklyIssue(id) {
+  const { data, error } = await supabase.from('weekly_issues').select('id, org_id, on_date, subject, content').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+/** Is a record still there for you to open? A failed check doesn't block opening it. */
+export async function recordExists(kind, id) {
+  const { data, error } = await supabase.rpc('record_label', { p_kind: kind, p_id: id });
+  return !!error || !!data;
+}
 /** The concerns on a proposal, in words, never with a name. */
 export const proposalConcerns = (id) => call('proposal_concerns', { p_id: id });
 export const answerConcerns = (id, answers) => call('answer_concerns', { p_id: id, p_answers: answers });

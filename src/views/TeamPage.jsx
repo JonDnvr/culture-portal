@@ -13,7 +13,7 @@ import { ItemList } from '../components/items.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, deleteItem, inboxRead,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest,
-  listTeamCards, makeTeamCard
+  listTeamCards, makeTeamCard, setTeamDri
 } from '../lib/api.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { Attachments } from '../components/Attachments.jsx';
@@ -170,6 +170,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <ItemHead back={onBack} backLabel="Back to all teams" marker={null}
         title={<>{team.name}{canManage && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label="Edit the team's name and description" onClick={() => setModal({ kind: 'edit' })}><Pencil /></button>}</>}
         pills={<>
+          {team.dri_id && <Tag type="plain" title="Directly responsible individual">DRI: {nameOf(team.dri_id)}</Tag>}
           {team.private && <Tag type="plain">Private</Tag>}
           {team.closed && <Tag type="plain">Ask to join</Tag>}
           {team.archived && <Tag type="warn">Archived</Tag>}
@@ -230,6 +231,20 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
 
       <Section k="team.people" title={`People (${current.length})`}
         actions={canAdd && <button type="button" className="capadd" aria-pressed={adding} onClick={() => setAdding(!adding)}>+ People</button>}>
+          {(me || ctx.canLead) && !team.archived && current.length > 0 && (
+            <div className="dripick">
+              <label className="fl" htmlFor="team-dri" title="Directly responsible individual">DRI</label>
+              <select id="team-dri" className="field" value={team.dri_id ?? ''} disabled={busy}
+                onChange={(e) => { const uid = e.target.value || null; run(() => setTeamDri(team.id, uid), uid ? `${nameOf(uid)} is ${team.name}'s DRI now.` : `${team.name} has no DRI now.`); }}>
+                <option value="">No DRI</option>
+                {current.map((m) => <option key={m.id} value={m.user_id}>{nameOf(m.user_id)}</option>)}
+              </select>
+              <p className="meta">The directly responsible individual has a say in what the weekly email shares about {team.name}.</p>
+            </div>
+          )}
+          {ctx.org.weekly_enabled && team.dri_id === ctx.userId && (
+            <p><button type="button" className="xlink" onClick={() => ctx.openRecord('weeklydesk', ctx.org.id)}>Look over the next weekly email</button></p>
+          )}
           {canAdd && requests.length > 0 && (
             <div className="rowlist" style={{ marginBottom: 8 }}>
               {requests.map((x) => (

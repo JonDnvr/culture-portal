@@ -24,7 +24,8 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, Reminder, Loading } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading } from './components/ui.jsx';
+import { PREF_TOPICS, word } from '../supabase/functions/_shared/weekly.js';
 import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
@@ -32,7 +33,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyEmailPrefs, setWeekEmails, myCalendar, resetCalendarLinks, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -82,6 +83,8 @@ const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => (
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const ImportBehaviors = lazy(() => import('./components/ImportBehaviors.jsx'));
+const WeeklyIssuePage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ default: m.WeeklyIssuePage })));
+const WeeklyDeskPage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ default: m.WeeklyDeskPage })));
 const AsyncStart = lazy(() => import('./components/startSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
@@ -234,7 +237,7 @@ const NAV = [
 
 // Back's words for each page and record kind.
 const VIEW_NAME = { home: 'Home', clarity: 'Name', cadence: 'Practice', execute: 'Execute', connection: 'Recognize', conviction: 'Survey', mine: 'Commitments', wall: 'Awards', inbox: 'Inbox', admin: 'Admin' };
-const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm', value: 'value' };
+const RECORD_NAME = { story: 'story', recognition: 'recognition', iteration: 'session', award: 'award', ritual: 'ritual', placement: 'system', system: 'system', rhythm: 'rhythm', value: 'value', weekly: 'weekly email', weeklydesk: 'weekly email' };
 
 // Each page has its own address (R10.8), so refresh, Back and shared links
 // keep your place: /name, /execute/issues, /behavior/<id>, /record/story/<id>.
@@ -341,7 +344,18 @@ function UndoPage({ id }) {
   );
 }
 
+/** Records an emailed or saved link may point at, checked before opening so a removed one says so. */
+const CHECKED = ['item', 'story', 'recognition', 'award', 'theme', 'measure', 'behavior'];
+
 function OpenLink({ ctx }) {
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  // A link inside the portal (the weekly email's) opens as the same link from an email would.
+  useEffect(() => {
+    const on = (e) => openTarget(ctxRef.current, String(e.detail ?? ''));
+    window.addEventListener('cp-target', on);
+    return () => window.removeEventListener('cp-target', on);
+  }, []);
   useEffect(() => {
     if (openHandled) return;
     if (!PENDING_OPEN) {
@@ -363,8 +377,18 @@ function OpenLink({ ctx }) {
       u.searchParams.delete('open');
       window.history.replaceState(null, '', u.pathname + u.search + u.hash);
     } catch { /* the address bar is cosmetic */ }
-    const [kind, id, a, b] = PENDING_OPEN.split(':');
-    if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
+    openTarget(ctx, PENDING_OPEN);
+  }, []);
+  return null;
+}
+
+async function openTarget(ctx, target) {
+    const [kind, id, a, b] = target.split(':');
+    if (CHECKED.includes(kind) && UUID.test(id ?? '') && !(await recordExists(kind, id))) { showToast("That isn't there any more, or you can't see it."); return; }
+    if (kind === 'home') ctx.goto('home');
+    else if (kind === 'weekly' && UUID.test(id ?? '')) ctx.openRecord('weekly', id);
+    else if (kind === 'weekly_preview' && UUID.test(id ?? '')) ctx.openRecord('weeklydesk', id);
+    else if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
@@ -388,8 +412,6 @@ function OpenLink({ ctx }) {
         .catch((e) => showToast(e.message));
       ctx.openRhythm(id);
     }
-  }, []);
-  return null;
 }
 
 function App() {
@@ -958,6 +980,8 @@ function App() {
             {view === 'record' && detail?.kind === 'placement' && <PlacementPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'rhythm' && <RhythmRecord key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'system' && <SystemPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'weekly' && <WeeklyIssuePage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
+            {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} onBack={ctx.back} />}
             </Suspense>
           </div>
         </main>
@@ -973,7 +997,7 @@ function App() {
         {teamsOpen && <YourTeams ctx={ctx} section={typeof teamsOpen === 'string' ? teamsOpen : null} onClose={() => setTeamsOpen(false)} />}
         {(liveId || liveAt?.draft) && <LiveSession key={liveId ?? liveAt.draft.started_at} ctx={ctx} iterationId={liveId} draftRun={liveId ? null : liveAt?.draft} startAt={liveAt} onClose={() => { setLiveId(null); setLiveAt(null); refreshActivity?.(); }} />}
       </Suspense>
-      {emailOpen && <EmailPrefs onClose={() => setEmailOpen(false)} />}
+      {emailOpen && <EmailPrefs org={org} onClose={() => setEmailOpen(false)} />}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       <ConfirmHost />
       <TagActionsHost ctx={ctx} />
@@ -1246,7 +1270,7 @@ function BillingBanner({ ctx }) {
 }
 
 /** Anyone can stop portal email. Account and billing email still arrive. */
-function EmailPrefs({ onClose }) {
+function EmailPrefs({ org, onClose }) {
   const [on, setOn] = useState(null);
   const [meet, setMeet] = useState(null);
   const [briefs, setBriefs] = useState(null);
@@ -1255,6 +1279,9 @@ function EmailPrefs({ onClose }) {
   const [remind, setRemind] = useState(null);
   const [digest, setDigest] = useState(null);
   const [week, setWeek] = useState(null);
+  const [off, setOff] = useState([]);
+  const [myTeams, setMyTeams] = useState(true);
+  const [mine, setMine] = useState(true);
   // Null until known; true while a calendar reads your sessions, or you said it's on yours.
   const [cal, setCal] = useState(null);
   const toast = useToast();
@@ -1262,10 +1289,11 @@ function EmailPrefs({ onClose }) {
     myCalendar().then((c) => setCal(c.links > 0 || c.hidden)).catch(() => {});
     getMyEmailPrefs().catch(() => ({ shares: true, meetings: true, briefs: true, async: true, replies: true, reminders: false, digest: true, week: true })).then((p) => {
       setOn(p.shares); setMeet(p.meetings); setBriefs(p.briefs); setOwn(p.async); setReply(p.replies); setRemind(p.reminders); setDigest(p.digest); setWeek(p.week);
+      setOff(p.weeklyOff ?? []); setMyTeams(p.weeklyTeams !== false); setMine(p.weeklyMe !== false);
     });
   }, []);
   async function save() {
-    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); await setWeekEmails(week); toast('Email preferences saved.'); onClose(); }
+    try { await setEmailOptOut(!on); await setMeetingEmails(meet); await setBriefEmails(briefs); await setAsyncEmails(own); await setEmailReplies(reply); await setReminders(remind); await setDigestEmails(digest); await setMyWeekly({ on: week, off, teams: myTeams, me: mine }); toast('Email preferences saved.'); onClose(); }
     catch (e) { toast(e.message); }
   }
   async function calendarOff() {
@@ -1293,9 +1321,23 @@ function EmailPrefs({ onClose }) {
       <Switch on={digest} set={setDigest} title="Items I follow">
         When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
-      <Switch on={week} set={setWeek} title="My week, on Mondays">
-        One email with what's waiting on you, what's due by Sunday, someone to thank and a pattern worth raising. The same list is on Home. Nothing is sent when there's nothing to say.
-      </Switch>
+      <fieldset className="weeklyprefs">
+        <legend>Weekly email</legend>
+        <p className="meta">A brief with the organization's news, your teams and what's waiting on you. A copy always goes to your portal Inbox.</p>
+        <Switch on={week} set={setWeek} title="Send it by email" />
+        <p className="sublabel">Topics</p>
+        <div className="weeklychecks">
+          {PREF_TOPICS.map(([k, name]) => (
+            <CheckOption key={k} on={!off.includes(k)} set={(v) => setOff((o) => (v ? o.filter((x) => x !== k) : [...o, k]))}>{k === 'themes' ? word(org, 'theme', true) : k === 'behavior' ? `${org?.behavior_label || 'Behavior'} of the week` : name}</CheckOption>
+          ))}
+        </div>
+        <p className="sublabel">What it covers</p>
+        <div className="weeklychecks">
+          <CheckOption on disabled set={() => {}}>The whole organization</CheckOption>
+          <CheckOption on={myTeams} set={setMyTeams}>My teams</CheckOption>
+          <CheckOption on={mine} set={setMine}>Just me</CheckOption>
+        </div>
+      </fieldset>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.
       </Switch>

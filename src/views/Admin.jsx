@@ -25,6 +25,68 @@ import { DEFAULT_LABELS } from '../components/items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { ValueForm } from '../components/lazy.jsx';
 import { Rotation } from '../components/Rotation.jsx';
+import { PreviewMine } from './Weekly.jsx';
+import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/weekly.js';
+import { WEEKDAYS } from '../lib/rhythm.js';
+import { weeklyPreview } from '../lib/api.js';
+
+/** The weekly email (R11.10): on or off, when and how often, and what's coming. */
+function WeeklySetting({ ctx, toast }) {
+  const { org, refreshOrgs } = ctx;
+  const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const cfg = weeklyConfig(org);
+  const now = new Date().toLocaleString('sv-SE', { timeZone: 'America/Denver' }).slice(0, 16).replace(' ', 'T');
+  const next = cfg.enabled ? nextSend(cfg, now) : null;
+  const save = async (fields, said) => {
+    try { await updateOrganization(org.id, fields); toast(said); await refreshOrgs(); } catch (err) { toast(err.message); }
+  };
+  async function test() {
+    setBusy(true);
+    try { const r = await weeklyPreview(org.id, true); toast(r.sent ? `A test went to ${r.to}.` : "There's no real news yet, so there is nothing to send."); }
+    catch (err) { toast(err.message); } finally { setBusy(false); }
+  }
+  const at = (v) => new Date(`2000-01-01T${v}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return (
+    <div className="panel">
+      <label className="fl">Weekly email</label>
+      <Switch on={cfg.enabled} title="Send the weekly email" set={(v) => save({ weekly_enabled: v }, v ? 'The weekly email is on.' : 'The weekly email is off.')}>
+        A short brief of the organization's news, each person's teams and what's waiting on them. It has its own switch: rhythm emails don't need to be on.
+      </Switch>
+      <div className="weeklywhen">
+        <label className="fl">Day
+          <select className="field" value={cfg.day} onChange={(e) => save({ weekly_day: Number(e.target.value) }, 'Day saved.')}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}
+          </select>
+        </label>
+        <label className="fl">Time (Mountain)
+          <select className="field" value={cfg.time} onChange={(e) => save({ weekly_time: e.target.value }, `It goes at ${at(e.target.value)} Mountain time.`)}>
+            {Array.from({ length: 37 }, (_, i) => 4 * 60 + i * 30).map((m) => {
+              const v = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+              return <option key={v} value={v}>{at(v)}</option>;
+            })}
+          </select>
+        </label>
+        <label className="fl">How often
+          <select className="field" value={cfg.every} onChange={(e) => save({ weekly_every: e.target.value }, 'Saved.')}>
+            {EVERY.map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="meta">
+        {next ? <>Next: <b>{new Date(`${next}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</b> at {at(cfg.time)} Mountain. </> : ''}
+        It is drafted on the last working day before, and the champion and each team's DRI are told. Monthly is the first such day of the month.
+      </p>
+      <div className="btnrow">
+        <button type="button" className="btn ghost small" onClick={() => setPreview(true)}>Preview mine</button>
+        <button type="button" className="btn ghost small" disabled={busy} onClick={test}>Send me a test</button>
+        {cfg.enabled && <button type="button" className="btn ghost small" onClick={() => ctx.openRecord('weeklydesk', org.id)}>See what's planned</button>}
+      </div>
+      {preview && <PreviewMine ctx={ctx} onClose={() => setPreview(false)} />}
+    </div>
+  );
+}
+
 
 const NEW_TEAM = '__new__';
 
@@ -514,6 +576,7 @@ export default function Admin({ ctx }) {
             </p>
           </div>
 
+          <WeeklySetting ctx={ctx} toast={toast} />
           <TermSetting ctx={ctx} toast={toast} />
           <ItemNames ctx={ctx} toast={toast} />
 
