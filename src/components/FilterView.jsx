@@ -132,7 +132,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onB
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorIds={behaviorIds} onBehaviors={onBehaviors} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'highlights') return <Highlights ctx={ctx} onNotes={onNotes} />;
-  if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} />;
+  if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} saving={live?.saving} />;
   const Review = REVIEWS[key];
   if (Review) return <Suspense fallback={loading}><Review ctx={ctx} st={st} live={live} /></Suspense>;
   if (key === 'attendance') return <Attendance ctx={ctx} live={live} parentId={parentId} />;
@@ -265,6 +265,16 @@ function Awards({ ctx }) {
   );
 }
 
+/** Live, where what you typed stands, and who sees it. A failure is read out. */
+export function SaveLine({ state, retry, who }) {
+  return (
+    <p className="meta">
+      <span role="status">{state === 'error' && <>Not saved. <button type="button" className="xlink" onClick={retry}>Try again</button>. </>}</span>
+      {state === 'saving' ? 'Saving… ' : state === 'saved' ? 'Saved. ' : ''}{who}
+    </p>
+  );
+}
+
 /** "Yesterday: …\nToday: …" back into each prompt's box; words under no prompt go in the first. */
 function splitCheckIn(text, prompts) {
   const out = {};
@@ -276,7 +286,7 @@ function splitCheckIn(text, prompts) {
   return out;
 }
 
-function CheckIn({ prompts, onNotes, initial = null }) {
+function CheckIn({ prompts, onNotes, initial = null, saving = null }) {
   const [a, setA] = useState(() => splitCheckIn(initial, prompts));
   const touched = useRef(false);
   // A saved answer (typed here or sent by email) fills the boxes, until you start typing.
@@ -294,7 +304,7 @@ function CheckIn({ prompts, onNotes, initial = null }) {
           <textarea rows={2} value={a[p] ?? ''} onChange={(e) => set(p, e.target.value)} />
         </label>
       ))}
-      <p className="meta">Answers are saved with this run.</p>
+      {saving ? <SaveLine {...saving} /> : <p className="meta">Answers are saved with this run.</p>}
     </div>
   );
 }

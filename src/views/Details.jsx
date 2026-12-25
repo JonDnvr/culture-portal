@@ -183,7 +183,7 @@ export function IterationPage({ ctx, id }) {
         <Suspense fallback={null}><CouncilNotes ctx={ctx} iterationId={it.id} /></Suspense>
         <SessionItems ctx={ctx} iteration={it} />
         {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
-        {(it.async_until || own) && <SessionAnswers ctx={ctx} it={it} />}
+        {(it.async_until || own || (!it.parent_id && it.status !== 'live')) && <SessionAnswers ctx={ctx} it={it} live={!it.async_until && !own} />}
         {roomLater && it.system && <Section k="session.room" title="Who has responded"><SessionRoom ctx={ctx} it={it} /></Section>}
         <SessionRatings ctx={ctx} it={it} />
       </>}>
@@ -263,15 +263,17 @@ function RatePrompt({ ctx, it }) {
 
 /**
  * An async run's answers, ritual by ritual, and how many responded: it counts
- * as held when at least half the people it was for did.
+ * as held when at least half the people it was for did. A live run's
+ * check-ins show the same way, only when something was written.
  */
-function SessionAnswers({ ctx, it }) {
+function SessionAnswers({ ctx, it, live = false }) {
   const [rows, setRows] = useState([]);
   useEffect(() => { listAnswers(it.id).then(setRows).catch(() => setRows([])); }, [it.id]);
   const rituals = (it.live_blocks ?? []).map((b) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === b.ritual_id)).filter(Boolean);
   const closed = it.status === 'closed';
+  if (live && !rituals.some((r) => rows.some((a) => a.ritual_id === r.id))) return null;
   return (
-    <Section k="session.answers" title="Answers">
+    <Section k="session.answers" title={live ? 'Check-ins' : 'Answers'}>
       {it.async_until && <p className="meta">
         Run on everyone's own time, {closed ? `closed ${when(it.ended_at ?? it.async_until)}` : `open until ${when(it.async_until)}`}.
         {it.async_invited ? ` ${it.async_responded ?? new Set(rows.map((r) => r.user_id)).size} of ${it.async_invited} responded${closed && (it.async_responded ?? 0) * 2 < it.async_invited ? ', fewer than half, so it does not count as held' : ''}.` : ''}
