@@ -16,14 +16,30 @@ export const NOTE_MAX = 4000;
 /** The most Miles takes in one message (ai-coach cuts the rest off). */
 export const MILES_MAX = 4000;
 
-export const noteKey = (themeId, question) => `${themeId ?? ''}|${question}`;
+/** The three-year context's groups (R11.9.1), in the order they are talked through, and the questions on each. */
+export const TOPICS = [
+  { key: 'employees', label: 'Employees' },
+  { key: 'customers', label: 'Customers and prospects' },
+  { key: 'suppliers', label: 'Suppliers and partners' },
+  { key: 'competitors', label: 'Competitors and substitutes' }
+];
+export const TOPIC_QUESTIONS = [
+  { key: 'matters', label: 'What matters most to them in 3 years' },
+  { key: 'strength', label: 'Our biggest strength' },
+  { key: 'gap', label: 'Our biggest gap or trend to watch' }
+];
+export const CONTEXT_TITLE = 'Three-year context';
+/** What something raised from a group says about where it came from. */
+export const contextFrom = (label) => `From ${CONTEXT_TITLE}: ${label}.`;
+
+export const noteKey = (themeId, question, topic = null) => (topic ? `${topic}:${question}` : `${themeId ?? ''}|${question}`);
 
 /** Notes by theme and question. An older copy of a row never replaces a newer one. */
 export function mergeNotes(current, rows) {
   const next = { ...current };
   for (const row of rows ?? []) {
     if (!row?.question) continue;
-    const k = noteKey(row.theme_id, row.question);
+    const k = noteKey(row.theme_id, row.question, row.topic);
     if (!next[k] || !(Date.parse(row.updated_at) < Date.parse(next[k].updated_at))) next[k] = row;
   }
   return next;
@@ -49,7 +65,7 @@ export function pulseRows({ execute, themes, notes }) {
   const have = new Set(rows.map((r) => r.id));
   for (const n of notes ?? []) {
     const id = n.theme_id ?? null;
-    if (!n.body?.trim() || have.has(id)) continue;
+    if (n.topic || !n.body?.trim() || have.has(id)) continue;
     have.add(id);
     rows.push({ id, theme: all.find((t) => t.id === id) ?? null });
   }
@@ -121,14 +137,25 @@ export function councilSessions(rows, { systemIds, from, to }) {
   }).sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
 }
 
+/** Each question that has something written, its notes in the order the sessions come. */
+function byQuestion(questions, notes, sessions, order) {
+  return questions.map((q) => ({
+    ...q,
+    entries: notes.filter((n) => n.question === q.key)
+      .sort((a, b) => order.get(a.iteration_id) - order.get(b.iteration_id))
+      .map((note) => ({ note, session: sessions[order.get(note.iteration_id)] }))
+  })).filter((q) => q.entries.length);
+}
+const orderOf = (sessions) => new Map((sessions ?? []).map((s, i) => [s.id, i]));
+
 /**
  * The notes of these sessions, by theme then question, newest session first.
- * Notes of any other session are left out.
+ * Notes of any other session are left out, and so are the three-year context's.
  */
 export function groupNotes(notes, { sessions, themes, word = 'theme' }) {
-  const order = new Map((sessions ?? []).map((s, i) => [s.id, i]));
+  const order = orderOf(sessions);
   const all = themes ?? [];
-  const kept = (notes ?? []).filter((n) => order.has(n.iteration_id) && n.body?.trim());
+  const kept = (notes ?? []).filter((n) => !n.topic && order.has(n.iteration_id) && n.body?.trim());
   const rank = (id) => {
     const t = all.find((x) => x.id === id);
     return t ? [t.active ? 0 : 1, t.position ?? 0, t.title] : [id ? 2 : 3, 0, ''];
@@ -139,13 +166,19 @@ export function groupNotes(notes, { sessions, themes, word = 'theme' }) {
       id,
       theme: all.find((t) => t.id === id) ?? null,
       title: rowTitle(id, all.find((t) => t.id === id), word),
-      questions: QUESTIONS.map((q) => ({
-        ...q,
-        entries: kept.filter((n) => (n.theme_id ?? null) === id && n.question === q.key)
-          .sort((a, b) => order.get(a.iteration_id) - order.get(b.iteration_id))
-          .map((note) => ({ note, session: sessions[order.get(note.iteration_id)] }))
-      })).filter((q) => q.entries.length)
+      questions: byQuestion(QUESTIONS, kept.filter((n) => (n.theme_id ?? null) === id), sessions, order)
     }));
+}
+
+/** The three-year context's notes, by group then question. `prefix` goes before each group's name. */
+export function topicGroups(notes, { sessions, prefix = '' }) {
+  const order = orderOf(sessions);
+  const kept = (notes ?? []).filter((n) => n.topic && order.has(n.iteration_id) && n.body?.trim());
+  return TOPICS.map((t) => ({
+    id: `topic-${t.key}`,
+    title: prefix ? `${prefix}: ${t.label}` : t.label,
+    questions: byQuestion(TOPIC_QUESTIONS, kept.filter((n) => n.topic === t.key), sessions, order)
+  })).filter((g) => g.questions.length);
 }
 
 /** The issues these sessions raised: open ones first, by priority, then the longest waiting. */

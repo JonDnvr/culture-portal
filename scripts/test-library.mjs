@@ -51,7 +51,7 @@ const snapshot = async (db) => Object.fromEntries(await Promise.all(SNAPSHOT.map
   [t, (await db.query(`select to_jsonb(x)::text j from ${t} x order by 1`)).rows.map((r) => r.j)])));
 
 const QUARTERLY = ['Recognize', 'Vision and scorecard', 'Quarterly goal review', 'Quarterly rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
-const ANNUAL = ['Recognize', 'Vision and scorecard', 'Theme review', 'Annual goal review', 'Annual rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
+const ANNUAL = ['Recognize', 'Three-year context', 'Vision and scorecard', 'Theme review', 'Annual goal review', 'Annual rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
 
 test('a new organization gets the new systems and agendas', { skip }, async () => {
   const db = await replay(PGlite, repo);
@@ -63,7 +63,7 @@ test('a new organization gets the new systems and agendas', { skip }, async () =
   assert.deepEqual(await agenda(db, org, 'strategy_refresh'), QUARTERLY);
   assert.deepEqual(await agenda(db, org, 'strategy_annual'), ANNUAL);
   assert.deepEqual(await minutes(db, org, 'strategy_annual'), {
-    Recognize: 30, 'Vision and scorecard': 90, 'Theme review': 60, 'Annual goal review': 90, 'Annual rock review': 90, "Quarter's focus": 30, 'Solve the top issues': 120, 'Wrap-up': 15 });
+    Recognize: 30, 'Three-year context': 40, 'Vision and scorecard': 90, 'Theme review': 60, 'Annual goal review': 90, 'Annual rock review': 90, "Quarter's focus": 30, 'Solve the top issues': 120, 'Wrap-up': 15 });
   assert.deepEqual(await agenda(db, org, 'team_council'), ['Context', 'Progress, relevance and mood', 'Closure']);
   assert.deepEqual(await agenda(db, org, 'team_council', 'after'), ['Closure']);
   assert.deepEqual(await agenda(db, org, 'leadership_team', 'after'), ['Wrap-up']);
@@ -140,7 +140,7 @@ test('an organization already here is carried over, its own wording kept, and no
   assert.equal(await val('select name from system_categories where id = $1', [strategy]), 'Quarterly Strategy Refresh');
   assert.deepEqual(await agenda(db, org, 'strategy_refresh'), [...QUARTERLY.slice(0, -1), 'Customer story', 'Wrap-up']);
   assert.deepEqual(await agenda(db, org, 'strategy_refresh', 'before'), ['Session invite', 'RSVP', 'Pre-work']);
-  assert.deepEqual(await agenda(db, org, 'strategy_annual'), ANNUAL);
+  assert.deepEqual(await agenda(db, org, 'strategy_annual'), ANNUAL.filter((n) => n !== 'Three-year context'));
   assert.deepEqual(await agenda(db, org, 'team_council'), ['Context', 'Progress, relevance and mood', 'Closure']);
   assert.deepEqual(await agenda(db, org, 'team_council', 'after'), ['Closure']);
   assert.deepEqual(await agenda(db, org, 'pact', 'after'), ['Wrap-up']);
@@ -286,5 +286,5 @@ test('the retired filter still reads, and only the reviews that need Execute ask
   assert.equal(FILTER.items_owned.retired, true);
   assert.equal(filterName('quarter_review', null), 'Rock review');
   for (const k of ['quarter_review', 'theme_review']) assert.ok(EXECUTE_FILTERS.has(k), k);
-  for (const k of ['goal_review', 'council_pulse', 'attendance']) assert.ok(FILTER[k] && !EXECUTE_FILTERS.has(k), k);
+  for (const k of ['goal_review', 'council_pulse', 'context_review', 'attendance']) assert.ok(FILTER[k] && !EXECUTE_FILTERS.has(k), k);
 });

@@ -4,6 +4,9 @@
 .cptheme { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 12px 14px; margin: 10px 0 14px; min-width: 0; }
 .cphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .cphead h4 { font-size: 20px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.cxgroups { display: flex; flex-wrap: wrap; }
+.cxgroups button { flex: 1 1 140px; }
+.cxmark { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
 .cpraise { display: flex; flex-wrap: wrap; gap: 6px; }
 .cpadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
 .cpadd input[type=text] { flex: 1 1 220px; width: auto; min-width: 0; }

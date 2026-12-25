@@ -114,7 +114,7 @@ const button = (label: string, href: string, ghost = false) =>
 type Section = { subject: string; title: string; html: string; ics?: string; about?: Row };
 
 // What the screens with no words to type ask of someone, in the org's words.
-const SCREEN_KEYS = ['goal_review', 'quarter_review', 'theme_review', 'council_pulse', 'attendance'];
+const SCREEN_KEYS = ['goal_review', 'quarter_review', 'theme_review', 'council_pulse', 'context_review', 'attendance'];
 function screenAsks(key: string, labels: Row) {
   const word = (k: string, i: number) => String(labels?.[k]?.[i] || ({ goal: ['goal', 'goals'], rock: ['rock', 'rocks'], theme: ['theme', 'themes'] } as Row)[k][i]).toLowerCase();
   return ({
@@ -122,6 +122,7 @@ function screenAsks(key: string, labels: Row) {
     quarter_review: `Look over the ${word('rock', 1)}: what was delivered, and what carries on.`,
     theme_review: `Look over each ${word('theme', 0)}: keep it, change it or close it.`,
     council_pulse: `For each ${word('theme', 0)}: progress, relevance and mood.`,
+    context_review: 'Think three years out about employees, customers, suppliers and competitors: what matters, our strength, our gap.',
     attendance: 'Mark who was there.'
   } as Row)[key] as string;
 }

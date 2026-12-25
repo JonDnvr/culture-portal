@@ -18,6 +18,7 @@ export const FILTERS = [
   { key: 'strategy', name: 'Strategy', group: 'Execute', about: 'Themes, initiatives, rocks and measures together.' },
   { key: 'quarter_review', name: 'Rock review', group: 'Execute', about: 'The rocks for the period: what was delivered and what carries on.' },
   { key: 'council_pulse', name: 'Council pulse', group: 'Talk and culture', about: 'Progress, relevance and mood on each theme, talked through together.' },
+  { key: 'context_review', name: 'Three-year context', group: 'Talk and culture', about: 'Employees, customers, suppliers and competitors, three years out.' },
   { key: 'attendance', name: 'Attendance', group: 'Talk and culture', about: 'Who is here: mark each person, and add anyone else who came.' },
   { key: 'wrap_up', name: 'Rating and recap', group: 'Talk and culture', about: 'What came out of the session, who else needs to hear, and everyone rates it 1 to 10.' },
   { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
