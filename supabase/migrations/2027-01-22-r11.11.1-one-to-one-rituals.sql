@@ -149,6 +149,7 @@ begin
       ('same_page', 'meeting', 5, null, 'issue_resolution', 60),
       ('same_page', 'meeting', 6, null, 'wrap_up', null),
       ('same_page', 'after', 0, 0, 'wrap_up', null),
+      ('light_check_in', 'before', 0, null, 'session_invite', null),
       ('light_check_in', 'meeting', 0, null, 'light_check_in', null)
     ) as t(sk, part, pos, delay, lib, mins)
     where t.sk = seed_system.k
@@ -216,7 +217,90 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 revoke execute on function miles_record(uuid, text, uuid) from public, anon, authenticated;
 
--- 5. Organizations already here (once) --------------------------------------
+-- 5. What a one-to-one makes stays between the two ----------------------------
+
+-- Whether a session is a one-to-one: by its system (its own, its parent's or its
+-- rhythm's), or by its ritual when there is none.
+create or replace function session_one_to_one(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(bool_or(is_one_to_one(s.seeded_from, case when x.system is null then r.seeded_from end)), false)
+    from iterations i
+    left join iterations p on p.id = i.parent_id
+    left join rhythms h on h.id = coalesce(i.rhythm_id, p.rhythm_id)
+   cross join lateral (select coalesce(i.system_category_id, p.system_category_id, h.system_category_id) as system) x
+    left join system_categories s on s.id = x.system
+    left join rituals r on r.id = i.ritual_id
+   where i.id = p_iteration;
+$$;
+revoke execute on function session_one_to_one(uuid) from public, anon, authenticated;
+
+-- Who a session is between: its rhythm's people, or without one, whoever was
+-- invited, came in or recorded it.
+create or replace function session_between(p_iteration uuid)
+returns uuid[] language sql stable security definer set search_path = public as $$
+  with i as (
+    select coalesce(p.id, i.id) id, i.org_id, coalesce(i.rhythm_id, p.rhythm_id) rhythm,
+           coalesce(p.live_invites, i.live_invites) invites, coalesce(p.recorded_by, i.recorded_by) recorder
+      from iterations i left join iterations p on p.id = i.parent_id where i.id = p_iteration),
+  who as (
+    select x.user_id from i join rhythm_people x on x.rhythm_id = i.rhythm
+    union select t.user_id from i join rhythms h on h.id = i.rhythm join team_members t on t.team_id = h.team_id and t.left_on is null
+    union select m.user_id from i join rhythms h on h.id = i.rhythm and h.audience = 'org' join memberships m on m.org_id = i.org_id and not coalesce(m.inactive, false)
+    union select x.user_id from i join session_people x on x.iteration_id = i.id where i.rhythm is null
+    union select unnest(i.invites) from i where i.rhythm is null
+    union select i.recorder from i where i.rhythm is null)
+  select coalesce(array_agg(user_id), '{}') from who where user_id is not null;
+$$;
+revoke execute on function session_between(uuid) from public, anon, authenticated;
+
+-- An item made in a one-to-one (or first tied to one, as a run saved on one
+-- screen does) is seen by the two people on it, however it was made. Whoever
+-- owns it can share it wider afterwards. Never widens an item.
+create or replace function items_one_to_one()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare ids uuid[]; me uuid;
+begin
+  if tg_op = 'UPDATE' then
+    if old.source_iteration_id is not null then return new; end if;
+  end if;
+  if new.source_iteration_id is null or new.kind = 'notice' or not session_one_to_one(new.source_iteration_id) then return new; end if;
+  me := coalesce(new.created_by, auth.uid());
+  new.owner_id := coalesce(new.owner_id, me);
+  if new.level = 'private' then return new; end if;
+  new.level := 'person';
+  new.team_id := null;
+  ids := session_between(new.source_iteration_id);
+  -- Not exactly two: it stays with whoever it already names.
+  if cardinality(ids) = 2 and not coalesce(new.requested_by = any (ids) and new.requested_by <> me, false) then
+    select u into new.requested_by from unnest(ids) u where u <> case when me = any (ids) then me else new.owner_id end limit 1;
+  end if;
+  return new;
+end $$;
+revoke execute on function items_one_to_one() from public, anon, authenticated;
+drop trigger if exists items_one_to_one on items;
+create trigger items_one_to_one before insert or update of source_iteration_id on items
+  for each row execute function items_one_to_one();
+
+-- email_item_create as R9.27 left it, and it keeps who else an item is for: a
+-- reply about a one-to-one that has no session yet.
+create or replace function email_item_create(p_user uuid, p_org uuid, p_fields jsonb, p_change text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare r items; other uuid := (p_fields->>'requested_by')::uuid;
+begin
+  if not exists (select 1 from memberships where org_id = p_org and user_id = p_user) then raise exception 'Not a member.'; end if;
+  if other is not null and not exists (select 1 from memberships where org_id = p_org and user_id = other) then raise exception 'Not a member.'; end if;
+  perform email_act_as(p_user, p_change);
+  insert into items (org_id, kind, level, team_id, title, body, owner_id, created_by, requested_by, due_on, priority, issue_type, source, source_iteration_id, state)
+  values (p_org, p_fields->>'kind', coalesce(p_fields->>'level', 'org'), (p_fields->>'team_id')::uuid, p_fields->>'title', nullif(p_fields->>'body', ''),
+          p_user, p_user, other, (p_fields->>'due_on')::date, (p_fields->>'priority')::int, p_fields->>'issue_type', 'email',
+          (p_fields->>'source_iteration_id')::uuid, 'open')
+  returning * into r;
+  update item_events set change_id = p_change where item_id = r.id and change_id is null;
+  return r.id;
+end $$;
+revoke execute on function email_item_create(uuid, uuid, jsonb, text) from public, anon, authenticated;
+
+-- 6. Organizations already here (once) --------------------------------------
 
 -- Each gets the check-in and its system, and Decision rights after
 -- Accountability in its PACT one-to-one (last where there is none). A ritual of
