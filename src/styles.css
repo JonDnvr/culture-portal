@@ -2096,8 +2096,7 @@ td .rowlink + .pickit{margin-left:8px}
 .weeklydesk textarea, .weeklyown textarea { width: 100%; box-sizing: border-box; }
 .weeklyown { margin: 10px 0; }
 .weeklyoffer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
-.weeklyprefs { border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 8px 0; padding: 10px 0; min-width: 0; }
-.weeklyprefs legend { font-weight: 600; padding: 0; }
+.weeklyprefs { margin: 0 0 8px; padding: 0 0 2px 14px; border-left: 2px solid var(--line); }
 .weeklychecks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
 .weeklywhen { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .weeklywhen .field { color: var(--ink); }

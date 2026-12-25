@@ -1326,23 +1326,29 @@ function EmailPrefs({ org, onClose }) {
       <Switch on={digest} set={setDigest} title="Items I follow">
         When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
-      <fieldset className="weeklyprefs">
-        <legend>Weekly email</legend>
-        <p className="meta">A brief with the organization's news, your teams and what's waiting on you. A copy always goes to your portal Inbox.</p>
-        <Switch on={week} set={setWeek} title="Send it by email" />
-        <p className="sublabel">Topics</p>
-        <div className="weeklychecks">
-          {PREF_TOPICS.map(([k, name]) => (
-            <CheckOption key={k} on={!off.includes(k)} set={(v) => setOff((o) => (v ? o.filter((x) => x !== k) : [...o, k]))}>{k === 'themes' ? word(org, 'theme', true) : k === 'behavior' ? `${org?.behavior_label || 'Behavior'} of the week` : name}</CheckOption>
-          ))}
-        </div>
-        <p className="sublabel">What it covers</p>
+      <Switch on={week} set={setWeek} title="Weekly email">
+        A brief with the organization's news, your teams and what's waiting on you. A copy goes to your portal Inbox.
+      </Switch>
+      {/* What the email covers belongs to the switch above; off keeps the choices for next time. */}
+      <div className="weeklyprefs" role="group" aria-label="Weekly email">
+        {week && (
+          <>
+            <p className="sublabel">Topics</p>
+            <div className="weeklychecks">
+              {PREF_TOPICS.map(([k, name]) => (
+                <CheckOption key={k} on={!off.includes(k)} set={(v) => setOff((o) => (v ? o.filter((x) => x !== k) : [...o, k]))}>{k === 'themes' ? word(org, 'theme', true) : k === 'behavior' ? `${org?.behavior_label || 'Behavior'} of the week` : name}</CheckOption>
+              ))}
+            </div>
+            <p className="sublabel">What it covers</p>
+          </>
+        )}
         <div className="weeklychecks">
           <CheckOption on disabled set={() => {}}>The whole organization</CheckOption>
-          <CheckOption on={myTeams} set={setMyTeams}>My teams</CheckOption>
-          <CheckOption on={mine} set={setMine}>Just me</CheckOption>
+          {week && <CheckOption on={myTeams} set={setMyTeams}>My teams</CheckOption>}
+          {week && <CheckOption on={mine} set={setMine}>Just me</CheckOption>}
         </div>
-      </fieldset>
+        {week === false && <p className="meta">The copy still goes to your portal Inbox.</p>}
+      </div>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
         Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue{org?.execute_enabled ? ', and on Fridays for any rock codes or measure numbers still to enter' : ''}. Reply to it to make the changes.
       </Switch>
