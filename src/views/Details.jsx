@@ -31,7 +31,7 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail } from '../components/lazy.jsx';
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
-import { isOneToOne, agendaOf } from '../lib/agenda.js';
+import { isOneToOne, isOwnTime, agendaOf } from '../lib/agenda.js';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 
@@ -168,6 +168,8 @@ export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
   if (!it) return <Missing row={it} what="session" />;
 
+  const own = isOwnTime((ctx.allSystems ?? ctx.systems ?? []).find((x) => x.id === it.system_category_id),
+    it.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((x) => x.id === it.ritual_id));
   // An open async run: who's responded goes after the notes.
   const roomLater = !!it.async_until && it.status === 'open';
   return (
@@ -181,7 +183,7 @@ export function IterationPage({ ctx, id }) {
         <Suspense fallback={null}><CouncilNotes ctx={ctx} iterationId={it.id} /></Suspense>
         <SessionItems ctx={ctx} iteration={it} />
         {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
-        {it.async_until && <SessionAnswers ctx={ctx} it={it} />}
+        {(it.async_until || own) && <SessionAnswers ctx={ctx} it={it} />}
         {roomLater && it.system && <Section k="session.room" title="Who has responded"><SessionRoom ctx={ctx} it={it} /></Section>}
         <SessionRatings ctx={ctx} it={it} />
       </>}>
@@ -270,10 +272,10 @@ function SessionAnswers({ ctx, it }) {
   const closed = it.status === 'closed';
   return (
     <Section k="session.answers" title="Answers">
-      <p className="meta">
+      {it.async_until && <p className="meta">
         Run on everyone's own time, {closed ? `closed ${when(it.ended_at ?? it.async_until)}` : `open until ${when(it.async_until)}`}.
         {it.async_invited ? ` ${it.async_responded ?? new Set(rows.map((r) => r.user_id)).size} of ${it.async_invited} responded${closed && (it.async_responded ?? 0) * 2 < it.async_invited ? ', fewer than half, so it does not count as held' : ''}.` : ''}
-      </p>
+      </p>}
       {rituals.map((r) => {
         const mine = rows.filter((a) => a.ritual_id === r.id);
         if (!mine.length) return null;
@@ -284,7 +286,7 @@ function SessionAnswers({ ctx, it }) {
           </div>
         );
       })}
-      {!rows.length && <p className="quiet">Nobody answered.</p>}
+      {!rows.length && <p className="quiet">{it.async_until ? 'Nobody answered.' : 'Nothing written.'}</p>}
     </Section>
   );
 }
@@ -498,10 +500,10 @@ function SessionItems({ ctx, iteration }) {
   const updated = [...new Set(changed.map((e) => e.item_id))]
     .map((id) => (ctx.items ?? []).find((i) => i.id === id)).filter((i) => i && i.kind !== 'notice');
   const [lines, reloadLines] = useMilesLines([...rows, ...updated]);
+  const of = [(ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === iteration.system_category_id),
+    iteration.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === iteration.ritual_id)];
   const seed = { kind: 'commitment', source_iteration_id: iteration.id, source: 'session', is_draft: !!iteration.is_draft,
-    ...(isOneToOne((ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === iteration.system_category_id),
-      iteration.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === iteration.ritual_id))
-      ? { level: 'person', team_id: null } : { level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null }),
+    ...(isOwnTime(...of) ? { level: 'private', team_id: null } : isOneToOne(...of) ? { level: 'person', team_id: null } : { level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null }),
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
   return (
     <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}

@@ -1102,7 +1102,8 @@ export const SYSTEM_LIBRARY = [
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
-  { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' }
+  { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
+  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
 ];
 
 /** Add a seeded system back, or restore an archived one. */

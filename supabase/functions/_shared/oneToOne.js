@@ -11,6 +11,13 @@ export const ONE_TO_ONE_RITUALS = ['light_check_in'];
 export const isOneToOne = (system, ritual = null) => ONE_TO_ONE_SYSTEMS.includes(system?.seeded_from)
   || ONE_TO_ONE_RITUALS.includes(ritual?.seeded_from);
 
+/**
+ * Thinking time is one person's: a rhythm starts with them alone, its boxes
+ * save privately and what it raises starts as Just me. As above, pass the
+ * ritual only for a session with no system. The database: is_own_time().
+ */
+export const isOwnTime = (system, ritual = null) => (system ?? ritual)?.seeded_from === 'thinking_time';
+
 /** A rhythm's people: those on it, and its team's. */
 export async function rhythmPeople(db, r) {
   const { data: ppl } = await db.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);

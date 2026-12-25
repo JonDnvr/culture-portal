@@ -20,7 +20,7 @@ import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
-import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, isOneToOne, isOwnTime, PART_NAME } from '../lib/agenda.js';
 import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
@@ -362,7 +362,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                 kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
                 ...(isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id))
                   ? keptBetween({}, ctx.userId, r.people.map((p) => p.user_id))
-                  : { level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null })
+                  : isOwnTime((ctx.systems ?? []).find((x) => x.id === r.system_category_id)) ? { level: 'private', team_id: null }
+                    : { level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null })
               } })}>+ {labels[k].one}</button>
             ))}
           </span>
@@ -662,6 +663,8 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
   );
 }
 
+/** Systems whose rhythms only their people see. */
+const inward = (s) => isOneToOne(s) || isOwnTime(s);
 /** What a seeded system already knows about its rhythm: how often, and how long. */
 const SYSTEM_DEFAULTS = {
   leadership_team: { repeats: 'weekly', minutes: 90 },
@@ -672,7 +675,8 @@ const SYSTEM_DEFAULTS = {
   strategy_refresh: { repeats: 'quarterly', minutes: 240 },
   strategy_annual: { repeats: 'yearly', minutes: 480 },
   same_page: { repeats: 'monthly', minutes: 180 },
-  light_check_in: { repeats: 'weekly', minutes: 15 }
+  light_check_in: { repeats: 'weekly', minutes: 15 },
+  thinking_time: { repeats: 'weekly', minutes: 120 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
 function systemMinutes(ctx, sys) {
@@ -709,16 +713,16 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
     // No longer asked for; an older rhythm keeps what it had.
     owner_id: initial?.owner_id ?? null,
     facilitator_id: initial?.facilitator_id ?? null, scribe: initial?.scribe ?? 'facilitator', scribe_id: initial?.scribe_id ?? null,
-    // A one-to-one starts out seen by its two people.
-    visibility: initial?.visibility ?? (isOneToOne(firstSys) ? 'attendees_only' : 'org'),
-    audience: initial?.audience ?? (presetTeamId || (ctx.myTeamId && !isOneToOne(firstSys)) ? 'team' : 'people'),
+    // A one-to-one starts out seen by its two people, Thinking time by its one.
+    visibility: initial?.visibility ?? (inward(firstSys) ? 'attendees_only' : 'org'),
+    audience: initial?.audience ?? (!isOwnTime(firstSys) && (presetTeamId || (ctx.myTeamId && !isOneToOne(firstSys))) ? 'team' : 'people'),
     team_id: initial?.team_id ?? presetTeamId ?? ctx.myTeamId ?? '',
     calendar_uid: initial?.calendar_uid ?? null
   }));
   // In a one-to-one the switch is your own yes.
   const captureWas = !!initial?.capture && (!isOneToOne(firstSys) || (initial.capture_ok ?? []).includes(ctx.userId));
   const [capture, setCaptureOn] = useState(captureWas);
-  const [ids, setIds] = useState(() => (initial?.people ?? []).sort((a, b) => a.position - b.position).map((p) => p.user_id));
+  const [ids, setIds] = useState(() => (!initial && isOwnTime(firstSys) ? [ctx.userId] : (initial?.people ?? []).sort((a, b) => a.position - b.position).map((p) => p.user_id)));
   const [leads, setLeads] = useState(() => Object.fromEntries((initial?.leads ?? []).map((l) => [`${l.ritual_id}|${l.part}`, l])));
   const [busy, setBusy] = useState(false);
   // The name and end time follow the system, team and start until someone types their own.
@@ -749,13 +753,17 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
   const onWeek = byWeek ? Number(f.on_week) : null;
 
   // A system picked: its usual cadence comes with it, for a new rhythm, and a one-to-one is just its people.
-  const pickSystem = (id) => setF((x) => {
+  const pickSystem = (id) => {
     const to = systems.find((s) => s.id === id);
-    const was = isOneToOne(systems.find((s) => s.id === x.system_category_id));
-    const swap = !initial && isOneToOne(to) !== was;
-    return { ...x, system_category_id: id, repeats: initial ? x.repeats : SYSTEM_DEFAULTS[to?.seeded_from]?.repeats ?? x.repeats,
-      ...(swap ? { visibility: was ? 'org' : 'attendees_only', audience: was && ctx.myTeamId ? 'team' : 'people' } : {}) };
-  });
+    if (!initial && isOwnTime(to)) setIds([ctx.userId]);
+    setF((x) => {
+      const was = inward(systems.find((s) => s.id === x.system_category_id));
+      const now = inward(to);
+      const swap = !initial && (now !== was || isOwnTime(to));
+      return { ...x, system_category_id: id, repeats: initial ? x.repeats : SYSTEM_DEFAULTS[to?.seeded_from]?.repeats ?? x.repeats,
+        ...(swap ? { visibility: now ? 'attendees_only' : 'org', audience: !now && ctx.myTeamId ? 'team' : 'people' } : {}) };
+    });
+  };
 
   /** Puts what Miles read (or a calendar invite held) into the form. */
   function apply(v) {

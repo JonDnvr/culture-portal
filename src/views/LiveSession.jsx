@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal, Emailed } from '../components/ui.jsx';
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { inSystem, isOneToOne } from '../lib/agenda.js';
+import { inSystem, isOneToOne, isOwnTime } from '../lib/agenda.js';
 import { ROOM_WORDS, leadsSession } from '../components/Attendance.jsx';
 import { IN_ROOM } from '../lib/rhythm.js';
 import { SessionRun } from '../lib/sessionRun.js';
@@ -260,6 +260,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const inIt = useMemo(() => new Set([...invited, ...room.map((p) => p.user_id), ctx.userId].filter(Boolean)), [invited, room, ctx.userId]);
   // A one-to-one: what it makes starts out between the two people.
   const oneToOne = isOneToOne(system, solo);
+  // Thinking time: its boxes save as you go, seen by you alone.
+  const own = isOwnTime(system, solo);
+  const writes = isAsync || (own && !ended);
+  useEffect(() => { if (own && it?.id) loadAnswers(); }, [own, it?.id]);
   const pair = oneToOne && inIt.size === 2 && inIt.has(ctx.userId) ? [...inIt].find((u) => u !== ctx.userId) : null;
   const past = useMemo(() => earlierSessions(ctx, it), [ctx.activity, it?.id, it?.rhythm_id, it?.system_category_id]);
   const pastIds = useMemo(() => new Set(past.map((x) => x.id)), [past]);
@@ -318,6 +322,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try {
       const id = isHere ? await ensureRow() : it.id;
       await saveNotes();
+      if (own) await Promise.all(Object.entries(draft).map(([rid, text]) => saveAnswer(id, rid, text)));
       // Everyone it was for who never came in is marked Absent, so the rhythm's attendance shows them.
       if (!isAsync) await Promise.all(invited.filter((u) => !room.some((p) => p.user_id === u)).map((u) => setRoomStatus(id, u, 'absent').catch(() => {})));
       await liveSet(id, current, done, true);
@@ -350,7 +355,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   };
   const save = async (rid) => {
     const text = draft[rid] ?? '';
-    try { await saveAnswer(it.id, rid, text); setDraft((d) => { const n = { ...d }; delete n[rid]; return n; }); await loadAnswers(); toast(text.trim() ? 'Answer saved.' : 'Answer taken off.'); }
+    try { await saveAnswer(await ensureRow(), rid, text); setDraft((d) => { const n = { ...d }; delete n[rid]; return n; }); await loadAnswers(); toast(text.trim() ? 'Answer saved.' : 'Answer taken off.'); }
     catch (e) { toast(e.message); }
   };
   const go = (d) => { const to = blocks[idx + d]; if (to) setLook(to.ritual_id); };
@@ -523,14 +528,14 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
-                onNotes={isAsync ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
-                initial={isAsync ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
+                onNotes={writes ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
+                initial={writes ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ it, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
-              {isAsync && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
+              {writes && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;
@@ -549,7 +554,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                     </div>
                     <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
                       onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
-                    {all.length > 0 && (
+                    {!own && all.length > 0 && (
                       <>
                         <div className="partlabel" style={{ marginTop: 12 }}>{checkIn ? 'Check-ins' : 'Comments'} so far ({all.length})</div>
                         <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>{a.via === 'email' && <span className="meta"> · by email</span>}: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
@@ -558,7 +563,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} pair={pair} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} own={own} pair={pair} />
               {!isAsync && (notesOpen || notes) && (
                 <div className="livenotes">
                   <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>
