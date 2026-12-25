@@ -43,7 +43,8 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       if (!(await confirmAction({ title: `Delete this ${L.one.toLowerCase()}?` }))) return;
       await deleteStrategy(table, f.id);
     } else if (f.active === false) {
-      await saveStrategy(table, { id: f.id, active: true });
+      // A theme closed in the theme review is no longer closed once restored.
+      await saveStrategy(table, { id: f.id, active: true, ...(table === 'themes' ? { closed_as: null, closed_at: null } : {}) });
     } else {
       if (!(await confirmAction({ title: `Archive this ${L.one.toLowerCase()}?`, body: 'It leaves the list. Everything linked to it keeps its history, and Archived on its list shows it again, with Restore.', action: 'Archive' }))) return;
       await saveStrategy(table, { id: f.id, active: false });

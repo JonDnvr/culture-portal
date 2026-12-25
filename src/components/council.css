@@ -1,0 +1,39 @@
+/* The council loop (R12.0): Progress, relevance and mood, and what the Leadership Council reads back. */
+.cpulse, .crecaps { font-family: "Archivo"; font-size: 14px; }
+.crecaps { margin: 0 0 18px; }
+.cptheme { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 12px 14px; margin: 10px 0 14px; min-width: 0; }
+.cphead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cphead h4 { font-size: 20px; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.cpraise { display: flex; flex-wrap: wrap; gap: 6px; }
+.cpadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+.cpadd input[type=text] { flex: 1 1 220px; width: auto; min-width: 0; }
+.cpraised { margin: 8px 0 0; }
+.cpcols { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: flex-start; }
+.cpnotes { flex: 3 1 320px; min-width: 0; }
+.cpcontext { flex: 1 1 200px; min-width: 0; margin-top: 14px; padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.cpcontext p { margin: 0 0 8px; }
+.cpcontext ul { margin: 2px 0 10px; padding-left: 18px; }
+.cpask { margin: 0 0 5px; font-size: 13.5px; color: var(--ink-soft); }
+.cpnote label.fl { margin: 14px 0 0; font-weight: 600; color: var(--ink); }
+.cpnote textarea { resize: vertical; }
+.cpsaid { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cpconflict { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 10px 12px; margin-top: 6px; }
+.cpconflict p { margin: 0; }
+.cpconflict .btnrow { margin-top: 10px; }
+.cpversions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+.cpversions > div { flex: 1 1 180px; min-width: 0; }
+
+.crhead h4 { font-size: 20px; }
+.crperiod { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 6px; }
+.crperiod label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.crperiod input[type=date] { width: auto; padding: 5px 8px; }
+.crlist { list-style: none; margin: 6px 0; padding: 0; }
+.crlist > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.crlist > li .grow { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.crtheme { margin-top: 14px; }
+.crtheme h5 { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 18px; line-height: 1.2; margin: 0; }
+.crtheme .partlabel { margin-top: 10px; }
+.crmiles { margin-top: 14px; }
+.crmiles .milesanswer { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 10px 14px; margin-top: 8px; overflow-wrap: anywhere; }
+.crtypes { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.crpicked { font-weight: 600; font-size: 12.5px; color: var(--ok); }

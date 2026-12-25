@@ -135,7 +135,7 @@ export default function Behavior({ ctx, id }) {
         {held.length === 1 && <Tag type="warn">Thin support</Tag>}
         <NamesTag type="ritual" names={appliedRituals.map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
       </>} guide={(rec, reloadRec) =>
-      <Section k="behavior.guide" title="How to practice it">
+      <Section k="behavior.guide" title="How to practice it" startsOpen>
       <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
       {['tip', 'point', 'question'].map((part) => <PracticeList key={part} ctx={ctx} b={b} rec={rec} reload={reloadRec} part={part} />)}
 

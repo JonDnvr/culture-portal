@@ -380,14 +380,31 @@ export async function saveSystem(orgId, sys) {
  * for before and after (negative is before the session).
  */
 export async function setSystemAgenda(systemId, slots) {
-  const { error: delErr } = await supabase.from('ritual_systems').delete().eq('system_category_id', systemId);
-  if (delErr) throw delErr;
-  if (!slots.length) return;
-  const { error } = await supabase.from('ritual_systems').insert(slots.map((x, i) => ({
-    system_category_id: systemId, ritual_id: x.ritual_id, part: x.part ?? 'meeting',
-    position: x.position ?? i, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null),
-    minutes: x.minutes ?? null
-  })));
+  const { data: have, error: readErr } = await supabase.from('ritual_systems').select('id, ritual_id, part, position, delay_minutes, minutes, settings').eq('system_category_id', systemId);
+  if (readErr) throw readErr;
+  // Slots are changed in place: their own wording stays, and the history says only what changed.
+  const rows = slots.map((x, i) => ({
+    id: have.some((h) => h.id === x.id) ? x.id : null,
+    fields: {
+      system_category_id: systemId, ritual_id: x.ritual_id, part: x.part ?? 'meeting',
+      position: x.position ?? i, delay_minutes: x.part === 'meeting' ? null : (x.delay_minutes ?? null),
+      minutes: x.minutes ?? null, ...(x.settings ? { settings: x.settings } : {})
+    }
+  }));
+  const gone = have.filter((h) => !rows.some((r) => r.id === h.id)).map((h) => h.id);
+  if (gone.length) {
+    const { error } = await supabase.from('ritual_systems').delete().in('id', gone);
+    if (error) throw error;
+  }
+  for (const r of rows.filter((x) => x.id)) {
+    const was = have.find((h) => h.id === r.id);
+    if (Object.entries(r.fields).every(([k, v]) => k === 'system_category_id' || JSON.stringify(was[k]) === JSON.stringify(v))) continue;
+    const { error } = await supabase.from('ritual_systems').update(r.fields).eq('id', r.id);
+    if (error) throw error;
+  }
+  const fresh = rows.filter((x) => !x.id).map((x) => ({ settings: {}, ...x.fields }));
+  if (!fresh.length) return;
+  const { error } = await supabase.from('ritual_systems').insert(fresh);
   if (error) throw error;
 }
 
@@ -673,6 +690,12 @@ export async function setRoomStatus(id, userId, status) {
   if (error) throw error;
 }
 
+/** What a block added points back to: its session, and the ritual it was on (R12). */
+export async function linkItem(id, fields) {
+  const { error } = await supabase.from('items').update(fields).eq('id', id);
+  if (error) throw error;
+}
+
 export async function rateSession(id, rating, comment) {
   const user = await localUser();
   const { error } = await supabase.from('session_ratings')
@@ -873,7 +896,7 @@ export function shapeLibrary({ behaviors, values, systems, rituals }) {
 export async function listRituals(orgId) {
   const { data, error } = await supabase
     .from('rituals')
-    .select('*, behavior_rituals ( behavior_id ), ritual_systems ( id, system_category_id, part, position, delay_minutes, minutes )')
+    .select('*, behavior_rituals ( behavior_id ), ritual_systems ( id, system_category_id, part, position, delay_minutes, minutes, settings )')
     .eq('org_id', orgId)
     .order('created_at');
   if (error) throw error;
@@ -1272,10 +1295,18 @@ export async function listPulseRounds(orgId) {
 /* -------------------------------------------- bulk apply and reordering */
 
 export async function setRitualBehaviors(ritualId, behaviorIds) {
-  await supabase.from('behavior_rituals').delete().eq('ritual_id', ritualId);
-  if (!behaviorIds.length) return;
+  // Only what changed is written, so the ritual's history stays readable.
+  const { data: have, error: readErr } = await supabase.from('behavior_rituals').select('behavior_id').eq('ritual_id', ritualId);
+  if (readErr) throw readErr;
+  const gone = have.map((x) => x.behavior_id).filter((id) => !behaviorIds.includes(id));
+  if (gone.length) {
+    const { error } = await supabase.from('behavior_rituals').delete().eq('ritual_id', ritualId).in('behavior_id', gone);
+    if (error) throw error;
+  }
+  const fresh = behaviorIds.filter((id) => !have.some((x) => x.behavior_id === id));
+  if (!fresh.length) return;
   const { error } = await supabase.from('behavior_rituals')
-    .insert(behaviorIds.map((behavior_id) => ({ behavior_id, ritual_id: ritualId })));
+    .insert(fresh.map((behavior_id) => ({ behavior_id, ritual_id: ritualId })));
   if (error) throw error;
 }
 
