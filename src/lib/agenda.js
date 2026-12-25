@@ -2,6 +2,8 @@
  * A system's agenda and the systems that hold a behavior, worked out from the
  * rituals already loaded. Shared by Practice, Name, behavior and record pages.
  */
+import { inSlot, slotSettings } from '../../supabase/functions/_shared/slot.js';
+
 export const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 export const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
@@ -23,6 +25,17 @@ function agendaIndex(rituals) {
   for (const list of m.values()) list.sort((a, b) => (PART_ORDER[a.part] - PART_ORDER[b.part]) || ((a.position ?? 0) - (b.position ?? 0)));
   INDEX.set(rituals, m);
   return m;
+}
+
+/**
+ * A ritual as it runs in a system: with that agenda slot's own questions and
+ * wording (R12). Outside a system, the ritual as it is.
+ */
+export function inSystem(ctx, ritual, systemId, part = 'meeting') {
+  if (!ritual || !systemId) return ritual;
+  const rows = agendaOf(ctx, systemId).filter((x) => x.ritual.id === ritual.id).map((x) => ({ ritual_id: ritual.id, part: x.part, settings: x.settings }));
+  const custom = (ctx.ritualFilters ?? []).find((f) => f.id === ritual.custom_filter_id);
+  return inSlot(ritual, slotSettings(rows, ritual.id, part), custom?.settings);
 }
 
 /** One-to-ones: what comes out of them starts out just between the two people, and so does a new rhythm. */

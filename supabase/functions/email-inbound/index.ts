@@ -23,6 +23,7 @@ import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
 import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
+import { inSlot, slotSettings, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -137,17 +138,21 @@ const ITEM_KEYS = new Set(['rocks', 'commitments', 'issues', 'status_request', '
 async function asyncRituals(it: Row) {
   const ids = (it.live_blocks ?? []).filter((b: Row) => !b.skipped).map((b: Row) => b.ritual_id);
   if (!ids.length) return [];
-  const { data: rituals } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings').in('id', ids);
+  const { data: found } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings').in('id', ids);
+  const rituals = await inRunWording(admin, it, found ?? []);
   const cids = [...new Set((rituals ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
   const { data: customs } = cids.length ? await admin.from('ritual_filters').select('id, base, settings').in('id', cids) : { data: [] };
-  return ids.map((id: string, i: number) => {
+  let n = 0;
+  return ids.map((id: string) => {
     const r = (rituals ?? []).find((x: Row) => x.id === id);
     if (!r) return null;
     const c = (customs ?? []).find((x: Row) => x.id === r.custom_filter_id);
     const key = c?.base ?? r.filter ?? 'discussion';
+    if (NOT_BY_REPLY.includes(key)) return null;
     const st = { ...(c?.settings ?? {}), ...(r.settings ?? {}) };
     const prompts = key === 'check_in' ? (st.prompts ?? ['Yesterday', 'Today', 'Blocked']).filter(Boolean) : null;
-    return { id: r.id, name: r.name, n: i + 1, key, prompts, items: ITEM_KEYS.has(key) };
+    n += 1;
+    return { id: r.id, name: r.name, n, key, prompts, items: ITEM_KEYS.has(key) };
   }).filter(Boolean) as Row[];
 }
 
@@ -258,13 +263,16 @@ async function myMeasures(orgId: string, userId: string) {
 type Where = { kind: string; it: Row | null; r: Row | null; date: string | null; name: string; rituals: Row[]; rsvp: boolean; open: string };
 
 /** The Before rituals a rhythm's email held, numbered in the order it held them, for answers saved ahead of the session. */
-async function rhythmRituals(about: Row[]) {
+async function rhythmRituals(about: Row[], systemId: string | null) {
   const ids = [...new Set((about ?? []).filter((a: Row) => a.ritual_id).map((a: Row) => a.ritual_id))] as string[];
   if (!ids.length) return [];
-  const { data: rituals } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings').in('id', ids);
-  const cids = [...new Set((rituals ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
+  const { data: found } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings').in('id', ids);
+  const { data: slots } = systemId ? await admin.from('ritual_systems').select('ritual_id, part, settings').eq('system_category_id', systemId) : { data: [] };
+  const cids = [...new Set((found ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
   const { data: customs } = cids.length ? await admin.from('ritual_filters').select('id, base, settings').in('id', cids) : { data: [] };
-  const NOT_ANSWERED = new Set(['rsvp', 'invite', 'wrap_up', 'items_owned', 'awards', 'behavior_week']);
+  const rituals = (found ?? []).map((r: Row) => inSlot(r, slotSettings(slots ?? [], r.id, about.find((a: Row) => a.ritual_id === r.id)?.part),
+    (customs ?? []).find((c: Row) => c.id === r.custom_filter_id)?.settings));
+  const NOT_ANSWERED = new Set(['rsvp', 'invite', 'wrap_up', 'items_owned', 'awards', 'behavior_week', ...NOT_BY_REPLY]);
   let n = 0;
   return ids.map((id) => {
     const r = (rituals ?? []).find((x: Row) => x.id === id);
@@ -297,7 +305,7 @@ async function whereOf(tok: Row): Promise<Where | null> {
     const { data: r } = await admin.from('rhythms').select('*').eq('id', tok.rhythm_id).maybeSingle();
     if (!r || r.archived) return null;
     const keys = (tok.about ?? []).map((a: Row) => a.key);
-    return { kind: 'rhythm', it: null, r, date: tok.on_date, name: r.name, rituals: await rhythmRituals(tok.about), open: link(`rhythm:${r.id}`),
+    return { kind: 'rhythm', it: null, r, date: tok.on_date, name: r.name, rituals: await rhythmRituals(tok.about, r.system_category_id), open: link(`rhythm:${r.id}`),
       rsvp: keys.some((k: string) => ['rsvp', 'invite', 'brief'].includes(k)) };
   }
   if (tok.kind === 'comment') {

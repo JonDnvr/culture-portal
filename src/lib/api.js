@@ -283,6 +283,7 @@ export const deleteHighlight = (...a) => impl.deleteHighlight(...a);
 export const highlightBecame = (...a) => impl.highlightBecame(...a);
 export const joinLive = (...a) => impl.joinLive(...a);
 export const setRoomStatus = (...a) => impl.setRoomStatus(...a);
+export const linkItem = (...a) => impl.linkItem(...a);
 export const rateSession = (...a) => impl.rateSession(...a);
 export const listRatings = (...a) => impl.listRatings(...a);
 export const listRatingsShown = (...a) => impl.listRatingsShown(...a);

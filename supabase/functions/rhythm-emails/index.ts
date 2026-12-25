@@ -22,6 +22,7 @@ import { renderRich } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
+import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -112,6 +113,24 @@ const button = (label: string, href: string, ghost = false) =>
 
 type Section = { subject: string; title: string; html: string; ics?: string; about?: Row };
 
+// What the screens with no words to type ask of someone, in the org's words.
+const SCREEN_KEYS = ['goal_review', 'quarter_review', 'theme_review', 'council_pulse', 'attendance'];
+function screenAsks(key: string, labels: Row) {
+  const word = (k: string, i: number) => String(labels?.[k]?.[i] || ({ goal: ['goal', 'goals'], rock: ['rock', 'rocks'], theme: ['theme', 'themes'] } as Row)[k][i]).toLowerCase();
+  return ({
+    goal_review: `Look over the ${word('goal', 1)} for the period: which to close, and what to set next.`,
+    quarter_review: `Look over the ${word('rock', 1)}: what was delivered, and what carries on.`,
+    theme_review: `Look over each ${word('theme', 0)}: keep it, change it or close it.`,
+    council_pulse: `For each ${word('theme', 0)}: progress, relevance and mood.`,
+    attendance: 'Mark who was there.'
+  } as Row)[key] as string;
+}
+/** The questions a ritual works through, as a list; a check-in shows its own. */
+const askList = (key: string, st: Row) => {
+  const asks = key === 'check_in' ? [] : (st.prompts ?? []).map((x: string) => String(x).trim()).filter(Boolean);
+  return asks.length ? `<ol>${asks.map((x: string) => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+};
+
 /** One ritual's part of a person's email, or null when there is nothing in it for them. */
 async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: string; part: string; session: Row | null; labels: Row }, p: Row): Promise<Section | null> {
   const { r, org, ritual, key, date, session, labels } = ctx;
@@ -152,23 +171,38 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
     body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button('Open your list', link('mine'))}</p>`;
   } else if (key === 'wrap_up') {
     if (!session) return null;
-    const { data: raised } = await admin.from('items').select('kind, title, owner_id').eq('source_iteration_id', session.id).neq('kind', 'notice');
+    const { data: raised } = await admin.from('items').select('kind, title, owner_id, due_on, state').eq('source_iteration_id', session.id).neq('kind', 'notice');
+    // What this person now owns from it, and a rating to give if they were there and haven't.
+    const mine = (raised ?? []).filter((i: Row) => i.owner_id === p.user_id && !CLOSED.has(i.state));
+    const [{ data: seat }, { data: rated }] = await Promise.all([
+      admin.from('session_people').select('status').eq('iteration_id', session.id).eq('user_id', p.user_id).maybeSingle(),
+      admin.from('session_ratings').select('rating').eq('iteration_id', session.id).eq('user_id', p.user_id).maybeSingle()
+    ]);
+    const askRating = !rated && !['absent', 'absent_notice'].includes(seat?.status);
     const { data: rates } = session.rating_closed_at ? await admin.from('session_ratings').select('rating').eq('iteration_id', session.id) : { data: [] };
     const avg = rates?.length ? (rates.reduce((a: number, x: Row) => a + x.rating, 0) / rates.length).toFixed(1) : null;
     subject = `Recap: ${name}, ${dayWords(date)}`;
     body = `<p>The recap of <b>${esc(name)}</b> on ${esc(dayWords(date))}.</p>` +
       (raised?.length ? `<ul>${raised.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}</li>`).join('')}</ul>` : '<p>Nothing was raised in it.</p>') +
-      (avg ? `<p>Rated ${avg} on average, from ${rates!.length}.</p>` : '') + `<p>${button('Open the recap', link(`iteration:${session.id}`))}</p>`;
+      (avg ? `<p>Rated ${avg} on average, from ${rates!.length}.</p>` : '') +
+      `<p>${askRating ? button('Rate the session', link(`iteration:${session.id}`)) : ''}${button('Open the recap', link(`iteration:${session.id}`), askRating)}</p>`;
     // Miles's short summary, written once per session and kept on it.
     const summary = await recapSummary(session, r, raised ?? [], avg);
     if (summary) body = `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46"><b>In short.</b> ${esc(summary)}</p>${body}`;
+    if (mine.length) {
+      subject = `What you own from ${name}`;
+      body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${mine.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button('Open your list', link('mine'))}</p>${body}`;
+    }
+  } else if (SCREEN_KEYS.includes(key)) {
+    body = `<p>${ctx.part === 'before' ? `Before ${esc(name)} on ${esc(when)}` : `After ${esc(name)} on ${esc(dayWords(date))}`}: <b>${esc(ritual.name)}</b>. ${esc(screenAsks(key, labels))}</p>${practice}${askList(key, st)}` +
+      `<p>${button(key === 'attendance' ? 'Mark who was there' : 'Open it in the portal', answer)}</p>`;
   } else if (ctx.part === 'before') {
     const prompts = key === 'check_in' ? (st.prompts ?? ['Yesterday', 'Today', 'Blocked']).filter(Boolean) : [];
     body = `<p>Before ${esc(name)} on ${esc(when)}: <b>${esc(ritual.name)}</b>.</p>${practice}` +
-      (prompts.length ? `<p>${prompts.map((x: string) => `<b>${esc(x)}</b>`).join(' · ')}</p>` : '') +
+      (prompts.length ? `<p>${prompts.map((x: string) => `<b>${esc(x)}</b>`).join(' · ')}</p>` : '') + askList(key, st) +
       `<p>${button(key === 'headlines' ? 'Add your headlines' : key === 'check_in' ? 'Answer in the portal' : 'Open it in the portal', answer)}</p>`;
   } else {
-    body = `<p>After ${esc(name)} on ${esc(dayWords(date))}: <b>${esc(ritual.name)}</b>.</p>${practice}<p>${button('Open it in the portal', answer)}</p>`;
+    body = `<p>After ${esc(name)} on ${esc(dayWords(date))}: <b>${esc(ritual.name)}</b>.</p>${practice}${askList(key, st)}<p>${button('Open it in the portal', answer)}</p>`;
   }
 
   return { subject, title: ritual.name, html: body, ics, about: { ritual_id: ritual.id, key, part: ctx.part } };
@@ -290,7 +324,8 @@ async function ownedBy(orgId: string, ids: string[]) {
 async function asyncRituals(it: Row) {
   const ids = (it.live_blocks ?? []).filter((b: Row) => !b.skipped).map((b: Row) => b.ritual_id);
   if (!ids.length) return [];
-  const { data: rituals } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings, practice').in('id', ids);
+  const { data: found } = await admin.from('rituals').select('id, name, filter, custom_filter_id, settings, practice').in('id', ids);
+  const rituals = await inRunWording(admin, it, found ?? []);
   const cids = [...new Set((rituals ?? []).map((r: Row) => r.custom_filter_id).filter(Boolean))];
   const { data: customs } = cids.length ? await admin.from('ritual_filters').select('id, base, settings').in('id', cids) : { data: [] };
   return ids.map((id: string) => {
@@ -335,11 +370,12 @@ function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row, n = 0) {
     body = '<p>When you have answered the rest, rate it 1 to 10 and say what would make it better.</p>';
   } else {
     const p = firstPara(ritual.practice);
-    body = p ? `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46">${esc(p)}</p>` : '';
+    body = (SCREEN_KEYS.includes(key) ? `<p>${esc(screenAsks(key, org.item_labels))}</p>` : '') +
+      (p ? `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46">${esc(p)}</p>` : '') + askList(key, ritual.st);
   }
   const buttons = MILES_KINDS.has(key)
     ? `${button('Update with Miles', miles)}${button('Open it', go, true)}`
-    : button(key === 'wrap_up' ? 'Rate it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
+    : button(key === 'wrap_up' ? 'Rate it' : SCREEN_KEYS.includes(key) ? 'Open it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
   return `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${n ? `${n}. ` : ''}${esc(ritual.name)}</h3>${body}<p>${buttons}</p>`;
 }
 
@@ -397,7 +433,10 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
       `<p>${reminder ? `<b>${esc(name)}</b> is still open for you` : `${esc(by)} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
       `<p>${button(reminder ? 'Answer now' : 'Start answering', link(`async:${it.id}`))}</p>` +
       byReply +
-      rituals.map((r, i) => asyncBlock(it, org, r, owned[p.user_id], replyTo ? i + 1 : 0)).join('') +
+      // Numbered as a reply reads them (email-inbound): what a reply can't answer has no number.
+      // Attendance marks itself in an async run: whoever answered was there.
+      rituals.filter((r) => r.key !== 'attendance').map((r) => asyncBlock(it, org, r, owned[p.user_id],
+        replyTo && !NOT_BY_REPLY.includes(r.key) ? rituals.filter((x) => !NOT_BY_REPLY.includes(x.key)).indexOf(r) + 1 : 0)).join('') +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46;margin-top:18px">Each link opens the portal right at that ritual. Update with Miles opens Miles there too: tell it what changed, and it proposes the updates for you to save. When you've answered, press I'm done.</p>`;
     const subject = reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`;
     const m = mailFor(org, { name }, p, [{ subject, title: name ?? 'Session', html }], false, replyTo ?? sender?.email ?? null);
@@ -649,9 +688,12 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?
   const byPerson = new Map<string, { p: Row; parts: Section[] }>();
   const counts: { d: Due; n: number; waiting: boolean }[] = [];
   for (const d of due) {
-    const { data: ritual } = await admin.from('rituals').select('*').eq('id', d.slot.ritual_id).single();
+    const { data: found } = await admin.from('rituals').select('*').eq('id', d.slot.ritual_id).single();
     let custom = null;
-    if (ritual.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', ritual.custom_filter_id).maybeSingle());
+    if (found.custom_filter_id) ({ data: custom } = await admin.from('ritual_filters').select('base, settings').eq('id', found.custom_filter_id).maybeSingle());
+    // This system's own questions and wording (R12). A talked check-in drops the filter.
+    const ritual = inSlot(found, d.slot.settings, custom?.settings);
+    if (!ritual.custom_filter_id) custom = null;
     const key = custom?.base ?? ritual.filter ?? 'discussion';
     const session = d.slot.part === 'after' ? await sessionFor(r, d.date) : null;
     const ctx = { r, org, ritual: { ...ritual, custom }, key, date: d.date, part: d.slot.part, session, labels: org.item_labels ?? null };
@@ -684,12 +726,12 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?
 
 /** A rhythm's Before and After slots, with the rhythm's own day settings. */
 async function slotsOf(r: Row) {
-  const { data: sys } = await admin.from('ritual_systems').select('ritual_id, part, delay_minutes, rituals!inner ( filter, archived )')
+  const { data: sys } = await admin.from('ritual_systems').select('ritual_id, part, delay_minutes, settings, rituals!inner ( filter, archived )')
     .eq('system_category_id', r.system_category_id).in('part', ['before', 'after']);
   const { data: own } = await admin.from('rhythm_rituals').select('ritual_id, part, delay_minutes').eq('rhythm_id', r.id);
   return (sys ?? []).filter((x: Row) => !x.rituals?.archived).map((x: Row) => {
     const o = (own ?? []).find((y: Row) => y.ritual_id === x.ritual_id && y.part === x.part);
-    return { ritual_id: x.ritual_id, part: x.part, key: x.rituals?.filter, delay_minutes: o ? o.delay_minutes : x.delay_minutes };
+    return { ritual_id: x.ritual_id, part: x.part, key: x.rituals?.filter, delay_minutes: o ? o.delay_minutes : x.delay_minutes, settings: x.settings };
   });
 }
 

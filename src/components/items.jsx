@@ -686,9 +686,9 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     setBusy(false);
   }
   const canUndo = (e.via === 'email' && e.change_id) || (e.via === 'coach' && (e.kind === 'created' || UNDO_COLS[e.kind]));
-  const who = personName(ctx, e.by) || 'The system';
+  const who = e.via === 'migration' ? 'Portal update' : personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
-  const via = e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
+  const via = e.via === 'migration' ? '' : e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
   const text = {
     created: 'created it',
     state: `changed it from ${e.from_val} to ${e.to_val}`,
