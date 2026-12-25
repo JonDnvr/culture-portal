@@ -646,8 +646,65 @@ export function TeamScope({ ctx, scope, setScope, disabled = false, label = 'Sho
   );
 }
 
+/** The strip of actions that scrolls sideways on phones, which would cut a pop-up off. */
+const cutOff = (el) => { const s = el.closest('.threadactbar'); return !!s && getComputedStyle(s).overflowX !== 'visible'; };
+
+/**
+ * Puts an open pop-up where it can be seen: inside the window, under the top
+ * bar, on the side of its button with room. Where its CSS already does that,
+ * nothing changes. One in the scrolling strip of actions is lifted out of it.
+ */
+function placeOnScreen(el) {
+  const s = el.style;
+  s.position = s.left = s.right = s.top = s.bottom = s.width = s.maxHeight = s.overflowY = '';
+  const r = el.getBoundingClientRect();
+  if (!r.width) return;   // not showing
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const under = Math.max(0, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
+  const lifted = cutOff(el);
+  if (!lifted && r.left >= 8 && r.right <= vw - 8 && r.top >= under && r.bottom <= vh) return;
+  const a = el.parentElement.getBoundingClientRect();
+  let side = r.top < a.top ? 'up' : 'down';   // the side its CSS opens on
+  const gap = side === 'up' ? a.top - r.bottom : r.top - a.bottom;   // and how far off the button
+  const room = { up: a.top - under - gap - 4, down: vh - a.bottom - gap - 4 };
+  const other = side === 'up' ? 'down' : 'up';
+  if (r.height > room[side] && room[other] > room[side]) side = other;
+  const height = Math.min(r.height, room[side]);
+  const width = Math.min(r.width, vw - 24);
+  const x = Math.max(12, Math.min(r.left, vw - 12 - width));
+  const y = side === 'up' ? a.top - gap - height : a.bottom + gap;
+  const from = lifted ? null : el.offsetParent;
+  const o = from?.getBoundingClientRect();
+  if (lifted) s.position = 'fixed';
+  s.left = `${x - (o ? o.left + from.clientLeft : 0)}px`;
+  s.top = `${y - (o ? o.top + from.clientTop : 0)}px`;
+  s.right = s.bottom = 'auto';
+  s.width = `${width}px`;
+  if (r.height > height) { s.maxHeight = `${height}px`; s.overflowY = 'auto'; }
+}
+
+/**
+ * The ref for a pop-up that must stay on the screen while `open`. It is placed
+ * again when `open` changes, so pass what changes its size or shows it. With
+ * `cutOffOnly` it is moved only where the actions strip would cut it off.
+ */
+export function useOnScreen(open, { cutOffOnly = false } = {}) {
+  const pop = useRef(null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el || (cutOffOnly && !cutOff(el))) return undefined;
+    // Its own scrolling must not move it.
+    const place = (e) => { if (e?.target !== el) placeOnScreen(el); };
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); };
+  }, [open]);
+  return pop;
+}
+
 /** A menu under a button: a click elsewhere or Esc closes it. */
-function useMenu() {
+export function useMenu() {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   useEffect(() => {
@@ -677,6 +734,7 @@ export const RUN_WAYS = {
 export function RunMenu({ live = null, here = null, async: own = null, small = true, ghost = false, look = 'button', label = 'Run', icon = null }) {
   const { open, setOpen, box } = useMenu();
   const [left, setLeft] = useState(0);
+  const pop = useOnScreen(open, { cutOffOnly: true });
   const ways = [['live', live], ['here', here], ['async', own]].filter(([, go]) => go);
   if (!ways.length) return null;
   const rowIcon = look === 'icon';
@@ -695,7 +753,7 @@ export function RunMenu({ live = null, here = null, async: own = null, small = t
     <span className={`moremenu runmenu${rowIcon ? ' names' : ''}`} ref={box}>
       <button type="button" className={cls} aria-expanded={open} aria-haspopup="menu" aria-label={rowIcon ? label : undefined} title={rowIcon ? label : undefined} onClick={flip}>{face}{!rowIcon && <> <span aria-hidden="true">▾</span></>}</button>
       {open && (
-        <div className="menupop" role="menu" style={{ left }} onClick={() => setOpen(false)}>
+        <div ref={pop} className="menupop" role="menu" style={{ left }} onClick={() => setOpen(false)}>
           {ways.map(([k, go]) => (
             <button key={k} type="button" className="mi" role="menuitem" onClick={() => go()}>{RUN_WAYS[k][0]}{!rowIcon && <small>{RUN_WAYS[k][1]}</small>}</button>
           ))}

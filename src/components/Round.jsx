@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, useToast, Avatar } from './ui.jsx';
+import { Modal, useToast, Avatar, useMenu, useOnScreen } from './ui.jsx';
 import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
 import { sendRhythmEmail, roundEdit, closeAsync } from '../lib/api.js';
 import { fmtDay } from '../lib/dates.js';
@@ -51,7 +51,8 @@ export function RoundStrip({ ctx, rec }) {
 export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
   const toast = useToast();
   const r = rec.round;
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, box } = useMenu();
+  const pop = useOnScreen(open);
   const [dlg, setDlg] = useState(null);
   if (!r) return null;
   const out = (r.invited ?? []).filter((i) => !i.in);
@@ -80,12 +81,12 @@ export function RoundMenu({ ctx, rec, reload, onWrite, onClose }) {
     try { await closeAsync(r.id); toast('Closed. Proposals still open can be chosen later.'); await ctx.refreshActivity?.(); reload(); } catch (e) { toast(e.message); }
   }
   return (
-    <span className="threadmenuwrap">
+    <span className="threadmenuwrap" ref={box}>
       <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)} title="This round is open for input">
         Please weigh in ▾
       </button>
       {open && (
-        <div className="threadmenu" role="menu">
+        <div ref={pop} className="threadmenu" role="menu">
           <div className="meta">Input by {fmtDay(r.until)} · {(r.invited ?? []).filter((i) => i.in).length} of {(r.invited ?? []).length} in</div>
           {lead && <>
             <button type="button" role="menuitem" onClick={remind}>Remind the people who haven't answered</button>

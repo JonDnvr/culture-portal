@@ -442,7 +442,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     };
     fit(); window.addEventListener('resize', fit);
     // Escape closes an open (...) menu or a dialog over the item first, then the item.
-    const key = (e) => { if (e.key === 'Escape' && !editing && !document.querySelector('.itempage .menupop, .scrim')) onClose(); };
+    const key = (e) => { if (e.key === 'Escape' && !editing && !document.querySelector('.itempage .menupop, .itempage .threadmenu, .scrim')) onClose(); };
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('resize', fit); window.removeEventListener('keydown', key); };
   }, [editing]);
