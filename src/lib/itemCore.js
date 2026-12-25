@@ -80,3 +80,9 @@ export function owedCount(items, userId) {
   return (items ?? []).filter((i) => i.kind === 'commitment' && i.owner_id === userId && isOpen(i) && !i.is_draft
     && i.due_on && i.due_on <= soon).length;
 }
+
+export function personName(ctx, userId) {
+  if (!userId) return '';
+  const p = (ctx.people ?? []).find((x) => x.user_id === userId);
+  return p?.display_name || p?.name || 'Someone';
+}

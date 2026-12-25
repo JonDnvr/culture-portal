@@ -32,3 +32,6 @@ export function fmtDayTime(d) {
     hour: 'numeric', minute: '2-digit'
   });
 }
+
+/** Seconds as a running clock shows them: 4:05. */
+export const fmtClock = (secs) => { const t = Math.max(0, Math.floor(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };

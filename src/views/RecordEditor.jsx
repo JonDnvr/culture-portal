@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui.jsx';
 import { RecordActions, draftSummary, draftDate, NOUN } from '../components/records.jsx';
-import { PostForm } from './Connection.jsx';
-import { RecordIteration } from './Cadence.jsx';
-import { GiveAward } from './TrophyWall.jsx';
+import { PostForm, RecordIteration, GiveAward } from '../components/lazy.jsx';
 
 /** The right edit form for any record, wherever it was opened from. */
 export function RecordEditor({ ctx, kind, row, onClose, onDone, toast }) {

@@ -4,8 +4,8 @@ import { useSessionRun } from '../lib/sessionRun.js';
 import { listHighlights, addHighlight, deleteHighlight, highlightBecame } from '../lib/api.js';
 import { labelsFor } from '../lib/itemCore.js';
 import { ItemDialog } from './items.jsx';
-import { PostForm } from '../views/Connection.jsx';
 import { Tag, useToast } from './ui.jsx';
+import { PostForm } from './lazy.jsx';
 
 const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Someone';
 const BECAME = { recognition: 'Recognized', story: 'Story told', issue: 'Issue raised', idea: 'Idea raised' };

@@ -9,7 +9,6 @@ import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
 import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, Empty } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
-import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL } from '../components/listTools.jsx';
 import { inCategory, categoriesOfValues } from '../lib/categories.js';
 import { onTeamAt } from '../lib/gamify.js';
@@ -22,6 +21,7 @@ import { fmtDay } from '../lib/dates.js';
 const PREVIEW = 260;
 
 import { tagWord } from '../lib/drafts.js';
+import { Attachments } from '../components/Attachments.jsx';
 
 const byIdExample = (ctx, id) => !!ctx.behaviors.find((b) => b.id === id)?.is_example;
 

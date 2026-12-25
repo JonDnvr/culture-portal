@@ -15,9 +15,7 @@ import {
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
-import { ValueForm } from './Value.jsx';
 import { isDraftText } from '../lib/drafts.js';
-import { Rotation } from './Cadence.jsx';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
 import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput, Switch, CheckOption } from '../components/ui.jsx';
 import { Crest, GoldStar } from '../components/badges.jsx';
@@ -25,6 +23,8 @@ import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
 import { DEFAULT_LABELS } from '../components/items.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { ValueForm } from '../components/lazy.jsx';
+import { Rotation } from '../components/Rotation.jsx';
 
 const NEW_TEAM = '__new__';
 

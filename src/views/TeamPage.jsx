@@ -6,18 +6,18 @@ import { Activity, SocialBar } from '../components/Activity.jsx';
 import { RecordSide, useSharedRecord } from '../components/RecordShell.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { Rich } from '../components/RichText.jsx';
-import { Attachments } from './Details.jsx';
 import { labelsFor, isOpen, keepsKind } from '../lib/itemCore.js';
 import { teamNotices } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
 import { ItemList } from '../components/items.jsx';
-import { RhythmList } from './Rhythms.jsx';
 import {
   addToTeam, removeFromTeam, updateTeam, deleteItem, inboxRead,
   listItemFiles, listNoticeReads, markNoticesRead, archiveTeam, deleteTeam, listJoinRequests, askToJoin, dropJoinRequest,
   listTeamCards, makeTeamCard
 } from '../lib/api.js';
 import OpenItem from '../components/OpenItem.jsx';
+import { Attachments } from '../components/Attachments.jsx';
+import { RhythmList } from '../components/lazy.jsx';
 
 const fmt = fmtDay;
 

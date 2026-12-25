@@ -3,36 +3,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
 import {
-  createRitual, updateRitual, deleteRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
+  createRitual, updateRitual, setRitualBehaviors, setRitualSystems, setSessionRituals,
   recordIteration, updateIteration,
-  reorderBehaviors, createBehavior, markFluency,
-  updatePlacement, removePlacement, saveSystem, setSystemAgenda,
+  markFluency,
+  updatePlacement, saveSystem, setSystemAgenda,
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, inSystem, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
-import Rhythms, { RhythmForm } from './Rhythms.jsx';
-import TeamPage, { TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
-import { goLive, AsyncStart } from './LiveSession.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
 import { addToTeam, leaveTeam } from '../lib/api.js';
 export { agendaOf, systemsHolding };
-import { ItemDialog, labelsFor, personName } from '../components/items.jsx';
+import { labelsFor, personName } from '../components/items.jsx';
 import { PracticeFrame, SideBox, TiedBox, KIND } from '../components/RecordShell.jsx';
 import { AskButton, aboutOfRun } from '../components/DecideAsync.jsx';
 import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { openThread } from '../lib/socialKinds.js';
-import { PostForm } from './Connection.jsx';
 import { linkItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
-import { BehaviorForm } from './Behavior.jsx';
 import { tagWord } from '../lib/drafts.js';
-import { Attachments } from './Details.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL, useRecent } from '../components/listTools.jsx';
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
@@ -40,8 +34,13 @@ import { RichTextArea, Rich } from '../components/RichText.jsx';
 import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
-import { ISSUE_TYPE, keepsKind } from '../lib/itemCore.js';
+import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
+import { ISSUE_TYPE } from '../lib/itemCore.js';
+import { Rhythms, RhythmForm, TeamPage, TeamEdit } from '../components/lazy.jsx';
+import { goLive, AsyncStart } from '../components/startSession.jsx';
+import { Attachments } from '../components/Attachments.jsx';
+import { CaptureBar } from '../components/CaptureBar.jsx';
+import { dropPlacement } from '../components/dropThings.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -664,102 +663,6 @@ function ThisWeek({ ctx }) {
 
 /* ----------------------------------------------------------------- rotation */
 
-export function Rotation({ ctx }) {
-  const { org, behaviors, values, categories, canEdit, openBehavior, reload, term } = ctx;
-  const [order, setOrder] = useState(behaviors.map((b) => b.id));
-  const [editing, setEditing] = useState(false);
-  const [dragging, setDragging] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const toast = useToast();
-
-  useEffect(() => { setOrder(behaviors.map((b) => b.id)); }, [behaviors.map((b) => b.id).join(',')]);
-
-  const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
-
-  function drop(targetId) {
-    if (!dragging || dragging === targetId) return;
-    const next = order.filter((id) => id !== dragging);
-    next.splice(next.indexOf(targetId), 0, dragging);
-    setOrder(next);
-  }
-
-  async function save() {
-    try {
-      await reorderBehaviors(org.id, order);
-      toast('Order saved. Numbers follow the order.');
-      setEditing(false);
-      reload();
-    } catch (e) { toast(e.message); }
-  }
-
-  return (
-    <section>
-      <div className="sectionhead">
-        <h2>Rotation</h2>
-        <span className="note">
-          {canEdit && (editing
-            ? <>
-                <button className="btn small" onClick={save}>Save order</button>{' '}
-                <button className="btn ghost small" onClick={() => { setOrder(behaviors.map((b) => b.id)); setEditing(false); }}>Cancel</button>
-              </>
-            : <>
-                <button className="btn ghost small" onClick={() => setEditing(true)}>Reorder</button>{' '}
-                <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>
-              </>)}
-        </span>
-      </div>
-
-      {editing && (
-        <div className="notice">Drag a {term.one} to move it. Saving renumbers the list, so the number always matches the order.</div>
-      )}
-
-      <div className="rowlist">
-        {order.map((id, i) => {
-          const b = byId[id];
-          if (!b) return null;
-          return (
-            <div key={id}
-              className={`row${editing ? ' draggable' : ''}${dragging === id ? ' dragging' : ''}`}
-              draggable={editing}
-              onDragStart={() => setDragging(id)}
-              onDragEnd={() => setDragging(null)}
-              onDragOver={(e) => { e.preventDefault(); drop(id); }}>
-              <div>
-                <div className="t rotline">
-                  {editing && <span className="grip">⠿</span>}
-                  <span className="rottitle"><span className="bnum">{editing ? pad(i + 1) : pad(b.number)}.</span> {b.title}</span>
-                  {b.description && <span className="rotdesc">{b.description}</span>}
-                </div>
-                <div className="tagrow">
-                  {b.values.map((v) => <Tag key={v.id} type="value">{v.name}</Tag>)}
-                  {categoriesOf(b).map((c) => <Tag key={c} type="category">{c}</Tag>)}
-                  {b.id === org.weekly_behavior_id && <Tag type="live">Featured now</Tag>}
-                  {b.is_example && <Tag type="warn">{tagWord(ctx.org)}</Tag>}
-                </div>
-              </div>
-              <div className="rowactions">
-                {!editing && <button className="btn small" onClick={() => openBehavior(b.id)}>Open</button>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {adding && (
-        <BehaviorForm title={`New ${term.one}`} term={term} values={values} categories={categories} toast={toast} wide
-          onClose={() => setAdding(false)}
-          onSave={async (fields) => {
-            const b = await createBehavior(org.id, fields);
-            toast(`${term.One} added.`);
-            setAdding(false);
-            await reload();
-            openBehavior(b.id);
-          }} />
-      )}
-    </section>
-  );
-}
-
 /* ------------------------------------------------------------------ filters */
 
 /** Every word typed has to appear somewhere in the text. */
@@ -883,24 +786,6 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} ritual={modal.ritual} onClose={() => setModal(null)} />}
     </section>
   );
-}
-
-/**
- * Removes a ritual from the organization, after asking. Its recorded
- * iterations stay in the record; the practice session is never deleted,
- * because This Week depends on it.
- */
-export async function dropRitual(ctx, r, toast) {
-  const how = await confirmDelete({ name: `the ritual "${r.name}"`, canArchive: !r.archived && !r.applies_to_all,
-    body: `It comes off every ${ctx.term.one} it is applied to. Sessions already recorded stay in the record.` });
-  if (!how) return false;
-  if (how === 'archive') {
-    try { await updateRitual(r.id, { archived: true }); toast("Ritual archived. Playbook's Archived box shows it again."); await ctx.reload(); }
-    catch (e) { toast(e.message); }
-    return false;
-  }
-  try { await deleteRitual(r.id); toast('Ritual deleted.'); await ctx.reload(); return true; }
-  catch (e) { toast(e.message); return false; }
 }
 
 /** A system as its own page (R10.10), at /record/system/<id>, with Back to where you came from. */
@@ -1415,17 +1300,6 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
   );
 }
 
-/** Takes a behavior out of a system, after asking. Recorded runs stay. */
-export async function dropPlacement(ctx, b, s, p, toast) {
-  const ok = await confirmAction({
-    title: `Remove ${pad(b.number)}. ${b.title} from ${s?.name ?? p.system}?`,
-    body: 'Its template for this system goes with it. Runs already recorded stay in the record. This cannot be undone.', action: 'Remove'
-  });
-  if (!ok) return false;
-  try { await removePlacement(p.id); toast('Removed from the system.'); await ctx.reload(); return true; }
-  catch (e) { toast(e.message); return false; }
-}
-
 /** Edit how a behavior is built into a system: who, how often, what happens, the template. */
 export function PlacementForm({ ctx, system, placement, behavior, toast, onClose, onDone }) {
   const [f, setF] = useState({
@@ -1771,54 +1645,6 @@ export function connectedBehaviors(behaviors, { ritual, system }) {
   if (system) return active.filter((b) => b.placements.some((p) => p.systemId === system.id));
   return [];
 }
-
-/**
- * Under every ritual being run: add an issue, commitment, decision or award
- * from it, open its notes, or ask Miles. Items save as soon as they're added
- * and are tied to the run when it's saved.
- */
-export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, pair = null }) {
-  const labels = labelsFor(ctx.org);
-  const [open, setOpen] = useState(null);
-  const toast = useToast();
-  const mine = added.filter((x) => x.ritualId === (ritual?.id ?? null));
-  const behaviorIds = ritual && !ritual.applies_to_all
-    ? ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === ritual.id)).map((b) => b.id)
-    : [ctx.org.weekly_behavior_id].filter(Boolean);
-  return (
-    <div className="capturebar">
-      <div className="caprow">
-        <span className="meta">Add from this block:</span>
-        {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
-          <button key={k} type="button" className="capadd" onClick={() => setOpen({ kind: k })}>+ {labels[k].one}</button>
-        ))}
-        <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>
-        <button type="button" className="capadd" aria-pressed={!!notesOpen} onClick={onNotes}>Notes</button>
-        {ctx.openMiles && (
-          <button type="button" className="capadd miles" onClick={() => ctx.openMiles()}>
-            <img className="milesmark" src="/miles.webp" alt="" /> Ask Miles
-          </button>
-        )}
-      </div>
-      {mine.length > 0 && (
-        <ul className="plainlist capadded">
-          {mine.map((x) => <li key={x.id}><span className={`kindtag k-${x.kind}`}>{x.kind === 'award' ? 'Award' : labels[x.kind].one}</span> {x.title}</li>)}
-        </ul>
-      )}
-      {open && open.kind !== 'award' && (
-        <ItemDialog ctx={ctx} item={null} seed={{ kind: open.kind, level: pair ? 'person' : 'org', ...(pair ? { requested_by: pair } : {}), behavior_ids: behaviorIds, title: '' }}
-          strategy={ctx.strategy} items={ctx.items} onClose={() => setOpen(null)}
-          onSaved={(saved) => { if (saved?.id) onAdded({ id: saved.id, kind: saved.kind, title: saved.title, ritualId: ritual?.id ?? null }); ctx.refreshItems?.(); }} />
-      )}
-      {open?.kind === 'award' && (
-        <PostForm ctx={ctx} kind="recognition" toast={toast} onClose={() => setOpen(null)}
-          onDone={() => { setOpen(null); onAdded({ id: `a${Date.now()}`, kind: 'award', title: 'Recognition posted', ritualId: ritual?.id ?? null }); ctx.refreshActivity(); }} />
-      )}
-    </div>
-  );
-}
-
-export const fmtClock = (secs) => { const t = Math.max(0, Math.floor(secs)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 /**
  * One dialog for running a ritual or a system session. Opened from Cadence, a

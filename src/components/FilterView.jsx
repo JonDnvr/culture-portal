@@ -6,7 +6,6 @@ import { categoriesOf } from '../lib/categories.js';
 import ItemTable from './ItemTable.jsx';
 import { labelsFor, isOpen, personName, today } from './items.jsx';
 import { aboutOfRun } from './DecideAsync.jsx';
-import { PostForm } from '../views/Connection.jsx';
 import { EXECUTE_FILTERS, WORKS_WITHOUT_EXECUTE, filterName, filterAbout } from '../lib/filters.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { IssueBoard } from './IssueWork.jsx';
@@ -14,6 +13,7 @@ import Highlights from './Highlights.jsx';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import Attendance from './Attendance.jsx';
 import OpenItem from './OpenItem.jsx';
+import { PostForm } from './lazy.jsx';
 
 // Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
 const PeriodList = lazy(() => import('./FilterPeriod.jsx'));

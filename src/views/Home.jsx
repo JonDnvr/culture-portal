@@ -12,7 +12,7 @@ import { labelsFor, aAn, keepsKind } from '../lib/itemCore.js';
 import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
-import { personName } from '../components/items.jsx';
+import { personName } from '../lib/itemCore.js';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {

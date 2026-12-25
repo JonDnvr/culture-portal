@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { ItemHead, Tag, Modal, MoreMenu, copyLink, useToast, N, Box } from '../components/ui.jsx';
 import { PracticeFrame } from '../components/RecordShell.jsx';
 import { AskButton } from '../components/DecideAsync.jsx';
-import { KeepDraft } from './Behavior.jsx';
 import { updateValue, makeFinal } from '../lib/api.js';
 import { isDraftText, tagWord } from '../lib/drafts.js';
 import { Icon } from '../components/icons.jsx';
+import { KeepDraft } from '../components/records.jsx';
 
 /**
  * A value as a record of its own: the same thread as everything else. Members and leaders change its

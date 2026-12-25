@@ -3,9 +3,9 @@ import { Icon } from '../components/icons.jsx';
 import { Modal, useToast, Tag, CheckOption } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { addToTeam, askToJoin, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
-import { AddPeople, TeamEdit } from './TeamPage.jsx';
 import { unreadNotices, newTeamRows } from '../lib/teams.js';
 import { fmtDay } from '../lib/dates.js';
+import { AddPeople, TeamEdit } from '../components/lazy.jsx';
 
 const fmt = fmtDay;
 

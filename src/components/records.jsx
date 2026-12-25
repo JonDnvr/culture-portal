@@ -178,3 +178,13 @@ export function draftSummary(ctx, kind, r) {
 
 export const draftDate = (kind, r) =>
   fmtDay(kind === 'iteration' ? r.held_at : kind === 'award' ? r.granted_at : r.created_at);
+
+/** Shown when editing a Draft. Unticked, saving new wording makes it final. */
+export function KeepDraft({ checked, onChange }) {
+  return (
+    <label className="checkline" style={{ marginTop: 12 }}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>Keep as draft</span>
+    </label>
+  );
+}

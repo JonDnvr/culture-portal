@@ -14,13 +14,13 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import OpenItem from './OpenItem.jsx';
-export { DEFAULT_LABELS, labelsFor, STATES, PRIORITY, isOpen };
+export { DEFAULT_LABELS, labelsFor, personName, STATES, PRIORITY, isOpen };
 
 /* ------------------------------------------------------------ names */
 
@@ -46,11 +46,6 @@ export function OwnerSelect({ ctx, id, value, onChange }) {
 
 export const hasOwner = (ctx, userId) => ownerChoices(ctx).some((p) => p.user_id === userId);
 
-export function personName(ctx, userId) {
-  if (!userId) return '';
-  const p = (ctx.people ?? []).find((x) => x.user_id === userId);
-  return p?.display_name || p?.name || 'Someone';
-}
 
 /** The one-word state shown on a row. */
 export function StateChip({ item }) {

@@ -7,8 +7,7 @@ import {
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency, getAiUsage
 } from '../lib/api.js';
 import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
-import { goLive, AsyncStart } from './LiveSession.jsx';
-import { RecordIteration, PlacementForm, systemsHolding, RitualForm } from './Cadence.jsx';
+import { KeepDraft } from '../components/records.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { termFor } from '../lib/term.js';
@@ -20,6 +19,9 @@ import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx'
 import { isDraftText } from '../lib/drafts.js';
 import { makeFinal } from '../lib/api.js';
 import { PracticeList } from '../components/Ideas.jsx';
+import { goLive, AsyncStart } from '../components/startSession.jsx';
+import { RecordIteration, PlacementForm, RitualForm } from '../components/lazy.jsx';
+import { systemsHolding } from '../lib/agenda.js';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -384,16 +386,6 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
         </button>
       ))}
     </div>
-  );
-}
-
-/** Shown when editing a Draft. Unticked, saving new wording makes it final. */
-export function KeepDraft({ checked, onChange }) {
-  return (
-    <label className="checkline" style={{ marginTop: 12 }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>Keep as draft</span>
-    </label>
   );
 }
 

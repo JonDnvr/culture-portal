@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Tag, useToast, confirmAction, Modal, CheckOption, Emailed } from '../components/ui.jsx';
+import { Avatar, Tag, useToast, confirmAction, Modal, Emailed } from '../components/ui.jsx';
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { CaptureBar, fmtClock } from './Cadence.jsx';
-import { agendaOf, inSystem, isOneToOne } from '../lib/agenda.js';
+import { inSystem, isOneToOne } from '../lib/agenda.js';
 import { ROOM_WORDS, leadsSession } from '../components/Attendance.jsx';
 import { IN_ROOM } from '../lib/rhythm.js';
 import { SessionRun } from '../lib/sessionRun.js';
@@ -14,14 +13,16 @@ import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
-  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, startAsync, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange,
+  closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange,
   listRhythmAnswers, sessionPick, sessionFocus, sessionTell, addComment, linkItem
 } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import { offerNext } from '../components/NextStep.jsx';
 import { DecideDialog, KeepOpenDialog, aboutOfRun } from '../components/DecideAsync.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
+import { CaptureBar } from '../components/CaptureBar.jsx';
+import { liveCredit, offerAsyncShare } from '../components/startSession.jsx';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -41,68 +42,6 @@ function LiveClock({ from, min, title, stopped = null }) {
       {fmtClock(secs)}{min ? ` / ${min} min` : ''}
     </span>
   );
-}
-
-/** A system's In the session blocks, or the one ritual, as a live session's agenda. */
-function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null }) {
-  // One ritual run from a system's agenda keeps that system's wording.
-  if (ritual) return [{ ritual_id: ritual.id, min: ritual.minutes ?? null, ...(fromSystem ? { system_id: fromSystem } : {}) }];
-  return agendaOf(ctx, system.id).filter((x) => x.part === 'meeting' && !x.ritual.archived)
-    .map((x) => ({ ritual_id: x.ritual.id, min: x.min ?? null }));
-}
-
-/**
- * Start a live session and open it: a system or one ritual, for a rhythm's
- * date, for a team, or on its own (then only whoever is invited sees it).
- */
-export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null, fromSystem = null }) {
-  const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => (min && ritual ? { ...b, min } : b));
-  if (here) {
-    // Run It Here: the same screen, run in this browser; saved at the first change.
-    const now = new Date().toISOString();
-    ctx.openLive(null, { draft: {
-      org_id: ctx.org.id, system_category_id: system?.id ?? null, ritual_id: ritual?.id ?? null, rhythm_id: rhythm?.id ?? null,
-      scheduled_for: rhythm ? date : null, team_id: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-      parent_id: parentId, live_here: true, status: 'live', is_draft: false, held_at: now, started_at: now, block_started_at: now,
-      recorded_by: ctx.userId, run_by: ctx.userId, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null,
-      behavior_ids: behaviorIds ?? liveCredit(ctx, blocks), notes: ''
-    } });
-    return null;
-  }
-  const row = await startLive(ctx.org.id, {
-    systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
-    scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-    blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), here, parentId
-  });
-  ctx.openLive(row.id);
-  return row;
-}
-
-/**
- * Start an async run: open until `until` for whoever it's for, answered on
- * each person's own time. Returns the session; the caller emails it.
- */
-async function goAsync(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, until, note = null, behaviorIds = null, fromSystem = null }) {
-  const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => ({ ...b, behavior_ids: behaviorIds ?? liveCredit(ctx, [b]) }));
-  const team = teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null;
-  const audience = liveAudience(ctx, { rhythm_id: rhythm?.id ?? null, team_id: team, recorded_by: ctx.userId });
-  return startAsync(ctx.org.id, {
-    systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null, scheduledFor: rhythm ? date : null,
-    teamId: team, blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), until, note,
-    invited: audience ? audience.size : (ctx.people ?? []).filter((p) => p.user_id && p.in_org !== false).length
-  });
-}
-
-/** The behaviors a live session credits: each ritual's, and this week's for the weekly practice. */
-export function liveCredit(ctx, blocks) {
-  const ids = new Set();
-  for (const b of blocks) {
-    const r = (ctx.allRituals ?? ctx.rituals).find((x) => x.id === b.ritual_id);
-    if (!r) continue;
-    if (r.applies_to_all) { if (ctx.org.weekly_behavior_id) ids.add(ctx.org.weekly_behavior_id); }
-    else ctx.behaviors.filter((x) => (x.rituals ?? []).some((y) => y.id === r.id)).forEach((x) => ids.add(x.id));
-  }
-  return [...ids];
 }
 
 /**
@@ -768,68 +707,6 @@ function LastSession({ ctx, it }) {
       )}
     </div>
   );
-}
-
-/**
- * Run it on everyone's own time: pick when it closes and add a note. It opens
- * at once for whoever it's for (they see it at the top of the portal), and
- * with rhythm emails on, each of them gets an email with the link.
- */
-export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, date = null, teamId = null, behaviorIds = null, fromSystem = null, onClose }) {
-  const toast = useToast();
-  const local = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
-  const [until, setUntil] = useState(() => {
-    const t = rhythm?.ends_at ?? rhythm?.starts_at;
-    const at = date && t ? new Date(`${date}T${String(t).slice(0, 5)}`) : null;
-    return local(at && at > new Date(Date.now() + 3600000) ? at : Date.now() + 24 * 3600000);
-  });
-  const [note, setNote] = useState('');
-  const [share, setShare] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const name = rhythm?.name ?? system?.name ?? ritual?.name ?? 'This session';
-  // Started from Playbook, with no rhythm or team behind it: pick the team it's for.
-  const pickTeam = !rhythm && !teamId;
-  const teams = (ctx.teams ?? []).filter((t) => !t.archived);
-  const [forTeam, setForTeam] = useState(() => (pickTeam ? (ctx.myTeamId ?? '') : ''));
-  const teamFor = pickTeam ? (forTeam || null) : teamId;
-  const team = (ctx.teams ?? []).find((t) => t.id === (teamFor ?? (rhythm?.audience === 'team' ? rhythm.team_id : null)));
-  const forWords = rhythm ? `${rhythm.name}'s people` : team ? `everyone on ${team.name}` : 'whoever you invite once it opens';
-  const go = async () => {
-    if (new Date(until) <= new Date()) return toast('Pick a time to close it that is still to come.');
-    setBusy(true);
-    try {
-      const row = await goAsync(ctx, { system, ritual, rhythm, date, teamId: teamFor, until: new Date(until).toISOString(), note, behaviorIds, fromSystem });
-      toast('Open. They see it at the top of the portal.');
-      onClose(); ctx.openLive(row.id);
-      // As a story does: once it's open, offer the email, to check who it goes to and add a note.
-      if (share) offerAsyncShare(row);
-    } catch (e) { toast(e.message); setBusy(false); }
-  };
-  return (
-    <Modal title={`Run ${name} on everyone's own time`} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open it'}</button></>}>
-      <p className="meta">It opens now for {forWords}. Each person answers its rituals, adds items and rates it in the portal, then says they're done. It closes at the time below, or when you close it, and counts as held if at least half respond.</p>
-      {pickTeam && (
-        <>
-          <label className="fl" htmlFor="as-team">Who is it for?</label>
-          <select id="as-team" className="field" value={forTeam} onChange={(e) => setForTeam(e.target.value)}>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            <option value="">Only people I invite once it opens</option>
-          </select>
-        </>
-      )}
-      <label className="fl" htmlFor="as-until">It closes</label>
-      <input id="as-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
-      <label className="fl" htmlFor="as-note">A note at the top, optional</label>
-      <textarea id="as-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short week, so we're doing this one on our own time. Please answer by Thursday noon." />
-      <CheckOption on={share} set={setShare}>Email it to my team. After it is posted you can check who it goes to, add a note, and send it.</CheckOption>
-    </Modal>
-  );
-}
-
-/** Asks for the async email once a run is open, as a story asks for the team email. */
-function offerAsyncShare(it) {
-  window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }));
 }
 
 /** What Miles is asked when an email's Update with Miles opens a ritual: the start of a question to finish. */

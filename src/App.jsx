@@ -45,8 +45,7 @@ import { fmtDayTime } from './lib/dates.js';
 import { InboxButton, InboxPage } from './components/Inbox.jsx';
 import { NextStepHost, thankSeed } from './components/NextStep.jsx';
 
-// Every other screen loads on first visit, and is fetched in the background
-// once the portal is idle, so moving between screens stays instant.
+// Every other screen loads on first visit; prefetchScreens fetches them ahead.
 const SCREENS = {
   clarity: () => import('./views/Clarity.jsx'),
   behavior: () => import('./views/Behavior.jsx'),
@@ -82,13 +81,25 @@ const DoneDialogLazy = lazy(() => import('./components/items.jsx').then((m) => (
 const ItemDialogLazy = lazy(() => import('./components/items.jsx').then((m) => ({ default: m.ItemDialog })));
 const AsyncShareDialog = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncShareDialog })));
 const ImportBehaviors = lazy(() => import('./components/ImportBehaviors.jsx'));
-const AsyncStart = lazy(() => import('./views/LiveSession.jsx').then((m) => ({ default: m.AsyncStart })));
+const AsyncStart = lazy(() => import('./components/startSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
-function prefetchScreens() {
-  const go = () => Object.values(SCREENS).forEach((load) => load().catch(() => {}));
-  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 4000 });
-  else setTimeout(go, 2500);
+/**
+ * Once Home has its data and has drawn, fetches the other screens one at a time,
+ * most used first, so moving between them stays instant without competing with
+ * the first screen. Returns how to stop it.
+ */
+function prefetchScreens({ execute }) {
+  if (navigator.connection?.saveData) return undefined;
+  const list = ['cadence', 'behavior', 'details', 'connection', ...(execute ? ['execute'] : []), 'clarity', 'commitments', 'wall', 'miles'];
+  let stopped = false;
+  const idle = (go) => ('requestIdleCallback' in window ? window.requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 200));
+  const next = () => {
+    const name = list.shift();
+    if (name && !stopped) idle(() => { if (!stopped) SCREENS[name]().catch(() => {}).then(next); });
+  };
+  const wait = setTimeout(next, 2000);
+  return () => { stopped = true; clearTimeout(wait); };
 }
 
 /** Opens the share dialog when a story, a recognition or an async run asks for it; the dialog loads then. */
@@ -134,7 +145,7 @@ function ShareHost({ ctx }) {
       if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
       const behaviorIds = [e.detail.behaviorId];
       if (e.detail.way === 'async') { setOpen({ kind: 'async-start', ritual, behaviorIds }); return; }
-      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
+      try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
     };
     window.addEventListener('cp-practice', practice);
     // Run a ritual, system or rhythm from its play icon, the way you pick; a rhythm's run counts for its next date.
@@ -148,7 +159,7 @@ function ShareHost({ ctx }) {
         date: rhythm ? nextOccurrence(rhythm, undefined, c.activity?.iterations ?? []) ?? null : null };
       if (!what.ritual && !what.system) return;
       if (way === 'async') { setOpen({ kind: 'async-start', ...what }); return; }
-      try { const m = await import('./views/LiveSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
+      try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
     };
     window.addEventListener('cp-run', run);
     const source = () => setOpen({ kind: 'source' });
@@ -381,7 +392,8 @@ function OpenLink({ ctx }) {
 }
 
 function App() {
-  const [session, setSession] = useState(null);
+  // undefined until the saved sign-in has been read; null when nobody is signed in.
+  const [session, setSession] = useState(undefined);
   const [orgs, setOrgs] = useState([]);
   const [orgsReady, setOrgsReady] = useState(false);
   const [join, setJoin] = useState(JOIN ? { token: JOIN } : null); // { token, info } while an invitation is open
@@ -418,8 +430,9 @@ function App() {
   const [milesDraft, setMilesDraft] = useState(null);
   const [draftTarget, setDraftTarget] = useState(null);
   useEffect(() => { document.body.classList.toggle('miles-open', milesOpen); }, [milesOpen]);
-  // Once someone is signed in to an organization, fetch the other screens while idle.
-  useEffect(() => { if (session && org) prefetchScreens(); }, [!!session, !!org]);
+  // Once someone is signed in and their first screen is up, fetch the other screens.
+  const drawn = !!session && !!data;
+  useEffect(() => (drawn ? prefetchScreens({ execute: !!org?.execute_enabled }) : undefined), [drawn]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   // The Inbox's Drafts tab opens them all (R10.8).
   useEffect(() => { const o = (e) => setDraftsOpen(e.detail ?? true); window.addEventListener('cp-drafts', o); return () => window.removeEventListener('cp-drafts', o); }, []);
@@ -453,7 +466,7 @@ function App() {
   useEffect(() => {
     // Coming back to the tab announces the same sign-in again. Only a different person is a new session.
     const take = (s) => setSession((now) => (now && s && now.user?.id === s.user?.id ? now : s));
-    getSession().then(take);
+    getSession().then((s) => take(s ?? null)).catch(() => take(null));
     const { data: sub } = onAuthChange(take);
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -677,6 +690,8 @@ function App() {
   }, [org, refreshHistory]);
 
   if (UNDO_ID) return <UndoPage id={UNDO_ID} />;
+  // Nothing until we know who this is, so the sign-in page only loads for someone signed out.
+  if (session === undefined) { navRef.current = null; return null; }
   if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn invite={join?.info ?? null} /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
     <Suspense fallback={null}><SetNewPassword onDone={() => {
