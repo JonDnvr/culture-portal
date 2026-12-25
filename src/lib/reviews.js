@@ -6,7 +6,7 @@
  */
 import { score, zone, bandsValid, addDays } from './periods.js';
 import { versionsOf, fiscalOf } from './versions.js';
-import { isOpen } from './itemCore.js';
+import { isOpen, unscored } from './itemCore.js';
 
 /** A close counts as "just closed" for six weeks. */
 const RECENT_DAYS = 42;
@@ -160,7 +160,7 @@ const HONORED = new Set(['kept', 'kept_moved', 'cancelled_in_time']);
 
 /** Commitments that closed, or fell due, between two days, and how many were honored. */
 export function followThrough(items, w, today) {
-  const due = !w ? [] : (items ?? []).filter((i) => i.kind === 'commitment' && !i.is_draft && !i.archived).filter((i) => {
+  const due = !w ? [] : (items ?? []).filter((i) => i.kind === 'commitment' && !i.is_draft && !i.archived && !unscored(i)).filter((i) => {
     const d = (i.closed_at ? String(i.closed_at).slice(0, 10) : null) ?? i.due_on;
     return d && d >= w.start && d <= w.end && (['done', 'cancelled'].includes(i.state) || (i.due_on && i.due_on < today));
   });

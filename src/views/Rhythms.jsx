@@ -21,6 +21,7 @@ import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
 import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
+import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
@@ -359,7 +360,9 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
               <button key={k} type="button" className="capadd" onClick={() => setOpenItem({ seed: {
                 kind: k, title: '', behavior_ids: [], source_iteration_id: sessions[0]?.id ?? null,
-                level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null
+                ...(isOneToOne((ctx.systems ?? []).find((x) => x.id === r.system_category_id))
+                  ? keptBetween({}, ctx.userId, r.people.map((p) => p.user_id))
+                  : { level: r.audience === 'team' && r.team_id ? 'team' : 'org', team_id: r.audience === 'team' ? r.team_id : null })
               } })}>+ {labels[k].one}</button>
             ))}
           </span>
@@ -663,12 +666,13 @@ function AttendanceGrid({ ctx, r, sessions, canRun, toast }) {
 const SYSTEM_DEFAULTS = {
   leadership_team: { repeats: 'weekly', minutes: 90 },
   standup: { repeats: 'weekdays', minutes: 15 },
-  pact: { repeats: 'weekly', minutes: 50 },
+  pact: { repeats: 'weekly', minutes: 55 },
   leadership_council: { repeats: 'monthly', minutes: 60 },
   team_council: { repeats: 'monthly', minutes: 60 },
   strategy_refresh: { repeats: 'quarterly', minutes: 240 },
   strategy_annual: { repeats: 'yearly', minutes: 480 },
-  same_page: { repeats: 'monthly', minutes: 180 }
+  same_page: { repeats: 'monthly', minutes: 180 },
+  light_check_in: { repeats: 'weekly', minutes: 15 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
 function systemMinutes(ctx, sys) {
@@ -918,7 +922,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
           <>
           <label className="fl">Capture</label>
           <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
-          <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{sys?.seeded_from === 'pact' ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
+          <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{isOneToOne(sys) ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
           </>
         )}
         {agenda.length > 0 && (

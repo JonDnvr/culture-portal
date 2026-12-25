@@ -4,6 +4,8 @@
  */
 import { inSlot, slotSettings } from '../../supabase/functions/_shared/slot.js';
 
+export { isOneToOne } from '../../supabase/functions/_shared/oneToOne.js';
+
 export const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 export const PART_ORDER = { before: 0, meeting: 1, after: 2 };
 
@@ -37,10 +39,6 @@ export function inSystem(ctx, ritual, systemId, part = 'meeting') {
   const custom = (ctx.ritualFilters ?? []).find((f) => f.id === ritual.custom_filter_id);
   return inSlot(ritual, slotSettings(rows, ritual.id, part), custom?.settings);
 }
-
-/** One-to-ones: what comes out of them starts out just between the two people, and so does a new rhythm. */
-const ONE_TO_ONE = new Set(['pact', 'same_page']);
-export const isOneToOne = (system) => ONE_TO_ONE.has(system?.seeded_from);
 
 /** A system's agenda: each ritual's slot, in section order then position. Read-only. */
 export function agendaOf(ctx, systemId) {

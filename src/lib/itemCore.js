@@ -61,6 +61,9 @@ export const STATES = {
   decision: [['open', 'Active'], ['dropped', 'Undone']]
 };
 // Issue priority, stored 1 to 3.
+export { DECISION_RIGHTS, rightName, unscored } from '../../supabase/functions/_shared/decisionRights.js';
+/** Who may change who decides: whoever may change the item, and the other person on one kept between two. */
+export const canSetRight = (ctx, i) => !!(ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId || (i.level === 'person' && i.requested_by === ctx.userId));
 export const PRIORITY = { 1: 'H', 2: 'M', 3: 'L' };
 // What sort of issue it is.
 export const ISSUE_TYPE = { blocker: 'Blocker', idea: 'Idea', insight: 'Insight' };

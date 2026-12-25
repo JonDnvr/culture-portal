@@ -1096,12 +1096,13 @@ const minWords = (m) => (m ? `${m} min` : '');
 export const SYSTEM_LIBRARY = [
   { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
-  { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 50 minutes. The direct report leads.' },
+  { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 55 minutes. The direct report leads.' },
   { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
   { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
-  { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' }
+  { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
+  { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' }
 ];
 
 /** Add a seeded system back, or restore an archived one. */
@@ -1563,6 +1564,14 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
           </div>
         )}
         {filter === 'rocks' && prompts}
+      </>
+    );
+  }
+  if (filter === 'commitments' && st.show === 'outcomes') {
+    return (
+      <>
+        <p className="meta">Lists the open outcomes of the people here, with who decides each, and adds new ones.</p>
+        {prompts}
       </>
     );
   }

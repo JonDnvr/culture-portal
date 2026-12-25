@@ -201,8 +201,11 @@ test('a combined rock is followed to the one being worked, and counts nowhere el
   }
 });
 
+// R11.11.1 replaces seed_system; running this older file over it would put the old one back.
+const beforeLater = (f) => f < '2027-01-22';
+
 test('combine_rocks moves the work, keeps the history, and a close does not bring the other back', { skip }, async () => {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, beforeLater);
   await applyFile(db, migration);
   const { val, one, all } = helpers(db);
   const { org, user } = await makeOrg(db);
@@ -277,7 +280,7 @@ test('combine_rocks moves the work, keeps the history, and a close does not brin
 });
 
 test('the migration runs twice after rocks have been combined', { skip }, async () => {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, beforeLater);
   await applyFile(db, migration);
   await applyFile(db, migration);
   assert.equal(await helpers(db).val(`select count(*)::int from pg_proc where proname in ('close_version', 'combine_rocks', 'seed_system', 'save_council_note')`), 4);

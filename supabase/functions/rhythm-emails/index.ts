@@ -28,6 +28,8 @@ import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
+import { isOneToOne, allMayRead } from '../_shared/oneToOne.js';
+import { unscored } from '../_shared/decisionRights.js';
 import * as weekly from './weekly.ts';
 import * as recommend from './recommend.ts';
 
@@ -179,23 +181,24 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
     body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button('Open your list', link('mine'))}</p>`;
   } else if (key === 'wrap_up') {
     if (!session) return null;
-    const { data: raised } = await admin.from('items').select('kind, title, owner_id, due_on, state').eq('source_iteration_id', session.id).neq('kind', 'notice');
+    const { data: raised } = await admin.from('items').select('kind, title, owner_id, due_on, state, level, requested_by, created_by').eq('source_iteration_id', session.id).neq('kind', 'notice');
     // What this person now owns from it, and a rating to give if they were there and haven't.
     const mine = (raised ?? []).filter((i: Row) => i.owner_id === p.user_id && !CLOSED.has(i.state));
     const [{ data: seat }, { data: rated }] = await Promise.all([
       admin.from('session_people').select('status').eq('iteration_id', session.id).eq('user_id', p.user_id).maybeSingle(),
       admin.from('session_ratings').select('rating').eq('iteration_id', session.id).eq('user_id', p.user_id).maybeSingle()
     ]);
+    const shown = (raised ?? []).filter((i: Row) => allMayRead(i, [p.user_id]));
     const askRating = !rated && !['absent', 'absent_notice'].includes(seat?.status);
     const { data: rates } = session.rating_closed_at ? await admin.from('session_ratings').select('rating').eq('iteration_id', session.id) : { data: [] };
     const avg = rates?.length ? (rates.reduce((a: number, x: Row) => a + x.rating, 0) / rates.length).toFixed(1) : null;
     subject = `Recap: ${name}, ${dayWords(date)}`;
     body = `<p>The recap of <b>${esc(name)}</b> on ${esc(dayWords(date))}.</p>` +
-      (raised?.length ? `<ul>${raised.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}</li>`).join('')}</ul>` : '<p>Nothing was raised in it.</p>') +
+      (shown.length ? `<ul>${shown.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}</li>`).join('')}</ul>` : '<p>Nothing was raised in it.</p>') +
       (avg ? `<p>Rated ${avg} on average, from ${rates!.length}.</p>` : '') +
       `<p>${askRating ? button('Rate the session', link(`iteration:${session.id}`)) : ''}${button('Open the recap', link(`iteration:${session.id}`), askRating)}</p>`;
     // Miles's short summary, written once per session and kept on it.
-    const summary = await recapSummary(session, r, raised ?? [], avg);
+    const summary = await recapSummary(session, r, (raised ?? []).filter((i: Row) => allMayRead(i, [''])), avg);   // the session keeps it, for anyone who opens it
     if (summary) body = `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46"><b>In short.</b> ${esc(summary)}</p>${body}`;
     if (mine.length) {
       subject = `What you own from ${name}`;
@@ -311,7 +314,7 @@ const MILES_KINDS = new Set(['rocks', 'commitments', 'issues', 'measures', 'stat
 async function ownedBy(orgId: string, ids: string[]) {
   const by: Row = {};
   if (!ids.length) return by;
-  const { data: items } = await admin.from('items').select('id, kind, title, due_on, state, owner_id').eq('org_id', orgId)
+  const { data: items } = await admin.from('items').select('id, kind, title, due_on, state, owner_id, level, requested_by, created_by').eq('org_id', orgId)
     .in('owner_id', ids).in('kind', ['rock', 'commitment', 'issue']).eq('archived', false);
   const open = (items ?? []).filter((i: Row) => !CLOSED.has(i.state));
   const rocks = open.filter((i: Row) => i.kind === 'rock').map((i: Row) => i.id);
@@ -594,15 +597,17 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
   const ids = people.map((p: Row) => p.user_id);
   const owned = await ownedBy(org.id, ids);
   const nameOf = (id: string) => people.find((p: Row) => p.user_id === id)?.display_name ?? 'someone';
-  const all = Object.entries(owned).flatMap(([id, o]: [string, Row]) => (o.items ?? []).map((i: Row) => ({ ...i, owner: nameOf(id) })));
+  const all = Object.entries(owned).flatMap(([id, o]: [string, Row]) => (o.items ?? []).filter((i: Row) => allMayRead(i, ids)).map((i: Row) => ({ ...i, owner: nameOf(id) })));
   const due = all.filter((i: Row) => i.kind === 'commitment' && i.due_on && i.due_on <= addDays(date, 2));
   const offTrack = all.filter((i: Row) => i.kind === 'rock' && ['R', 'Y'].includes(i.code));
-  const { data: issues } = await admin.from('items').select('title, priority, owner_id, state').eq('org_id', org.id).eq('kind', 'issue').eq('archived', false)
-    .in('state', ['open', 'working']).or(r.team_id ? `team_id.eq.${r.team_id},owner_id.in.(${ids.join(',')})` : `owner_id.in.(${ids.join(',')})`).order('priority', { ascending: true, nullsFirst: false }).limit(8);
+  const { data: found } = await admin.from('items').select('title, priority, owner_id, state, level, requested_by, created_by').eq('org_id', org.id).eq('kind', 'issue').eq('archived', false)
+    .in('state', ['open', 'working']).or(r.team_id ? `team_id.eq.${r.team_id},owner_id.in.(${ids.join(',')})` : `owner_id.in.(${ids.join(',')})`).order('priority', { ascending: true, nullsFirst: false }).limit(40);
+  const issues = (found ?? []).filter((i: Row) => allMayRead(i, ids)).slice(0, 8);
   const { data: checkins } = await admin.from('rhythm_answers').select('user_id, answer').eq('rhythm_id', r.id).eq('on_date', date);
   const { data: last } = await admin.from('iterations').select('id, held_at, notes').eq('rhythm_id', r.id).is('parent_id', null).eq('is_draft', false)
     .lt('scheduled_for', date).order('held_at', { ascending: false }).limit(1);
-  const { data: lastItems } = last?.[0] ? await admin.from('items').select('kind, title, state').eq('source_iteration_id', last[0].id).neq('kind', 'notice') : { data: [] };
+  const { data: earlier } = last?.[0] ? await admin.from('items').select('kind, title, state, owner_id, level, requested_by, created_by').eq('source_iteration_id', last[0].id).neq('kind', 'notice') : { data: [] };
+  const lastItems = (earlier ?? []).filter((i: Row) => allMayRead(i, ids));
   const record = [
     `Session: ${r.name}, ${dayWords(date)}${r.starts_at ? ` at ${clock(r.starts_at)}` : ''}; ${people.length} invited.`,
     `Commitments due by then: ${due.length ? due.map((i: Row) => `"${i.title}" (${i.owner}, due ${i.due_on}, ${i.state})`).join('; ') : 'none'}`,
@@ -809,13 +814,13 @@ async function teamRecord(org: Row, team: Row, month: string) {
       itIds.length ? admin.from('session_people').select('iteration_id, status').in('iteration_id', itIds) : { data: [] },
       itIds.length ? admin.from('session_ratings').select('rating').in('iteration_id', itIds) : { data: [] },
       itIds.length ? admin.from('items').select('kind, state, priority').in('source_iteration_id', itIds) : { data: [] },
-      admin.from('items').select('kind, state, outcome, due_on, closed_at, team_id, owner_id').eq('org_id', org.id).eq('kind', 'commitment').eq('is_draft', false)
+      admin.from('items').select('kind, state, outcome, due_on, closed_at, team_id, owner_id, decision_right').eq('org_id', org.id).eq('kind', 'commitment').eq('is_draft', false)
         .or(`team_id.eq.${team.id}${ids.length ? `,owner_id.in.(${ids.join(',')})` : ''}`)
     ]);
     const marked = (people.data ?? []).filter((p: Row) => p.status !== 'invited');
     const present = marked.filter((p: Row) => IN_ROOM.has(p.status)).length;
     const rs = (ratings.data ?? []).map((r: Row) => r.rating);
-    const due = (owed.data ?? []).filter((i: Row) => {
+    const due = (owed.data ?? []).filter((i: Row) => !unscored(i)).filter((i: Row) => {
       const d = i.closed_at ? String(i.closed_at).slice(0, 10) : i.due_on;
       return d && d >= from && d < to && (['done', 'cancelled'].includes(i.state) || (i.due_on && i.due_on < nowMountain().slice(0, 10)));
     });
@@ -1195,9 +1200,9 @@ async function captureNotice(r: Row, preview = false) {
   }
   const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
-  const pact = ['pact', 'same_page'].includes(sys?.seeded_from);
+  const pair = isOneToOne(sys);
   const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript or a meeting summary (from Zoom, Teams or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
-    `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pact ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
+    `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pair ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
     `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };

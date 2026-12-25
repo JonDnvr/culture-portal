@@ -24,6 +24,7 @@ import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
 import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
 import { inSlot, slotSettings, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
+import { captureOn, oneToOneWithoutRhythm, isOneToOne, rhythmPeople, keptBetween } from '../_shared/oneToOne.js';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('INBOUND_SECRET') ?? '';
@@ -518,12 +519,19 @@ async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row
     ms.this_week = x.value;
   }
 
-  // New items, theirs, tied to the session when there is one.
+  // New items, theirs, tied to the session when there is one. The database keeps
+  // a one-to-one session's between the two; with no session yet, the rhythm says.
+  let between: string[] | null = null;
+  if (!it && w.r?.system_category_id && (read.new_items ?? []).length) {
+    const { data: sys } = await admin.from('system_categories').select('seeded_from').eq('id', w.r.system_category_id).maybeSingle();
+    if (isOneToOne(sys)) between = await rhythmPeople(admin, w.r);
+  }
   for (const x of read.new_items ?? []) {
     const due = x.due_on ?? plusDays(today(), 7);
     const priority = x.priority ? PRI[x.priority] : x.kind === 'issue' ? 2 : null;
     const team = it?.team_id ?? w.r?.team_id ?? null;
-    const fields = { kind: x.kind, title: x.title, body: x.details ?? null, due_on: due, priority, source_iteration_id: it?.id ?? null, level: team ? 'team' : 'org', team_id: team };
+    const wide = { kind: x.kind, title: x.title, body: x.details ?? null, due_on: due, priority, source_iteration_id: it?.id ?? null, level: team ? 'team' : 'org', team_id: team };
+    const fields = between ? keptBetween(wide, tok.user_id, between) : wide;
     const id = newId();
     const { data: itemId, error } = await admin.rpc('email_item_create', { p_user: tok.user_id, p_org: tok.org_id, p_fields: fields, p_change: id });
     if (error) { skipped.push({ n: x.n, what: `Add ${labelOf(org, x.kind).toLowerCase()} “${x.title}”`, why: error.message }); continue; }
@@ -809,20 +817,6 @@ async function sessionFor(r: Row, at: Date) {
   return (its ?? []).find((x: Row) => x.scheduled_for === day || new Date(x.held_at).toLocaleDateString('en-CA', { timeZone: TZ }) === day) ?? its?.[0] ?? null;
 }
 
-/**
- * Whether a rhythm takes transcripts and meeting summaries: Capture on, and for a
- * one-to-one (PACT, Same Page), each of its people has said yes too.
- */
-async function captureOn(r: Row | null) {
-  if (!r?.capture) return false;
-  const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
-  if (!['pact', 'same_page'].includes(sys?.seeded_from)) return true;
-  const { data: ppl } = await admin.from('rhythm_people').select('user_id').eq('rhythm_id', r.id);
-  const team = r.team_id ? (await admin.from('team_members').select('user_id').eq('team_id', r.team_id).is('left_on', null)).data ?? [] : [];
-  const ids = [...new Set([...(ppl ?? []), ...team].map((x: Row) => x.user_id))];
-  return ids.length > 0 && ids.every((u) => (r.capture_ok ?? []).includes(u));
-}
-
 /** A transcript pasted or uploaded on a session's page: a draft on that session. */
 async function transcriptForSession(req: Request, body: Row) {
   const auth = req.headers.get('Authorization') ?? '';
@@ -834,11 +828,12 @@ async function transcriptForSession(req: Request, body: Row) {
   if (!may) return json({ error: 'Only whoever runs or recorded this session can add its transcript.' }, 403);
   const text = String(body.text ?? '').trim();
   if (text.length < 40) return json({ error: 'That is too short to be a transcript.' }, 400);
-  const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id').eq('id', id).single();
+  const { data: it } = await admin.from('iterations').select('id, org_id, rhythm_id, held_at, live_blocks, system_category_id, ritual_id').eq('id', id).single();
   const { data: org } = await admin.from('organizations').select('id, name, item_labels, execute_enabled, rhythms_enabled').eq('id', it.org_id).single();
   const r = it.rhythm_id ? (await admin.from('rhythms').select('id, name, system_category_id, capture, capture_ok, team_id').eq('id', it.rhythm_id).maybeSingle()).data : null;
   if (!canCapture(org)) return json({ error: `Capture is part of Practice, and Practice is off for ${org.name}.` }, 403);
-  if (r && !(await captureOn(r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
+  if (r && !(await captureOn(admin, r))) return json({ error: `Capture is off for ${r.name}. Turn it on in the rhythm's Fine-tune first; everyone invited is told.` }, 403);
+  if (await oneToOneWithoutRhythm(admin, it)) return json({ error: 'A one-to-one needs both people to turn Capture on, in a rhythm. This session has none.' }, 403);
   const kind = body.kind === 'summary' ? 'a meeting summary' : 'a transcript';
   const d = await draftFrom(org, text, { r, it, userId: user.id, kind });
   if (!d.summary && !d.proposals.length && !d.attendance.length) return json({ error: "Miles couldn't read that just now. Try again in a minute." }, 503);
@@ -887,7 +882,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
     && /(summary|recap|transcript|meeting notes|copilot|gemini)/i.test(`${mail.subject ?? ''} ${String(mail.text ?? '').slice(0, 3000)}`);
   const source = attached ? 'transcript' : summaryFrom ? 'summary' : 'email';
   const practice = canCapture(org);
-  if (!practice || !(await captureOn(r))) {
+  if (!practice || !(await captureOn(admin, r))) {
     const what = source === 'email' ? 'notes' : `a ${source}`;
     await inbound(`${what} for ${r.name}, but ${practice ? 'Capture' : 'Practice'} is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
     const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: practice ? 'Capture is off for this rhythm' : `Practice is off for ${org.name}`,

@@ -259,7 +259,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   };
   const inIt = useMemo(() => new Set([...invited, ...room.map((p) => p.user_id), ctx.userId].filter(Boolean)), [invited, room, ctx.userId]);
   // A one-to-one: what it makes starts out between the two people.
-  const oneToOne = isOneToOne(system);
+  const oneToOne = isOneToOne(system, solo);
   const pair = oneToOne && inIt.size === 2 && inIt.has(ctx.userId) ? [...inIt].find((u) => u !== ctx.userId) : null;
   const past = useMemo(() => earlierSessions(ctx, it), [ctx.activity, it?.id, it?.rhythm_id, it?.system_category_id]);
   const pastIds = useMemo(() => new Set(past.map((x) => x.id)), [past]);
@@ -363,7 +363,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   // An issue raised by Pick it: saved, and tied to this session.
   const raise = async (x) => {
     const id = await ensureRow();
-    const saved = await saveItem(ctx.org.id, { state: 'open', ...x, ...(pair ? { level: 'person', requested_by: pair } : {}), source_iteration_id: id });
+    const saved = await saveItem(ctx.org.id, { state: 'open', ...x, ...(oneToOne ? { level: 'person', team_id: null, requested_by: pair ?? x.requested_by ?? null } : {}), source_iteration_id: id });
     setAdded((a) => [...a, { id: saved.id, kind: saved.kind, title: saved.title, ritualId: block?.ritual_id ?? null }]);
     if (block) await linkItem(saved.id, { source_ritual_id: block.ritual_id }).catch(() => {});
     await ctx.refreshItems?.();
@@ -501,7 +501,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               );
             })}
           </ul>
-          {oneToOne && (invited.length ? invited : [...inIt]).includes(ctx.userId) && <PartsCovered ctx={ctx} blocks={blocks} past={past} />}
+          {oneToOne && system && (invited.length ? invited : [...inIt]).includes(ctx.userId) && <PartsCovered ctx={ctx} blocks={blocks} past={past} />}
           <LastSession ctx={ctx} it={it} />
           <SentAhead ctx={ctx} it={it} nameOf={nameOf} />
         </aside>
@@ -558,7 +558,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} pair={pair} />
+              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} pair={pair} />
               {!isAsync && (notesOpen || notes) && (
                 <div className="livenotes">
                   <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>

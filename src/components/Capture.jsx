@@ -6,6 +6,8 @@ import { pickablePeople } from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';
+import { isOneToOne } from '../lib/agenda.js';
+import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
 import { liveCredit } from './startSession.jsx';
 
@@ -41,13 +43,15 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
       let n = 0;
       if (status === 'applied') {
         const level = rhythm?.audience === 'team' && rhythm?.team_id ? 'team' : 'org';
+        const pairOnly = isOneToOne((ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === rhythm?.system_category_id));
         for (const p of (d.proposals ?? []).filter((x) => x.keep && x.title?.trim())) {
           // Made with Miles: its history says so, with Undo on the session's lists.
-          await saveItem(ctx.org.id, {
+          const item = {
             kind: p.kind, title: p.title.trim(), body: [p.details, p.quote ? `“${p.quote}”${p.at ? ` (${p.at})` : ''}` : null].filter(Boolean).join('\n\n') || null,
             owner_id: p.owner_id ?? null, due_on: p.due_on ?? null, priority: p.kind === 'issue' ? p.priority ?? 2 : null,
             source_iteration_id: sid, source: 'coach', behavior_ids: [], level, team_id: level === 'team' ? rhythm.team_id : null
-          });
+          };
+          await saveItem(ctx.org.id, pairOnly ? keptBetween(item, ctx.userId, (rhythm.people ?? []).map((x) => x.user_id)) : item);
           n += 1;
         }
         if (sid) {
@@ -169,7 +173,10 @@ export function SessionCapture({ ctx, it, onChanged }) {
   const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
   const load = () => listSessionDrafts(it.id).then(setDrafts).catch(() => setDrafts([]));
   useEffect(() => { load(); }, [it.id]);
-  const off = rhythm && !rhythm.capture;
+  // A one-to-one needs both people's yes, which only a rhythm can hold.
+  const noPair = !it.rhythm_id && isOneToOne((ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === it.system_category_id),
+    it.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.id === it.ritual_id));
+  const off = noPair || (rhythm && !rhythm.capture);
 
   async function pick(e) {
     const f = e.target.files?.[0];
@@ -190,7 +197,8 @@ export function SessionCapture({ ctx, it, onChanged }) {
   return (
     <Section k="session.capture" className="sessioncapture" title={`Capture${drafts.length ? ` (${drafts.length} to review)` : ''}`}
       actions={!open && <button type="button" className="capadd" onClick={() => setOpen(true)} disabled={off}>+ Transcript</button>}>
-      {off && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a meeting summary; everyone invited is told.</p>}
+      {noPair && <p className="meta">A one-to-one needs both people to turn Capture on, in a rhythm. This session has none.</p>}
+      {off && !noPair && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a meeting summary; everyone invited is told.</p>}
       {open && (
         <div className="capadd">
           <div className="tagrow">
