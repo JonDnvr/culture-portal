@@ -199,6 +199,12 @@ export async function saveMeasureGoal(orgId, measureId, versionId, bands) {
   if (error) throw locked(error, 'Only leaders, champions and admins set bands, and only in a version that is still open.');
 }
 
+/** The final typed for a measure before its period closes (R12.0). Null takes it off. */
+export async function setDraftFinal(versionId, measureId, value) {
+  const { error } = await supabase.rpc('set_draft_final', { p_version: versionId, p_measure: measureId, p_value: value });
+  if (error) throw new Error(error.message);
+}
+
 export async function saveMeasureValue(orgId, measureId, weekEnding, value) {
   const q = value === null || value === ''
     ? supabase.from('measure_values').delete().eq('measure_id', measureId).eq('week_ending', weekEnding)

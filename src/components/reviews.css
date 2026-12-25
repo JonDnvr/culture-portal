@@ -1,0 +1,64 @@
+/* The goal, rock and theme reviews (R12.0). They stack by the room they have,
+   not the window's: a ritual can sit in a narrow column of a session. */
+.rv{container-type:inline-size;margin-top:6px}
+.rv-tabs{margin:0 0 10px}
+.rv-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rv-head .field.inline{width:auto;max-width:100%}
+.rv-count{display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0;font-family:"Archivo";font-size:13px;color:var(--ink-soft)}
+.rv-count b{font-size:17px;color:var(--ink)}
+.rv .btnrow{margin-top:14px}
+.rv .numcell{width:100%;min-width:0;height:30px;padding:3px 7px;border:1px solid var(--line);border-radius:3px;background:var(--card);color:var(--ink);font-family:"Archivo";font-size:13px}
+
+/* Goal review: a table with room, cards without. */
+.rvg-row{display:grid;grid-template-columns:minmax(150px,1.6fr) 108px minmax(140px,1.3fr) 252px;gap:6px 14px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.rvg-top{padding:0 0 5px;font-family:"Archivo";font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);align-items:end}
+.rvg-name{min-width:0;overflow-wrap:anywhere}
+.rvg-name .rowlink{text-align:left}
+.rvg-final{display:flex;flex-direction:column;gap:3px}
+.rvg-src{font-size:11px}
+.rvg-marks{font-size:11px;margin-top:4px}
+.rvg-next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 6px;align-items:start}
+.rvg-nextname,.rvg-next>.rvg-lbl{grid-column:1/-1}
+.rvg-band{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rvg-band .cellval{display:block}
+.rvg-bad{grid-column:1/-1;margin-top:0;font-size:12px}
+.rvg-lbl{display:none;font-size:11px}
+
+.rvbar{position:relative;height:8px;border-radius:4px;background:var(--line);margin:9px 6px 2px;max-width:260px;color:var(--ok)}
+.rvbar.rvz-unacceptable{color:var(--flag)}
+.rvbar.rvz-satisfactory{color:#B07A1E}
+.rvfill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:currentColor;opacity:.55}
+.rvmark{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink-soft)}
+.rvdot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:currentColor;border:2px solid var(--card)}
+
+@container (max-width:720px){
+  .rvg-top{display:none}
+  .rvg-row{grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;margin-bottom:10px}
+  .rvg-lbl{display:block}
+  .rv .rvg-final .numcell{max-width:180px}
+  .rv .rvg-band .numcell,.rv .rvg-final .numcell{height:36px}
+}
+
+/* Rock and theme reviews: a card for each, in steps. */
+.rv-step{margin-top:22px}
+.rv-step>h4{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:17px}
+.rv-num{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--spruce);color:var(--paper);font-family:"Archivo";font-size:12px;font-weight:600}
+.rv-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rv-card{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px;min-width:0;overflow-wrap:anywhere}
+.rv-cardhead{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.rv-cardhead>.xlink,.rv-cardhead>b{flex:1;min-width:0;text-align:left}
+.rv-outcome{margin:6px 0;font-size:14.5px}
+.rv-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px}
+.rv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px}
+.rv-actions .rowlink{display:inline;margin:0;text-align:left}
+.rv-actions .seg button{padding:5px 12px}
+.rv-people{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.rv-people span{font-family:"Archivo";font-size:12px;border:1px solid var(--line);border-radius:10px;padding:2px 10px}
+.rv-note{border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin:8px 0}
+.rv-form{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.rv-form .field{width:100%}
+.rv-form fieldset{border:0;margin:0;padding:0}
+.rv-radios{display:flex;flex-wrap:wrap;gap:6px 18px;font-family:"Archivo";font-size:13px}
+.rv-radios label{display:inline-flex;align-items:center;gap:6px;min-height:30px}
+.rv-under{margin:6px 0 0;padding-left:18px}
+.rv-group{margin-top:12px}

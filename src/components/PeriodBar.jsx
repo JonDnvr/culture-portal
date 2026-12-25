@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useToast, Pencil } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
-import { closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
+import { listPeriodData, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
   KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus, allComplete
 } from '../lib/periods.js';
 import {
-  versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf
+  versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf, EMPTY_DATA
 } from '../lib/versions.js';
+import { finalOf, thenFor } from '../lib/reviews.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { numberFrom } from '../lib/calc.js';
@@ -168,16 +169,22 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
 const OPEN = (s) => !['done', 'cancelled', 'dropped', 'solved', 'carried'].includes(s);
 const THEME_STATUS = { on: 'On track', risk: 'At risk', off: 'Off track', done: 'Achieved' };
 
-/** What closes with a version, each with its suggested final value or status. */
-function finalRows(ctx, scope, v, data) {
+/**
+ * What closes with a version, each with its suggested final value or status. A
+ * measure starts from the final typed in the goal review, when there is one.
+ * `picks` is what a review chose for open rocks or initiatives.
+ */
+function finalRows(ctx, scope, v, data, picks = {}) {
   if (scope === 'measures') {
     const values = data.values ?? [];
     return (ctx.measures ?? []).filter((m) => m.active !== false || v.final?.measures?.[m.id]).map((m) => {
       const prev = v.final?.measures?.[m.id];
-      const l = v.status === 'closed' ? null : latestIn(v, m.id, values.filter((x) => x.measure_id === m.id), ctx.org);
+      const mine = values.filter((x) => x.measure_id === m.id);
+      const l = v.status === 'closed' ? null : latestIn(v, m.id, mine, ctx.org);
+      const start = v.status === 'closed' ? null : finalOf(m, v, mine, ctx.org).value;
       const g = (data.goals ?? []).find((x) => x.measure_id === m.id && x.version_id === v.id);
       return { id: m.id, m, latest: l, bands: g ?? prev?.bands ?? null,
-        value: prev ? String(prev.value ?? '') : (l ? String(Number(l.value)) : '') };
+        value: prev ? String(prev.value ?? '') : String(start ?? '') };
     });
   }
   if (v.kind === 'quarter') {
@@ -185,7 +192,9 @@ function finalRows(ctx, scope, v, data) {
       .map((r) => {
         const prev = v.final?.rocks?.[r.id];
         const code = prev?.code ?? r.status_code ?? (r.state === 'done' ? 'C' : '');
-        return { id: r.id, r, open: OPEN(r.state), code, disposition: code === 'C' ? 'done' : code === 'D' ? 'drop' : 'carry' };
+        const pick = OPEN(r.state) ? picks[r.id] : undefined;
+        return { id: r.id, r, open: OPEN(r.state), code: pick === 'done' ? 'C' : pick === 'drop' ? 'D' : code,
+          disposition: pick ?? thenFor({ code, state: 'open' }) };
       });
   }
   if (v.kind === 'year') {
@@ -194,12 +203,17 @@ function finalRows(ctx, scope, v, data) {
       const prev = v.final?.initiatives?.[ini.id];
       const rocks = (ctx.items ?? []).filter((r) => r.kind === 'rock' && r.initiative_id === ini.id && r.version_id === q?.id && !['carried', 'dropped'].includes(r.state));
       const s = initiativeStatus(rocks);
-      return { id: ini.id, ini, open: ini.state === 'open', status: prev?.status ?? (ini.state === 'done' ? 'done' : s === 'none' ? '' : s), disposition: allComplete(rocks) ? 'done' : 'carry' };
+      const pick = ini.state === 'open' ? picks[ini.id] : undefined;
+      return { id: ini.id, ini, open: ini.state === 'open', status: prev?.status ?? (ini.state === 'done' || pick === 'done' ? 'done' : s === 'none' ? '' : s),
+        disposition: pick ?? (allComplete(rocks) ? 'done' : 'carry') };
     });
   }
-  return (ctx.strategy?.themes ?? []).filter((t) => t.active || v.final?.themes?.[t.id]).map((t) => {
+  // A theme closed during this period in the theme review still belongs to its record.
+  const closedNow = (t) => v.status === 'current' && t.closed_at && String(t.closed_at).slice(0, 10) >= v.starts_on;
+  return (ctx.strategy?.themes ?? []).filter((t) => t.active || v.final?.themes?.[t.id] || closedNow(t)).map((t) => {
     const prev = v.final?.themes?.[t.id];
-    return { id: t.id, t, status: prev?.status ?? '', success_outcome: prev?.success_outcome ?? t.success_outcome ?? '' };
+    const how = closedNow(t) ? { achieved: 'done', not_achieved: 'off' }[t.closed_as] : '';
+    return { id: t.id, t, status: prev?.status ?? how ?? '', success_outcome: prev?.success_outcome ?? t.success_outcome ?? '' };
   });
 }
 
@@ -211,14 +225,14 @@ const num = (s) => (s === '' || s == null ? null : numberFrom(s) ?? NaN);
  * and each final value or status, suggested from the latest entered), or
  * revise a closed one's final values and statuses.
  */
-function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
+export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose, onDone }) {
   const labels = labelsFor(ctx.org);
   const closing = mode === 'close';
   const planned = fiscalOf(v, ctx.org);
   const today = todayISO();
   const [date, setDate] = useState(today > planned.end ? planned.end : today);
   const [name, setName] = useState(v.name ?? '');
-  const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data));
+  const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data, picks));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (id, k, val) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: val } : r)));
@@ -310,7 +324,7 @@ function FinalDialog({ ctx, mode, scope, version: v, data, onClose, onDone }) {
       {!rows.length && <p className="meta">No {what.many.toLowerCase()} in this version.</p>}
       {rows.length > 0 && scope === 'measures' && (
         <>
-          <label className="fl">Final values. Each starts as the latest entered; change any that aren't the {v.kind === 'quarter' ? 'quarter' : v.kind === 'year' ? 'year' : 'period'}-end number.</label>
+          <label className="fl">Final values. Each starts as the one typed in the goal review, otherwise {v.kind === 'quarter' ? 'the latest entered' : "the period's weeks by the measure's sum type"}; change any that aren't the {v.kind === 'quarter' ? 'quarter' : v.kind === 'year' ? 'year' : 'period'}-end number.</label>
           <div className="tablewrap">
             <table className="mtable ptable">
               <thead><tr><th>{labels.measure.one}</th><th>Owner</th>{closing && <th>Latest</th>}<th>Final value</th><th>Zone</th></tr></thead>
@@ -495,3 +509,78 @@ export function Owner8({ ctx, id }) {
   return <span className="owner8" title={n}>{n.length > 8 ? n.slice(0, 8) : n}</span>;
 }
 
+/* ------------------------------------------------------------ shared by the period screens */
+
+// Several rituals in one session can each show measures or rocks; they share
+// one fetch of the org's period data for half a minute. A save refetches.
+let cached = null;   // { orgId, at, promise }
+function fetchPeriodData(orgId, fresh) {
+  if (!fresh && cached && cached.orgId === orgId && Date.now() - cached.at < 30000) return cached.promise;
+  const promise = listPeriodData(orgId);
+  cached = { orgId, at: Date.now(), promise };
+  promise.catch(() => { cached = null; });
+  return promise;
+}
+
+/**
+ * The org's period data, how to read it again, and whether the last read
+ * failed. `live` rereads every 15 seconds, so what others type in a running
+ * session shows up. `reload` resolves to the data, or null when it failed.
+ */
+export function usePeriodData(orgId, { live = false } = {}) {
+  const [data, setData] = useState(EMPTY_DATA);
+  const [failed, setFailed] = useState(false);
+  const asked = useRef(0);
+  const reload = useCallback((fresh = true) => {
+    const n = ++asked.current;
+    return fetchPeriodData(orgId, fresh)
+      .then((d) => { if (n === asked.current) { setData(d); setFailed(false); } return d; })
+      .catch(() => { if (n === asked.current) setFailed(true); return null; });
+  }, [orgId]);
+  useEffect(() => { reload(false); }, [reload]);
+  useEffect(() => {
+    if (!live) return undefined;
+    const t = setInterval(() => { if (!document.hidden) reload(true); }, 15000);
+    return () => clearInterval(t);
+  }, [live, reload]);
+  return [data, reload, failed];
+}
+
+const NEXT_WORD = { quarter: 'quarter', year: 'year', three_year: '3-year period' };
+
+/** The next period isn't open for planning yet: open it, for whoever may. */
+export function OpenNext({ ctx, missing, kind = 'quarter', onDone }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!missing.length) return null;
+  const word = NEXT_WORD[kind];
+  if (!ctx.canLead) return <p className="meta">Next {word} isn't open yet. A leader opens it for planning.</p>;
+  const go = async () => {
+    setBusy(true);
+    try { for (const scope of missing) await planAhead(ctx.org.id, scope, kind); await onDone(); } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return <div className="opennext"><span>Next {word} isn't open for planning yet.</span> <button type="button" className="btn small" disabled={busy} onClick={go}>{busy ? 'Opening…' : `Open next ${word}`}</button></div>;
+}
+
+/** The one way into Miles from the goal and rock reviews. */
+export function MilesNext({ ctx, title, about, label, onDraft }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!ctx.openMilesAsk) return null;
+  const go = async () => {
+    setBusy(true);
+    try { await onDraft(); } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="qrmiles">
+      <img className="milesmark" src="/miles.webp" alt="" />
+      <div>
+        <b>{title}</b>
+        <div className="meta">{about}</div>
+        <button type="button" className="btn small" style={{ marginTop: 6 }} disabled={busy} onClick={go}>{busy ? 'Getting ready…' : label}</button>
+      </div>
+    </div>
+  );
+}
