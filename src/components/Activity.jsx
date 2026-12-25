@@ -1,3 +1,4 @@
+import { keepsKind } from '../lib/itemCore.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
@@ -40,7 +41,7 @@ export function canProposeOn(ctx, rec) {
   if (PRACTICE_KINDS.includes(rec.kind)) return !rec.archived;
   if (rec.kind === 'value') return true;
   if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
-  if (rec.kind === 'measure') return (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
+  if (rec.kind === 'measure') return keepsKind(ctx.org, 'measure') && (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';

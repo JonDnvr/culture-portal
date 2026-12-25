@@ -104,7 +104,8 @@ Deno.serve(async (req) => {
 
     const context = await buildContext(asUser, orgId, user.id, mem, input.page);
     // Skills: the ones the page and the question call for load now; Miles can load more.
-    const loaded: string[] = [...new Set([...autoSkills(input.page, message), ...sticky])].filter((id) => skillById(id)).slice(0, 4);
+    const offered = (id: string) => !!skillById(id) && (context.execute || id !== 'design_measure');
+    const loaded: string[] = [...new Set([...autoSkills(input.page, message), ...sticky])].filter(offered).slice(0, 4);
     const needsDetail = (ids: string[]) => ids.some((id) => skillById(id)?.needs.includes('execute'));
     let detailGiven = needsDetail(loaded);
     // The sessions record: systems, runs, rhythms, teams and what's on screen, when the sessions skill is loaded.
@@ -112,6 +113,7 @@ Deno.serve(async (req) => {
     if (sessionsGiven) context.text += `\n\n${await sessionsContext(asUser, orgId, user.id, input.page, context)}`;
     // The record on screen (any kind), in the shape every record shares.
     if (input.page?.record?.kind && input.page?.record?.id) context.text += await recordContext(asUser, input.page.record);
+    context.text += await packagesContext(asUser, orgId);
     const system = systemPrompt(coachName, context, loaded, detailGiven);
     const actions: any[] = [];
     const researched = { used: false };   // one web research per message
@@ -121,11 +123,11 @@ Deno.serve(async (req) => {
     try {
       const convo: Msg[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
       const opts = {
-        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, PRACTICE_TOOL, LOAD_SKILL_TOOL],
+        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, PRACTICE_TOOL, LOAD_SKILL_TOOL].filter((t: any) => context.execute || !/measure/.test(t.function?.name ?? t.name)),
         onTool: async (name: string, args: any) => {
           if (name === 'load_skill') {
             const s = skillById(args?.skill);
-            if (!s) return `No skill called ${args?.skill}. Answer without one.`;
+            if (!s || !offered(s.id)) return `No skill called ${args?.skill}. Answer without one.`;
             if (loaded.includes(s.id)) return 'Already loaded above. Answer now.';
             loaded.push(s.id);
             let more = s.needs.includes('execute') && !detailGiven ? `\n\n${context.detail}` : '';
@@ -237,7 +239,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const [outcomes, org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
     items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes, liveVersions, itemEvents, itemWeeks] = await Promise.all([
     db.from('outcomes').select('theme_id, title').eq('org_id', orgId),
-    db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id').eq('id', orgId).single(),
+    db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id, execute_enabled').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
       .eq('org_id', orgId).eq('archived', false).order('number'),
@@ -268,6 +270,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   ]);
 
   const o = org.data ?? {};
+  // With Execute off, Miles sees no measures.
+  if (!o.execute_enabled) for (const q of [measures, mValues, mGoals]) q.data = [];
   const B = behaviors.data ?? [];
   const bNum = new Map(B.map((b: any) => [b.id, b.number]));
   const valuesById = new Map((values.data ?? []).map((v: any) => [v.id, v.name]));
@@ -464,6 +468,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   return {
     text: lines.join('\n'), detail,
     userId, role,
+    execute: !!org.data?.execute_enabled,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
     behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
@@ -634,6 +639,15 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
     }
   }
   return L.join('\n');
+}
+
+/** One line on which packages the organization has on, so nothing from a later one is suggested without saying so. */
+async function packagesContext(db: any, orgId: string) {
+  const { data } = await db.rpc('rollout_status', { p_org: orgId });
+  const off = (data?.packages ?? []).filter((p: any) => !p.on);
+  if (!off.length) return '';
+  const name = (p: any) => (p.kind === 'level' ? `${p.name} (stage ${p.level})` : p.name);
+  return `\n\nPACKAGES: the organization is at stage ${data.stage} of 4. Not turned on: ${off.map(name).join(', ')}. If you suggest a system or ritual from one of these, say which package it is in (Practice, Packages).`;
 }
 
 /** The org's history matching a few words, as the person asking can see it. */

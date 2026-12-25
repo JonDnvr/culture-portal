@@ -4,7 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { replay, applyFile } from './db-chain.mjs';
+import { keepsKind } from '../src/lib/itemCore.js';
+import { WORKS_WITHOUT_EXECUTE, filterAbout } from '../src/lib/filters.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-23-r11.12-packages.sql';
@@ -290,4 +293,18 @@ test('Thinking time is its person’s alone', { skip }, async () => {
   assert.equal(await val(`select miles_record($1, 'system', $2)`, [w.org, system]), null);
   assert.equal(await val(`select miles_record($1, 'ritual', $2)`, [w.org, ritual]), null);
   assert.equal((await one('select is_one_to_one($1) v', ['thinking_time'])).v, false);
+});
+
+test('with Execute off nothing keeps, offers or mentions a measure', async () => {
+  const off = { execute_enabled: false };
+  assert.deepEqual(['commitment', 'measure', 'issue', 'rock'].map((k) => keepsKind(off, k)), [true, false, false, false]);
+  assert.ok(keepsKind({ execute_enabled: true }, 'measure'));
+  assert.ok(!WORKS_WITHOUT_EXECUTE.has('measures'));
+  assert.doesNotMatch(filterAbout('status_request', null, off), /measure/i);
+  // The services fetch measures only with Execute on.
+  const read = (f) => readFileSync(`${repo}/supabase/functions/${f}`, 'utf8');
+  for (const m of read('rhythm-emails/index.ts').matchAll(/^.*from\('measures'\)\.select\('id, name, unit.*$/gm)) assert.match(m[0], /execute_enabled/);
+  assert.match(read('rhythm-emails/weekly.ts'), /execute_enabled \|\| f\.kind !== 'measure'/);
+  assert.match(read('email-inbound/index.ts'), /execute_enabled \? await myMeasures/);
+  assert.match(read('ai-coach/index.ts'), /if \(!o\.execute_enabled\) for \(const q of \[measures, mValues, mGoals\]\) q\.data = \[\];/);
 });

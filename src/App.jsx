@@ -762,12 +762,11 @@ function App() {
   const role = org.role;
   const isSuper = !!org.isSuper;
   // Execute is switched on per org. With the switch off, the org keeps its
-  // measures under "Measures" and its action items, and sees no themes, rocks,
-  // issues or decisions. Miles is always on.
+  // action items, and sees no measures, themes, rocks, issues or decisions.
+  // Nothing is deleted. Miles is always on.
   const r8 = !!org.execute_enabled;
   setSocialOrg(org);
-  const nav = NAV.filter((n) => n.roles.includes(role))
-    .map((n) => (n.id === 'execute' && !r8 ? { ...n, label: 'Measures', short: 'Measures', sub: 'Is it working?' } : n));
+  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || r8));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
@@ -794,10 +793,9 @@ function App() {
     : prevPage.view === 'behavior' ? `Back to ${(data?.behaviors ?? []).find((b) => b.id === prevPage.behaviorId)?.title ?? `the ${term.one}`}`
       : prevPage.view === 'record' ? `Back to the ${RECORD_NAME[prevPage.detail?.kind] ?? execL[prevPage.detail?.tie?.kind]?.one.toLowerCase() ?? 'record'}`
         : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
-          : prevPage.view === 'execute' && !r8 ? `Back to ${execL.measure.many}`
-            : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
+          : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, ...data, reload: load, refreshActivity, ensure, term, backLabel,
+    org, role, isSuper, ...data, measures: r8 ? data.measures : [], reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
@@ -836,6 +834,7 @@ function App() {
     },
     // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
     openTied: (tie) => {
+      if (tie.kind === 'measure' && !r8) { ctx.goto('home'); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
     },
@@ -846,8 +845,8 @@ function App() {
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
     },
     goto: (to, hint) => {
-      // With Execute off there is no action items tab there: they have their own page.
-      const v = !r8 && to === 'execute' && hint?.execute?.tab === 'commitment' ? 'mine' : to;
+      // With Execute off there is no Execute: action items have their own page.
+      const v = !r8 && to === 'execute' ? (hint?.execute?.tab === 'commitment' ? 'mine' : 'home') : to;
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
@@ -1322,7 +1321,7 @@ function EmailPrefs({ org, onClose }) {
         A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
-        Reply to a meeting's email and Miles saves what you said: answers, RSVPs, your rock codes and numbers, changes to your items. Then it emails you what it changed, each with an Undo link.
+        Reply to a meeting's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.
       </Switch>
       <Switch on={digest} set={setDigest} title="Items I follow">
         When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
@@ -1345,7 +1344,7 @@ function EmailPrefs({ org, onClose }) {
         </div>
       </fieldset>
       <Switch on={remind} set={setRemind} title="Reminders about my items">
-        Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue, and on Fridays for any rock codes or measure numbers still to enter. Reply to it to make the changes.
+        Off unless you turn it on. An email the day before something of yours is due, the day after it's overdue{org?.execute_enabled ? ', and on Fridays for any rock codes or measure numbers still to enter' : ''}. Reply to it to make the changes.
       </Switch>
       {cal && <p className="meta">Your sessions are on your own calendar, from a private link. <button type="button" className="xlink" onClick={calendarOff}>Turn the link off</button></p>}
       <p className="meta">

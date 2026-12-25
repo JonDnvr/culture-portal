@@ -198,8 +198,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   };
 
   const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
-  // With Execute off for the org, only action items and, for leaders, measures can be made here.
-  const NEW_KINDS = !ctx.org?.execute_enabled ? ['commitment', ...(ctx.canLead ? ['measure'] : [])] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
+  // With Execute off for the org, only action items can be made here.
+  const NEW_KINDS = !ctx.org?.execute_enabled ? ['commitment'] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
   const kindTabs = isNew && (
     <div className="tabs sub" role="group" aria-label="Kind">
       {NEW_KINDS.map((k) => (

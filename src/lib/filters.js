@@ -30,11 +30,11 @@ export const FILTERS = [
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
 export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'theme_review', 'decide_async']);
-// These still work with Execute off: they read measures and action items, or the one thing asked about.
-export const WORKS_WITHOUT_EXECUTE = new Set(['measures', 'commitments', 'status_request', 'decide_async']);
+// These still work with Execute off: they read action items, or the one thing asked about.
+export const WORKS_WITHOUT_EXECUTE = new Set(['commitments', 'status_request', 'decide_async']);
 import { relabel } from './itemCore.js';
 /** A filter's name and description, in the org's own words for each kind. */
 export const filterName = (key, labels) => relabel(FILTER[key]?.name ?? 'Discussion guide', labels);
 export const filterAbout = (key, labels, org = null) => relabel(key === 'status_request' && org && !org.execute_enabled
-  ? 'Each owner updates their measures and commitments.' : FILTER[key]?.about ?? '', labels);
+  ? 'Each owner updates their commitments.' : FILTER[key]?.about ?? '', labels);
 

@@ -992,7 +992,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
     }
   }
   const items = await myItems(tok.org_id, tok.user_id);
-  const measures = await myMeasures(tok.org_id, tok.user_id);
+  const measures = org.execute_enabled ? await myMeasures(tok.org_id, tok.user_id) : [];
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.
   // Input on one item (Decide Async): the whole reply is the person's comment, word for word.
   const one = w.kind === 'async' && w.it?.about_id && w.rituals.length === 1;
