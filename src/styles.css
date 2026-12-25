@@ -2102,3 +2102,10 @@ td .rowlink + .pickit{margin-left:8px}
 .weeklywhen { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .weeklywhen .field { color: var(--ink); }
 .dripick { margin-bottom: 10px; max-width: 360px; }
+/* Miles's recommendations (R11.11) */
+.milessaw{border-left:3px solid var(--line);padding-left:10px;margin:8px 0;font-size:14px;overflow-wrap:anywhere}
+.milessaw p{margin:4px 0}
+.milessaw ul{margin:4px 0;padding-left:18px}
+.milessaw .xlink{text-align:left}
+.milesrec{margin-bottom:14px;overflow-wrap:anywhere}
+.milesrec h2{font-size:18px;margin:6px 0}
