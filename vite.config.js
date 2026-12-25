@@ -50,9 +50,10 @@ export default defineConfig(({ command }) => {
           if (p.includes('node_modules/@supabase/')) return 'supabase';
           return undefined;
         },
-        entryFileNames: 'assets/[name].[hash].js',
-        chunkFileNames: 'assets/[name].[hash].js',
-        assetFileNames: 'assets/[name].[hash].[ext]'
+        // A dash since R11.10.1 (was a dot): addresses no browser has a bad stored copy of.
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash].[ext]'
       }
     },
     sourcemap: false,

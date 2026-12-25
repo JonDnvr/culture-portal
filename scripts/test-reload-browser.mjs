@@ -10,7 +10,7 @@ const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applica
 if (!chrome) { console.error('No Chrome found; set CHROME_PATH'); process.exit(1); }
 
 const assets = readdirSync('dist/assets');
-const chunk = (name) => assets.find((f) => f.startsWith(`${name}.`) && f.endsWith('.js'));
+const chunk = (name) => assets.find((f) => f.startsWith(`${name}-`) && f.endsWith('.js'));
 const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html' };
 const OLD = 'public, max-age=31536000, immutable';
 let bad = {};
