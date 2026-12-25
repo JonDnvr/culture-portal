@@ -22,9 +22,9 @@ export const listCouncilNotes = (iterationIds) =>
  * something else now, nothing is written and `conflict` is true, with the note
  * as it stands.
  */
-export async function saveCouncilNote({ iterationId, themeId, question, body, was }) {
+export async function saveCouncilNote({ iterationId, themeId, question, body, was, topic = null }) {
   const { data, error } = await supabase.rpc('save_council_note', {
-    p_iteration: iterationId, p_theme: themeId, p_question: question, p_body: body, p_was: was
+    p_iteration: iterationId, p_theme: themeId, p_question: question, p_body: body, p_was: was, ...(topic ? { p_topic: topic } : {})
   });
   if (error) throw new Error(/row-level security|permission denied/.test(error.message) ? "You can't write notes on this session." : error.message);
   return data;

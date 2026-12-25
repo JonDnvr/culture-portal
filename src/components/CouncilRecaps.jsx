@@ -3,7 +3,7 @@ import { useSessionRun } from '../lib/sessionRun.js';
 import { labelsFor, isOpen, ISSUE_TYPE } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 import {
-  periodChoices, periodRange, councilSystemIds, councilSessions, sessionName, groupNotes, sessionIssues, milesMessage, issueFromNote, openToEveryone, dayOf
+  periodChoices, periodRange, councilSystemIds, councilSessions, sessionName, groupNotes, topicGroups, CONTEXT_TITLE, sessionIssues, milesMessage, issueFromNote, openToEveryone, dayOf
 } from '../lib/council.js';
 import { listCouncilSessions, listCouncilNotes } from '../lib/councilData.js';
 import { askMiles } from '../lib/api.js';
@@ -54,7 +54,11 @@ export default function CouncilRecaps({ ctx, st = {} }) {
   const sessions = got?.sessions ?? [];
   const nameOfSession = (s) => sessionName(s, { teams: ctx.allTeams ?? ctx.teams, rhythms: ctx.rhythms });
   const personOf = (id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'No owner';
-  const groups = groupNotes(got?.notes, { sessions, themes: ctx.strategy?.themes, word: labels.theme.one });
+  // The themes first, then what the three-year context noted on each group.
+  const groups = [
+    ...groupNotes(got?.notes, { sessions, themes: ctx.strategy?.themes, word: labels.theme.one }),
+    ...topicGroups(got?.notes, { sessions, prefix: CONTEXT_TITLE })
+  ];
 
   // Items are yours to see by their own rules; only those from a session you can open are listed.
   const byId = Object.fromEntries(sessions.map((s) => [s.id, s]));

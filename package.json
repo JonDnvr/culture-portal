@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
-    "test:practice": "node --test scripts/test-practice.mjs scripts/test-capture.mjs scripts/test-library.mjs scripts/test-reviews.mjs scripts/test-council.mjs scripts/test-activity.mjs",
+    "test:practice": "node --test scripts/test-practice.mjs scripts/test-capture.mjs scripts/test-library.mjs scripts/test-reviews.mjs scripts/test-council.mjs scripts/test-activity.mjs scripts/test-planning.mjs",
     "seed": "node scripts/seed.mjs",
     "purge-org": "node scripts/purge-org.mjs",
     "deploy": "npm run build && npx wrangler deploy",

@@ -49,6 +49,11 @@
 .rv-cardhead>.xlink,.rv-cardhead>b{flex:1;min-width:0;text-align:left}
 .rv-outcome{margin:6px 0;font-size:14.5px}
 .rv-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px}
+.rv-done{white-space:pre-line}
+.rv-sum{margin:6px 0}
+.tcteam{margin:0 0 18px;min-width:0}
+.tcteam>p{margin:4px 0}
+.tcteam table{min-width:0}
 .rv-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:8px}
 .rv-actions .rowlink{display:inline;margin:0;text-align:left}
 .rv-actions .seg button{padding:5px 12px}

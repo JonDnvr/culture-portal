@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
 import { versionName, versionWeeks, currentOf, fiscalOf, windowOf } from '../lib/versions.js';
-import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo } from '../lib/reviews.js';
+import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo, canCombine, workedRock } from '../lib/reviews.js';
 import { planAhead, saveItem, setItemWeek, listPulseRounds, getPulse } from '../lib/api.js';
 import { itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { keepsKind, isOpen } from '../lib/itemCore.js';
@@ -11,10 +11,13 @@ import { labelsFor, personName } from './items.jsx';
 import { StrategyDialog } from './StrategyForms.jsx';
 import { issueOn } from './PickIt.jsx';
 import { ownerChoices } from './CloseOptions.jsx';
-import { useToast } from './ui.jsx';
+import { useToast, Loading } from './ui.jsx';
+import Section from './Section.jsx';
 import './reviews.css';
 import { ReviewFrame, PeriodPick } from './reviewParts.jsx';
 import OpenItem from './OpenItem.jsx';
+import { formatMoney, budgetTotal } from '../lib/money.js';
+import CombineDialog from './CombineDialog.jsx';
 
 const THEN = [['done', 'Done'], ['carry', 'Carry'], ['drop', 'Drop']];
 const THEN_WORD = { done: 'Done', carry: 'Carried forward', drop: 'Dropped' };
@@ -46,6 +49,18 @@ function Step({ n, title, children }) {
       <h4><span className="rv-num" aria-hidden="true">{n}</span>{title}</h4>
       {children}
     </section>
+  );
+}
+
+const TeamCheckResults = lazy(() => import('./TeamCheckResults.jsx'));
+
+/** For leaders, while planning: how the teams answered. Closed to start, and loaded once opened. */
+function TeamCheckPanel({ ctx }) {
+  if (!ctx.canLead) return null;
+  return (
+    <Section k="review.teamcheck" title="Team Culture Check" level={5}>
+      <Suspense fallback={<Loading />}><TeamCheckResults ctx={ctx} /></Suspense>
+    </Section>
   );
 }
 
@@ -93,6 +108,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
   const [open, setOpen] = useState(null);
   const [closing, setClosing] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [combining, setCombining] = useState(null);
   const v = list.find((x) => x.id === pick) ?? defaultPeriod(list, todayISO());
   if (!v) return <p className="quiet">No quarter to review yet.</p>;
 
@@ -155,6 +171,8 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
   // Planning: the period after the one reviewed.
   const nextRocks = next ? allRocks.filter((r) => r.version_id === next.id && r.state !== 'dropped').sort(byTheme) : [];
   const nextWord = current ? 'next quarter' : 'this quarter';
+  // Two planned rocks can become one while their period is open.
+  const combinable = ctx.canLead && next && next.status !== 'closed' ? nextRocks.filter(canCombine) : [];
   const draft = async () => {
     if (current) await planAhead(ctx.org.id, 'rocks', 'quarter');
     await reload();
@@ -186,7 +204,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
             const code = codeOf(r);
             const canCode = current && weeks.length > 0 && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
             // Once a rock has carried, its copy is the one still being worked.
-            const live = allRocks.find((x) => x.carried_from === r.id) ?? r;
+            const live = workedRock(ctx.items, r);
             const issue = keepsKind(ctx.org, 'issue') ? issueOn(ctx, 'rock', live) : null;
             const canRaise = keepsKind(ctx.org, 'issue') && !issue && live.level !== 'private' && isOpen(live);
             const theme = themes.find((t) => t.id === r.theme_id)?.title;
@@ -202,7 +220,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
                   <RockOwner ctx={ctx} rock={r} period={v} onChange={(o) => setOwner(r, o)} />
                   <span>{code ? CODES[code].label : 'No code yet'}{theme ? ` · ${theme}` : ''}{r.carried_from ? ' · carried in' : ''}</span>
                 </div>
-                <div className="meta" style={{ marginTop: 4 }}>{r.done_means ? <>Done means: {r.done_means}</> : 'Done means: not written yet.'}</div>
+                <div className="meta rv-done" style={{ marginTop: 4 }}>{r.done_means ? <>Done means: {r.done_means}</> : 'Done means: not written yet.'}</div>
                 <div className="rv-actions">
                   {current && ctx.canLead && DECIDE(r.state)
                     ? <ThenPick value={thenOf(r)} label={r.title} onChange={(k) => setChosen((c) => ({ ...c, [r.id]: k }))} />
@@ -255,8 +273,13 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
                   <div className="rv-meta meta">
                     <RockOwner ctx={ctx} rock={r} period={next} onChange={(o) => setOwner(r, o)} />
                     {r.carried_from && <span>carried in</span>}
-                    {r.done_means && <span>Done means: {r.done_means}</span>}
+                    {r.done_means && <span className="rv-done">Done means: {r.done_means}</span>}
                   </div>
+                  {combinable.length > 1 && canCombine(r) && (
+                    <div className="rv-actions">
+                      <button type="button" className="xlink rowlink" aria-label={`Combine ${r.title} with another ${rock}`} onClick={() => setCombining(r)}>Combine</button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -271,6 +294,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
           <MilesNext ctx={ctx} title={`${current ? 'Next' : 'This'} quarter's ${rocksWord}`} label={`Draft ${nextWord}'s ${rocksWord} with Miles`} onDraft={draft}
             about={`Miles drafts ${rock} cards from this review, to save or skip.`} />
         )}
+        <TeamCheckPanel ctx={ctx} />
       </Step>
 
       <div className="partlabel" style={{ marginTop: 22 }}>Follow-through</div>
@@ -281,6 +305,8 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
       <ValuesReview ctx={ctx} w={w} label={name} />
 
       <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} onSaved={(saved) => { if (open.seed && saved?.id) run?.added(saved); ctx.refreshItems(); }} />
+      {combining && <CombineDialog ctx={ctx} keep={combining} others={combinable.filter((r) => r.id !== combining.id)}
+        onClose={() => setCombining(null)} onDone={async () => { setCombining(null); await refresh(); }} />}
       {closing && <FinalDialog ctx={ctx} mode="close" scope="rocks" version={closing.v} data={closing.data} picks={chosen} onClose={() => setClosing(null)}
         onDone={async () => { setPick(closing.v.id); setClosing(null); setChosen({}); await refresh(); }} />}
     </>
@@ -323,6 +349,11 @@ function YearSteps({ ctx, data, reload }) {
   const nextInits = next ? all.filter((i) => i.version_id === next.id) : [];
   const active = themes.filter((t) => t.active);
   const lead = ctx.canLead;
+  // What is listed below adds up to this.
+  const total = budgetTotal(nextInits.filter((i) => active.some((t) => t.id === i.theme_id)));
+  // A carried initiative shows what its earlier one had.
+  const earlier = (i) => (i.carried_from ? (ctx.strategy?.initiatives ?? []).find((x) => x.id === i.carried_from)?.budget ?? null : null);
+  const earlierWord = current ? 'This year' : next?.status !== 'closed' ? 'Last year' : 'The year before';
 
   const refresh = () => Promise.all([reload(), ctx.refreshItems()]);
   const openClose = () => openRockClose({ ctx, toast, reload, v, name, setClosing });
@@ -347,6 +378,7 @@ function YearSteps({ ctx, data, reload }) {
                 <div className="rv-meta meta">
                   <span>{personName(ctx, i.owner_id) || 'No owner'}{theme ? ` · ${theme}` : ''}{i.carried_from ? ' · carried in' : ''}</span>
                   {current && <span>{rocks.length ? `${rocks.filter((r) => r.status_code === 'C' || r.state === 'done').length} of ${rocks.length} ${rocksWord} complete this quarter` : `No ${rocksWord} this quarter`}</span>}
+                  {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
                 </div>
                 <div className="meta" style={{ marginTop: 4 }}>{i.done_means ? <>Done looks like: {i.done_means}</> : 'Done looks like: not written yet.'}</div>
                 <div className="rv-actions">
@@ -382,6 +414,7 @@ function YearSteps({ ctx, data, reload }) {
             {!active.length && <p className="quiet">Add a {labels.theme.one.toLowerCase()} first: each {labels.initiative.one.toLowerCase()} sits under one.</p>}
             {active.map((t) => {
               const under = nextInits.filter((i) => i.theme_id === t.id);
+              const sum = budgetTotal(under);
               return (
                 <div key={t.id} className="rv-group">
                   <div className="partlabel">{t.title}</div>
@@ -395,11 +428,14 @@ function YearSteps({ ctx, data, reload }) {
                           <div className="rv-meta meta">
                             <span>{personName(ctx, i.owner_id) || 'No owner'}{i.carried_from ? ' · carried in' : ''}</span>
                             {i.done_means && <span>Done looks like: {i.done_means}</span>}
+                            {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
+                            {earlier(i) != null && <span>{earlierWord}: {formatMoney(earlier(i))}</span>}
                           </div>
                         </li>
                       ))}
                     </ul>
                   )}
+                  {sum !== null && <p className="rv-sum meta">Budget for {t.title}: <b>{formatMoney(sum)}</b></p>}
                   {lead && next.status !== 'closed' && (
                     <button type="button" className="capadd" style={{ marginTop: 6 }} aria-label={`Add an ${labels.initiative.one.toLowerCase()} under ${t.title}`}
                       onClick={() => setEditing({ version_id: next.id, theme_id: t.id, title: '' })}>+ {labels.initiative.one}</button>
@@ -408,8 +444,10 @@ function YearSteps({ ctx, data, reload }) {
                 </div>
               );
             })}
+            {total !== null && <p className="rv-sum">Total budget for {nextName}: <b>{formatMoney(total)}</b></p>}
           </>
         )}
+        <TeamCheckPanel ctx={ctx} />
       </Step>
 
       {editing && <StrategyDialog ctx={ctx} labels={labels} table="initiatives" row={editing} onClose={() => setEditing(null)} onSaved={() => ctx.refreshItems()} />}

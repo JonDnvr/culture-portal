@@ -22,7 +22,8 @@ const REVIEWS = {
   goal_review: lazy(() => import('./GoalReview.jsx')),
   quarter_review: lazy(() => import('./RockReview.jsx')),
   theme_review: lazy(() => import('./ThemeReview.jsx')),
-  council_pulse: lazy(() => import('./CouncilPulse.jsx'))
+  council_pulse: lazy(() => import('./CouncilPulse.jsx')),
+  context_review: lazy(() => import('./ContextReview.jsx'))
 };
 const CouncilRecaps = lazy(() => import('./CouncilRecaps.jsx'));
 const loading = <Loading />;
