@@ -19,7 +19,7 @@ import { Metronome, WeekMarks } from '../components/badges.jsx';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
-import { ItemDialog, ItemList, labelsFor, personName } from '../components/items.jsx';
+import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
 import { agendaOf, isOneToOne, PART_NAME } from '../lib/agenda.js';
 import { filterOf } from '../components/FilterView.jsx';
@@ -27,6 +27,7 @@ import { useRecent, ListBar } from '../components/listTools.jsx';
 import { REPEATS, WEEKDAYS, WEEK_OF_MONTH, occurrences, nextOccurrence, scheduleWords, clockRange, heldOf, todayISO, addDays, sessionDay, ATTEND, IN_ROOM } from '../lib/rhythm.js';
 import { RecordIteration, fmtClock } from './Cadence.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import OpenItem from '../components/OpenItem.jsx';
 
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
@@ -404,7 +405,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.refreshActivity(); }} />
       )}
       {editing && <RhythmForm ctx={ctx} initial={r} toast={toast} onClose={() => setEditing(false)} onDone={async () => { await editing.made?.(); setEditing(false); ctx.reload(); }} />}
-      {openItem && <ItemDialog ctx={ctx} item={openItem} strategy={ctx.strategy} items={ctx.items} onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />}
+      <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </>
   );
 }

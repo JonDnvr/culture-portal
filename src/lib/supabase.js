@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
 import { forgetDismissed } from './dismiss.js';
+import { todayISO } from './dates.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -2081,7 +2082,7 @@ export async function leaveTeam(teamId) {
 
 /** Take someone off a team: gone entirely if they joined today, else as of today. */
 export async function removeFromTeam(member) {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  const today = todayISO();
   const q = member.joined_on >= today
     ? supabase.from('team_members').delete().eq('id', member.id)
     : supabase.from('team_members').update({ left_on: today }).eq('id', member.id);

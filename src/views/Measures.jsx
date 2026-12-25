@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../components/ui.jsx';
 import { saveMeasureGoal, saveMeasureValue, updateMeasure } from '../lib/api.js';
-import { labelsFor, personName, ItemDialog } from '../components/items.jsx';
+import { labelsFor, personName } from '../components/items.jsx';
 import { keepsKind } from '../lib/itemCore.js';
 import { DataTable } from '../components/ItemTable.jsx';
 import { ListSocial } from '../components/ListSocial.jsx';
@@ -10,6 +10,7 @@ import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
   versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair } from '../lib/versions.js';
+import OpenItem from '../components/OpenItem.jsx';
 
 /**
  * Measures, one horizon and one version at a time: a quarter's goal, a
@@ -142,6 +143,10 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   const cut30 = (t) => (String(t ?? '').length > 30 ? `${String(t).slice(0, 30).trimEnd()}…` : t);
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };
 
+  const bandCols = ['threshold', 'target', 'stretch'].map((f) => ({
+    key: f, label: f[0].toUpperCase() + f.slice(1), below: f === 'threshold' ? copyLink : null, value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
+    show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
+  }));
   const rawCols = roll ? [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
       show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="rowsocial"><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></span><span className="meta"> · {SUM_WORD[r.rollup] ?? 'last'}</span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
@@ -164,10 +169,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
         show: (r) => { const x = sumUp(r, c?.version); return x === null ? <span className="gap">&mdash;</span> : <span className="cellval">{fmtNum(x)}</span>; }
       };
     }),
-    ...['threshold', 'target', 'stretch'].map((f) => ({
-      key: f, label: f[0].toUpperCase() + f.slice(1), below: f === 'threshold' ? copyLink : null, value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
-      show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
-    }))
+    ...bandCols
   ] : [
     { key: 'name', label: labels.measure.one, value: (r) => r.name, th: 'sticky', td: 'sticky name trunc',
       show: (r) => <><button className="xlink strong" title={r.name} onClick={() => onMeasure(r)}>{cut30(r.name)}</button><span className="rowsocial"><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></span>{r.active === false ? <span className="meta"> · archived</span> : null}</> },
@@ -180,10 +182,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     { key: 'trend', label: 'Trend', value: (r) => (r._.tp ? (r._.tp.now - r._.tp.before) * (r.direction === 'down' ? -1 : 1) : ''),
       show: (r) => <TrendArrow now={r._.tp?.now} prior={r._.tp?.before} direction={r.direction} /> },
     { key: 'prior', label: prior ? versionName(prior, ctx.org, all, { withDate: false }) : 'Prior', value: (r) => (r._.pv ? Number(r._.pv.value) : ''), show: (r) => (r._.pv ? fmtNum(r._.pv.value) : <span className="gap">&mdash;</span>) },
-    ...['threshold', 'target', 'stretch'].map((f) => ({
-      key: f, label: f[0].toUpperCase() + f.slice(1), below: f === 'threshold' ? copyLink : null, value: (r) => (r._.goal?.[f] ?? ''), th: 'band', td: (r) => `band${bandsBad(r) ? ' bandbad' : ''}`,
-      show: (r) => <NumCell value={r._.goal?.[f]} editable={canBands} label={`${r.name} ${horizonName} ${f}`} onSave={(val) => saveBand(r, f, val)} />
-    })),
+    ...bandCols,
     ...hist.map((c, i) => ({
       key: `h-${c.key}`, label: c.date ? <>{c.label}{i === 0 ? ' →' : ''}<span className="thdate">{c.date}</span></> : `${c.label}${i === 0 ? ' →' : ''}`, th: i === 0 && v?.status === 'current' ? 'nowcol' : '', td: i === 0 && v?.status === 'current' ? 'nowcol' : '',
       value: (r) => {
@@ -235,10 +234,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />
       )}
       {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
-      {openItem && (
-        <ItemDialog ctx={ctx} item={openItem.seed ? null : openItem} seed={openItem.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpenItem(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </div>
   );
 }

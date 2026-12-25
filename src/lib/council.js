@@ -5,6 +5,7 @@
  * are in councilData.js), so all of it can be tested.
  */
 import { isOpen } from './itemCore.js';
+import { denverDay } from './dates.js';
 
 export const QUESTIONS = [
   { key: 'progress', label: 'Progress', ask: 'Are we making the progress we need?' },
@@ -90,7 +91,7 @@ export function themeWork(themeId, { initiatives, items, teamId, teamMembers, to
 
 const shift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 /** A moment as a day, in the portal's own time zone. */
-export const dayOf = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export const dayOf = denverDay;
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const periodChoices = (days) => [['month', days === 31 ? 'Last month' : `Last ${days} days`], ['quarter', 'Last 90 days'], ['dates', 'Choose dates']];

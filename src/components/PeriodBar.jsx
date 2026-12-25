@@ -220,6 +220,14 @@ function finalRows(ctx, scope, v, data, picks = {}) {
 // A typed value, or a calculation such as =(1+2)/3 (R10.11).
 const num = (s) => (s === '' || s == null ? null : numberFrom(s) ?? NaN);
 
+function ThenSelect({ title, value, nextName, onChange }) {
+  return (
+    <select className="field inline" value={value} aria-label={`${title}: then`} onChange={(e) => onChange(e.target.value)}>
+      <option value="carry">Carry into {nextName}</option><option value="done">Close as done</option><option value="drop">Close as dropped</option>
+    </select>
+  );
+}
+
 /**
  * Close the current version (a date, the fiscal period it counts as, a name,
  * and each final value or status, suggested from the latest entered), or
@@ -370,9 +378,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
                     </td>
                     {closing && (
                       <td>{r.open
-                        ? <select className="field inline" value={r.disposition} aria-label={`${r.r.title}: then`} onChange={(e) => set(r.id, 'disposition', e.target.value)}>
-                          <option value="carry">Carry into {nextName}</option><option value="done">Close as done</option><option value="drop">Close as dropped</option>
-                        </select>
+                        ? <ThenSelect title={r.r.title} value={r.disposition} nextName={nextName} onChange={(x) => set(r.id, 'disposition', x)} />
                         : <span className="meta">{{ done: 'Done', dropped: 'Dropped', carried: 'Carried' }[r.r.state] ?? r.r.state}</span>}</td>
                     )}
                   </tr>
@@ -401,9 +407,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
                     </td>
                     {closing && (
                       <td>{r.open
-                        ? <select className="field inline" value={r.disposition} aria-label={`${r.ini.title}: then`} onChange={(e) => set(r.id, 'disposition', e.target.value)}>
-                          <option value="carry">Carry into {nextName}</option><option value="done">Close as done</option><option value="drop">Close as dropped</option>
-                        </select>
+                        ? <ThenSelect title={r.ini.title} value={r.disposition} nextName={nextName} onChange={(x) => set(r.id, 'disposition', x)} />
                         : <span className="meta">{r.ini.state}</span>}</td>
                     )}
                   </tr>

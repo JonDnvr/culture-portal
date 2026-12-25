@@ -1,5 +1,5 @@
 import React, { useState, lazy, Suspense } from 'react';
-import { ItemHead, BNum, Tag, useToast, confirmAction } from './ui.jsx';
+import { ItemHead, BNum, Tag, useToast, confirmAction, Box } from './ui.jsx';
 import { SocialBar, Activity, canProposeOn } from './Activity.jsx';
 import { Proposals } from './Proposals.jsx';
 import { AskButton } from './DecideAsync.jsx';
@@ -106,7 +106,7 @@ export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null
           {after}
         </div>
         <RecordSide ctx={ctx} rec={rec} reload={reload}
-          details={<div className="threadbox"><h4 className="recaphead">Tied to</h4>{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></div>} />
+          details={<Box title="Tied to">{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></Box>} />
       </div>
     </div>
     </>

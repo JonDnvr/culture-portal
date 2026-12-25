@@ -44,6 +44,16 @@ function preview(text = '') {
 }
 
 
+/** Under each card: open it, or send it. */
+function CardButtons({ onOpen, onShare }) {
+  return (
+    <div className="btnrow">
+      <button className="btn small" onClick={onOpen}>Open</button>
+      <button className="btn ghost small" onClick={onShare}>Email it</button>
+    </div>
+  );
+}
+
 export default function Connection({ ctx }) {
   const [tab, setTab] = useState('recognition');
   return (
@@ -133,10 +143,7 @@ export function Stories({ ctx }) {
                 {s.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="story" id={s.id} title={s.title ?? ''} /></div>
-              <div className="btnrow">
-                <button className="btn small" onClick={() => openRecord('story', s.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'share', story: s })}>Email it</button>
-              </div>
+              <CardButtons onOpen={() => openRecord('story', s.id)} onShare={() => setModal({ kind: 'share', story: s })} />
               </div>
             </div>
           );
@@ -256,10 +263,7 @@ function Recognition({ ctx }) {
                   {x.row.archived && <Tag type="warn">Archived</Tag>}
                 </div>}
                 <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="award" id={x.id} title={x.title ?? ''} /></div>
-                <div className="btnrow">
-                  <button className="btn small" onClick={() => setOpenAward(x)}>Open</button>
-                  <button className="btn ghost small" onClick={() => setSharing(x)}>Email it</button>
-                </div>
+                <CardButtons onOpen={() => setOpenAward(x)} onShare={() => setSharing(x)} />
                 </div>
               </div>
             );
@@ -287,10 +291,7 @@ function Recognition({ ctx }) {
                 {r.archived && <Tag type="warn">Archived</Tag>}
               </div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="recognition" id={r.id} title={r.title ?? r.recipient ?? ''} extra={{ behaviorId: r.behavior_id, body: r.body }} /></div>
-              <div className="btnrow">
-                <button className="btn small" onClick={() => openRecord('recognition', r.id)}>Open</button>
-                <button className="btn ghost small" onClick={() => setSharing(r)}>Email it</button>
-              </div>
+              <CardButtons onOpen={() => openRecord('recognition', r.id)} onShare={() => setSharing(r)} />
               </div>
             </div>
           );

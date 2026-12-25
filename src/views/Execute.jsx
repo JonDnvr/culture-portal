@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { listPeriodData } from '../lib/api.js';
 import { useRowView, WaitingOnYou, ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
-import { ItemRow, ItemDialog, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
+import { ItemRow, labelsFor, isOpen, personName, LinkedItems } from '../components/items.jsx';
 import { aAn } from '../lib/itemCore.js';
 import { StrategyDialog, MeasureDialog } from '../components/StrategyForms.jsx';
 import { ZoneChip, ZONE_SHORT, TrendArrow } from '../components/PeriodBar.jsx';
@@ -16,6 +16,7 @@ const RitualForm = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.
 import { createRitual, setRitualBehaviors } from '../lib/api.js';
 import { useToast } from '../components/ui.jsx';
 import { ListBar } from '../components/listTools.jsx';
+import OpenItem from '../components/OpenItem.jsx';
 
 const LIST_KINDS = ['issue', 'decision', 'commitment'];
 
@@ -154,10 +155,7 @@ export default function Execute({ ctx }) {
         </>;
       })()}
 
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={strategy} items={items}
-          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={open} strategy={strategy} items={items} onClose={() => setOpen(null)} />
       {ritualFrom && (
         <Suspense fallback={null}><RitualForm title="New ritual from this list" ctx={ctx} term={ctx.term} behaviors={ctx.behaviors} toast={toast}
           initial={{ name: '', practice: '', filter: ritualFrom.filter, settings: { view: ritualFrom.view }, practice_shows: 'collapsed' }}

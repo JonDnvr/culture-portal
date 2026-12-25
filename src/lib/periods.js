@@ -15,7 +15,7 @@ const toS = (d) => d.toISOString().slice(0, 10);
 const addMonths = (s, n) => { const d = toD(s); return toS(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1))); };
 export const addDays = (s, n) => { const d = toD(s); d.setUTCDate(d.getUTCDate() + n); return toS(d); };
 
-export const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export { todayISO } from './rhythm.js';
 
 const fyOf = (org) => Number(org?.fiscal_year_start) || 1;
 

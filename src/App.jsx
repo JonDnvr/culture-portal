@@ -24,7 +24,7 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, Reminder } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, Reminder, Loading } from './components/ui.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
@@ -692,7 +692,7 @@ function App() {
     </div>
   );
   if (join) {
-    if (join.info === undefined) return <div className="pad"><p className="empty">Loading…</p></div>;
+    if (join.info === undefined) return <div className="pad"><Loading page /></div>;
     return (
       <Suspense fallback={null}><JoinInvite info={join.info} token={join.token} email={session.user?.email} onDone={async (joined) => {
         window.history.replaceState(null, '', '/');
@@ -705,12 +705,12 @@ function App() {
     navRef.current = null;
     return (<><ChooseOrg orgs={orgs} onPick={(o) => { setOrg(o); setView(o.isSuper ? 'admin' : 'home'); }} /><ConfirmHost /></>);
   }
-  if (!org && !orgsReady) return <div className="pad"><p className="empty">Loading…</p></div>;
+  if (!org && !orgsReady) return <div className="pad"><Loading page /></div>;
   if (!org) return (
     <Suspense fallback={null}><NoOrg email={session.user?.email} name={session.user?.user_metadata?.display_name}
       onJoined={async () => { const list = await listMyOrganizations(); setOrgs(list); setOrg(list[0] ?? null); }} /><ConfirmHost /></Suspense>
   );
-  if (!data) return <div className="pad"><p className="empty">Loading…</p></div>;
+  if (!data) return <div className="pad"><Loading page /></div>;
 
   // The role comes from the membership record. Nobody picks their own.
   const role = org.role;
@@ -917,7 +917,7 @@ function App() {
           <LiveNow ctx={ctx} onJoin={setLiveId} />
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
           <div className={view === 'behavior' || view === 'record' ? 'view wide' : 'view'}>
-            <Suspense fallback={<p className="empty">Loading…</p>}>
+            <Suspense fallback={<Loading page />}>
             {view === 'home' && <Home key={navN} ctx={ctx} />}
             {view === 'clarity' && <Clarity key={navN} ctx={ctx} />}
             {view === 'behavior' && <Behavior ctx={ctx} id={behaviorId} />}

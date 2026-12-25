@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
-import { useToast, RunMenu } from './ui.jsx';
+import { useToast, RunMenu, Loading } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
@@ -159,7 +159,7 @@ function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
   const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
   return (
     <div className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
-      {rows === null ? <p className="meta">Loading…</p> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
+      {rows === null ? <Loading /> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
         <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
           <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
           <span className="seenlinet">{plain(x.text)}</span>

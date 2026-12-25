@@ -5,6 +5,9 @@
  */
 export { todayISO, addDays } from './rhythm.js';
 
+/** The day an instant falls on in the portal's time zone, as 'YYYY-MM-DD'. */
+export const denverDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+
 // 'YYYY-MM-DD' is a calendar day: read at noon so no time zone moves it.
 const toDate = (d) => (d instanceof Date ? d : new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? `${d}T12:00:00` : d));
 const thisYear = (x) => x.getFullYear() === new Date().getFullYear();

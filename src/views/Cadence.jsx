@@ -1966,7 +1966,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
   const practicedTeam = practiced.teams.length === 1 ? practiced.teams[0] : null;
   // Run from a rhythm: its attendees, its date and its facilitator come with it.
   const rhythm = rhythmIn ?? (initial?.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === initial.rhythm_id) ?? null : null);
-  const atSchedule = !initial && scheduledFor && scheduledFor <= new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }) && rhythm?.starts_at;
+  const atSchedule = !initial && scheduledFor && scheduledFor <= todayISO() && rhythm?.starts_at;
   const [when, setWhen] = useState(() => {
     const d = initial ? new Date(initial.held_at) : atSchedule ? new Date(`${scheduledFor}T${String(rhythm.starts_at).slice(0, 5)}`) : new Date();
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());

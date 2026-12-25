@@ -5,7 +5,7 @@ import {
   getStory, getRecognition, getIteration, getAwardGrant, getRitual, signAttachment, listIterations,
   updateRitual, setRitualBehaviors, setRitualSystems, listSessionPeople, listItemEventsBetween, listRatings, listRatingsShown, listAnswers, lastEmailed, rateSession
 } from '../lib/api.js';
-import { Tag, BNum, N, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
+import { Tag, BNum, N, BehaviorTag, Avatar, findPerson, Emailed, ItemHead, MoreMenu, RunMenu, copyLink, Loading } from '../components/ui.jsx';
 import { recordLink } from '../lib/socialKinds.js';
 import { categoriesOf } from '../lib/categories.js';
 import { GoldStar } from '../components/badges.jsx';
@@ -21,7 +21,7 @@ import { storyAbout } from '../lib/ties.js';
 import { Rich } from '../components/RichText.jsx';
 import { plainText } from '../lib/format.js';
 import { liveAudience } from '../lib/teams.js';
-import { ItemRow, ItemDialog, labelsFor, personName, useMilesLines } from '../components/items.jsx';
+import { ItemRow, labelsFor, personName, useMilesLines } from '../components/items.jsx';
 import { SessionCapture } from '../components/Capture.jsx';
 import { canCapture } from '../../supabase/functions/_shared/capture.js';
 import { useToast } from '../components/ui.jsx';
@@ -33,6 +33,7 @@ import { useRecent } from '../components/listTools.jsx';
 import { RhythmEmail } from './Rhythms.jsx';
 import { goLive, AsyncStart } from './LiveSession.jsx';
 import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import OpenItem from '../components/OpenItem.jsx';
 
 /** Shared header: the behavior a record belongs to, with its description. */
 function BehaviorHeader({ behavior: given, ctx }) {
@@ -53,6 +54,9 @@ function BehaviorHeader({ behavior: given, ctx }) {
     </div>
   );
 }
+
+/** A record's page before there is a record: still loading, or gone. */
+const Missing = ({ row, what }) => (row === undefined ? <Loading page /> : <div className="empty">That {what} is no longer here.</div>);
 
 export function Attachments({ files = [], compact = false }) {
   const [urls, setUrls] = useState({});
@@ -138,8 +142,7 @@ const when = fmtDayTime;
 
 export function StoryPage({ ctx, id }) {
   const [story, reload] = useRecord(getStory, id);
-  if (story === undefined) return <div className="empty">Loading…</div>;
-  if (!story) return <div className="empty">That story is no longer here.</div>;
+  if (!story) return <Missing row={story} what="story" />;
   const a = storyAbout(ctx, story);
   const about = a?.kind === 'behavior' ? a.behavior?.title : a?.title;
   return (
@@ -154,8 +157,7 @@ export function StoryPage({ ctx, id }) {
 
 export function RecognitionPage({ ctx, id }) {
   const [rec, reload] = useRecord(getRecognition, id);
-  if (rec === undefined) return <div className="empty">Loading…</div>;
-  if (!rec) return <div className="empty">That recognition is no longer here.</div>;
+  if (!rec) return <Missing row={rec} what="recognition" />;
   return (
     <RecordShell ctx={ctx} kind="recognition" id={id} date={rec.created_at} title={rec.title || `Recognition of ${rec.recipient}`}
       actions={<RecordTools ctx={ctx} kind="recognition" row={rec} reload={reload} />}
@@ -191,8 +193,7 @@ export function MakeFrom({ ctx, from, recipientId = null, behaviorId = null, tex
 /** An award as its own page, in the same shell as every record. */
 export function AwardPage({ ctx, id }) {
   const [grant, reload] = useRecord(getAwardGrant, id);
-  if (grant === undefined) return <div className="empty">Loading…</div>;
-  if (!grant) return <div className="empty">That award is no longer here.</div>;
+  if (!grant) return <Missing row={grant} what="award" />;
   return (
     <RecordShell ctx={ctx} kind="award" id={id} date={grant.granted_at} title={grant.award?.name ?? 'Award'}
       actions={<RecordTools ctx={ctx} kind="award" row={grant} reload={reload} extra={!grant.is_draft && <AwardEmail ctx={ctx} grant={grant} />} />}
@@ -207,8 +208,7 @@ const CouncilNotes = lazy(() => import('../components/CouncilPulse.jsx').then((m
 
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
-  if (it === undefined) return <div className="empty">Loading…</div>;
-  if (!it) return <div className="empty">That session is no longer here.</div>;
+  if (!it) return <Missing row={it} what="session" />;
 
   // An open async run: who's responded goes after the notes.
   const roomLater = !!it.async_until && it.status === 'open';
@@ -561,10 +561,7 @@ function SessionItems({ ctx, iteration }) {
           </div>
         </>
       )}
-      {open && (
-        <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-          onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems()} />
-      )}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} />
     </Section>
   );
 }
@@ -612,8 +609,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
     listIterations(ctx.org.id, { ritualId: ritual.id }).then(setRuns).catch(() => setRuns([]));
   }, [ritual?.id]);
 
-  if (ritual === undefined) return <div className="empty">Loading…</div>;
-  if (!ritual) return <div className="empty">That ritual is no longer here.</div>;
+  if (!ritual) return <Missing row={ritual} what="ritual" />;
   const full = (ctx.allRituals ?? ctx.rituals).find((r) => r.id === ritual.id) ?? ritual;
   const mayEdit = ctx.canEdit || (ctx.canLead && ritual.created_by === ctx.userId);
   const last = runs[0];

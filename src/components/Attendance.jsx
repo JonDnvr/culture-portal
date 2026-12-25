@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import PersonPicker from './PersonPicker.jsx';
-import { useToast } from './ui.jsx';
+import { useToast, Loading } from './ui.jsx';
 import { getLiveSession, listSessionPeople, setRoomStatus } from '../lib/api.js';
 import { liveAudience } from '../lib/teams.js';
 import { agendaOf } from '../lib/agenda.js';
@@ -50,7 +50,7 @@ export default function Attendance({ ctx, live = null, parentId = null }) {
 
   if (!of && !live) return <p className="meta">Attendance is marked in a session, or from a session's recap.</p>;
   const session = of ? parent : live.it;
-  if (!session) return <p className="meta">Loading…</p>;
+  if (!session) return <Loading />;
   const room = of ? theirs : live.room;
   const lead = of ? leadsSession(ctx, session) : live.isLead;
   const mark = of ? (uid, status) => setRoomStatus(of, uid, status).then(() => load(of)) : live.mark;

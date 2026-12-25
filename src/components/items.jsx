@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink, Box } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -16,9 +16,10 @@ import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount, ISSUE_TYPE, checkDue, CHECK_RESULT } from '../lib/itemCore.js';
 import { CODES } from '../lib/periods.js';
-import { fmtDay, fmtDayTime } from '../lib/dates.js';
+import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
+import OpenItem from './OpenItem.jsx';
 export { DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, owedCount };
 
 /* ------------------------------------------------------------ names */
@@ -28,7 +29,7 @@ const OUTCOME_TEXT = {
   late: 'Done late', missed: 'Missed'
 };
 
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+export const today = todayISO;
 // One day format everywhere (lib/dates.js); kept here for the screens that import it from items.
 export { fmtDay };
 export const quarterLabel = (d) => {
@@ -625,8 +626,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </div>
           {shared ? (
             <RecordSide ctx={away} rec={shared} reload={reloadShared} milesExtra={milesBox} extraRelated={relatedExtra} skip={parent ? [parent.id] : []}
-              details={<><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</>} />
-          ) : <aside className="threadside"><div className="threadbox"><h4 className="recaphead">Details</h4><div className="threadkv">{rows}</div></div>{tiedBox}</aside>}
+              details={<><Box title="Details"><div className="threadkv">{rows}</div></Box>{tiedBox}</>} />
+          ) : <aside className="threadside"><Box title="Details"><div className="threadkv">{rows}</div></Box>{tiedBox}</aside>}
         </div>}
       </div>
     </div>
@@ -905,8 +906,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
             )}
         </Section>
       ))}
-      {open && <ItemDialog ctx={ctx} item={open.seed ? null : open} seed={open.seed} strategy={ctx.strategy} items={ctx.items}
-        onClose={() => setOpen(null)} onSaved={() => ctx.refreshItems?.()} />}
+      <OpenItem ctx={ctx} open={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

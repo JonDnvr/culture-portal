@@ -17,6 +17,8 @@
  * - The week in progress never breaks a streak. It adds to it once logged.
  */
 
+import { denverDay } from './dates.js';
+
 const DAY = 86400000;
 
 /* ------------------------------------------------------------------ weeks */
@@ -136,7 +138,7 @@ export function inScope(it, scope) {
 
 /** A date as 'YYYY-MM-DD' in the portal's time zone. */
 const dayOf = (w) => (typeof w === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w)
-  ? w : new Date(w ?? Date.now()).toLocaleDateString('en-CA', { timeZone: 'America/Denver' }));
+  ? w : denverDay(w ?? Date.now()));
 
 /**
  * Was this person on the team on that day? Their spans on each team come
