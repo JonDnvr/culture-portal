@@ -315,7 +315,7 @@ export function editRules(ctx: any) {
     'create commitments, issues, rocks and decisions (propose_new_item)',
     'draft a recognition for a colleague (propose_recognition)',
     'propose a change to a behavior, ritual or system (propose_change)',
-    ctx.canLead ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : null,
+    !ctx.canLead ? null : ctx.execute ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : 'create themes and initiatives (propose_new_theme, propose_new_initiative)',
     ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
   return `- Making changes: you can't save anything yourself. When the person clearly asks for a change, or agrees to one you suggested, call the matching propose_ tool. It appears as a card they confirm with Save, and Undo stays available after. Propose only what they asked for, one tool call per change. When they ask for several changes at once ("mark all my commitments done"), call the tool once for each item in the same reply, up to ten, and say in one line what the cards do; if there are more than ten, do the first ten and say how many are left. Make a fresh card for every item the request covers, even if an earlier card in the conversation covered it, unless the record shows the change is already in place. If something essential is missing or ambiguous (which behavior, which item, a date), ask first instead of guessing.

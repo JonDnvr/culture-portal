@@ -9,7 +9,7 @@ import { PostForm } from './lazy.jsx';
  * from it, open its notes, or ask Miles. Items save as soon as they're added
  * and are tied to the run when it's saved.
  */
-export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, oneToOne = false, pair = null }) {
+export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, oneToOne = false, own = false, pair = null }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();
@@ -39,7 +39,7 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, on
         </ul>
       )}
       {open && open.kind !== 'award' && (
-        <ItemDialog ctx={ctx} item={null} seed={{ kind: open.kind, level: oneToOne ? 'person' : 'org', ...(pair ? { requested_by: pair } : {}), behavior_ids: behaviorIds, title: '' }}
+        <ItemDialog ctx={ctx} item={null} seed={{ kind: open.kind, level: own ? 'private' : oneToOne ? 'person' : 'org', ...(pair ? { requested_by: pair } : {}), behavior_ids: behaviorIds, title: '' }}
           strategy={ctx.strategy} items={ctx.items} onClose={() => setOpen(null)}
           onSaved={(saved) => { if (saved?.id) onAdded({ id: saved.id, kind: saved.kind, title: saved.title, ritualId: ritual?.id ?? null }); ctx.refreshItems?.(); }} />
       )}

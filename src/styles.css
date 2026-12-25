@@ -2096,8 +2096,7 @@ td .rowlink + .pickit{margin-left:8px}
 .weeklydesk textarea, .weeklyown textarea { width: 100%; box-sizing: border-box; }
 .weeklyown { margin: 10px 0; }
 .weeklyoffer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
-.weeklyprefs { border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 8px 0; padding: 10px 0; min-width: 0; }
-.weeklyprefs legend { font-weight: 600; padding: 0; }
+.weeklyprefs { margin: 0 0 8px; padding: 0 0 2px 14px; border-left: 2px solid var(--line); }
 .weeklychecks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; }
 .weeklywhen { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .weeklywhen .field { color: var(--ink); }
@@ -2118,3 +2117,18 @@ td .rowlink + .pickit{margin-left:8px}
 /* Outcomes fit the session's pane: what good looks like takes the slack and wraps. */
 .mtable.ptable.outcometable td{white-space:normal}
 @media (min-width:761px){.outcometable th,.outcometable td{padding-left:8px;padding-right:8px}.mtable.ptable.outcometable td.name{width:22%;min-width:150px}.outcometable select.field{max-width:170px}}
+
+/* Packages (R11.12) */
+.packages h3{margin:22px 0 8px}
+.packages .panel h3,.readycard h3{margin:0 0 6px}
+.readycard{margin:14px 0;border-color:var(--accent)}
+.packages .panel ol.stages{display:flex;flex-wrap:wrap;gap:4px 16px;list-style:none;margin:0;padding:0;font-family:"Archivo";font-size:12.5px;color:var(--muted)}
+.packages .panel .stages li{margin:0}
+.packages .panel .stages li[aria-current]{color:var(--accent);font-weight:700}
+.packages .sublabel{font-family:"Archivo";font-size:12px;color:var(--muted);margin:14px 0 5px}
+.packages .panel > :last-child{margin-bottom:0}
+.packages .row{flex-wrap:wrap}
+.packages .row.addon{padding-top:3px;padding-bottom:3px}
+.packages .row.addon > div{flex:1 1 100%;width:100%}
+.packages .row.addon .checkoption{margin:0 0 8px}
+.heldnote{display:block}

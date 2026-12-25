@@ -4,7 +4,7 @@
  */
 import { inSlot, slotSettings } from '../../supabase/functions/_shared/slot.js';
 
-export { isOneToOne } from '../../supabase/functions/_shared/oneToOne.js';
+export { isOneToOne, isOwnTime } from '../../supabase/functions/_shared/oneToOne.js';
 
 export const PART_NAME = { before: 'Before the session', meeting: 'In the session', after: 'After the session' };
 export const PART_ORDER = { before: 0, meeting: 1, after: 2 };

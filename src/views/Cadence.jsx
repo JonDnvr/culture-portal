@@ -31,12 +31,12 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, filterName, filterAbout } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import { ISSUE_TYPE } from '../lib/itemCore.js';
-import { Rhythms, RhythmForm, TeamPage, TeamEdit } from '../components/lazy.jsx';
+import { Rhythms, RhythmForm, TeamPage, TeamEdit, Packages, HeldNote } from '../components/lazy.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 import { CaptureBar } from '../components/CaptureBar.jsx';
@@ -63,7 +63,7 @@ export default function Cadence({ ctx }) {
   useEffect(() => { window.__cpCadence = null; }, []);
   // A ritual's "In 2 systems" or "Sessions (5)" opens that list, filtered.
   const [only, setOnly] = useState(() => (hint?.teamId ? { teamId: hint.teamId } : hint?.rhythmId ? { rhythmId: hint.rhythmId, run: hint.run ?? null } : null));
-  // Five tabs. Older links (Rituals, Systems, Session History) land on the tab that holds them now.
+  // Five tabs, and Packages. Older links (Rituals, Systems, Session History) land on the tab that holds them now.
   const [tab, setTabState] = useState(() => tabFor(hint?.tab ?? window.__cpCadenceTab ?? 'week'));
   // Playbook shows systems with their rituals, or every ritual once.
   // Playbook's Show: systems, rituals, or both (both to start).
@@ -81,7 +81,9 @@ export default function Cadence({ ctx }) {
   useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, []);
   // The Practice switch, as Execute's works: off, Practice is This Week alone.
   const on = !!ctx.org.rhythms_enabled;
-  const shown = on ? tab : 'week';
+  // Packages is how a stage gets turned on, so it shows either way to whoever can.
+  const packs = ctx.canLead || ctx.isSuper;
+  const shown = tab === 'packages' ? (packs ? tab : 'week') : on ? tab : 'week';
   return (
     <>
       <div className="dateline">
@@ -101,8 +103,10 @@ export default function Cadence({ ctx }) {
             <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
           </>
         )}
+        {packs && <button className="tab" aria-pressed={shown === 'packages'} onClick={() => setTab('packages')}>Packages</button>}
       </div>
       {shown === 'week' && <ThisWeek ctx={ctx} />}
+      {shown === 'packages' && <Packages ctx={ctx} />}
       {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
       {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
       {shown === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
@@ -133,6 +137,9 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
           { label: 'Rituals', on: mode.rituals, set: (v) => setMode((m) => ({ ...m, rituals: v })), def: true },
           { label: 'Archived', on: fl.showArchived, set: fl.setShowArchived }
         ]} />
+      {ctx.canLead && anyHeld(ctx) && (
+        <p className="meta">More comes with later stages. See <button type="button" className="xlink" onClick={() => onShow('packages')}>Packages</button>.</p>
+      )}
       {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}
       {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} onOpen={open} />}
       {!mode.systems && !mode.rituals && <p className="empty">Tick Systems or Rituals to see them.</p>}
@@ -746,6 +753,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 ? <Tag type="plain" onClick={() => openRecord('iteration', last.id)}>Last run {fmtDay(last.held_at)}</Tag>
                 : <Tag type="warn">Never run</Tag>}
             </div>
+            {r.held_by_package && <HeldNote ctx={ctx} ritual={r} />}
             {/* As on a system's card: Open and Run. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
@@ -918,6 +926,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 pills={<>
                   <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
                   {s.archived && <Tag type="warn">Archived</Tag>}
+                  {s.held_by_package && <HeldNote ctx={ctx} system={s.seeded_from} />}
                 </>}
                 actions={<>
                   {canRunIt && runSystem(s)}
@@ -926,7 +935,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   <MoreMenu items={[
                     !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
                     { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/system/${s.id}`) },
-                    canEditSys(s) && { label: s.archived ? 'Restore' : 'Archive', onClick: () => archiveSys(s) },
+                    canEditSys(s) && !s.held_by_package && { label: s.archived ? 'Restore' : 'Archive', onClick: () => archiveSys(s) },
                     canEditSys(s) && { label: 'Delete', danger: true, onClick: () => deleteSys(s) }
                   ]} />
                 </>} />
@@ -1000,7 +1009,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             {canEditSys(s) && !single && (
               <div className="btnrow">
                 {!s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
-                <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>
+                {s.held_by_package ? <HeldNote ctx={ctx} system={s.seeded_from} />
+                  : <button className="btn ghost small" onClick={() => archiveSys(s)}>{s.archived ? 'Restore' : 'Archive'}</button>}
                 <button className="btn ghost small danger" onClick={() => deleteSys(s)}>Delete</button>
               </div>
             )}
@@ -1102,7 +1112,8 @@ export const SYSTEM_LIBRARY = [
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
-  { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' }
+  { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
+  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
 ];
 
 /** Add a seeded system back, or restore an archived one. */
@@ -1126,7 +1137,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
           return (
             <div key={item.key} className="row">
               <div><div className="t">{item.name}</div><div className="s">{item.about}</div></div>
-              {s && !s.archived
+              {s?.held_by_package ? <HeldNote ctx={ctx} system={item.key} /> : s && !s.archived
                 ? <span className="meta">On Systems</span>
                 : <button className="btn small" disabled={busy === item.key} onClick={() => add(item)}>{s?.archived ? 'Restore' : 'Add'}</button>}
             </div>

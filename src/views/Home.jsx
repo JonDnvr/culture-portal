@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { N, Tag, RunMenu } from '../components/ui.jsx';
 import { practiceWays } from '../lib/socialActions.js';
 import HomeBadges from './HomeBadges.jsx';
@@ -13,6 +13,8 @@ import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
 import { personName } from '../lib/itemCore.js';
+import { ReadyHome } from '../components/lazy.jsx';
+import { anyHeld } from '../lib/filters.js';
 import { thankSeed } from '../components/NextStep.jsx';
 
 export default function Home({ ctx }) {
@@ -20,6 +22,9 @@ export default function Home({ ctx }) {
   const [openValue, setOpenValue] = useState(null);
   const [openCat, setOpenCat] = useState(null);
   const week = behaviors.find((b) => b.id === org.weekly_behavior_id) ?? behaviors[0];
+  // Stays once shown: turning on the last stage holds nothing, and its schedule form is still to come.
+  const heldFor = useRef(null);
+  if (anyHeld(ctx)) heldFor.current = org.id;
 
   return (
     <>
@@ -37,6 +42,7 @@ export default function Home({ ctx }) {
       )}
 
       <WaitingStack ctx={ctx} />
+      {ctx.canLead && heldFor.current === org.id && <ReadyHome ctx={ctx} />}
 
       {week && (
         <section>

@@ -34,8 +34,10 @@ const teamsOf = async (d: Deps, orgId: string) =>
   must(await d.admin.from('teams').select('id, name, private, dri_id').eq('org_id', orgId).eq('archived', false).eq('is_example', false).order('name')) as Row[];
 const membersOfTeams = async (d: Deps, orgId: string) =>
   must(await d.admin.from('team_members').select('team_id, user_id').eq('org_id', orgId).is('left_on', null)) as Row[];
-const orgFacts = async (d: Deps, orgId: string, from: string, to: string, behavior: string | null = null) =>
-  must(await d.admin.rpc('weekly_org_facts', { p_org: orgId, p_from: from, p_to: to, p_behavior: behavior })) as Row[];
+// With Execute off, no measure is news.
+const orgFacts = async (d: Deps, org: Row, from: string, to: string, behavior: string | null = null) =>
+  (must(await d.admin.rpc('weekly_org_facts', { p_org: org.id, p_from: from, p_to: to, p_behavior: behavior })) as Row[])
+    .filter((f) => org.execute_enabled || f.kind !== 'measure');
 const teamFacts = async (d: Deps, teamId: string, from: string, to: string) => must(await d.admin.rpc('weekly_team_facts', { p_team: teamId, p_from: from, p_to: to })) as Row[];
 const editionsFor = async (d: Deps, orgId: string, date: string) => must(await d.admin.from('weekly_editions').select('*').eq('org_id', orgId).eq('on_date', date)) as Row[];
 
@@ -60,7 +62,7 @@ async function write(d: Deps, org: Row, from: string, only: Set<string> | null =
     const text = await d.write(org.id, 'weekly', p.system, p.user, 1200).catch(() => null);
     return text ? parseLines(text) : [];
   };
-  const facts = await orgFacts(d, org.id, from, to);
+  const facts = await orgFacts(d, org, from, to);
   const lines = draftOrg(facts, org, await ask('org', facts), { members });
   const teams = [];
   const on = new Set((await membersOfTeams(d, org.id)).map((m) => m.team_id));
@@ -144,7 +146,7 @@ async function ready(d: Deps, org: Row, eds: Row[]) {
   const teams = await teamsOf(d, org.id);
   const own = eds.filter((e) => e.team_id && teams.some((t) => t.id === e.team_id));
   const keepOut = own.flatMap((e) => e.keep_out ?? []);
-  const lines = recheck(main.lines, await orgFacts(d, org.id, main.period_from, to(main), behavior), org, keepOut);
+  const lines = recheck(main.lines, await orgFacts(d, org, main.period_from, to(main), behavior), org, keepOut);
   const offers = (main.offers_used ?? []).map((id: string) => {
     const t = teams.find((x) => x.id === id);
     const e = own.find((x) => x.team_id === id);

@@ -24,15 +24,13 @@ const LIST_KINDS = ['issue', 'decision', 'commitment'];
  * Execute: work organized by theme. Themes (3 years) hold initiatives (a year)
  * that hold rocks (a quarter); measures run alongside with bands for each
  * horizon. Issues, commitments and decisions sit beside them. Every list
- * shows only what the database lets you see.
+ * shows only what the database lets you see. Reached only with Execute on.
  */
 export default function Execute({ ctx }) {
   const labels = labelsFor(ctx.org);
-  // With Execute switched off for the org, only its measures show.
-  const r8 = !!ctx.org.execute_enabled;
   // Opened from a Miles link: a tab, and the rows to show there.
   const [hint] = useState(() => { const h = window.__cpExecute; window.__cpExecute = null; return h ?? null; });
-  const [tab, setTab] = useState(hint?.tab && (r8 || hint.tab === 'measures') ? hint.tab : r8 ? 'themes' : 'measures');
+  const [tab, setTab] = useState(hint?.tab ?? 'themes');
   const [only, setOnly] = useState(hint?.only ?? null);
   const [scope, setScope] = useState('all');           // all | mine
   const [showClosed, setShowClosed] = useState(false);
@@ -89,7 +87,7 @@ export default function Execute({ ctx }) {
 
   // "Save as ritual": a new ritual whose filter is this list, as it is set now.
   const RITUAL_FILTER = { measures: 'measures', rocks: 'rocks', issue: 'issues', decision: 'headlines', commitment: 'commitments' };
-  const ritualLink = r8 && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
+  const ritualLink = (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
     ? (v) => <button className="xlink" title="Make a ritual that shows this list as it is set now" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
         view: { tab, q: v.q || '', filters: Object.fromEntries(Object.entries(v.filters ?? {}).filter(([, x]) => x)), sort: v.sort,
           scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>Save as ritual</button>
@@ -97,12 +95,12 @@ export default function Execute({ ctx }) {
 
   return (
     <div>
-      {r8 && <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>}
-      <h1 className="pagetitle">{r8 ? 'Execute' : labels.measure.many}</h1>
-      <p className="lede">{r8 ? <>Where the work delivers results.</> : <>The numbers that say whether it's working.</>}</p>
+      <div className="dateline">{quarter.label} · from {labels.theme.many.toLowerCase()} to {labels.commitment.many.toLowerCase()}</div>
+      <h1 className="pagetitle">Execute</h1>
+      <p className="lede">Where the work delivers results.</p>
 
-      {r8 && <WaitingOnYou ctx={ctx} />}
-      {r8 && <div className="tabs wrap">
+      <WaitingOnYou ctx={ctx} />
+      <div className="tabs wrap">
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
@@ -110,7 +108,7 @@ export default function Execute({ ctx }) {
         <button className="tab" aria-pressed={LIST_KINDS.includes(tab)} onClick={() => goTab('issue')}>
           {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length})
         </button>
-      </div>}
+      </div>
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows add={newButton()}
           picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',

@@ -11,6 +11,7 @@ import { Icon } from './icons.jsx';
 import { PARTS } from '../lib/ideas.js';
 import { pickablePeople } from './PersonPicker.jsx';
 import Section, { openSection } from './Section.jsx';
+import { keepsKind } from '../lib/itemCore.js';
 
 /** On a chosen proposal: the concerns people raised, each with its answer, for everyone. */
 export function AnsweredConcerns({ id }) {
@@ -40,7 +41,7 @@ export function canProposeOn(ctx, rec) {
   if (PRACTICE_KINDS.includes(rec.kind)) return !rec.archived;
   if (rec.kind === 'value') return true;
   if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
-  if (rec.kind === 'measure') return (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
+  if (rec.kind === 'measure') return keepsKind(ctx.org, 'measure') && (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';

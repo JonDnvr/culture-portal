@@ -321,7 +321,9 @@ async function ownedBy(orgId: string, ids: string[]) {
   const { data: weeks } = rocks.length ? await admin.from('item_weeks').select('item_id, week_ending, code').in('item_id', rocks).order('week_ending', { ascending: false }) : { data: [] };
   const code: Row = {};
   for (const w of weeks ?? []) code[w.item_id] ??= w.code;
-  const { data: measures } = await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true);
+  // With Execute off, nothing mentions a measure.
+  const { data: org } = await admin.from('organizations').select('execute_enabled').eq('id', orgId).single();
+  const { data: measures } = org?.execute_enabled ? await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true) : { data: [] };
   for (const id of ids) {
     by[id] = {
       items: open.filter((i: Row) => i.owner_id === id).map((i: Row) => ({ ...i, code: code[i.id] ?? null })),
@@ -362,7 +364,8 @@ function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row, n = 0) {
   const li = (i: Row) => `<li>${i.code ? `<b style="font-family:Arial,sans-serif;font-size:12px;color:${({ G: '#2F6B4F', Y: '#9C7A3C', R: '#8E3B2F', C: '#3F5951' } as Row)[i.code] ?? '#5F6C67'}">${esc(i.code)}</b> ` : ''}${esc(i.title)}${i.due_on ? ` <span style="color:#5F6C67">· due ${esc(dayWords(i.due_on))}</span>` : ''}</li>`;
   const list = (rows: Row[], fmt: (x: Row) => string) => `<ul>${rows.slice(0, 8).map(fmt).join('')}${rows.length > 8 ? `<li>and ${rows.length - 8} more</li>` : ''}</ul>`;
   let body = '';
-  if (OWN_KINDS[key] || key === 'measures') {
+  if (key === 'measures' && !org.execute_enabled) body = '';
+  else if (OWN_KINDS[key] || key === 'measures') {
     const kinds: string[] = OWN_KINDS[key] ?? [];
     const rows = (mine?.items ?? []).filter((i: Row) => kinds.includes(i.kind));
     const ms = key === 'measures' || key === 'status_request' ? (mine?.measures ?? []) : [];
@@ -528,14 +531,14 @@ async function replyToken(org: Row, p: Row | null, kind: string, f: { rhythm_id?
 }
 
 /** What a reply can do, in one box, for the kinds of ritual the email holds. */
-function replyBox(keys: (string | undefined)[]) {
+function replyBox(keys: (string | undefined)[], execute: boolean) {
   const k = new Set(keys.filter(Boolean));
   const can = [
     k.has('rsvp') || k.has('invite') ? 'say whether you\'re coming' : null,
     k.has('check_in') ? 'answer the check-in' : null,
     k.has('headlines') ? 'share your headlines' : null,
     'update your own items (a rock\'s code this week, done, working, a new date) or add one',
-    k.has('status_request') || k.has('measures') || k.has('brief') ? 'enter this week\'s number for a measure you own' : null
+    execute && (k.has('status_request') || k.has('measures') || k.has('brief')) ? 'enter this week\'s number for a measure you own' : null
   ].filter(Boolean);
   return `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words. Miles reads it and can ${can.join(', ')}. You get an email back listing every change, each with Undo and Edit.</p>`;
 }
@@ -628,7 +631,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
       : '';
     const addr = preview ? null : await replyToken(org, p, 'rhythm', { rhythm_id: r.id, on_date: date, about: [{ key: 'brief', part: 'before' }] }, new Date(Date.parse(`${addDays(date, 1)}T23:59:00Z`)).toISOString());
     const part = { subject: `Brief: ${r.name}, ${dayWords(date)}`, title: 'Brief', html: `<p>Tomorrow, <b>${esc(r.name)}</b>. Miles's brief:</p>${briefHtml}${yours}<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>` };
-    mails.push(mailFor(org, r, p, [part], false, addr, null, addr ? replyBox(['brief']) : ''));
+    mails.push(mailFor(org, r, p, [part], false, addr, null, addr ? replyBox(['brief'], org.execute_enabled) : ''));
   }
   if (preview) return `${org.name} · ${r.name}: a brief would go to ${mails.length} for ${date}:\n${text}`;
   await deliver(mails);
@@ -663,7 +666,7 @@ async function reminders(org: Row, now: string, preview: boolean) {
       const rocks = open.filter((i: Row) => i.kind === 'rock');
       const { data: coded } = rocks.length ? await admin.from('item_weeks').select('item_id').in('item_id', rocks.map((i: Row) => i.id)).eq('week_ending', week) : { data: [] };
       uncoded = rocks.filter((i: Row) => !(coded ?? []).some((c: Row) => c.item_id === i.id));
-      const { data: ms } = await admin.from('measures').select('id, name, unit').eq('org_id', org.id).eq('owner_id', p.user_id).eq('active', true);
+      const { data: ms } = org.execute_enabled ? await admin.from('measures').select('id, name, unit').eq('org_id', org.id).eq('owner_id', p.user_id).eq('active', true) : { data: [] };
       const { data: vals } = ms?.length ? await admin.from('measure_values').select('measure_id').in('measure_id', ms.map((m: Row) => m.id)).eq('week_ending', week) : { data: [] };
       unentered = (ms ?? []).filter((m: Row) => !(vals ?? []).some((v: Row) => v.measure_id === m.id));
     }
@@ -678,9 +681,9 @@ async function reminders(org: Row, now: string, preview: boolean) {
     ].join('');
     const kinds = [tomorrow.length && 'tomorrow', overdue.length && 'overdue', uncoded.length && 'codes', unentered.length && 'measures'].filter(Boolean) as string[];
     const subject = tomorrow.length ? `Due tomorrow: ${tomorrow[0].title}${tomorrow.length + overdue.length > 1 ? ' and more' : ''}`
-      : overdue.length ? `Overdue: ${overdue[0].title}${overdue.length > 1 ? ' and more' : ''}` : 'This week: codes and numbers';
+      : overdue.length ? `Overdue: ${overdue[0].title}${overdue.length > 1 ? ' and more' : ''}` : org.execute_enabled ? 'This week: codes and numbers' : 'This week: codes';
     const addr = preview ? null : await replyToken(org, p, 'items', { on_date: today }, new Date(Date.now() + 4 * 86400000).toISOString());
-    const m = mailFor(org, { name: 'Your reminders' }, p, [{ subject, title: 'Your reminders', html }], false, addr, null, addr ? replyBox(['measures']) : '');
+    const m = mailFor(org, { name: 'Your reminders' }, p, [{ subject, title: 'Your reminders', html }], false, addr, null, addr ? replyBox(['measures'], org.execute_enabled) : '');
     m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns them off.`);
     m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. Email preferences turns them off: ${link('emailprefs')}`);
     if (!preview) {
@@ -724,7 +727,7 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?
     const date = due[0]?.date ?? nowMountain().slice(0, 10);
     const addr = opts.preview ? null : await replyToken(org, p, 'rhythm', { rhythm_id: r.id, on_date: date, about: parts.map((x) => x.about).filter(Boolean) },
       new Date(Date.parse(`${addDays(date, 3)}T23:59:00Z`)).toISOString());
-    return mailFor(org, r, p, parts, !!opts.onlyTo, addr ?? opts.replyTo ?? null, opts.note ?? null, addr || opts.preview ? replyBox(parts.map((x) => x.about?.key)) : '');
+    return mailFor(org, r, p, parts, !!opts.onlyTo, addr ?? opts.replyTo ?? null, opts.note ?? null, addr || opts.preview ? replyBox(parts.map((x) => x.about?.key), org.execute_enabled) : '');
   }));
   if (opts.preview) return { sent: 0, counts, preview: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
   await deliver(mails);

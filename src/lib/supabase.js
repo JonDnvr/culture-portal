@@ -424,6 +424,23 @@ export async function seedSystem(orgId, key) {
   return data;
 }
 
+/* ------------------------------------------------------------------ packages */
+const rpc = async (name, args) => {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw new Error(error.message);
+  return data;
+};
+export const getRollout = (orgId) => rpc('rollout_status', { o: orgId });
+export const previewRollout = (orgId, { stage = null, addons = null }) => rpc('rollout_preview', { o: orgId, p_stage: stage, p_addons: addons });
+export const setRollout = (orgId, { stage = null, addons = null, pace = null }) => rpc('set_rollout', { o: orgId, p_stage: stage, p_addons: addons, p_pace: pace });
+export const snoozeRollout = (orgId) => rpc('snooze_rollout', { o: orgId });
+export const setPackagesOffered = (orgId, keys) => rpc('set_packages_offered', { o: orgId, keys });
+export async function listPackages() {
+  const { data, error } = await supabase.from('packages').select('key, name, systems');
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 /** R9: archive a system, or bring it back; returns how many rituals went with it. */
 export async function archiveSystem(systemId, on) {
   const { data, error } = await supabase.rpc('archive_system', { sys: systemId, on_off: on });
