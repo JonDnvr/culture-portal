@@ -28,7 +28,7 @@ import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
-import { isOneToOne, allMayRead } from '../_shared/oneToOne.js';
+import { isOneToOne, isOwnTime, allMayRead } from '../_shared/oneToOne.js';
 import { unscored } from '../_shared/decisionRights.js';
 import * as weekly from './weekly.ts';
 import * as recommend from './recommend.ts';
@@ -110,7 +110,7 @@ async function chosen(r: Row, date: string, emails: string[]) {
 
 /** The session run for a rhythm's date, if it has run. */
 async function sessionFor(r: Row, date: string) {
-  const { data } = await admin.from('iterations').select('id, org_id, status, rating_closed_at, held_at, notes, ai_summary')
+  const { data } = await admin.from('iterations').select('id, org_id, status, rating_closed_at, held_at, notes, ai_summary, system_category_id')
     .eq('rhythm_id', r.id).eq('scheduled_for', date).is('parent_id', null).eq('is_draft', false)
     .order('held_at', { ascending: false }).limit(1);
   const it = data?.[0];
@@ -566,7 +566,10 @@ const WRITE_RULES = 'Write plainly, in short sentences, for busy people. Use onl
 /** The recap's short summary: written by Miles once, then kept on the session. */
 async function recapSummary(session: Row, r: Row, raised: Row[], avg: string | null) {
   if (session.ai_summary) return session.ai_summary;
-  const { data: answers } = await admin.from('session_answers').select('ritual_id, answer').eq('iteration_id', session.id).limit(60);
+  // The summary is kept on the session for others to read: what was written in a one-to-one or Thinking time stays out of it.
+  const { data: sys } = await admin.from('system_categories').select('seeded_from').eq('id', session.system_category_id ?? r.system_category_id).maybeSingle();
+  const { data: answers } = !sys || isOneToOne(sys) || isOwnTime(sys) ? { data: [] }
+    : await admin.from('session_answers').select('ritual_id, answer').eq('iteration_id', session.id).limit(60);
   const record = [
     `Session: ${r.name}, ${String(session.held_at ?? '').slice(0, 10)}`,
     session.notes ? `Notes: ${String(session.notes).replace(/<[^>]+>/g, ' ').slice(0, 4000)}` : 'Notes: none',

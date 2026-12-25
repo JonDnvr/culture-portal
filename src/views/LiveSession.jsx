@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal, Emailed } from '../components/ui.jsx';
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
-import RitualScreen, { filterOf } from '../components/FilterView.jsx';
+import RitualScreen, { filterOf, SaveLine } from '../components/FilterView.jsx';
 import { inSystem, isOneToOne, isOwnTime } from '../lib/agenda.js';
 import { ROOM_WORDS, leadsSession } from '../components/Attendance.jsx';
 import { IN_ROOM } from '../lib/rhythm.js';
@@ -23,6 +23,7 @@ import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import { CaptureBar } from '../components/CaptureBar.jsx';
 import { liveCredit, offerAsyncShare } from '../components/startSession.jsx';
+import { saveQueue } from '../lib/saveQueue.js';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -87,8 +88,14 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const [shown, setShown] = useState([]);        // everyone's numbers, once revealed
   const [adding, setAdding] = useState(false);
   const [rateErr, setRateErr] = useState(null);   // stays beside the button until the next try
-  const [answers, setAnswers] = useState([]);     // async: everyone's answers, by ritual
-  const [draft, setDraft] = useState({});         // async: yours, by ritual, until saved
+  const [answers, setAnswers] = useState([]);     // everyone's answers, by ritual (async and live)
+  const [draft, setDraft] = useState({});         // yours, by ritual, as typed
+  const [saveState, setSaveState] = useState({}); // live: how saving each box stands
+  // Live, what you type saves by itself. The write is replaced each render, so it sees the run as it is now.
+  const writeAnswer = useRef(null);
+  const queueRef = useRef(null);
+  queueRef.current ??= saveQueue((rid, text) => writeAnswer.current(rid, text), { onState: (rid, state) => setSaveState((s) => ({ ...s, [rid]: state })) });
+  const queue = queueRef.current;
   const [emailLog, setEmailLog] = useState({ changes: [], mails: [] }); // async: what your emailed replies changed
   const [gone, setGone] = useState(false);       // the link's session was deleted
   // While a session is open, Miles's panel sits beside it rather than under it.
@@ -116,13 +123,17 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
       const row = await getLiveSession(iterationId).catch(() => null);
       if (!live) return;
       if (!row) { setGone(true); return; }
+      // What you wrote before is in the boxes before they can be typed in.
+      if (['live', 'open'].includes(row.status) || row.async_until) await loadAnswers();
+      if (!live) return;
       setIt(row);
       if (row?.status === 'live' && !ctx.isSuper && !row.live_here) {
         const late = Date.now() - new Date(row.started_at).getTime() > 5 * 60000;
         await joinLive(iterationId, late).catch(() => {});
       }
       await loadRoom();
-      if (row?.status === 'open' || row?.async_until) loadAnswers();
+      // Again now you're in the room: without a rhythm, that is what lets the other of a one-to-one see.
+      if (row?.status === 'live') loadAnswers();
       // Run It Here runs in this browser alone: no live connection.
       if (row?.live_here || !live) return;
       stop = subscribeLive(iterationId, ctx.org.id, ctx.userId, {
@@ -225,13 +236,26 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     if (it && !it.id) return setActiveSession({ onItem: async (x) => { try { const id = await ensureRow(); await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays */ } } });
     return undefined;
   }, [it?.id, it?.status, viewing]);
+  writeAnswer.current = async (rid, text) => { await saveAnswer(await ensureRow(), rid, text); loadAnswers(); };
+  // The last words are written on leaving a block, on closing this screen and when the tab is put away.
+  const lost = () => toast("Your last words didn't save.");
+  const flushQuietly = () => queue.flush().then((ok) => { if (!ok) lost(); });
+  useEffect(() => () => { flushQuietly(); }, [block?.ritual_id]);
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === 'hidden') queue.flush(); };
+    document.addEventListener('visibilitychange', away);
+    return () => document.removeEventListener('visibilitychange', away);
+  }, []);
   // Once it ends, everyone lands on the recap.
   const sawOpen = useRef(false);
   useEffect(() => {
     if (!ended) { if (it) sawOpen.current = true; return; }
-    onClose(); ctx.openRecord('iteration', it.id);
-    // It ended while you were here, and it was a session, not a round of proposals.
-    if (sawOpen.current && !it.about_id) offerNext({ session: { id: it.id, name: title } });
+    // What you were typing is saved before the recap reads it; a slow connection doesn't hold the screen.
+    Promise.race([flushQuietly(), new Promise((r) => setTimeout(r, 4000))]).then(() => {
+      onClose(); ctx.openRecord('iteration', it.id);
+      // It ended while you were here, and it was a session, not a round of proposals.
+      if (sawOpen.current && !it.about_id) offerNext({ session: { id: it.id, name: title } });
+    });
   }, [ended, it?.id]);
 
   // What the lists in it work with (R11.1): today's picks, the issue being worked, and what came of earlier sessions.
@@ -260,10 +284,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const inIt = useMemo(() => new Set([...invited, ...room.map((p) => p.user_id), ctx.userId].filter(Boolean)), [invited, room, ctx.userId]);
   // A one-to-one: what it makes starts out between the two people.
   const oneToOne = isOneToOne(system, solo);
-  // Thinking time: its boxes save as you go, seen by you alone.
+  // Thinking time: seen by you alone.
   const own = isOwnTime(system, solo);
-  const writes = isAsync || (own && !ended);
-  useEffect(() => { if (own && it?.id) loadAnswers(); }, [own, it?.id]);
+  // While it runs live, check-ins (and every box of Thinking time) save as you type.
+  const running = it?.status === 'live';
   const pair = oneToOne && inIt.size === 2 && inIt.has(ctx.userId) ? [...inIt].find((u) => u !== ctx.userId) : null;
   const past = useMemo(() => earlierSessions(ctx, it), [ctx.activity, it?.id, it?.rhythm_id, it?.system_category_id]);
   const pastIds = useMemo(() => new Set(past.map((x) => x.id)), [past]);
@@ -322,7 +346,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try {
       const id = isHere ? await ensureRow() : it.id;
       await saveNotes();
-      if (own) await Promise.all(Object.entries(draft).map(([rid, text]) => saveAnswer(id, rid, text)));
+      if (!(await queue.flush()) && !(await confirmAction({ title: 'Something you typed didn\'t save', body: 'End the session without it?', action: 'End without it' }))) return;
       // Everyone it was for who never came in is marked Absent, so the rhythm's attendance shows them.
       if (!isAsync) await Promise.all(invited.filter((u) => !room.some((p) => p.user_id === u)).map((u) => setRoomStatus(id, u, 'absent').catch(() => {})));
       await liveSet(id, current, done, true);
@@ -341,8 +365,15 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     } catch (e) { toast(e.message); }
   };
   // Leaving Run It Here partway: keep it to finish later, or discard it; nothing is left half-done unknowingly.
-  const leave = () => { if (isHere && !ended) setLeaving(true); else onClose(); };
+  const leave = async () => {
+    if (isHere && !ended) { flushQuietly(); setLeaving(true); return; }
+    if (!(await queue.flush()) && !(await confirmAction({ title: 'Something you typed didn\'t save', body: 'Leave without it?', action: 'Leave' }))) return;
+    onClose();
+  };
   const discard = async () => {
+    // Nothing more is written, and a run still being saved is waited for, so it can be deleted.
+    await queue.discard();
+    await creating.current?.catch(() => {});
     try { if (idRef.current) await deleteIteration(idRef.current); toast('Discarded.'); ctx.refreshActivity?.(); } catch (e) { toast(e.message); }
     setLeaving(false); onClose();
   };
@@ -359,6 +390,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     catch (e) { toast(e.message); }
   };
   const go = (d) => { const to = blocks[idx + d]; if (to) setLook(to.ritual_id); };
+  const typed = (rid, text) => { setDraft((d) => ({ ...d, [rid]: text })); if (running) queue.push(rid, text); };
+  const whoSees = oneToOne ? 'Only the two of you see this.' : own ? 'Only you see this.' : 'Anyone who can open this session can see this.';
+  const saving = (rid) => ({ state: saveState[rid], who: whoSees, retry: () => queue.flush(rid) });
 
   // Anything added here points back to the session.
   const onAdded = async (x) => {
@@ -528,36 +562,42 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
-                onNotes={writes ? (t) => setDraft((d) => ({ ...d, [block.ritual_id]: t })) : undefined}
-                initial={writes ? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
-                live={{ it, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
+                onNotes={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (t) => typed(block.ritual_id, t) : undefined}
+                initial={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (running ? draft[block.ritual_id] : null) ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
+                live={{ saving: running ? saving(block.ritual_id) : null, it, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
-              {writes && filterOf(ctx, block.ritual).key !== 'wrap_up' && (() => {
+              {(isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;
                 const checkIn = filterOf(ctx, block.ritual).key === 'check_in';
+                const listed = isAsync ? all : all.filter((a) => a.user_id !== ctx.userId);
                 return (
                   <div className="asyncanswer">
                     {!checkIn && (
                       <>
                         <label className="fl" htmlFor="as-answer">Comments</label>
-                        <textarea id="as-answer" rows={4} value={val} onChange={(e) => setDraft((d) => ({ ...d, [block.ritual_id]: e.target.value }))}
+                        <textarea id="as-answer" rows={4} value={val} onChange={(e) => typed(block.ritual_id, e.target.value)}
                           placeholder="Anything you'd say about this if you were in the room" />
+                        {running && <SaveLine {...saving(block.ritual_id)} />}
                       </>
                     )}
-                    <div className="btnrow">
-                      <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : checkIn ? 'Save my check-in' : 'Save my comments'}</button>
-                    </div>
-                    <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
-                      onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
-                    {!own && all.length > 0 && (
+                    {isAsync && (
                       <>
-                        <div className="partlabel" style={{ marginTop: 12 }}>{checkIn ? 'Check-ins' : 'Comments'} so far ({all.length})</div>
-                        <ul className="plainlist">{all.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>{a.via === 'email' && <span className="meta"> · by email</span>}: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
+                        <div className="btnrow">
+                          <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : checkIn ? 'Save my check-in' : 'Save my comments'}</button>
+                        </div>
+                        <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
+                          onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
+                      </>
+                    )}
+                    {!own && listed.length > 0 && (
+                      <>
+                        <div className="partlabel" style={{ marginTop: 12 }}>{checkIn ? 'Check-ins' : 'Comments'} so far ({listed.length})</div>
+                        <ul className="plainlist">{listed.map((a) => <li key={a.user_id}><b>{nameOf(a.user_id)}</b>{a.via === 'email' && <span className="meta"> · by email</span>}: <span style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</span></li>)}</ul>
                       </>
                     )}
                   </div>
