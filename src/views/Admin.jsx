@@ -28,7 +28,7 @@ import { Rotation } from '../components/Rotation.jsx';
 import { PreviewMine } from './Weekly.jsx';
 import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/weekly.js';
 import { WEEKDAYS } from '../lib/rhythm.js';
-import { weeklyPreview } from '../lib/api.js';
+import { weeklyPreview, weeklyChangeLoses } from '../lib/api.js';
 
 /** The weekly email (R11.10): on or off, when and how often, and what's coming. */
 function WeeklySetting({ ctx, toast }) {
@@ -39,7 +39,18 @@ function WeeklySetting({ ctx, toast }) {
   const now = new Date().toLocaleString('sv-SE', { timeZone: 'America/Denver' }).slice(0, 16).replace(' ', 'T');
   const next = cfg.enabled ? nextSend(cfg, now) : null;
   const save = async (fields, said) => {
-    try { await updateOrganization(org.id, fields); toast(said); await refreshOrgs(); } catch (err) { toast(err.message); }
+    try {
+      // Say so before a change throws away a draft somebody has worked on.
+      const lost = await weeklyChangeLoses(org.id, fields);
+      if (lost?.length) {
+        const names = [...new Set(lost.flatMap((l) => l.names))];
+        const day = new Date(`${lost[0].on_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+        const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} have` : `${names[0]} has`;
+        const ok = await confirmAction({ title: 'Remove the draft?', body: `${who} already changed ${day}'s draft. This removes it.`, action: fields.weekly_enabled === false ? 'Turn it off' : 'Change it' });
+        if (!ok) return;
+      }
+      await updateOrganization(org.id, fields); toast(said); await refreshOrgs();
+    } catch (err) { toast(err.message); }
   };
   async function test() {
     setBusy(true);

@@ -2598,6 +2598,7 @@ export const setMyWeekly = ({ on, off, teams, me }) => call('set_my_weekly', { p
 export const setTeamDri = (teamId, userId) => call('set_team_dri', { p_team: teamId, p_user: userId || null });
 export const getWeeklyDesk = (orgId) => call('weekly_desk', { p_org: orgId });
 export const weeklyEdit = (editionId, op, arg = null) => call('weekly_edit', { p_edition: editionId, p_op: op, p_arg: arg });
+export const weeklyChangeLoses = (orgId, f) => call('weekly_change_loses', { p_org: orgId, p_on: f.weekly_enabled ?? null, p_day: f.weekly_day ?? null, p_time: f.weekly_time ?? null, p_every: f.weekly_every ?? null });
 export const weeklyPreview = (orgId, test = false) => invokeFunction('rhythm-emails', { weeklyPreview: orgId, test });
 /** What you were sent, or null: only your own can be read. */
 export async function getWeeklyIssue(id) {

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal, BackLink, Loading, Tag, useToast } from '../components/ui.jsx';
 import { getWeeklyDesk, weeklyEdit, getWeeklyIssue, weeklyPreview } from '../lib/api.js';
-import { linkWord, shortDay, weeklyConfig, word } from '../../supabase/functions/_shared/weekly.js';
+import { linkWord, shortDay, word } from '../../supabase/functions/_shared/weekly.js';
 
 /**
  * The weekly email (R11.10): the copy you received, the desk where the next
@@ -9,7 +9,7 @@ import { linkWord, shortDay, weeklyConfig, word } from '../../supabase/functions
  */
 
 const go = (target) => window.dispatchEvent(new CustomEvent('cp-target', { detail: target }));
-const timeWord = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const timeWord = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Denver' });
 
 /** The topics as sent, with the same words and links as the email. */
 function Sections({ content, links = true }) {
@@ -147,17 +147,19 @@ function DeskSection({ ctx, s, act, busy }) {
   );
 }
 
-export function WeeklyDeskPage({ ctx, onBack }) {
+/** `id` is the organization's from Settings, or the draft a notice was about. */
+export function WeeklyDeskPage({ ctx, id, onBack }) {
   const toast = useToast();
   const [desk, setDesk] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => getWeeklyDesk(ctx.org.id).then(setDesk).catch((e) => { toast(e.message); setDesk({ sections: [] }); }), [ctx.org.id]);
   useEffect(() => { load(); }, [load]);
-  async function act(id, op, arg = null) {
+  async function act(edition, op, arg = null) {
     setBusy(true);
-    try { await weeklyEdit(id, op, arg); await load(); } catch (e) { toast(e.message); } finally { setBusy(false); }
+    try { await weeklyEdit(edition, op, arg); await load(); } catch (e) { toast(e.message); } finally { setBusy(false); }
   }
-  const cfg = weeklyConfig(ctx.org);
+  // An old notice must not open another date's draft as if it were the one it spoke of.
+  const stale = desk && id && id !== ctx.org.id && !desk.sections.some((s) => s.id === id);
   const gone = desk?.send_at && new Date(desk.send_at) <= new Date();
   const day = desk?.on_date && new Date(`${desk.on_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   return (
@@ -166,10 +168,16 @@ export function WeeklyDeskPage({ ctx, onBack }) {
       <div className="dateline">Weekly email</div>
       <h1 className="pagetitle">What's planned</h1>
       {!desk && <Loading page />}
-      {desk && !desk.sections.length && <p className="empty">Nothing is waiting to be looked over. The next one is drafted on the last working day before it goes.</p>}
-      {desk?.sections.length > 0 && (
+      {stale && (
         <>
-          <p className="lede">{gone ? 'The send time has passed.' : `Goes out ${day} at ${timeWord(cfg.time)} Mountain unless you hold it.`}</p>
+          <p className="empty">That draft isn't waiting to be looked over any more. It has gone, its date has passed, or the schedule changed.</p>
+          {desk.sections.length > 0 && <div className="btnrow"><button type="button" className="btn ghost small" onClick={() => ctx.openRecord('weeklydesk', ctx.org.id)}>See what's planned now</button></div>}
+        </>
+      )}
+      {desk && !stale && !desk.sections.length && <p className="empty">Nothing is waiting to be looked over. The next one is drafted on the last working day before it goes.</p>}
+      {!stale && desk?.sections.length > 0 && (
+        <>
+          <p className="lede">{gone ? 'The send time has passed.' : `Goes out ${day} at ${timeWord(desk.send_at)} Mountain unless you hold it.`}</p>
           {desk.sections.map((s) => <DeskSection key={s.id} ctx={ctx} s={s} act={act} busy={busy} />)}
         </>
       )}

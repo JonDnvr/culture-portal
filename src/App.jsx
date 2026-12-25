@@ -981,7 +981,7 @@ function App() {
             {view === 'record' && detail?.kind === 'rhythm' && <RhythmRecord key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'system' && <SystemPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'weekly' && <WeeklyIssuePage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
-            {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} onBack={ctx.back} />}
+            {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             </Suspense>
           </div>
         </main>

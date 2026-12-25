@@ -39,7 +39,8 @@ test('the preview is the last business day before, at the send time', () => {
   assert.deepEqual(due(cfg(), '2027-01-01T07:29'), { draft: null, send: null });
   assert.deepEqual(due(cfg(), '2027-01-01T07:30'), { draft: '2027-01-04', send: null });
   assert.deepEqual(due(cfg(), '2027-01-04T07:30'), { draft: null, send: '2027-01-04' });
-  assert.deepEqual(due(cfg(), '2027-01-04T07:00'), { draft: '2027-01-04', send: null });
+  assert.deepEqual(due(cfg(), '2027-01-02T07:30'), { draft: '2027-01-04', send: null }, 'a missed draft catches up before the day');
+  assert.deepEqual(due(cfg(), '2027-01-04T07:00'), { draft: null, send: null }, 'never drafted on the day it goes');
   assert.deepEqual(due(cfg({ enabled: false }), '2027-01-04T07:30'), { draft: null, send: null });
 });
 
@@ -226,10 +227,11 @@ test('the migration is safe to run twice; no new function is open to anon; setti
   await db.query('update organizations set weekly_enabled = false where id = $1', [o]);
   assert.equal(await val(`select count(*)::int from cron.job where jobname like 'weekly-email-%'`), 0);
   const open = await all(`select proname from pg_proc where pronamespace = 'public'::regnamespace and (proname like 'weekly%' or proname in
-      ('set_team_dri', 'set_my_weekly', 'can_edit_edition', 'clear_dri_on_leave', 'clear_dri_on_inactive', 'schedule_weekly_email', 'organizations_weekly_job', 'organizations_weekly_stamp', 'inbox'))
+      ('set_team_dri', 'set_my_weekly', 'can_edit_edition', 'clear_dri_on_leave', 'clear_dri_on_inactive', 'schedule_weekly_email', 'organizations_weekly_job', 'organizations_weekly_stamp', 'inbox', 'weekly_change_loses'))
       and has_function_privilege('anon', oid, 'execute')`);
   assert.deepEqual(open, []);
-  for (const f of ['weekly_org_facts(uuid, timestamptz, timestamptz, uuid)', 'weekly_team_facts(uuid, timestamptz, timestamptz)', 'weekly_praise(uuid, uuid, timestamptz, timestamptz)', 'weekly_items(uuid, uuid, timestamptz, timestamptz, boolean)']) {
+  for (const f of ['weekly_org_facts(uuid, timestamptz, timestamptz, uuid)', 'weekly_team_facts(uuid, timestamptz, timestamptz)', 'weekly_praise(uuid, uuid, timestamptz, timestamptz)', 'weekly_items(uuid, uuid, timestamptz, timestamptz, boolean)',
+    'weekly_anchor_after(organizations, organizations)', 'weekly_dropped(organizations)']) {
     assert.equal(await val(`select has_function_privilege('authenticated', $1, 'execute')`, [f]), false, f);
   }
 });
@@ -611,6 +613,102 @@ test('an empty organization gets nothing, and Preview mine and a test send stay 
   assert.match(d.mail[0].subject, /^\[Test\] /);
   assert.equal(await val('select count(*)::int from weekly_issues'), 0);
   assert.equal(d.calls.length, 0);
+});
+
+/* ------------------------------------------------------------ changes to the schedule */
+
+/** A drafted, told edition that Dana has changed. */
+async function drafted() {
+  const db = await replay(PGlite, repo);
+  const h = helpers(db);
+  const w = await world(db);
+  await plant(db, w);
+  await as(db, w.who.champion, () => db.query('select set_team_dri($1, $2)', [w.ops, w.who.dana]));
+  const d = deps(db);
+  const date = await nextDate(db, w.o);
+  await draft(d, await orgRow(db, w.o), date);
+  await tell(d, await orgRow(db, w.o), date);
+  const opsEd = await h.val('select id from weekly_editions where team_id = $1', [w.ops]);
+  await as(db, w.who.dana, () => db.query(`select weekly_edit($1, 'note', 'Well done.')`, [opsEd]));
+  const set = (fields) => db.query(`update organizations set ${Object.keys(fields).map((k, i) => `${k} = $${i + 2}`)} where id = $1`, [w.o, ...Object.values(fields)]);
+  const count = () => h.val(`select count(*)::int from weekly_editions where state = 'draft'`);
+  const notices = () => h.val(`select count(*)::int from notifications where kind = 'weekly_preview'`);
+  const loses = (by, on = null, day = null, time = null, every = null) => as(db, by, () => h.val('select weekly_change_loses($1, $2, $3, $4, $5)', [w.o, on, day, time, every]));
+  return { db, ...h, w, d, date, opsEd, set, count, notices, loses };
+}
+const dowOf = (date) => new Date(`${date}T12:00:00Z`).getUTCDay();
+const mountainNow = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Denver' }).slice(0, 16).replace(' ', 'T');
+
+test('switched off: unsent drafts and unread notices go, sent ones stay; on again sends nothing unseen', { skip }, async () => {
+  const t = await drafted();
+  const old = addDays(t.date, -7);
+  await insert(t.db, 'weekly_editions', { org_id: t.w.o, on_date: old, state: 'sent', period_from: new Date().toISOString() });
+  await insert(t.db, 'weekly_issues', { org_id: t.w.o, user_id: t.w.who.sam, on_date: old, subject: 's', content: '{}' });
+  await t.db.query('update notifications set read_at = now() where user_id = $1', [t.w.who.champion]);
+  assert.deepEqual(await t.loses(t.w.who.champion, false), [{ on_date: t.date, names: ['Dana Lee'] }]);
+  assert.deepEqual(await t.loses(t.w.who.plain, false), [], 'not theirs to ask');
+  await t.set({ weekly_enabled: false });
+  assert.equal(await t.count(), 0);
+  assert.equal(await t.notices(), 1, 'the read one stays');
+  assert.equal(await t.val(`select count(*)::int from weekly_editions where state = 'sent'`), 1);
+  assert.equal(await t.val('select count(*)::int from weekly_issues'), 1);
+  assert.equal((await as(t.db, t.w.who.champion, () => t.val('select weekly_desk($1)', [t.w.o]))).sections.length, 0);
+  await t.set({ weekly_enabled: true });
+  const next = await nextDate(t.db, t.w.o);
+  assert.ok(`${draftDate(next)}T07:30` > mountainNow(), 'its preview is still ahead');
+  assert.equal((await send(t.d, await orgRow(t.db, t.w.o), t.date)).kept, 0);
+});
+
+test('a new day or frequency removes a draft that will no longer go, and keeps one that will', { skip }, async () => {
+  const t = await drafted();
+  assert.deepEqual(await t.loses(t.w.who.champion, null, null, null, '2weeks'), []);
+  await t.set({ weekly_every: '2weeks' });
+  assert.equal(await t.count(), 3, 'the same date still goes');
+  assert.equal(await nextDate(t.db, t.w.o), t.date);
+  const monthly = Number(t.date.slice(8)) <= 7;
+  assert.equal((await t.loses(t.w.who.champion, null, null, null, 'month')).length, monthly ? 0 : 1);
+  await t.set({ weekly_every: 'month' });
+  assert.equal(await t.count(), monthly ? 3 : 0);
+  await t.set({ weekly_every: 'week', weekly_day: (dowOf(t.date) + 1) % 7 });
+  assert.equal(await t.count(), 0);
+  assert.equal(await t.notices(), 0);
+  // Changing back: whatever is next has its preview still to come.
+  await t.set({ weekly_day: dowOf(t.date) });
+  assert.ok(`${draftDate(await nextDate(t.db, t.w.o))}T07:30` > mountainNow());
+});
+
+test('a new time keeps the edits and moves the send time', { skip }, async () => {
+  const t = await drafted();
+  assert.deepEqual(await t.loses(t.w.who.champion, null, null, '23:30'), []);
+  await t.set({ weekly_time: '23:30' });
+  assert.equal(await t.count(), 3);
+  assert.equal(await t.val('select note from weekly_editions where id = $1', [t.opsEd]), 'Well done.');
+  assert.equal(await t.val(`select bool_and(to_char(send_at at time zone 'America/Denver', 'YYYY-MM-DD HH24:MI') = on_date || ' 23:30') from weekly_editions`), true);
+});
+
+test('a new time already past on the day: not sent at all, and nothing says otherwise', { skip }, async () => {
+  const t = await drafted();
+  const today = await t.val('select portal_today()::text');
+  await t.set({ weekly_day: dowOf(today), weekly_time: '23:59' });
+  await insert(t.db, 'weekly_editions', { org_id: t.w.o, on_date: today, period_from: new Date().toISOString(), changed_by: t.w.who.champion });
+  assert.equal((await t.loses(t.w.who.champion, null, null, '00:00')).length, 1);
+  await t.set({ weekly_time: '00:00' });
+  assert.equal(await t.count(), 0);
+  const org = await orgRow(t.db, t.w.o);
+  assert.equal((await send(t.d, org, today)).kept, 0);
+  assert.notEqual(nextSend({ enabled: true, day: org.weekly_day, time: '00:00', every: 'week', anchor: org.weekly_anchor }, mountainNow()), today);
+});
+
+test('a new time that leaves no chance to look it over steps past that date', { skip }, async () => {
+  const t = await drafted();
+  const tomorrow = addDays(await t.val('select portal_today()::text'), 1);
+  await t.set({ weekly_day: dowOf(tomorrow), weekly_time: '23:59' });
+  // As if it had been on for a while, with tomorrow's draft never made.
+  await t.db.query('alter table organizations disable trigger organizations_weekly_stamp');
+  await t.db.query('update organizations set weekly_anchor = $2 where id = $1', [t.w.o, tomorrow]);
+  await t.db.query('alter table organizations enable trigger organizations_weekly_stamp');
+  await t.set({ weekly_time: '00:00' });
+  assert.equal(await nextDate(t.db, t.w.o), addDays(tomorrow, 1), 'the settings screen names the one after');
 });
 
 test('addDays crosses months', () => assert.equal(addDays('2027-01-31', 1), '2027-02-01'));

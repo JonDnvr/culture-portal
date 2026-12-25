@@ -106,26 +106,6 @@ begin
 end $$;
 revoke execute on function weekly_first_date(int, time) from public, anon, authenticated;
 
-create or replace function organizations_weekly_stamp()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if not new.weekly_enabled then
-    new.weekly_since := null;
-  elsif tg_op = 'INSERT' or not old.weekly_enabled then
-    new.weekly_since := now();
-    new.weekly_anchor := weekly_first_date(new.weekly_day, new.weekly_time);
-  elsif new.weekly_day is distinct from old.weekly_day or new.weekly_every is distinct from old.weekly_every then
-    new.weekly_anchor := weekly_first_date(new.weekly_day, new.weekly_time);
-  else
-    new.weekly_since := old.weekly_since;
-    new.weekly_anchor := old.weekly_anchor;
-  end if;
-  return new;
-end $$;
-revoke execute on function organizations_weekly_stamp() from public, anon, authenticated;
-drop trigger if exists organizations_weekly_stamp on organizations;
-create trigger organizations_weekly_stamp before insert or update on organizations for each row execute function organizations_weekly_stamp();
-
 -- One job per org, every day at its time (both UTC hours, as the rhythm job
 -- does); the function decides whether today drafts or sends. It needs neither
 -- rhythms, rhythm emails nor Execute.
@@ -142,22 +122,6 @@ begin
     format('select call_rhythm_emails(%L::jsonb)', jsonb_build_object('weekly', true, 'orgId', p_org)::text));
 end $$;
 revoke execute on function schedule_weekly_email(uuid) from public, anon, authenticated;
-
-create or replace function organizations_weekly_job()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if tg_op = 'DELETE' then
-    perform cron.unschedule(j.jobname) from cron.job j where j.jobname = 'weekly-email-' || old.id;
-    return old;
-  end if;
-  if new.weekly_enabled is distinct from old.weekly_enabled or new.weekly_time is distinct from old.weekly_time then
-    perform schedule_weekly_email(new.id);
-  end if;
-  return new;
-end $$;
-revoke execute on function organizations_weekly_job() from public, anon, authenticated;
-drop trigger if exists organizations_weekly_job on organizations;
-create trigger organizations_weekly_job after update or delete on organizations for each row execute function organizations_weekly_job();
 
 select schedule_weekly_email(id) from organizations where weekly_enabled;
 
@@ -239,6 +203,119 @@ revoke all on weekly_issues from anon;
 revoke insert, update, delete, truncate on weekly_issues from authenticated;
 grant select on weekly_issues to authenticated;
 grant all on weekly_issues to service_role;
+
+/* ------------------------------------------------------------ changes to the schedule */
+
+/**
+ * The first send date after a change. A draft that still fits keeps its date;
+ * otherwise it is the first one whose preview can still be seen. After a change
+ * of time alone, a date nobody can be shown any more is stepped over.
+ */
+create or replace function weekly_anchor_after(o organizations, n organizations)
+returns date language plpgsql stable security definer set search_path = public as $$
+declare d date; today date := portal_today(); passed boolean;
+begin
+  if not o.weekly_enabled then return weekly_first_date(n.weekly_day, n.weekly_time); end if;
+  if n.weekly_day is distinct from o.weekly_day or n.weekly_every is distinct from o.weekly_every then
+    select min(e.on_date) into d from weekly_editions e
+     where e.org_id = n.id and e.team_id is null and e.state = 'draft' and e.on_date >= today
+       and extract(dow from e.on_date)::int = n.weekly_day and (n.weekly_every <> 'month' or extract(day from e.on_date) <= 7)
+       and ((e.on_date + n.weekly_time) at time zone 'America/Denver') > now();
+    return coalesce(d, weekly_first_date(n.weekly_day, n.weekly_time));
+  end if;
+  if n.weekly_time is distinct from o.weekly_time then
+    -- Drafting happens the day before at the latest, at the send time.
+    passed := ((today + n.weekly_time) at time zone 'America/Denver') <= now();
+    d := case when passed then today + 1 else today end;
+    if extract(dow from d)::int = n.weekly_day and d >= coalesce(o.weekly_anchor, d)
+       and (n.weekly_every <> 'month' or extract(day from d) <= 7)
+       and (n.weekly_every <> '2weeks' or (d - coalesce(o.weekly_anchor, d)) % 14 = 0)
+       and not exists (select 1 from weekly_editions e where e.org_id = n.id and e.on_date = d and e.team_id is null) then
+      return d + case when n.weekly_every = '2weeks' then 14 else 1 end;
+    end if;
+  end if;
+  return o.weekly_anchor;
+end $$;
+revoke execute on function weekly_anchor_after(organizations, organizations) from public, anon, authenticated;
+
+/** The unsent drafts that will never go under these settings. */
+create or replace function weekly_dropped(n organizations)
+returns setof weekly_editions language sql stable security definer set search_path = public as $$
+  select e.* from weekly_editions e
+   where e.org_id = n.id and e.state = 'draft'
+     and (not n.weekly_enabled or (e.on_date >= portal_today() and not (
+           extract(dow from e.on_date)::int = n.weekly_day
+       and e.on_date >= coalesce(n.weekly_anchor, e.on_date)
+       and (n.weekly_every <> 'month' or extract(day from e.on_date) <= 7)
+       and (n.weekly_every <> '2weeks' or (e.on_date - coalesce(n.weekly_anchor, e.on_date)) % 14 = 0)
+       and ((e.on_date + n.weekly_time) at time zone 'America/Denver') > now())));
+$$;
+revoke execute on function weekly_dropped(organizations) from public, anon, authenticated;
+
+create or replace function organizations_weekly_stamp()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not new.weekly_enabled then
+    new.weekly_since := null;
+  elsif tg_op = 'INSERT' then
+    new.weekly_since := now();
+    new.weekly_anchor := weekly_first_date(new.weekly_day, new.weekly_time);
+  else
+    new.weekly_since := case when old.weekly_enabled then old.weekly_since else now() end;
+    new.weekly_anchor := weekly_anchor_after(old, new);
+  end if;
+  return new;
+end $$;
+revoke execute on function organizations_weekly_stamp() from public, anon, authenticated;
+drop trigger if exists organizations_weekly_stamp on organizations;
+create trigger organizations_weekly_stamp before insert or update on organizations for each row execute function organizations_weekly_stamp();
+
+-- Reschedules the job, removes drafts that will never go (and their unread
+-- notices), and moves the rest to the new time. What was sent stays.
+create or replace function organizations_weekly_job()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    perform cron.unschedule(j.jobname) from cron.job j where j.jobname = 'weekly-email-' || old.id;
+    return old;
+  end if;
+  if new.weekly_enabled is distinct from old.weekly_enabled or new.weekly_time is distinct from old.weekly_time then
+    perform schedule_weekly_email(new.id);
+  end if;
+  if new.weekly_enabled is distinct from old.weekly_enabled or new.weekly_time is distinct from old.weekly_time
+     or new.weekly_day is distinct from old.weekly_day or new.weekly_every is distinct from old.weekly_every then
+    with gone as (
+      delete from weekly_editions x where x.id in (select d.id from weekly_dropped(new) d) returning x.id)
+    delete from notifications n where n.kind = 'weekly_preview' and n.read_at is null and n.record_id in (select id from gone);
+    update weekly_editions set send_at = (on_date + new.weekly_time) at time zone 'America/Denver'
+     where org_id = new.id and state = 'draft' and on_date >= portal_today();
+  end if;
+  return new;
+end $$;
+revoke execute on function organizations_weekly_job() from public, anon, authenticated;
+drop trigger if exists organizations_weekly_job on organizations;
+create trigger organizations_weekly_job after update or delete on organizations for each row execute function organizations_weekly_job();
+
+/** Before a change to the schedule: the drafts someone has edited that it would throw away, and who. */
+create or replace function weekly_change_loses(p_org uuid, p_on boolean default null, p_day int default null, p_time time default null, p_every text default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare o organizations; n organizations; out jsonb;
+begin
+  if not can_edit(p_org) then return '[]'::jsonb; end if;
+  select * into o from organizations where id = p_org;
+  n := o;
+  n.weekly_enabled := coalesce(p_on, o.weekly_enabled);
+  n.weekly_day := coalesce(p_day, o.weekly_day);
+  n.weekly_time := coalesce(p_time, o.weekly_time);
+  n.weekly_every := coalesce(p_every, o.weekly_every);
+  if n.weekly_enabled then n.weekly_anchor := weekly_anchor_after(o, n); end if;
+  select coalesce(jsonb_agg(jsonb_build_object('on_date', x.on_date, 'names', x.names) order by x.on_date), '[]'::jsonb) into out
+    from (select d.on_date, jsonb_agg(distinct coalesce(member_name(p_org, d.changed_by), 'Someone')) names
+            from weekly_dropped(n) d where d.changed_by is not null group by d.on_date) x;
+  return out;
+end $$;
+revoke execute on function weekly_change_loses(uuid, boolean, int, time, text) from public, anon;
+grant execute on function weekly_change_loses(uuid, boolean, int, time, text) to authenticated, service_role;
 
 /* ------------------------------------------------------------ the desk */
 

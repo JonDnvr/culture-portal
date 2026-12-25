@@ -48,13 +48,13 @@ export function nextSend(cfg, now) {
   return null;
 }
 
-/** What is due now: a date to draft, and a date to send. */
+/** What is due now: a date to draft, and a date to send. Never drafted on the day it goes: nobody could look it over. */
 export function due(cfg, now) {
   if (!cfg.enabled) return { draft: null, send: null };
   const today = now.slice(0, 10);
   const send = isSendDate(cfg, today) && now.slice(11, 16) >= cfg.time ? today : null;
   const next = nextSend(cfg, now);
-  const draft = next && `${draftDate(next)}T${cfg.time}` <= now ? next : null;
+  const draft = next && next > today && `${draftDate(next)}T${cfg.time}` <= now ? next : null;
   return { draft, send };
 }
 
