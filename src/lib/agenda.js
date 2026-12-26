@@ -3,6 +3,7 @@
  * rituals already loaded. Shared by Practice, Name, behavior and record pages.
  */
 import { inSlot, slotSettings } from '../../supabase/functions/_shared/slot.js';
+import { isBoard } from './filters.js';
 
 export { isOneToOne, isOwnTime } from '../../supabase/functions/_shared/oneToOne.js';
 
@@ -44,6 +45,14 @@ export function inSystem(ctx, ritual, systemId, part = 'meeting') {
 export function agendaOf(ctx, systemId) {
   const rituals = ctx.allRituals ?? ctx.rituals;
   return rituals ? agendaIndex(rituals).get(systemId) ?? NONE : NONE;
+}
+
+/**
+ * Who may start a session: leaders, champions and admins anything; anyone an
+ * Idea board ritual, or a system whose agenda uses them.
+ */
+export function canStart(ctx, { ritual = null, system = null }) {
+  return !!ctx.canLead || (ritual ? isBoard(ctx, ritual) : !!system && agendaOf(ctx, system.id).some((x) => !x.ritual.archived && isBoard(ctx, x.ritual)));
 }
 
 /**

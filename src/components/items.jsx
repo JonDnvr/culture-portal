@@ -426,7 +426,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {!isNew && f.kind === 'issue' && <LinkedItems ctx={ctx} to={{ issue: f.id }} show={['decision', 'commitment']} />}
       {!isNew && f.kind === 'decision' && <LinkedItems ctx={ctx} to={{ decision: f.id }} show={['commitment']} />}
       {!isNew && shared && <Ties ctx={away} rec={shared} />}
-      {!isNew && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
+      {!isNew && shared && <SocialBar ctx={ctx} rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
       {!isNew && shared && <RecordParts ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} onChosen={() => { onSaved?.(); onClose(); }} />}
     </Modal>
   );
@@ -620,7 +620,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           </div>
         )}
         {!editing && shared && <Proposals ctx={away} rec={shared} reload={reloadShared} onChosen={() => { if (f.kind === 'issue') setF((x) => ({ ...x, state: 'solved' })); onSaved?.(); reloadShared(); }} />}
-        {!editing && shared && <SocialBar rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
+        {!editing && shared && <SocialBar ctx={ctx} rec={shared} reload={reloadShared} canPropose={canProposeOn(ctx, shared)} sub={item?.kind ?? f.kind} />}
 
         {!editing && <div className="threadcols">
           <div className="threadmain">
@@ -706,7 +706,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
   const canUndo = (e.via === 'email' && e.change_id) || (e.via === 'coach' && (e.kind === 'created' || UNDO_COLS[e.kind]));
   const who = e.via === 'migration' ? 'Portal update' : personName(ctx, e.by) || 'The system';
   const when = fmtDayTime(e.at);
-  const via = e.via === 'migration' ? '' : e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
+  const via = e.via === 'migration' || e.kind === 'brainstormed' ? '' : e.via === 'coach' ? ' with Miles' : e.via === 'email' ? ' by email (Miles)' : e.via === 'slack' ? ' in Slack' : e.via === 'mcp' ? ' through MCP' : ' on the web';
   // Two rocks became one: the line leads to the other, which keeps its comments.
   if (e.kind === 'combined') {
     const other = (ctx.items ?? []).find((i) => i.id === e.to_val);
@@ -731,6 +731,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     parent: e.to_val ? `tied it to ${(ctx.items ?? []).find((i) => i.id === e.to_val)?.title ?? 'another record'}` : 'untied it from what it sat under',
     behaviors: 'changed the behaviors practiced',
     proposal: `proposed "${e.to_val ?? ''}"`,
+    brainstormed: `marked “${e.to_val ?? ''}”: Chosen in a brainstorm${e.from_val ? `, ${e.from_val}` : ''}`,
     proposal_chosen: `chose "${e.to_val ?? ''}"${e.note ? `: ${e.note}` : ''}`,
     decision_right: `changed who decides: ${rightName(e.from_val)} → ${rightName(e.to_val)}`,
     checked: `checked if it worked: ${{ keep: 'kept it', adjust: 'adjusted it', undo: 'undid it' }[e.to_val] ?? e.to_val}`,

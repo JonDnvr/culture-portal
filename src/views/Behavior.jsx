@@ -21,7 +21,8 @@ import { makeFinal } from '../lib/api.js';
 import { PracticeList } from '../components/Ideas.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { RecordIteration, PlacementForm, RitualForm } from '../components/lazy.jsx';
-import { systemsHolding } from '../lib/agenda.js';
+import { systemsHolding, canStart } from '../lib/agenda.js';
+import { byCulture, CULTURE } from '../lib/filters.js';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -163,7 +164,7 @@ export default function Behavior({ ctx, id }) {
             </p>
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => ctx.openRecord('system', s.id)}>Open</button>
-              {ctx.canLead && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
+              {canStart(ctx, { system: s }) && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Playbook, open a system and choose Edit to add one.</div>}
@@ -231,7 +232,7 @@ export default function Behavior({ ctx, id }) {
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
-                {ctx.canLead && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null }).catch((e) => toast(e.message))} here={() => goLive(ctx, { ritual: r, here: true, behaviorIds: r.applies_to_all ? [b.id] : null })} async={() => setModal({ kind: 'async', ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null })} />}
+                {canStart(ctx, { ritual: r }) && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null }).catch((e) => toast(e.message))} here={() => goLive(ctx, { ritual: r, here: true, behaviorIds: r.applies_to_all ? [b.id] : null })} async={() => setModal({ kind: 'async', ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null })} />}
                 {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
@@ -283,7 +284,7 @@ export default function Behavior({ ctx, id }) {
           onDone={() => { setModal(null); reload(); }} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'applyRitual' && (
-        <ApplyRitualForm behavior={b} rituals={rituals} toast={toast} term={term}
+        <ApplyRitualForm ctx={ctx} behavior={b} rituals={rituals} toast={toast} term={term}
           onDone={() => { setModal(null); reload(); }} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'newRitual' && (
@@ -530,7 +531,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
   );
 }
 
-function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEFAULT_TERM }) {
+function ApplyRitualForm({ ctx, behavior, rituals, onDone, onClose, toast, term = DEFAULT_TERM }) {
   const used = new Set(behavior.rituals.map((r) => r.id));
   const available = rituals.filter((r) => !used.has(r.id));
   const [id, setId] = useState(available[0]?.id);
@@ -551,7 +552,10 @@ function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEF
         <>
           <label className="fl">Ritual</label>
           <select className="field" value={id} onChange={(e) => setId(e.target.value)}>
-            {available.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>)}
+            {byCulture(ctx, available).map((list, i) => {
+              const options = list.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>);
+              return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
+            })}
           </select>
         </>
       ) : <div className="empty">Every ritual is already applied here. Use + Ritual to write another.</div>}

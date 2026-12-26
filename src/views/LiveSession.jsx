@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal, Emailed } from '../components/ui.jsx';
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf, SaveLine } from '../components/FilterView.jsx';
+import { byCulture, CULTURE } from '../lib/filters.js';
 import { inSystem, isOneToOne, isOwnTime } from '../lib/agenda.js';
 import { ROOM_WORDS, leadsSession } from '../components/Attendance.jsx';
 import { IN_ROOM } from '../lib/rhythm.js';
@@ -496,8 +497,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           {isLead && !ended && !isAsync && (adding ? (
             <select className="field inline" value="" aria-label="Add a ritual for this run" onChange={(e) => addBlock(e.target.value)}>
               <option value="">Add a ritual…</option>
-              {[...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))
-                .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => {
+                const options = list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>);
+                return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
+              })}
             </select>
           ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
@@ -564,12 +567,12 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (t) => typed(block.ritual_id, t) : undefined}
                 initial={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (running ? draft[block.ritual_id] : null) ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
-                live={{ saving: running ? saving(block.ritual_id) : null, it, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
+                live={{ saving: running ? saving(block.ritual_id) : null, it, systemId: block.system_id ?? it.system_category_id ?? null, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
-              {(isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
+              {filterOf(ctx, block.ritual).key !== 'workshop_board' && (isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;

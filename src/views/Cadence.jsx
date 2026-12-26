@@ -10,11 +10,12 @@ import {
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { agendaOf, inSystem, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, inSystem, systemsHolding, canStart, PART_ORDER, PART_NAME } from '../lib/agenda.js';
+import BoardSettings, { cleanBoard } from '../components/BoardSettings.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
-import { addToTeam, leaveTeam } from '../lib/api.js';
+import { addToTeam, leaveTeam, getRollout } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { labelsFor, personName } from '../components/items.jsx';
 import { PracticeFrame, SideBox, TiedBox, KIND } from '../components/RecordShell.jsx';
@@ -31,7 +32,7 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
@@ -293,7 +294,8 @@ function StartNow({ ctx, teamId = null, onClose }) {
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
         <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
-        <optgroup label="Rituals">{[...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>
+        {byCulture(ctx, [...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => list.length > 0 && (
+          <optgroup key={i} label={i ? CULTURE : 'Rituals'}>{list.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>))}
       </select>
       <label className="fl">How to run it</label>
       {Object.entries(RUN_WAYS).map(([k, [name, what]]) => (
@@ -721,12 +723,15 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
         </span>
       </div>
 
-      {(embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).map((r) => {
+      {byCulture(ctx, embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).flat().map((r, i, all) => {
         const bs = carriers(r);
+        const heads = isCulture(ctx, r) && !(i > 0 && isCulture(ctx, all[i - 1]));
         const mine = runsFor(r);
         const last = mine[0];
         return (
-          <div key={r.id} className="placement rit" {...clickOpen(() => openIt(r.id))}>
+          <React.Fragment key={r.id}>
+          {heads && <h3 className="culturehead">{CULTURE}</h3>}
+          <div className="placement rit" {...clickOpen(() => openIt(r.id))}>
             <div className="ph">
               <button type="button" className="psys linkbtn" onClick={() => openIt(r.id)}>{r.name}</button>
               <span>{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
@@ -757,11 +762,12 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
             {/* As on a system's card: Open and Run. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
-              {!r.archived && <RunMenu live={ctx.canLead && (() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message)))}
+              {!r.archived && <RunMenu live={canStart(ctx, { ritual: r }) && (() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message)))}
                 here={() => setModal({ kind: 'run', ritual: r, readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id) })}
-                async={ctx.canLead && (() => setModal({ kind: 'async', ritual: r }))} />}
+                async={canStart(ctx, { ritual: r }) && (() => setModal({ kind: 'async', ritual: r }))} />}
             </div>
           </div>
+          </React.Fragment>
         );
       })}
       {!list.length && (rituals.length
@@ -836,9 +842,9 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 
   const canMake = ctx.canEdit || ctx.canLead;
   const runSystem = (s) => (
-    <RunMenu live={ctx.canLead && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
+    <RunMenu live={canStart(ctx, { system: s }) && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
       here={() => setModal({ kind: 'runSystem', s, p: null, b: null })}
-      async={ctx.canLead && (() => setModal({ kind: 'async', system: s }))} />
+      async={canStart(ctx, { system: s }) && (() => setModal({ kind: 'async', system: s }))} />
   );
   // A system's own sessions, newest first; not ritual runs inside them, nor archived ones.
   const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
@@ -973,7 +979,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && (
                             <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min, fromSystem: s.id })}
-                              async={ctx.canLead && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
+                              async={canStart(ctx, { ritual: x.ritual }) && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
                           )}
                         </li>
                       ))}
@@ -1079,7 +1085,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 function ownWords({ prompts, practice, talk, ...rest } = {}) {
   const ask = (prompts ?? []).map((x) => x.trim()).filter(Boolean);
   const text = String(practice ?? '').trim();
-  return { ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) };
+  return cleanBoard({ ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) });
 }
 
 /** One agenda row's "For this system only": questions and text used instead of the ritual's. */
@@ -1091,8 +1097,11 @@ function SlotWords({ row, ritual, filter, onChange }) {
   return (
     <details className="slotwords">
       <summary>For this system only{changed ? <span className="meta"> · changed</span> : ''}<span className="srword"> ({ritual.name})</span></summary>
-      <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
-      <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
+      {filter.key === 'workshop_board' && <BoardSettings id={id} own={st} base={filter.settings} set={set} />}
+      {(filter.key !== 'workshop_board' || filter.settings.step === 'talk') && <>
+        <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
+        <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
+      </>}
       <label className="fl" htmlFor={`${id}-text`}>Text, in place of the ritual's own</label>
       <textarea id={`${id}-text`} rows={4} value={st.practice ?? ''} placeholder={ritual.practice ?? ''} onChange={(e) => set('practice', e.target.value)} />
       {(filter.key === 'check_in' || st.talk) && <CheckOption on={!!st.talk} set={(v) => set('talk', v)}>Talk these through, with no boxes to fill</CheckOption>}
@@ -1113,13 +1122,26 @@ export const SYSTEM_LIBRARY = [
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
-  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
+  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },
+  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote and choose.' }
 ];
+
+/** Whether Brainstorm is off here: the Idea board isn't offered then. */
+function useBoardOff(ctx) {   // ctx may be null (a form outside an organization)
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (ctx) getRollout(ctx.org.id).then((s) => { if (live) setOff(s?.packages?.some((p) => p.key === 'brainstorm' && !p.on) ?? false); }).catch(() => {});
+    return () => { live = false; };
+  }, [ctx?.org.id]);
+  return off;
+}
 
 /** Add a seeded system back, or restore an archived one. */
 function SystemLibrary({ ctx, toast, onClose, onDone }) {
   const [busy, setBusy] = useState(null);
   const have = (k) => (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === k);
+  const boardOff = useBoardOff(ctx);
   async function add(item) {
     setBusy(item.key);
     try {
@@ -1132,7 +1154,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
     <Modal title="System library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
       <div className="rowlist flat">
-        {SYSTEM_LIBRARY.map((item) => {
+        {SYSTEM_LIBRARY.filter((item) => !(boardOff && item.key === 'brainstorm')).map((item) => {
           const s = have(item.key);
           return (
             <div key={item.key} className="row">
@@ -1177,7 +1199,8 @@ function RitualPicker({ ctx, value, onPick }) {
   const [open, setOpen] = useState(false);
   const all = [...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const chosen = all.find((r) => r.id === value);
-  const list = all.filter((r) => matches(q, [r.name, filterOf(ctx, r).name, r.practice].join(' '))).slice(0, 40);
+  const list = byCulture(ctx, all.filter((r) => matches(q, [r.name, filterOf(ctx, r).name, r.practice].join(' ')))).flat().slice(0, 40);
+  const firstCulture = list.find((r) => isCulture(ctx, r))?.id;
   return (
     <div className="picker" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <input type="search" className="field inline" aria-label="Find a ritual to add" placeholder="Find a ritual to add…"
@@ -1186,12 +1209,13 @@ function RitualPicker({ ctx, value, onPick }) {
         onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); onPick(list[0].id); setOpen(false); } if (e.key === 'Escape') setOpen(false); }} />
       {open && (
         <div className="pickerlist" role="listbox">
-          {list.length ? list.map((r) => (
-            <button key={r.id} type="button" role="option" aria-selected={r.id === value} className="pickeropt"
+          {list.length ? list.map((r) => (<React.Fragment key={r.id}>
+            {r.id === firstCulture && <p className="partlabel" role="presentation">{CULTURE}</p>}
+            <button type="button" role="option" aria-selected={r.id === value} className="pickeropt"
               onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(r.id); setOpen(false); }}>
               <span>{r.name}</span><span className="meta">{filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</span>
             </button>
-          )) : <p className="meta" style={{ margin: 6 }}>No ritual matches.</p>}
+          </React.Fragment>)) : <p className="meta" style={{ margin: 6 }}>No ritual matches.</p>}
         </div>
       )}
     </div>
@@ -1358,6 +1382,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
   });
   const [filterEdit, setFilterEdit] = useState(null);   // a custom filter being made or edited
   const custom = (ctx?.ritualFilters ?? []).filter((x) => !x.archived || x.id === f.custom_filter_id);
+  const boardOff = useBoardOff(ctx);
   const pickBuiltIn = (key) => setF((x) => ({ ...x, filter: key, custom_filter_id: null }));
   const pickCustom = (cf) => setF((x) => ({ ...x, filter: cf.base, custom_filter_id: cf.id }));
   const chosenCustom = custom.find((x) => x.id === f.custom_filter_id) ?? null;
@@ -1375,7 +1400,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       await onSave({
         name: f.name.trim(), practice: f.practice.trim() || null, filter: f.filter,
         minutes: f.minutes === '' || f.minutes == null ? null : Math.max(0, Number(f.minutes) || 0),
-        practice_shows: f.practice_shows, settings: f.settings, custom_filter_id: f.custom_filter_id ?? null,
+        practice_shows: f.practice_shows, settings: f.filter === 'workshop_board' ? cleanBoard(f.settings ?? {}) : f.settings, custom_filter_id: f.custom_filter_id ?? null,
         ...(ctx ? { owner_id: f.owner_id || null, owner: f.owner.trim() || null } : {})
       }, behaviors ? ids : null, null);
     }
@@ -1423,18 +1448,21 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       <div className="filterzone">
         <label className="fl">Filter: what it shows when it runs</label>
         <div className="filtertiles">
-          {FILTER_GROUPS.map((g) => (
-            <React.Fragment key={g}>
-              <span className="tg">{g}</span>
-              {FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter)).map((x) => (
-                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
-              ))}
-            </React.Fragment>
-          ))}
+          {FILTER_GROUPS.map((g) => {
+            const tiles = FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && x.key === 'workshop_board' && f.filter !== x.key));
+            return !!tiles.length && (
+              <React.Fragment key={g}>
+                <span className="tg">{g}</span>
+                {tiles.map((x) => (
+                  <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
+                ))}
+              </React.Fragment>
+            );
+          })}
           {ctx && (
             <>
               <span className="tg">Your filters</span>
-              {custom.map((x) => (
+              {custom.filter((x) => !(boardOff && x.base === 'workshop_board' && f.custom_filter_id !== x.id)).map((x) => (
                 <button key={x.id} type="button" className="ftile" aria-pressed={f.custom_filter_id === x.id} title={x.purpose ?? ''} onClick={() => pickCustom(x)}>{x.name}{x.archived ? ' (archived)' : ''}</button>
               ))}
               {(ctx.canEdit || ctx.canLead) && <button type="button" className="ftile newtile" onClick={() => setFilterEdit({})}>+ Filter</button>}
@@ -1553,6 +1581,20 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       <textarea id="rit-ask" rows={3} value={(st.prompts ?? []).join('\n')} onChange={(e) => setting('prompts', linesOf(e.target.value))} />
     </>
   );
+  if (filter === 'workshop_board') {
+    const steps = [['collect', 'Collect ideas'], ['prework', 'Write ideas first'], ['cover', 'Check for gaps'], ['group', 'Group ideas'], ['vote', 'Vote on ideas'], ['choose', 'Choose together']];
+    const step = st.step ?? 'collect';
+    return (
+      <>
+        <label className="fl" htmlFor="rit-step">What people do</label>
+        <select id="rit-step" className="field" value={step} onChange={(e) => setting('step', e.target.value)}>
+          {steps.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          {!steps.some(([v]) => v === step) && <option value={step}>A Build your culture step</option>}
+        </select>
+        {step === 'talk' ? prompts : <BoardSettings id="rit-board" own={st} set={setting} />}
+      </>
+    );
+  }
   if (filter === 'discussion') {
     return (
       <>

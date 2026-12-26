@@ -8,6 +8,7 @@ export const FILTERS = [
   { key: 'highlights', name: 'Highlights', group: 'Talk and culture', about: 'One highlight each, good news or bad. Most just get noted; one can become a recognition, a story, an issue or an idea.' },
   { key: 'awards', name: 'Awards', group: 'Talk and culture', about: 'Recognize people for behaviors; each award posts as soon as it is added.' },
   { key: 'check_in', name: 'Written check-in', group: 'Talk and culture', about: 'Each person answers the prompts; a Blocked answer can become an issue.' },
+  { key: 'workshop_board', name: 'Idea board', group: 'Brainstorm', about: 'Collect ideas, group them, vote and choose, together on one board.' },
   { key: 'measures', name: 'Measures', group: 'Execute', about: "This week's numbers and zones, as on the Measures tab." },
   { key: 'rocks', name: 'Rocks', group: 'Execute', about: "This week's codes, as on the Rocks tab." },
   { key: 'goal_review', name: 'Goal review', group: 'Execute', about: 'The goals for the period, each one to close or set.' },
@@ -27,6 +28,13 @@ export const FILTERS = [
   { key: 'decide_async', name: 'Decide Async', group: 'Execute', about: "One item, its write-up and everyone's comments. For an issue, its owner decides." },
   { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.', retired: true }
 ];
+export const CULTURE = 'Build your culture';
+/** Rituals that rest on the Idea board, the organization's own filters included. */
+export const isBoard = (ctx, r) => ((ctx?.ritualFilters ?? []).find((f) => f.id === r.custom_filter_id)?.base ?? r.filter) === 'workshop_board';
+/** Those that only Build your culture uses; the general board rituals are not among them. */
+export const isCulture = (ctx, r) => !!r.seeded_from?.startsWith('culture_');
+/** [everything else, Build your culture], each in the order given. */
+export const byCulture = (ctx, list) => [list.filter((r) => !isCulture(ctx, r)), list.filter((r) => isCulture(ctx, r))];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
 export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'theme_review', 'decide_async']);

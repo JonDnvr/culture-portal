@@ -20,7 +20,7 @@ import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
-import { agendaOf, isOneToOne, isOwnTime, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, isOneToOne, isOwnTime, canStart, PART_NAME } from '../lib/agenda.js';
 import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
@@ -245,7 +245,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {r.archived && <Tag type="warn">Archived</Tag>}
         </>}
         actions={<>
-          {ctx.canLead && sys && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
+          {sys && canStart(ctx, { system: sys }) && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
           <AskButton ctx={ctx} rec={rec} reload={rel} />
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
@@ -331,7 +331,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
                       <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                       {l?.lead_user_id && <span className="meta">led by {personName(ctx, l.lead_user_id)}</span>}
                       <span className="meta agendawhen">{part === 'meeting' ? (x.min ? `${x.min} min` : '') : `${whenWords((l ? l.delay_minutes : x.delay_minutes), part)}${next && dayOffset((l ? l.delay_minutes : x.delay_minutes), part) ? ` · ${fmtDate(addDays(next, dayOffset((l ? l.delay_minutes : x.delay_minutes), part)))}` : ''}`}</span>
-                      {part !== 'meeting' && ctx.canLead && <RunMenu ghost here={() => setRun({ ritual: x.ritual, min: x.min })} />}
+                      {part !== 'meeting' && canStart(ctx, { ritual: x.ritual }) && <RunMenu ghost here={() => setRun({ ritual: x.ritual, min: x.min })} />}
                       {part !== 'meeting' && canRun && (() => {
                         const s = sends.find((y) => y.ritual_id === x.ritual.id && y.part === part && y.on_date === dateFor(part));
                         return (

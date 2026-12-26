@@ -346,3 +346,9 @@ export {
   getFollowThrough, updateBehaviorField, savePractice, undoPractice, updateRitualField, setMilesActions, coachUpdateItem,
   listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived, combineRocks
 } from './execute.js';
+
+// The Workshop board (R11.13).
+export const boardCall = (...a) => impl.boardCall(...a);
+export const subscribeBoard = (...a) => impl.subscribeBoard(...a);
+export const boardHelp = (...a) => impl.boardHelp(...a);
+export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);

@@ -547,7 +547,7 @@ export async function listSessionPeople(iterationId) {
 /* ------------------------------------------------------------------ live mode */
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
-export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null }) {
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null, about = null }) {
   const user = await localUser();
   const now = new Date().toISOString();
   const began = startedAt ?? now;
@@ -557,7 +557,9 @@ export async function startLive(orgId, { systemId = null, ritualId = null, rhyth
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds,
     // Run It Here: the same screen, seen only by whoever runs it and whoever they invite.
-    ...(here ? { live_here: true } : {}), ...(parentId ? { parent_id: parentId } : {})
+    ...(here ? { live_here: true } : {}), ...(parentId ? { parent_id: parentId } : {}),
+    // "Brainstorm this": the record the board starts from and can send back to.
+    ...(about ? { brainstorm_kind: about.kind, brainstorm_id: about.id } : {})
   }).select().single();
   if (error) throw new Error(error.message);
   await joinLive(data.id, false);
@@ -609,7 +611,8 @@ export async function saveAnswer(iterationId, ritualId, answer) {
  * its owner, who leads it and, for an issue, decides. Anyone can start one.
  */
 const ABOUT_COLUMN = { measure: 'about_measure_id', theme: 'about_theme_id', behavior: 'about_behavior_id', ritual: 'about_ritual_id', system: 'about_system_id', rhythm: 'about_rhythm_id', value: 'about_value_id' };
-export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
+// quiet: no reminder email, for all but the first of several asked at once.
+export async function startDecideAsync(orgId, { item, invited, until, note = null, quiet = false }) {
   const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
   if (e1) throw new Error(e1.message);
   const user = await localUser();
@@ -620,7 +623,8 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
     org_id: orgId, ritual_id: rid, [ABOUT_COLUMN[item.kind] ?? 'about_item_id']: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
     async_until: until, async_note: note || null, async_invited: asked.length, live_invites: asked,
     recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
-    live_blocks: [{ ritual_id: rid, min: null, ...(ABOUT_COLUMN[item.kind] ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: []
+    live_blocks: [{ ritual_id: rid, min: null, ...(ABOUT_COLUMN[item.kind] ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: [],
+    ...(quiet ? { async_reminded_at: now } : {})
   }).select().single();
   if (error?.code === '23505') throw new Error('One is already open on this. Only one runs at a time: open it from the notice at the top.');
   if (error) throw new Error(error.message);
@@ -2665,3 +2669,17 @@ export async function getAiUsage(orgId) {
   return data;
 }
 
+
+/* ----------------------------------------------- the Workshop board (R11.13) */
+
+/** One of the board's functions; every write goes through them. */
+export const boardCall = (fn, args) => call(fn, args);
+/** Every change bumps the board's row, so one listener keeps the screen current. */
+export function subscribeBoard(orgId, onChange) {
+  const ch = supabase.channel(`board:${orgId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'boards', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new))
+    .subscribe();
+  return () => { supabase.removeChannel(ch); };
+}
+export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
+export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });

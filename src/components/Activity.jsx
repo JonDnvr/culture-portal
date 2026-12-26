@@ -3,6 +3,7 @@ import { addComment, editComment, deleteComment, react, setFollow, promoteCommen
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast, RunMenu, useOnScreen } from './ui.jsx';
+import { BrainstormThis } from './Brainstorm.jsx';
 import { HistoryLine, labelsFor, personName } from './items.jsx';
 import { filterName } from '../lib/filters.js';
 import { PART_NAME } from '../lib/agenda.js';
@@ -32,7 +33,7 @@ export function AnsweredConcerns({ id }) {
  */
 
 const KIND_WORD = { item: 'item', iteration: 'session', story: 'story', recognition: 'recognition', award: 'award', behavior: 'behavior', ritual: 'ritual', theme: 'theme', measure: 'measure', value: 'value' };
-const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', miles: '', migration: '' };
+const VIA = { portal: 'on the web', email: 'by email', coach: 'with Miles', slack: 'in Slack', mcp: 'through MCP', brainstorm: 'from a brainstorm', miles: '', migration: '' };
 export const viaWord = (v) => VIA[v] ?? (v ? `via ${v}` : '');
 export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: 'Dropped', cancelled: 'Cancelled', closed: 'Closed', live: 'Live', missed: 'Missed', decided: 'Decided' };
 
@@ -95,7 +96,7 @@ export function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
-export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead = false, run = null }) {
+export function SocialBar({ ctx = null, rec, reload, canPropose = false, sub = null, canLead = false, run = null }) {
   const cfg = socialFor(rec.kind, sub);
   const on = (a) => cfg.actions.includes(a);
   const toast = useToast();
@@ -146,6 +147,7 @@ export function SocialBar({ rec, reload, canPropose = false, sub = null, canLead
         {on('react') && <ReactButton rec={rec} sum={sum} reload={reload} bar />}
         <button type="button" className="threadact" onClick={() => tell('compose')}><Icon name="comment" />Comment</button>
         {canPropose && on('propose') && <button type="button" className="threadact" onClick={() => tell('propose')}><Icon name="bulb" />{rec.kind === 'value' ? 'Propose a change' : 'Propose'}</button>}
+        {ctx && canPropose && on('propose') && <BrainstormThis ctx={ctx} rec={rec} />}
         {on('practice') && <RunMenu look="act" label="Practice It" icon={<Icon name="play" />} {...practiceWays(rec.id, canLead)} />}
         {on('run') && run && <RunMenu look="act" label="Run" icon={<Icon name="play" />} {...run} />}
         {on('story') && <button type="button" className="threadact" onClick={() => tellStory(rec.id)}><Icon name="book" />Tell a story</button>}
@@ -200,7 +202,8 @@ const FIELD = {
   agenda_order: () => 'reordered the agenda',
   declined: (e) => `turned down "${e.to_val ?? 'a proposal'}"`,
   agenda_minutes: (e) => `changed the minutes for ${e.to_val}${e.from_val ? ` from ${e.from_val}` : ''}`,
-  agenda_wording: (e) => `changed the wording of ${e.to_val} for this system`
+  agenda_wording: (e) => `changed the wording of ${e.to_val} for this system`,
+  brainstormed: (e) => `marked “${e.to_val}”: Chosen in a brainstorm${e.from_val ? `, ${e.from_val}` : ''}`
 };
 const partWord = (p) => (PART_NAME[p] ?? p ?? '').toLowerCase();
 /** The icon on the timeline rail for one history event. */
@@ -222,7 +225,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   }
   return (
     <div className="meta histline">
-      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {viaWord(e.via)}
+      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {e.field === 'brainstormed' ? '' : viaWord(e.via)}
       {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
       {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
     </div>
