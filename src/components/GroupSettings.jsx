@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { suggestSituations } from '../lib/api.js';
 import './boardsettings.css';
 
@@ -15,6 +15,16 @@ export function SituationRows({ ctx, ritualId, id, list, list_ = null, onChange 
   const [found, setFound] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // A pressed button can leave with its row; focus goes to what took its place.
+  const root = useRef(null);
+  const next = useRef(null);
+  useEffect(() => { next.current?.()?.focus(); next.current = null; }, [list.length]);
+  const rows = () => [...root.current.querySelectorAll('.sitrow')];
+  const lastTitle = () => rows().at(-1)?.querySelector('input');
+  const remove = (i) => {
+    next.current = () => (rows()[i] ?? rows().at(-1))?.querySelector('.xlink') ?? root.current.querySelector('.capadd');
+    onChange(list.filter((_, j) => j !== i));
+  };
   const set = (i, k, v) => onChange(list.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const ask = async () => {
     setBusy(true); setErr('');
@@ -23,17 +33,17 @@ export function SituationRows({ ctx, ritualId, id, list, list_ = null, onChange 
     setBusy(false);
   };
   return (
-    <div className="sitrows">
+    <div className="sitrows" ref={root}>
       {list.map((x, i) => (
         <fieldset key={i} className="sitrow">
           <legend>Situation {i + 1}</legend>
           <input type="text" id={i ? undefined : id} className="field" aria-label={`Title of situation ${i + 1}`} placeholder="A short title" maxLength={120} value={x.title ?? ''} onChange={(e) => set(i, 'title', e.target.value)} />
           <textarea className="field" rows={3} aria-label={`What happens in situation ${i + 1}`} placeholder="What happens. Keep it typical, with no real person or event." maxLength={1000} value={x.text ?? ''} onChange={(e) => set(i, 'text', e.target.value)} />
-          <button type="button" className="xlink" onClick={() => onChange(list.filter((_, j) => j !== i))}>Remove situation {i + 1}</button>
+          <button type="button" className="xlink" onClick={() => remove(i)}>Remove situation {i + 1}</button>
         </fieldset>
       ))}
       <div className="btnrow">
-        {list.length < 5 && <button type="button" className="capadd" onClick={() => onChange([...list, {}])}>+ Situation</button>}
+        {list.length < 5 && <button type="button" className="capadd" onClick={() => { if (list.length === 4) next.current = lastTitle; onChange([...list, {}]); }}>+ Situation</button>}
         {ctx && ritualId && list.length < 5 && <button type="button" className="btn ghost small" disabled={busy} onClick={ask}>{busy ? 'Asking Miles…' : 'Ask Miles for more'}</button>}
       </div>
       {err && <p className="meta" role="alert">{err}</p>}
@@ -43,7 +53,7 @@ export function SituationRows({ ctx, ritualId, id, list, list_ = null, onChange 
           {found.map((s) => (
             <div key={s.title} className="sitsug">
               <p><b>{s.title}</b> {s.text}</p>
-              <button type="button" className="btn ghost small" disabled={list.length >= 5} aria-label={`Add ${s.title}`} onClick={() => { onChange([...list, s]); setFound(found.filter((y) => y !== s)); }}>Add</button>
+              <button type="button" className="btn ghost small" disabled={list.length >= 5} aria-label={`Add ${s.title}`} onClick={() => { next.current = () => root.current.querySelector('.sitsug button:not([disabled])') ?? lastTitle(); onChange([...list, s]); setFound(found.filter((y) => y !== s)); }}>Add</button>
             </div>
           ))}
         </div>

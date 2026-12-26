@@ -196,7 +196,7 @@ test('one box a group: the last save wins, others see it, and words show without
   await go(t, c, 'sg_write', r.id, 0, 'their words', null, null);
   await go(t, t.w.user, 'sg_show', r.id);
   assert.deepEqual([...(await view(t, c, r.id)).results[0].words].sort(), ['second words', 'their words']);
-  await assert.rejects(go(t, a, 'sg_write', r.id, 0, 'late', null, null), /room is shown/);
+  await assert.rejects(go(t, a, 'sg_write', r.id, 0, null, null, false), /room is shown/);
 });
 
 test('one person alone still works', { skip }, async () => {
@@ -252,14 +252,78 @@ test('a member leads one with only Brainstorm on, with their own list and no beh
   assert.equal((await view(t, t.m[0], r.id)).content.items.length, 3, 'still readable');
 });
 
-test('drafts are used only when nothing is final', { skip }, async () => {
+test('Draft-tagged behaviors are used when nothing is final, unpublished drafts never', { skip }, async () => {
   const t = await world({ behaviors: 0 });
-  await t.db.query(`insert into behaviors (org_id, number, title, description, is_draft) values ($1, 1, 'Draft one', '', true)`, [t.w.org]);
-  const titles = async () => (await t.val(`select sg_items($1, '{}')`, [t.w.org])).map((x) => x.title);
-  assert.deepEqual(await titles(), ['Draft one']);
-  await t.db.query(`insert into behaviors (org_id, number, title, description) values ($1, 2, 'Final one', ''), ($1, 3, 'Gone', '')`, [t.w.org]);
-  await t.db.query('update behaviors set archived = true where org_id = $1 and number = 3', [t.w.org]);
-  assert.deepEqual(await titles(), ['Final one']);
+  await t.db.query(`insert into behaviors (org_id, number, title, description, is_draft, is_example) values
+    ($1, 1, 'Tagged one', '', false, true), ($1, 2, 'Tagged two', '', false, true), ($1, 3, 'Secret', 'Not yet', true, false)`, [t.w.org]);
+  const secret = await t.val('select id from behaviors where org_id = $1 and number = 3', [t.w.org]);
+  for (const [name, key] of [['Favorite and hardest', 'culture_launch'], ['Try it on real situations', 'culture_launch'], ['Still true?', 'culture_refresh']]) {
+    const r = await run(t, [t.w.user, ...t.m], name, { key });
+    for (const made of [false, true]) {
+      if (made) await go(t, t.w.user, 'sg_make', r.id);
+      for (const u of [t.m[0], t.w.user]) {
+        const v = await view(t, u, r.id);
+        assert.deepEqual(v.content.items.map((x) => x.title), ['Tagged one', 'Tagged two'], name);
+        assert.ok(!JSON.stringify(v).includes('Secret'));
+      }
+    }
+    if (name !== 'Still true?') continue;
+    await go(t, t.w.user, 'sg_show', r.id);
+    const [a, b] = (await view(t, t.w.user, r.id)).content.items.map((x) => x.key);
+    await go(t, t.w.user, 'sg_settle', r.id, a, 'keep');
+    await go(t, t.w.user, 'sg_settle', r.id, b, 'reword');
+    // Unpublished since the run was made: it doesn't go to the board either.
+    await t.db.query('update behaviors set is_draft = true where id = $1', [b]);
+    assert.equal(await go(t, t.w.user, 'sg_to_board', r.id), 1);
+    assert.equal(await t.val('select count(*)::int from board_cards where behavior_id in ($1, $2)', [b, secret]), 0);
+  }
+  await t.db.query(`insert into behaviors (org_id, number, title, description) values ($1, 4, 'Final one', ''), ($1, 5, 'Gone', '')`, [t.w.org]);
+  await t.db.query('update behaviors set archived = true where org_id = $1 and number = 5', [t.w.org]);
+  assert.deepEqual((await t.val(`select sg_items($1, '{}')`, [t.w.org])).map((x) => x.title), ['Final one']);
+});
+
+test('words still being typed when the room is shown are taken for ten seconds', { skip }, async () => {
+  const t = await world({ people: 7 });
+  const r = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
+  await go(t, t.w.user, 'sg_make', r.id);
+  const inGroup = (g) => t.val('select user_id from sg_people where run_id = $1 and grp = $2 limit 1', [r.id, g]);
+  const [a, c] = [await inGroup(1), await inGroup(2)];
+  const key = (await view(t, a, r.id)).content.items[0].key;
+  await go(t, a, 'sg_write', r.id, 0, 'half a', null, null);
+  await go(t, t.w.user, 'sg_show', r.id);
+  const seq = (await view(t, a, r.id)).seq;
+  await go(t, a, 'sg_write', r.id, 0, 'half a sentence, finished', null, null);
+  await go(t, c, 'sg_write', r.id, 0, 'first words of another group', null, null);
+  const v = await view(t, t.m[0], r.id);
+  assert.deepEqual(v.results[0].groups.map((g) => g.body), ['half a sentence, finished', 'first words of another group']);
+  assert.ok(v.seq > seq, 'screens read the results again');
+  await assert.rejects(go(t, a, 'sg_write', r.id, 0, null, [key], null), /room is shown/);
+  await assert.rejects(go(t, a, 'sg_write', r.id, 0, null, null, true), /room is shown/);
+  await assert.rejects(go(t, a, 'sg_write', r.id, 0, 'x', [key], null), /room is shown/);
+  const late = await member(t.db, t.w.org, 'member');
+  await assert.rejects(go(t, late, 'sg_write', r.id, 0, 'not mine', null, null), /can.t open/);
+  // Moving on does not close that screen early.
+  await go(t, t.w.user, 'sg_step', r.id, 1);
+  await go(t, a, 'sg_write', r.id, 0, 'still in time', null, null);
+  await t.db.query(`update sg_runs set shown_at = jsonb_build_object('0', clock_timestamp() - interval '11 seconds') where id = $1`, [r.id]);
+  await assert.rejects(go(t, a, 'sg_write', r.id, 0, 'too late', null, null), /room is shown/);
+});
+
+test('someone who cannot open Survey gets no scores on Still true?', { skip }, async () => {
+  const { surveyScores, surveyWord } = await import('../src/lib/surveyScores.js');
+  const scores = [{ behavior_id: 'b', avg_score: '4.25', responses: 5 }];
+  let asked = 0;
+  const get = async () => { asked += 1; return scores; };
+  const plain = { canLead: false, org: { id: 'o' } };
+  assert.deepEqual(await surveyScores(plain, get), []);
+  assert.equal(asked, 0, 'not even asked for');
+  assert.equal(surveyWord(plain, scores, 'b'), '');
+  assert.equal(surveyWord({ canLead: true }, await surveyScores({ ...plain, canLead: true }, get), 'b'), 'survey 4.3');
+  const t = await world();
+  await assert.rejects(go(t, t.m[0], 'pulse_results', t.w.org, null), /Only leaders/);
+  const r = await run(t, [t.w.user, ...t.m], 'Still true?', { key: 'culture_refresh' });
+  await go(t, t.w.user, 'sg_make', r.id);
+  assert.ok(!/score/i.test(JSON.stringify(await view(t, t.m[0], r.id))), 'the run carries none');
 });
 
 test('real situations: edited for the run, answers as Group 1 and 2, only after showing', { skip }, async () => {
@@ -317,6 +381,8 @@ test('the package lists four systems, off hides them and runs stay readable', { 
     where s.org_id = $1 and s.seeded_from = 'culture_launch' and r.name = 'Meeting invite' limit 1`, [t.w.org]) ?? 'behaviors', 'behaviors');
   assert.equal(await t.val(`select count(*)::int from ritual_systems x join system_categories s on s.id = x.system_category_id
     where s.org_id = $1 and s.seeded_from = 'culture_launch' and x.settings ->> 'link' = 'behaviors'`, [t.w.org]), 1);
+  assert.equal(await t.val(`select sum(coalesce(x.minutes, r.minutes))::int from ritual_systems x join rituals r on r.id = x.ritual_id join system_categories s on s.id = x.system_category_id
+    where s.org_id = $1 and s.seeded_from = 'culture_launch' and x.part = 'meeting'`, [t.w.org]), 135);
   const r = await run(t, [t.w.user, ...t.m]);
   await go(t, t.w.user, 'sg_make', r.id);
   await on(t.db, t.w, ['brainstorm']);
@@ -329,7 +395,7 @@ test('the package lists four systems, off hides them and runs stay readable', { 
   const fresh = await makeOrg(t.db, 'Fresh');
   await offer(t.db, fresh);
   const p = await call(t.db, fresh.user, 'rollout_preview', fresh.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.key).filter((k) => k.startsWith('culture')).sort(), four);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
   assert.ok(['Still true?', 'Favorite and hardest', 'Keep it going'].every((n) => p.new.includes(n)));
   assert.equal(await t.val(`select count(*)::int from system_categories where org_id = $1 and seeded_from like 'culture%'`, [fresh.org]), 0);
 });
@@ -360,7 +426,7 @@ test('Miles gets the behaviors\u2019 wording only, and his answer is checked', {
       b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class AiError extends Error {}; export const chat = async (p, m, convo) => { globalThis.__sent = convo; return { text: JSON.stringify({ situations: [{ title: " A ", text: "You wait.", extra: 1 }, { title: "a", text: "again" }, { title: "B" }] }) }; }; export const modelFor = async () => ({}); export const recordRun = async () => {};' }));
     } }] });
   const { situationHelp } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-  const rows = [{ title: 'Say it early', description: 'Tell them.', is_draft: false, created_by: 'SECRET-NAME', notes: 'SECRET-NOTE' }];
+  const rows = [{ title: 'Unpublished one', description: 'SECRET-DRAFT', is_draft: true }, { title: 'Say it early', description: 'Tell them.', is_draft: false, created_by: 'SECRET-NAME', notes: 'SECRET-NOTE' }];
   const asUser = { from: (table) => ({ select: () => ({ eq: () => ({ order: async () => { assert.equal(table, 'behaviors'); return { data: rows, error: null }; } }) }) }) };
   const got = await situationHelp(asUser, {}, 'org', 'user', { list: null });
   assert.deepEqual(got, { situations: [{ title: 'A', text: 'You wait.' }] });

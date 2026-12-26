@@ -37,8 +37,9 @@ export async function situationHelp(asUser: any, svc: any, orgId: string, userId
   // Read as the person asking, so only their own organization's come back.
   const { data, error } = await asUser.from('behaviors').select('title, description, archived, is_draft, is_example').eq('org_id', orgId).order('number');
   if (error) throw new AiError("You can't read those.", 403);
-  const live = (data ?? []).filter((b: any) => !b.archived);
-  const final = live.filter((b: any) => !b.is_draft && !b.is_example);
+  // An unpublished draft is never sent: what comes back is read by members too.
+  const live = (data ?? []).filter((b: any) => !b.archived && !b.is_draft);
+  const final = live.filter((b: any) => !b.is_example);
   // A ritual with a list of its own sends that list, a line each.
   const own = typeof input.list === 'string' ? input.list.split('\n').map((title: string) => ({ title })).filter((x: any) => x.title.trim()) : [];
   const what = asked(own.length ? own : final.length ? final : live);

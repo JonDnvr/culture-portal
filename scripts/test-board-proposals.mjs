@@ -76,7 +76,7 @@ test('the first time an add-on is turned on, the confirm lists what it will make
     + 1000000 * (select count(*) from ritual_systems x join rituals r on r.id = x.ritual_id where r.org_id = $1) + 0`, [w.org]);
   const before = [await count(), await addons(db, w)];
   const p = await call(db, w.user, 'rollout_preview', w.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
   assert.ok(p.systems.every((s) => s.id === null && s.key));
   assert.ok(p.new.includes('Collect ideas') && p.new.includes('From values to behaviors'));
   assert.deepEqual([await count(), await addons(db, w)], before, 'nothing was made');

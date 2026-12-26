@@ -11,11 +11,11 @@ values
   ('dyc_how', 'How we got here', 'discussion', 10,
    $j${"prompts":["What did people say?","How did it become this list?","Where is it going from here?"]}$j$::jsonb,
    E'Tell the story: what people said, how it became this list and what happens next.', 'open'),
-  ('dyc_favorite', 'Favorite and hardest', 'small_groups', 10,
+  ('dyc_favorite', 'Favorite and hardest', 'small_groups', 30,
    $j${"step":"rounds","source":"behaviors","size":5,"per":4,"marks":["Favorite","Hardest"],"question":"Which is your favorite? Which is hardest to practice here? Tell your group why.","follow":"What makes the hardest one hard?"}$j$::jsonb,
    E'Five minutes in your group, then five with the whole room. Everyone gets a turn.', 'collapsed'),
   ('dyc_break', 'Break', 'discussion', 10, '{}'::jsonb, E'Take ten minutes.', 'collapsed'),
-  ('dyc_situations', 'Try it on real situations', 'small_groups', 40,
+  ('dyc_situations', 'Try it on real situations', 'small_groups', 60,
    $j${"step":"situations","source":"behaviors","per":4,"question":"Which behaviors help here?","follow":"What would we do, and say? Do any of these pull against each other?","situations":[
      {"title":"A date about to slip","text":"You promised something for Friday. It is Tuesday, and you can now see it will not be ready. Nobody else knows yet."},
      {"title":"The disagreement nobody said","text":"The meeting ended with everyone agreeing. In the hallway, two people tell you they think it is a mistake."},
@@ -120,7 +120,7 @@ begin
     ('brainstorm',         'Brainstorm',                 'About 1 hour: write ideas first, then collect, group, vote and choose.'),
     ('culture_gather',     'Gather',                    'About 1 hour 45 minutes: collect what people see and want.'),
     ('culture_refine',     'Refine',                    'About 1 hour 50 minutes: group, vote and write.'),
-    ('culture_launch',     'Launch your culture',       'About 1 hour 45 minutes: read them, talk them through and start one.'),
+    ('culture_launch',     'Launch your culture',       'About 2 hours 15 minutes: read them, talk them through and start one. Longer with more behaviors.'),
     ('culture_refresh',    'Culture refresh',           'Yearly, about 1 hour: keep, reword or retire each behavior.')
   ) as x(k, nm, d) where x.k = seed_system.k;
   if nm is null then raise exception 'No seeded system called %', k; end if;
@@ -299,6 +299,7 @@ create table if not exists sg_runs (
   own          jsonb,   -- situations as edited for this run
   at           int not null default 0,
   shown        int[] not null default '{}',
+  shown_at     jsonb not null default '{}'::jsonb,  -- when each was shown
   answered     boolean not null default false,
   settled      jsonb not null default '{}'::jsonb,
   seq          bigint not null default 0,
@@ -405,7 +406,8 @@ begin
 end $$;
 
 -- What a run discusses: its own list, one a line, or the organization's
--- behaviors (final ones; drafts only when none is final), by value.
+-- behaviors (final ones; those tagged Draft only when none is final), by value.
+-- An unpublished draft never, since only editors may read it.
 create or replace function sg_items(o uuid, st jsonb)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare out jsonb; final boolean;
@@ -416,13 +418,13 @@ begin
                       from unnest(string_to_array(replace(coalesce(st ->> 'list', ''), E'\r', ''), E'\n')) with ordinality t(line, ord)
                      where btrim(t.line) <> '') x where n <= 30);
   end if;
-  final := exists (select 1 from behaviors b where b.org_id = o and not coalesce(b.archived, false) and not b.is_draft and not coalesce(b.is_example, false));
+  final := exists (select 1 from behaviors b where b.org_id = o and not coalesce(b.archived, false) and not coalesce(b.is_draft, false) and not coalesce(b.is_example, false));
   select coalesce(jsonb_agg(jsonb_build_object('key', b.id, 'title', b.title, 'body', b.description, 'number', b.number, 'value', v.name, 'value_id', v.id)
            order by v.position nulls last, v.name, b.number), '[]') into out
     from behaviors b
     left join lateral (select y.id, y.name, y.position from behavior_values bv join values_ y on y.id = bv.value_id and y.org_id = o
                         where bv.behavior_id = b.id order by y.position, y.name limit 1) v on true
-   where b.org_id = o and not coalesce(b.archived, false) and (not final or (not b.is_draft and not coalesce(b.is_example, false)));
+   where b.org_id = o and not coalesce(b.archived, false) and not coalesce(b.is_draft, false) and (not final or not coalesce(b.is_example, false));
   return out;
 end $$;
 
@@ -588,7 +590,7 @@ begin
   x := sg_lock(p_run);
   if not sg_leads(p_run) then raise exception 'Only whoever leads shows the room.'; end if;
   if x.content is null or x.at = any (x.shown) then return; end if;
-  update sg_runs set shown = shown || at, seq = seq + 1 where id = p_run;
+  update sg_runs set shown = shown || at, shown_at = shown_at || jsonb_build_object(at, clock_timestamp()), seq = seq + 1 where id = p_run;
 end $$;
 
 -- Your own mark, until the room is shown. p_mark is 'first' or 'second' for a
@@ -617,7 +619,8 @@ begin
 end $$;
 
 -- Your group's box: the last save wins. p_at is the screen the words were typed
--- on, so a save that arrives late never lands on the next one.
+-- on, so a save that arrives late never lands on the next one. For ten seconds
+-- after that screen is shown, words still on their way are taken; nothing else.
 create or replace function sg_write(p_run uuid, p_at int, p_body text default null, p_picks text[] default null, p_ready boolean default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare x sg_runs; g int; keys text[];
@@ -625,7 +628,10 @@ begin
   x := sg_lock(p_run);
   select grp into g from sg_people where run_id = p_run and user_id = auth.uid();
   if g is null then raise exception 'You aren''t in a group yet.'; end if;
-  if p_at < 0 or p_at >= sg_length(x.step, x.content) or p_at = any (x.shown) then raise exception 'The room is shown, so this stays as it is.'; end if;
+  if p_at < 0 or p_at >= sg_length(x.step, x.content) or (p_at = any (x.shown) and not coalesce(p_body is not null and p_picks is null and p_ready is null
+       and clock_timestamp() <= (x.shown_at ->> p_at::text)::timestamptz + interval '10 seconds', false)) then
+    raise exception 'The room is shown, so this stays as it is.';
+  end if;
   keys := array(select e ->> 'key' from jsonb_array_elements(x.content -> 'items') e);
   insert into sg_answers (run_id, at, grp, body, picks, ready, by)
   values (p_run, p_at, g, left(coalesce(p_body, ''), 4000), array(select k from unnest(coalesce(p_picks, '{}')) k where k = any (keys)), coalesce(p_ready, false), auth.uid())
@@ -720,7 +726,7 @@ begin
   if x.step <> 'still_true' or not sg_leads(p_run) or not coalesce(can_lead(x.org_id), false) then raise exception 'A leader, champion or admin leading this brings them over.'; end if;
   select id into sys from system_categories where org_id = x.org_id and seeded_from = 'culture_refine' and not archived limit 1;
   if sys is null then raise exception 'Turn on Build your culture first.'; end if;
-  if not exists (select 1 from jsonb_each_text(x.settled) s join behaviors h on h.id::text = s.key and h.org_id = x.org_id and not coalesce(h.archived, false) where s.value <> 'retire') then
+  if not exists (select 1 from jsonb_each_text(x.settled) s join behaviors h on h.id::text = s.key and h.org_id = x.org_id and not coalesce(h.archived, false) and not coalesce(h.is_draft, false) where s.value <> 'retire') then
     raise exception 'Settle one as Keep or Reword first.';
   end if;
   perform pg_advisory_xact_lock(hashtext('board:' || x.org_id::text));
@@ -728,7 +734,7 @@ begin
    where org_id = x.org_id and scope = 'culture' and status = 'open';
   b := board_make(x.org_id, 'culture', sys);
   for e in select t.e from jsonb_array_elements(x.content -> 'items') with ordinality t(e, o)
-            join behaviors h on h.id::text = t.e ->> 'key' and h.org_id = x.org_id and not coalesce(h.archived, false)
+            join behaviors h on h.id::text = t.e ->> 'key' and h.org_id = x.org_id and not coalesce(h.archived, false) and not coalesce(h.is_draft, false)
            where x.settled ->> (t.e ->> 'key') in ('keep', 'reword') order by t.o loop
     insert into board_cards (board_id, state, behavior_id, title)
       values (b, 'in', (e ->> 'key')::uuid, left(e ->> 'title', 300)) returning id into card;
@@ -738,6 +744,74 @@ begin
   end loop;
   return n;
 end $$;
+
+-- The Turn on dialog lists a package's systems in the package's own order, not
+-- by name. Otherwise as r11.13b left it.
+create or replace function rollout_preview(o uuid, p_stage int, p_addons text[])
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare r rollouts; want text[]; now_on text[]; new_on text[]; adds uuid[]; hides uuid[]; held uuid[];
+  missing text[]; had uuid[]; k text;
+  made json := '[]'; made_new jsonb := '[]'; made_kept jsonb := '[]';
+begin
+  if not can_roll_out(o) then raise exception 'Only leaders, champions and admins change packages.'; end if;
+  select * into r from rollouts where org_id = o;
+  if r.org_id is null then r.stage := 4; r.addons := array(select key from packages where kind = 'addon' and not starts_off); end if;
+  now_on := package_systems(r.stage, r.addons);
+  want := addons_fit(r.addons, coalesce(p_addons, r.addons));
+  new_on := package_systems(coalesce(p_stage, r.stage), want);
+  select coalesce(array_agg(id), '{}') into adds from system_categories
+   where org_id = o and held_by_package and seeded_from = any (new_on);
+  select coalesce(array_agg(id), '{}') into hides from system_categories
+   where org_id = o and not archived and seeded_from = any (now_on) and not (seeded_from = any (new_on));
+  select coalesce(array_agg(id), '{}') into held from system_categories where org_id = o and held_by_package;
+
+  missing := array(select x from unnest(new_on) x where not (x = any (now_on))
+                    and not exists (select 1 from system_categories s where s.org_id = o and s.seeded_from = x));
+  if cardinality(missing) > 0 then
+    begin
+      had := array(select id from rituals where org_id = o);
+      perform rollout_row(o);
+      update rollouts set stage = coalesce(p_stage, stage), addons = want where org_id = o;
+      foreach k in array missing loop
+        perform seed_system(o, k);
+      end loop;
+      select coalesce(json_agg(json_build_object('id', null, 'key', s.seeded_from, 'name', s.name, 'about', s.description) order by s.position, (select p.position from packages p where s.seeded_from = any (p.systems) limit 1),
+              (select array_position(p.systems, s.seeded_from) from packages p where s.seeded_from = any (p.systems) limit 1), s.name), '[]')
+        into made from system_categories s where s.org_id = o and s.seeded_from = any (missing);
+      select coalesce(jsonb_agg(t.name), '[]') into made_new from rituals t where t.org_id = o and not (t.id = any (had));
+      select coalesce(jsonb_agg(t.name), '[]') into made_kept from rituals t
+       where t.org_id = o and not t.archived and t.id = any (had) and exists (select 1 from ritual_systems x
+             join system_categories s on s.id = x.system_category_id where x.ritual_id = t.id and s.seeded_from = any (missing));
+      raise exception using errcode = 'CP001', message = 'undo the preview';
+    exception when sqlstate 'CP001' then null;
+    end;
+  end if;
+
+  return json_build_object(
+    'systems', (select coalesce(json_agg(q.x), '[]') from (
+        select x from (
+          select json_build_object('id', s.id, 'key', s.seeded_from, 'name', s.name, 'about', s.description) x
+            from system_categories s where s.id = any (adds) order by s.position, (select p.position from packages p where s.seeded_from = any (p.systems) limit 1),
+              (select array_position(p.systems, s.seeded_from) from packages p where s.seeded_from = any (p.systems) limit 1), s.name) a
+        union all select value from json_array_elements(made)) q),
+    'new', (select coalesce(json_agg(n.name order by n.name), '[]') from (
+        select t.name from rituals t
+         where t.org_id = o and t.held_by_package and (exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))
+           or (t.seeded_from = 'brainstorm' and t.filter = 'workshop_board' and 'brainstorm' = any (want) and not ('brainstorm' = any (r.addons))))
+        union select jsonb_array_elements_text(made_new)) n),
+    'kept', (select coalesce(json_agg(n.name order by n.name), '[]') from (
+        select t.name from rituals t
+         where t.org_id = o and not t.archived and exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))
+        union select jsonb_array_elements_text(made_kept)) n),
+    'hidden_systems', (select coalesce(json_agg(s.name order by s.position, s.name), '[]') from system_categories s where s.id = any (hides)),
+    'hidden_rituals', (select coalesce(json_agg(t.name order by t.name), '[]') from rituals t
+             where t.org_id = o and not t.archived and ((cardinality(hides) > 0 and ritual_goes(t.id, held || hides))
+               or (t.seeded_from = 'brainstorm' and t.filter = 'workshop_board' and 'brainstorm' = any (r.addons) and not ('brainstorm' = any (want))))),
+    'paused', (select coalesce(json_agg(h.name order by h.name), '[]') from rhythms h
+             where h.org_id = o and h.system_category_id = any (hides) and h.paused_at is null and not h.archived));
+end $$;
+revoke execute on function rollout_preview(uuid, int, text[]) from public, anon;
+grant execute on function rollout_preview(uuid, int, text[]) to authenticated;
 
 -- A new small groups session needs Brainstorm, as an Idea board does.
 create or replace function board_session_guard()
