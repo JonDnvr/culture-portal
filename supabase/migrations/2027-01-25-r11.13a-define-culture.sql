@@ -394,7 +394,8 @@ create table if not exists board_cards (
   behavior_id uuid,
   value_id    uuid,
   moved_by    uuid,
-  checks      int[] not null default '{}'
+  checks      int[] not null default '{}',
+  saved_value uuid
 );
 create index if not exists board_cards_board on board_cards (board_id);
 
@@ -478,12 +479,48 @@ returns boolean language sql stable security definer set search_path = public as
                 where s.board_id = b and p.user_id = auth.uid())));
 $$;
 
+-- Whether whoever started a session may lead the organization. recorded_by is
+-- the signed-in person on every insert, so a session can't claim another's.
+create or replace function board_by_lead(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from iterations i join memberships m on m.org_id = i.org_id and m.user_id = i.recorded_by
+                  where i.id = p_iteration and m.role in ('leader', 'admin', 'champion', 'owner'));
+$$;
+
+-- A session the board belongs in: Gather or Refine, or one whose agenda, as the
+-- database has it, holds a Workshop board ritual. The blocks written on the
+-- session count only when a leader started it.
+create or replace function board_session_ok(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from iterations i where i.id = p_iteration and (
+    exists (select 1 from system_categories s where s.id = i.system_category_id and s.org_id = i.org_id and s.seeded_from in ('culture_gather', 'culture_refine'))
+    or exists (select 1 from rituals r where r.org_id = i.org_id and not r.archived
+                 and (r.filter = 'workshop_board' or exists (select 1 from ritual_filters f where f.id = r.custom_filter_id and f.base = 'workshop_board'))
+                 and (r.id = i.ritual_id
+                      or exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id and s.org_id = i.org_id
+                                  where x.ritual_id = r.id and x.system_category_id = i.system_category_id)
+                      or (board_by_lead(i.id) and jsonb_typeof(i.live_blocks) = 'array'
+                          and exists (select 1 from jsonb_array_elements(i.live_blocks) k where k ->> 'ritual_id' = r.id::text))))));
+$$;
+
+-- A live Gather started by a leader: what releases pre-work and the gap answers.
+create or replace function board_gather(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select board_by_lead(p_iteration) and exists (select 1 from iterations i join system_categories s on s.id = i.system_category_id and s.org_id = i.org_id
+     where i.id = p_iteration and s.seeded_from = 'culture_gather' and i.status is distinct from 'open' and i.async_until is null);
+$$;
+
 create or replace function board_leads(b uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from boards x where x.id = b and is_member(x.org_id) and (
     coalesce(can_lead(x.org_id), false)
-    or exists (select 1 from board_sessions s where s.board_id = b and can_lead_session(s.iteration_id)
-                 and exists (select 1 from iterations i where i.id = s.iteration_id and i.status in ('live', 'open')))));
+    or exists (select 1 from board_sessions s join iterations i on i.id = s.iteration_id and i.status in ('live', 'open')
+                where s.board_id = b and board_by_lead(i.id) and can_lead_session(i.id))));
+$$;
+
+create or replace function board_off(o uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select 'culture_gather' = any (systems_off(o));
 $$;
 
 -- Everything else goes through the functions below. These four reads are all a
@@ -511,6 +548,7 @@ begin
   if not coalesce(board_can(b), false) then raise exception 'You can''t open that board.'; end if;
   select * into x from boards where id = b for update;
   if p_open and x.status <> 'open' then raise exception 'This board is closed. It stays here to read.'; end if;
+  if p_open and board_off(x.org_id) then raise exception 'Define your culture is off.'; end if;
   return x;
 end $$;
 
@@ -527,6 +565,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('board:' || o::text));
   select id into b from boards where org_id = o and status = 'open';
   if b is null then
+    if board_off(o) then raise exception 'Define your culture is off.'; end if;
     insert into boards (org_id, created_by) values (o, auth.uid()) returning id into b;
     update board_gaps set board_id = b where org_id = o and board_id = '00000000-0000-0000-0000-000000000000';
   end if;
@@ -539,6 +578,8 @@ returns void language plpgsql security definer set search_path = public as $$
 declare o uuid; r record; line text; c uuid; n int := 0;
 begin
   select org_id into o from boards where id = b for update;
+  -- New cards wait while a vote is open.
+  if (select vote from boards where id = b) = 'open' then return; end if;
   for r in select * from board_prework where org_id = o and not boarded order by q, md5(body) for update loop
     foreach line in array string_to_array(replace(r.body, E'\r', ''), E'\n') loop
       line := left(btrim(regexp_replace(btrim(line), '^[-*•]\s*', '')), 500);
@@ -555,15 +596,19 @@ end $$;
 -- Opening the board inside a session: you are in it, the session is running.
 create or replace function board_join(p_iteration uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare i iterations; b uuid;
+declare i iterations; b uuid; linked int;
 begin
   select * into i from iterations where id = p_iteration;
   if i.id is null or not coalesce(is_member(i.org_id), false) then raise exception 'That session isn''t one you can see.'; end if;
   if i.status in ('live', 'open') then
     if not in_session(i.id) then raise exception 'Join the session first.'; end if;
+    if not board_session_ok(i.id) then raise exception 'This session has no Workshop board.'; end if;
+    if board_off(i.org_id) then raise exception 'Define your culture is off.'; end if;
     b := board_of(i.org_id);
     insert into board_sessions (board_id, iteration_id) values (b, i.id) on conflict do nothing;
-    if i.status = 'live' then perform board_take_prework(b); end if;
+    get diagnostics linked = row_count;
+    if linked > 0 then perform board_bump(b); end if;
+    if i.status = 'live' and board_gather(i.id) then perform board_take_prework(b); end if;
   else
     select board_id into b from board_sessions where iteration_id = i.id limit 1;
     if b is null or not board_can(b) then raise exception 'No board to show.'; end if;
@@ -605,14 +650,6 @@ returns text language sql stable security definer set search_path = public as $$
   select settings ->> p_key from rituals where org_id = o and filter = 'workshop_board' and settings ->> 'step' = p_step and not archived order by created_at limit 1;
 $$;
 
--- People in the running sessions on this board: who a vote waits for.
-create or replace function board_people(b uuid)
-returns int language sql stable security definer set search_path = public as $$
-  select count(distinct p.user_id)::int from board_sessions s join iterations i on i.id = s.iteration_id and i.status in ('live', 'open')
-    join session_people p on p.iteration_id = i.id and p.status in ('present', 'late', 'early')
-   where s.board_id = b;
-$$;
-
 -- Votes each, suggested from how many cards and people there are.
 create or replace function board_suggest(cards int, people int)
 returns int language sql immutable set search_path = public as $$
@@ -622,16 +659,17 @@ returns int language sql immutable set search_path = public as $$
               else least(7, greatest(5, round(cards * 0.2)::int)) end;
 $$;
 
--- Votes and people for each card, from the latest round it was voted in.
+-- Votes and people for each card, from the latest round it was voted in that
+-- three or more people voted in, so no total is one person's picks.
 create or replace function board_tally(b uuid)
 returns table (card_id uuid, votes int, people int) language sql stable security definer set search_path = public as $$
-  with v as (select n.card_id, x.user_id, x.round, x.n from board_votes x join board_notes n on n.id = x.note_id where x.board_id = b),
+  with ok as (select round from board_votes where board_id = b group by round having count(distinct user_id) >= 3),
+       v as (select n.card_id, x.user_id, x.round, x.n from board_votes x join board_notes n on n.id = x.note_id
+              where x.board_id = b and x.round in (select round from ok)),
        last as (select v.card_id, max(v.round) r from v group by v.card_id)
   select v.card_id, sum(v.n)::int, count(distinct v.user_id)::int from v join last l on l.card_id = v.card_id and l.r = v.round group by v.card_id;
 $$;
 
--- Totals, only once the vote is closed and three or more people voted, so no
--- total is one person's picks.
 create or replace function board_totals(b uuid)
 returns table (card_id uuid, votes int, people int) language plpgsql stable security definer set search_path = public as $$
 declare x boards;
@@ -639,9 +677,29 @@ begin
   if not coalesce(board_can(b), false) then raise exception 'You can''t open that board.'; end if;
   select * into x from boards where id = b;
   if x.vote in ('open', 'paused') then raise exception 'Counts stay hidden until the vote is closed.'; end if;
-  if (select count(distinct user_id) from board_votes where board_id = b) < 3 then return; end if;
   return query select * from board_tally(b);
 end $$;
+
+-- People present in the running sessions a leader started: who a vote waits for.
+create or replace function board_room(b uuid)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select distinct p.user_id from board_sessions s join iterations i on i.id = s.iteration_id and i.status in ('live', 'open')
+    join session_people p on p.iteration_id = i.id and p.status in ('present', 'late')
+   where s.board_id = b and board_by_lead(i.id);
+$$;
+
+create or replace function board_people(b uuid)
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from board_room(b);
+$$;
+
+-- Whether a collect question shows who wrote each note. A note with no question
+-- is named only when every question is.
+create or replace function board_named(o uuid, p_q int)
+returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from rituals where org_id = o and filter = 'workshop_board' and not archived
+     and settings ->> 'step' = 'collect' and settings ->> 'names' = 'false' and (p_q is null or settings ->> 'q' = p_q::text));
+$$;
 
 create or replace function board_view(b uuid)
 returns json language plpgsql stable security definer set search_path = public as $$
@@ -656,7 +714,8 @@ begin
     'lead', board_leads(b),
     'movers', coalesce(board_setting(o, 'group', 'movers'), 'all'),
     'people', board_people(b),
-    'notes', (select coalesce(json_agg(json_build_object('id', n.id, 'card', n.card_id, 'q', n.q, 'body', n.body, 'category', n.category, 'by', n.by_user, 'moved_by', n.moved_by) order by n.seq), '[]')
+    'notes', (select coalesce(json_agg(json_build_object('id', n.id, 'card', n.card_id, 'q', n.q, 'body', n.body, 'category', n.category, 'by', case when n.by_user = auth.uid() or board_named(o, n.q) then n.by_user end,
+                  'mine', n.by_user = auth.uid(), 'moved_by', n.moved_by) order by n.seq), '[]')
               from board_notes n where n.board_id = b),
     'cards', (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'state', c.state, 'value', c.value_id, 'behavior', bh.id,
                   'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'moved_by', c.moved_by, 'checks', c.checks)
@@ -669,7 +728,7 @@ begin
     'mine', (select coalesce(json_object_agg(card_id, n), '{}') from (
                select n.card_id, sum(v.n)::int n from board_votes v join board_notes n on n.id = v.note_id
                 where v.board_id = b and v.user_id = auth.uid() and v.round = x.round group by n.card_id) m),
-    'done', json_build_object('n', (select count(*) from board_done where board_id = b),
+    'done', json_build_object('n', (select count(*) from board_done d where d.board_id = b and d.user_id in (select board_room(b))),
        'me', exists (select 1 from board_done where board_id = b and user_id = auth.uid())));
 end $$;
 
@@ -679,7 +738,7 @@ create or replace function board_add(b uuid, p_body text, p_q int default null, 
 returns uuid language plpgsql security definer set search_path = public as $$
 declare c uuid; n uuid; t text := left(btrim(coalesce(p_body, '')), 500);
 begin
-  perform board_lock(b);
+  if (board_lock(b)).vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
   if t = '' then raise exception 'Write something first.'; end if;
   insert into board_cards (board_id) values (b) returning id into c;
   insert into board_notes (board_id, card_id, q, body, by_user, category) values (b, c, p_q, t, auth.uid(), p_category) returning id into n;
@@ -702,13 +761,14 @@ create or replace function board_remove(b uuid, p_note uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare n board_notes;
 begin
-  perform board_lock(b);
+  if (board_lock(b)).vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
   select * into n from board_notes where id = p_note and board_id = b;
   if n.id is null then return; end if;
   if n.by_user <> auth.uid() and not board_leads(b) then raise exception 'Only your own note comes off.'; end if;
   perform board_reanchor(p_note, (select id from board_notes where card_id = n.card_id and id <> p_note order by seq limit 1));
   delete from board_notes where id = p_note;
   delete from board_cards c where c.id = n.card_id and not exists (select 1 from board_notes x where x.card_id = c.id);
+  if found then update boards set pool = array_remove(pool, n.card_id) where id = b and pool is not null; end if;
   perform board_bump(b);
 end $$;
 
@@ -776,17 +836,19 @@ end $$;
 -- note back out of its group). p_title names a new card.
 create or replace function board_move(b uuid, p_notes uuid[], p_to uuid default null, p_title text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare ids uuid[]; dest uuid := p_to; was jsonb; cards jsonb; n record; src uuid[]; what text; one text;
+declare ids uuid[]; dest uuid := p_to; was jsonb; cards jsonb; n record; src uuid[]; gone uuid[]; what text; one text;
+  old_pool uuid[]; d board_cards; g board_cards; open_one boolean; settled boolean;
 begin
   perform board_may_move(b);
   select coalesce(array_agg(id order by seq), '{}') into ids from board_notes where board_id = b and id = any (p_notes);
   if cardinality(ids) = 0 then raise exception 'Those notes are gone.'; end if;
   if dest is not null and not exists (select 1 from board_cards where id = dest and board_id = b) then raise exception 'That group is gone.'; end if;
-  select coalesce(array_agg(distinct card_id), '{}') into src from board_notes where id = any (ids);
   if dest is not null then ids := array(select u from unnest(ids) u where not exists (select 1 from board_notes x where x.id = u and x.card_id = dest)); end if;
   if cardinality(ids) = 0 then return dest; end if;
+  select coalesce(array_agg(distinct card_id), '{}') into src from board_notes where id = any (ids);
   select jsonb_object_agg(id, card_id) into was from board_notes where id = any (ids);
-  select jsonb_agg(to_jsonb(c)) into cards from board_cards c where c.id = any (src);
+  select jsonb_agg(to_jsonb(c)) into cards from board_cards c where c.id = any (src) or c.id = p_to;
+  select pool into old_pool from boards where id = b;
   if dest is null then
     insert into board_cards (board_id, title, moved_by) values (b, nullif(btrim(coalesce(p_title, '')), ''), auth.uid()) returning id into dest;
   end if;
@@ -795,8 +857,32 @@ begin
     perform board_reanchor(n.id, (select id from board_notes where card_id = n.card_id and not (id = any (ids)) order by seq limit 1));
   end loop;
   update board_notes set card_id = dest, moved_by = auth.uid() where id = any (ids);
-  update board_cards set moved_by = auth.uid() where id = dest;
-  delete from board_cards c where c.board_id = b and c.id = any (src) and c.id <> dest and not exists (select 1 from board_notes x where x.card_id = c.id);
+  gone := array(select u from unnest(src) u where u <> dest and not exists (select 1 from board_notes x where x.card_id = u));
+  -- A card that takes others in keeps what was decided about them.
+  select * into d from board_cards where id = dest;
+  for g in select * from board_cards c where c.id = any (gone)
+            order by array_position(array['in', 'talk', 'no'], c.state) nulls last loop
+    if coalesce(array_position(array['in', 'talk', 'no'], g.state), 9) < coalesce(array_position(array['in', 'talk', 'no'], d.state), 9) then d.state := g.state; end if;
+    if d.behavior_id is null or not exists (select 1 from behaviors where id = d.behavior_id) then
+      d.behavior_id := g.behavior_id; d.saved_value := g.saved_value;
+    end if;
+    d.value_id := coalesce(d.value_id, g.value_id);
+    if cardinality(d.checks) = 0 then d.checks := g.checks; end if;
+  end loop;
+  update board_cards set state = d.state, behavior_id = d.behavior_id, saved_value = d.saved_value, value_id = d.value_id, checks = d.checks, moved_by = auth.uid() where id = dest;
+  delete from board_cards where id = any (gone);
+  -- The cards still being voted on keep up.
+  if old_pool is not null then
+    open_one := dest = any (old_pool) or src && old_pool or (p_to is null and d.state is null);
+    settled := d.state = 'in' and exists (select 1 from unnest(gone || dest) u where not (u = any (old_pool)) and (u <> dest or p_to is not null));
+    update boards set pool = (select coalesce(array_agg(u), '{}') from (
+        select u from unnest(pool) u where u <> dest and not (u = any (gone))
+        union all select dest where open_one and not settled) x)
+     where id = b;
+    if settled then
+      delete from board_votes v using board_notes k where k.id = v.note_id and k.card_id = dest and v.round = (select round from boards where id = b);
+    end if;
+  end if;
   select body into one from board_notes where id = ids[1];
   what := case when cardinality(ids) > 1 then cardinality(ids) || ' notes' else '“' || left(one, 80) || '”' end;
   what := 'moved ' || what || case
@@ -804,7 +890,7 @@ begin
     when (select count(*) from board_notes where card_id = dest) > 1 then ' into a new group'
     else ' out of its group' end;
   insert into board_moves (board_id, by_user, what, undo)
-  values (b, auth.uid(), what, jsonb_build_object('kind', 'notes', 'notes', was, 'cards', cards, 'made', case when p_to is null then dest end));
+  values (b, auth.uid(), what, jsonb_build_object('kind', 'notes', 'notes', was, 'cards', cards, 'made', case when p_to is null then dest end, 'pool', to_jsonb(old_pool)));
   delete from board_moves where board_id = b and id not in (select id from board_moves where board_id = b order by id desc limit 20);
   perform board_bump(b);
   return dest;
@@ -818,30 +904,42 @@ begin
   perform board_bump(b);
 end $$;
 
--- Undoes the latest move, of cards or of values.
-create or replace function board_undo(b uuid)
+-- Undoes one move, of cards or of values, while it is still the latest.
+create or replace function board_undo(b uuid, p_move bigint)
 returns void language plpgsql security definer set search_path = public as $$
-declare m board_moves; e record; c jsonb;
+declare m board_moves; e record; c jsonb; made uuid; bh uuid;
 begin
   perform board_may_move(b);
   select * into m from board_moves where board_id = b order by id desc limit 1;
   if m.id is null then return; end if;
+  if m.id is distinct from p_move then raise exception 'Someone moved something since. Check the latest moves, then undo.'; end if;
   if m.undo ->> 'kind' = 'values' then
     for e in select key, value from jsonb_each_text(m.undo -> 'cards') loop
       update board_cards set value_id = (select id from board_values where id = e.value::uuid and board_id = b) where id = e.key::uuid and board_id = b;
     end loop;
   else
+    -- A draft made on the group since goes back with one of its cards.
+    made := (m.undo ->> 'made')::uuid;
+    select behavior_id into bh from board_cards where id = made;
     for c in select * from jsonb_array_elements(coalesce(m.undo -> 'cards', '[]')) loop
-      insert into board_cards (id, board_id, title, state, behavior_id, value_id, checks)
+      insert into board_cards (id, board_id, title, state, behavior_id, value_id, checks, saved_value)
       values ((c ->> 'id')::uuid, b, c ->> 'title', c ->> 'state', (c ->> 'behavior_id')::uuid, (c ->> 'value_id')::uuid,
-              coalesce((select array_agg(v::int) from jsonb_array_elements_text(c -> 'checks') v), '{}'))
-      on conflict (id) do nothing;
+              coalesce((select array_agg(v::int) from jsonb_array_elements_text(c -> 'checks') v), '{}'), (c ->> 'saved_value')::uuid)
+      on conflict (id) do update set state = excluded.state, behavior_id = excluded.behavior_id, value_id = excluded.value_id,
+        checks = excluded.checks, saved_value = excluded.saved_value;
     end loop;
     -- A note goes back with whatever votes it carries.
     for e in select key, value from jsonb_each_text(m.undo -> 'notes') loop
       update board_notes set card_id = e.value::uuid, moved_by = auth.uid() where id = e.key::uuid and board_id = b;
     end loop;
+    if bh is not null and not exists (select 1 from board_cards where board_id = b and behavior_id = bh and id <> made) then
+      update board_cards set behavior_id = bh where id = (select id from board_cards where board_id = b and id <> made and behavior_id is null
+        and id in (select value::uuid from jsonb_each_text(m.undo -> 'notes')) limit 1);
+    end if;
     delete from board_cards x where x.board_id = b and not exists (select 1 from board_notes n where n.card_id = x.id);
+    if jsonb_typeof(m.undo -> 'pool') = 'array' then
+      update boards set pool = array(select v::uuid from jsonb_array_elements_text(m.undo -> 'pool') v) where id = b;
+    end if;
   end if;
   delete from board_moves where id = m.id;
   perform board_bump(b);
@@ -862,7 +960,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare x boards; room int; tie int; voters int;
 begin
   select * into x from boards where id = b;
-  select count(distinct user_id) into voters from board_votes where board_id = b;
+  select count(distinct user_id) into voters from board_votes where board_id = b and round = x.round;
   -- With fewer than three voters the states would show who picked what.
   if voters < 3 then
     update board_cards set state = 'talk' where id in (select board_pool(b));
@@ -925,10 +1023,11 @@ declare x boards; people int;
 begin
   x := board_lock(b);
   if x.vote <> 'open' then return; end if;
+  if p_on and not (auth.uid() in (select board_room(b))) then raise exception 'Join the session to be counted.'; end if;
   if p_on then insert into board_done (board_id, user_id) values (b, auth.uid()) on conflict do nothing;
   else delete from board_done where board_id = b and user_id = auth.uid(); end if;
   people := board_people(b);
-  if people > 0 and (select count(*) from board_done where board_id = b) >= people then
+  if people > 0 and (select count(*) from board_done where board_id = b and user_id in (select board_room(b))) >= people then
     update boards set vote = 'closed' where id = b;
     perform board_sort_by_vote(b);
   end if;
@@ -956,11 +1055,11 @@ declare x boards;
 begin
   x := board_lock(b);
   if not board_leads(b) then raise exception 'Only whoever leads takes the top cards.'; end if;
-  if x.vote <> 'closed' or (select count(distinct user_id) from board_votes where board_id = b) < 3 then
+  if x.vote <> 'closed' or not exists (select 1 from board_tally(b)) then
     raise exception 'Vote first, with three or more people.';
   end if;
   update board_cards c set state = case when q.rn <= x.aim then 'in' else 'no' end
-    from (select k.id, row_number() over (order by coalesce(t.votes, 0) desc, coalesce(t.people, 0) desc, k.id) rn
+    from (select k.id, row_number() over (order by (k.state is not distinct from 'in') desc, coalesce(t.votes, 0) desc, coalesce(t.people, 0) desc, k.id) rn
             from board_cards k left join board_tally(b) t on t.card_id = k.id where k.board_id = b) q
    where q.id = c.id;
   perform board_bump(b);
@@ -1089,33 +1188,50 @@ end $$;
 -- again changes nothing. A value already in Name is never renamed from here.
 create or replace function board_save_values(b uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare x boards; v record; vid uuid; examples boolean; n int;
+declare x boards; v record; vid uuid; examples boolean; n int; added int;
 begin
   x := board_lock(b);
   if not board_leads(b) then raise exception 'Only whoever leads saves the values.'; end if;
-  select count(*) into n from board_values bv where bv.board_id = b and exists (select 1 from board_cards c where c.value_id = bv.id and c.behavior_id is not null);
+  select count(*) into n from board_values bv where bv.board_id = b and exists (select 1 from board_cards c where c.value_id = bv.id and c.behavior_id is not null and c.state = 'in');
   if n < 2 or n > 7 then raise exception 'Name two to seven values, each with a behavior.'; end if;
   if exists (select 1 from board_values bv where bv.board_id = b and btrim(bv.name) = '' and exists (select 1 from board_cards c where c.value_id = bv.id)) then
     raise exception 'Name each value first.';
   end if;
   select coalesce(has_example_content, false) into examples from organizations where id = x.org_id;
-  for v in select * from board_values bv where bv.board_id = b and exists (select 1 from board_cards c where c.value_id = bv.id and c.behavior_id is not null) order by position loop
+  for v in select * from board_values bv where bv.board_id = b and exists (select 1 from board_cards c where c.value_id = bv.id and c.behavior_id is not null and c.state = 'in') order by position loop
     select id into vid from values_ where org_id = x.org_id and lower(btrim(name)) = lower(btrim(v.name)) limit 1;
     if vid is null then
       insert into values_ (org_id, name, position, is_example) values (x.org_id, btrim(v.name), 99, not examples) returning id into vid;
     end if;
     update board_values set value_id = vid where id = v.id;
   end loop;
-  delete from behavior_values bv using board_cards c, behaviors h
-   where c.board_id = b and c.value_id is not null and h.id = c.behavior_id and h.org_id = x.org_id and bv.behavior_id = h.id;
-  insert into behavior_values (behavior_id, value_id)
-  select h.id, w.value_id from board_cards c join behaviors h on h.id = c.behavior_id and h.org_id = x.org_id
-    join board_values w on w.id = c.value_id and w.value_id is not null where c.board_id = b
-  on conflict do nothing;
+  for v in select c.id card, c.saved_value old, w.value_id new, h.id behavior
+             from board_cards c join behaviors h on h.id = c.behavior_id and h.org_id = x.org_id
+             left join board_values w on w.id = c.value_id
+            where c.board_id = b and c.state = 'in' and (h.is_draft or coalesce(h.is_example, false) or coalesce(can_edit(x.org_id), false)) loop
+    if v.old is not distinct from v.new then continue; end if;
+    delete from behavior_values where behavior_id = v.behavior and value_id = v.old;
+    added := 0;
+    if v.new is not null then
+      insert into behavior_values (behavior_id, value_id) values (v.behavior, v.new) on conflict do nothing;
+      get diagnostics added = row_count;
+    end if;
+    -- A value someone else had already given it is theirs, not the board's.
+    update board_cards set saved_value = case when added > 0 then v.new end where id = v.card;
+  end loop;
   perform board_bump(b);
 end $$;
 
 -- Pre-work ------------------------------------------------------------------
+
+-- Whether the session has started on the open board: the gap answers are out.
+create or replace function gap_closed(o uuid)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
+  return exists (select 1 from boards x join board_sessions s on s.board_id = x.id
+                  where x.org_id = o and x.status = 'open' and board_gather(s.iteration_id));
+end $$;
 
 -- Your own answer to one question; 4 is the gap question. Empty takes it off.
 create or replace function prework_save(o uuid, p_q int, p_body text)
@@ -1125,6 +1241,7 @@ begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
   if 'culture_gather' = any (systems_off(o)) then raise exception 'Define your culture is off.'; end if;
   if p_q = 4 then
+    if gap_closed(o) then raise exception 'This question closed when the session started.'; end if;
     b := coalesce((select id from boards where org_id = o and status = 'open'), '00000000-0000-0000-0000-000000000000');
     if t = '' then delete from board_gaps where org_id = o and board_id = b and user_id = auth.uid();
     else insert into board_gaps (org_id, board_id, user_id, body) values (o, b, auth.uid(), left(t, 4000))
@@ -1160,23 +1277,23 @@ begin
   b := coalesce((select id from boards where org_id = o and status = 'open'), '00000000-0000-0000-0000-000000000000');
   select count(distinct user_id), array_agg(body order by md5(body)) into people, texts
     from board_gaps where org_id = o and board_id in (b, '00000000-0000-0000-0000-000000000000');
-  if people < 3 then return null; end if;
+  if people < 3 or not gap_closed(o) then return null; end if;
   return texts;
 end $$;
 
 -- Grants: the functions a person calls, and nothing else.
 revoke execute on function board_can(uuid), board_leads(uuid), board_lock(uuid, boolean), board_bump(uuid), board_of(uuid), board_take_prework(uuid),
-  board_join(uuid), board_open(uuid), board_new(uuid), board_list(uuid), board_setting(uuid, text, text), board_people(uuid),
+  board_join(uuid), board_open(uuid), board_new(uuid), board_list(uuid), board_setting(uuid, text, text), board_people(uuid), board_by_lead(uuid), board_session_ok(uuid), board_gather(uuid), board_off(uuid), board_room(uuid), board_named(uuid, int), gap_closed(uuid),
   board_suggest(int, int), board_tally(uuid), board_totals(uuid), board_view(uuid), board_add(uuid, text, int, text), board_reanchor(uuid, uuid),
   board_remove(uuid, uuid), board_category(uuid, uuid, text), board_count(uuid, boolean), board_sort(uuid, jsonb), board_fine(uuid, text, boolean),
-  board_may_move(uuid), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid), board_pool(uuid), board_sort_by_vote(uuid),
+  board_may_move(uuid), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid, bigint), board_pool(uuid), board_sort_by_vote(uuid),
   board_vote_set(uuid, text, int), board_vote(uuid, uuid, int), board_vote_done(uuid, boolean), board_choose(uuid, uuid, text), board_aim(uuid, int),
   board_take_top(uuid), board_vote_again(uuid), board_drafts(uuid), board_write(uuid, uuid, text, text, int[]), board_values_start(uuid),
   board_value(uuid, uuid, text), board_place(uuid, uuid[], uuid), board_save_values(uuid), prework_save(uuid, int, text), prework_count(uuid),
   gap_answers(uuid) from public, anon, authenticated;
 grant execute on function board_can(uuid), board_join(uuid), board_open(uuid), board_new(uuid), board_list(uuid), board_totals(uuid), board_view(uuid),
   board_add(uuid, text, int, text), board_remove(uuid, uuid), board_category(uuid, uuid, text), board_count(uuid, boolean), board_sort(uuid, jsonb),
-  board_fine(uuid, text, boolean), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid), board_vote_set(uuid, text, int),
+  board_fine(uuid, text, boolean), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid, bigint), board_vote_set(uuid, text, int),
   board_vote(uuid, uuid, int), board_vote_done(uuid, boolean), board_choose(uuid, uuid, text), board_aim(uuid, int), board_take_top(uuid),
   board_vote_again(uuid), board_drafts(uuid), board_write(uuid, uuid, text, text, int[]), board_values_start(uuid), board_value(uuid, uuid, text),
-  board_place(uuid, uuid[], uuid), board_save_values(uuid), prework_save(uuid, int, text), prework_count(uuid), gap_answers(uuid) to authenticated;
+  board_place(uuid, uuid[], uuid), board_save_values(uuid), prework_save(uuid, int, text), prework_count(uuid), gap_answers(uuid), gap_closed(uuid) to authenticated;

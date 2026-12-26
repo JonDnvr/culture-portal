@@ -158,23 +158,207 @@ test('pre-work is private until the session starts, and becomes notes once', { s
   assert.equal((await all('select * from board_prework where not boarded')).length, 0);
 });
 
-test('the gap question: nothing under three answers, then no names and no order that tells', { skip }, async () => {
+test('the gap answers wait for three people and the session, then stay as they are', { skip }, async () => {
   const { db, w, a, b, c } = await setup();
   const { val } = helpers(db);
   await call(db, a, 'prework_save', w.org, 4, 'We say candor, we stay quiet');
   await call(db, b, 'prework_save', w.org, 4, 'Dates slip');
-  assert.equal(await call(db, w.user, 'gap_answers', w.org), null);
+  await call(db, c, 'prework_save', w.org, 4, 'Customers last');
+  assert.equal(await call(db, w.user, 'gap_answers', w.org), null, 'not before the session');
+  assert.equal(await call(db, a, 'gap_closed', w.org), false);
+  await call(db, w.user, 'board_open', w.org);
+  assert.equal(await call(db, w.user, 'gap_answers', w.org), null, 'a board alone releases nothing');
   await assert.rejects(call(db, a, 'gap_answers', w.org), /Only leaders/);
   assert.equal((await as(db, w.user, () => db.query('select * from board_gaps'))).rows.length, 0, 'raw rows are their author’s alone');
-  await call(db, c, 'prework_save', w.org, 4, 'Customers last');
-  const got = await call(db, w.user, 'gap_answers', w.org);
-  assert.equal(got.length, 3);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'board_gaps' order by 1`)).rows.map((r) => r.column_name);
   assert.deepEqual(cols, ['board_id', 'body', 'org_id', 'user_id'], 'no id and no time');
-  // Making the board keeps them, and none of them lands on it.
   const { board } = await session(db, w, [w.user]);
   assert.equal((await call(db, w.user, 'gap_answers', w.org)).length, 3);
+  assert.equal(await call(db, a, 'gap_closed', w.org), true);
+  for (const [u, body] of [[a, 'changed'], [a, ''], [w.user, 'a fourth']]) await assert.rejects(call(db, u, 'prework_save', w.org, 4, body), /closed when the session started/);
   assert.equal(await val('select count(*)::int from board_notes where board_id = $1', [board]), 0);
+});
+
+/** A session row the way the app inserts one, by the person themself. */
+async function starts(db, w, user, seededFrom, extra = {}) {
+  const { val } = helpers(db);
+  const sys = seededFrom ? await val('select id from system_categories where org_id = $1 and seeded_from = $2', [w.org, seededFrom]) : null;
+  const it = await as(db, user, async () => (await db.query(`insert into iterations (org_id, system_category_id, held_at, started_at, status, is_draft, recorded_by, run_by, recorded_by_name, live_blocks)
+    values ($1, $2, now(), now(), 'live', false, $3, $3, 'x', $4) returning id`, [w.org, sys, user, JSON.stringify(extra.blocks ?? [])])).rows[0].id);
+  await as(db, user, () => db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present')`, [it, user]));
+  return it;
+}
+
+test('only a workshop session opens the board, and only a leader’s Gather releases pre-work', { skip }, async () => {
+  const { db, w, a, b } = await setup();
+  const { val } = helpers(db);
+  await call(db, b, 'prework_save', w.org, 0, 'private line');
+  const trust = await val(`select id from rituals where org_id = $1 and name = 'Behaviors that build trust'`, [w.org]);
+  for (const it of [await starts(db, w, a, 'standup'), await starts(db, w, a, 'standup', { blocks: [{ ritual_id: trust }] })]) {
+    await assert.rejects(call(db, a, 'board_join', it), /no Workshop board/);
+  }
+  const own = await starts(db, w, a, 'culture_gather');
+  const board = await call(db, a, 'board_join', own);
+  const v = await view(db, a, board);
+  assert.deepEqual([v.lead, v.notes.length], [false, 0]);
+  assert.equal(await val('select count(*)::int from board_prework where not boarded'), 1);
+  assert.equal(await call(db, a, 'gap_closed', w.org), false);
+  await assert.rejects(call(db, a, 'board_new', board), /Only whoever leads/);
+  await assert.rejects(as(db, a, () => db.query('insert into board_sessions values ($1, $2)', [board, own])), /permission denied/);
+  await assert.rejects(starts(db, w, w.user, 'culture_gather').then(async (it) => {
+    await as(db, a, () => db.query(`insert into iterations (org_id, held_at, status, is_draft, recorded_by, recorded_by_name, live_blocks) values ($1, now(), 'live', false, $2, 'x', '[]')`, [w.org, w.user]));
+    return it;
+  }), /row-level security/);
+  await on(db, w, []);
+  const off = await starts(db, w, w.user, 'culture_gather').catch(() => null);
+  if (off) await assert.rejects(call(db, w.user, 'board_join', off), /is off/);
+  await assert.rejects(call(db, a, 'board_add', board, 'x'), /is off/);
+});
+
+test('turning the group off stops a new board being made', { skip }, async () => {
+  const { db, w } = await setup();
+  await on(db, w, []);
+  await assert.rejects(call(db, w.user, 'board_open', w.org), /is off/);
+  assert.equal(await helpers(db).val('select count(*)::int from boards'), 0);
+});
+
+test('with names off, nobody is sent who wrote another’s note', { skip }, async () => {
+  const { db, w, a, b, board } = await voting();
+  await db.query(`update rituals set settings = settings || '{"names":false}' where org_id = $1 and settings ->> 'q' = '0'`, [w.org]);
+  await call(db, a, 'board_add', board, 'mine', 0);
+  await call(db, a, 'board_add', board, 'named', 1);
+  const seen = async (u) => Object.fromEntries((await view(db, u, board)).notes.map((n) => [n.body, [n.by, n.mine]]));
+  for (const u of [b, w.user]) {
+    const s = await seen(u);
+    assert.deepEqual(s.mine, [null, false]);
+    assert.deepEqual(s.one, [null, false], 'a note with no question is hidden too');
+    assert.deepEqual(s.named, [a, false]);
+  }
+  assert.deepEqual((await seen(a)).mine, [a, true]);
+});
+
+/** Opens a round, casts one vote per [person, card] and closes it. */
+async function round(db, w, board, votes, again = false) {
+  await call(db, w.user, again ? 'board_vote_again' : 'board_vote_set', ...(again ? [board] : [board, 'open', 3]));
+  for (const [u, c] of votes) await call(db, u, 'board_vote', board, c, 1);
+  await call(db, w.user, 'board_vote_set', board, 'close', null);
+}
+const totalsOf = async (db, u, board) => Object.fromEntries((await as(db, u, () => db.query('select * from board_totals($1)', [board]))).rows.map((r) => [r.card_id, [r.votes, r.people]]));
+
+test('a later round with one voter shows nothing of it, and keeps the earlier counts', { skip }, async () => {
+  const { db, w, a, b, c, board, cards } = await voting();
+  await round(db, w, board, [[a, cards[0]], [b, cards[0]], [c, cards[0]]]);
+  await round(db, w, board, [[a, cards[3]]], true);
+  assert.deepEqual(await totalsOf(db, w.user, board), { [cards[0]]: [3, 3] });
+  const v = await view(db, w.user, board);
+  assert.equal(v.cards.find((x) => x.id === cards[3]).state, 'talk');
+  assert.ok(v.board.pool.every((id) => v.cards.find((x) => x.id === id).state === 'talk'));
+});
+
+test('grouping keeps the choice, the draft and the value, and undo restores them', { skip }, async () => {
+  const { db, w, a, board, cards, notes } = await voting();
+  const { val } = helpers(db);
+  for (const id of cards.slice(0, 2)) await call(db, a, 'board_choose', board, id, 'in');
+  await call(db, w.user, 'board_drafts', board);
+  const value = await call(db, a, 'board_value', board, null, 'Candor');
+  await call(db, a, 'board_place', board, [cards[1]], value);
+  const before = (await view(db, w.user, board)).cards;
+  const merged = await call(db, a, 'board_move', board, [notes[0], notes[1]], null, 'Merged');
+  let m = (await view(db, w.user, board)).cards.find((x) => x.id === merged);
+  assert.deepEqual([m.state, !!m.behavior, m.value], ['in', true, value]);
+  assert.equal(await val('select count(*)::int from behaviors where org_id = $1', [w.org]), 2, 'the other draft stays in Name');
+  assert.equal(await call(db, w.user, 'board_drafts', board), 0);
+  await call(db, a, 'board_undo', board, (await view(db, a, board)).moves[0].id);
+  const key = (l) => l.map((c) => [c.id, c.state, c.behavior, c.value]).sort();
+  assert.deepEqual(key((await view(db, w.user, board)).cards), key(before));
+});
+
+test('grouping and ungrouping while a later round is paused stays in the vote', { skip }, async () => {
+  const { db, w, a, b, c, board, cards, notes } = await voting();
+  await round(db, w, board, [[a, cards[0]], [b, cards[0]], [c, cards[0]]]);
+  await call(db, w.user, 'board_vote_again', board);
+  await call(db, w.user, 'board_vote_set', board, 'pause', null);
+  const pool = async () => (await view(db, w.user, board)).board.pool;
+  const was = await pool();
+  const made = await call(db, a, 'board_move', board, [notes[3], notes[4]], null, 'New');
+  assert.ok((await pool()).includes(made));
+  const out = await call(db, a, 'board_move', board, [notes[4]], null);
+  assert.ok((await pool()).includes(out));
+  for (let i = 0; i < 2; i++) await call(db, a, 'board_undo', board, (await view(db, a, board)).moves[0].id);
+  assert.deepEqual((await pool()).sort(), was.sort());
+});
+
+test('saving values again leaves what others added, and finished behaviors', { skip }, async () => {
+  const { db, w, a, b, board, cards } = await voting();
+  const { val, all } = helpers(db);
+  for (const id of cards.slice(0, 2)) await call(db, a, 'board_choose', board, id, 'in');
+  await call(db, w.user, 'board_drafts', board);
+  const [p, q, r] = [await call(db, a, 'board_value', board, null, 'One'), await call(db, a, 'board_value', board, null, 'Two'), await call(db, a, 'board_value', board, null, 'Three')];
+  await call(db, a, 'board_place', board, [cards[0]], p);
+  await call(db, a, 'board_place', board, [cards[1]], q);
+  await call(db, w.user, 'board_save_values', board);
+  const h = await val('select behavior_id from board_cards where id = $1', [cards[0]]);
+  await db.query(`insert into values_ (org_id, name) values ($1, 'Added by hand')`, [w.org]);
+  await db.query(`insert into behavior_values select $1, id from values_ where org_id = $2 and name = 'Added by hand'`, [h, w.org]);
+  const names = async () => (await all('select v.name from behavior_values x join values_ v on v.id = x.value_id where x.behavior_id = $1 order by 1', [h])).map((x) => x.name);
+  await call(db, w.user, 'board_save_values', board);
+  assert.deepEqual(await names(), ['Added by hand', 'One']);
+  await call(db, a, 'board_place', board, [cards[0]], r);
+  await call(db, a, 'board_place', board, [cards[1]], p);
+  await call(db, w.user, 'board_save_values', board);
+  assert.deepEqual(await names(), ['Added by hand', 'Three']);
+  // Final, and saved by a leader who can't edit behaviors: left alone.
+  await db.query('update behaviors set is_example = false, is_draft = false where id = $1', [h]);
+  const lead = await member(db, w.org, 'leader');
+  await call(db, a, 'board_place', board, [cards[0]], q);
+  await call(db, lead, 'board_save_values', board);
+  assert.deepEqual(await names(), ['Added by hand', 'Three']);
+});
+
+test('taking the top keeps what is already in', { skip }, async () => {
+  const { db, w, a, b, c, board, cards } = await voting();
+  for (let i = 0; i < 6; i++) await call(db, a, 'board_add', board, `more ${i}`);
+  await call(db, w.user, 'board_aim', board, 6);
+  await round(db, w, board, [[a, cards[0]], [b, cards[0]], [c, cards[0]]]);
+  const others = (await view(db, w.user, board)).cards.map((x) => x.id).filter((id) => id !== cards[0]);
+  await round(db, w, board, [a, b, c].flatMap((u) => others.slice(0, 3).map((id) => [u, id])), true);
+  await call(db, w.user, 'board_take_top', board);
+  const v = await view(db, w.user, board);
+  assert.equal(v.cards.find((x) => x.id === cards[0]).state, 'in');
+  assert.equal(v.cards.filter((x) => x.state === 'in').length, 6);
+});
+
+test('nothing comes or goes while a vote is open', { skip }, async () => {
+  const { db, w, a, b, board, cards, notes } = await voting();
+  await call(db, w.user, 'board_vote_set', board, 'open', 2);
+  await call(db, b, 'board_vote', board, cards[0], 1);
+  await assert.rejects(call(db, a, 'board_add', board, 'x'), /cards stay put/);
+  await assert.rejects(call(db, a, 'board_remove', board, notes[0]), /cards stay put/);
+  assert.deepEqual((await view(db, b, board)).mine, { [cards[0]]: 1 });
+  await call(db, w.user, 'board_vote_set', board, 'pause', null);
+  await call(db, a, 'board_add', board, 'x');
+});
+
+test('only people in the room count as done', { skip }, async () => {
+  const { db, w, a, b, c, it, board } = await voting();
+  const away = await member(db, w.org, 'leader');
+  await call(db, w.user, 'board_vote_set', board, 'open', 2);
+  await assert.rejects(call(db, away, 'board_vote_done', board, true), /Join the session/);
+  for (const u of [w.user, a, b]) await call(db, u, 'board_vote_done', board, true);
+  await db.query(`update session_people set status = 'early' where iteration_id = $1 and user_id = $2`, [it, b]);
+  let v = await view(db, w.user, board);
+  assert.deepEqual([v.done.n, v.people, v.board.vote], [2, 3, 'open']);
+  await call(db, c, 'board_vote_done', board, true);
+  assert.equal((await view(db, w.user, board)).board.vote, 'closed');
+});
+
+test('undo takes back the move it names, or nothing', { skip }, async () => {
+  const { db, w, a, b, board, cards, notes } = await voting();
+  await call(db, a, 'board_move', board, [notes[1]], cards[0]);
+  const first = (await view(db, a, board)).moves[0].id;
+  await call(db, b, 'board_move', board, [notes[2]], cards[0]);
+  await assert.rejects(call(db, a, 'board_undo', board, first), /Someone moved something since/);
+  assert.equal((await view(db, w.user, board)).cards.length, 4);
 });
 
 test('outsiders are refused', { skip }, async () => {
@@ -238,7 +422,7 @@ test('the vote: limit, secrecy before and after closing, and surviving a regroup
   assert.deepEqual(await totals(), { [cards[0]]: [5, 3] });
   assert.ok((await votesOf(w.user)).length === 0, 'still nobody else’s after closing');
   // Undo puts the note, and its votes, back.
-  await call(db, a, 'board_undo', board);
+  await call(db, a, 'board_undo', board, (await view(db, a, board)).moves[0].id);
   const t = await totals();
   assert.equal(Object.values(t).reduce((n, [v]) => n + v, 0), 5);
   assert.deepEqual(t[await card(notes[0])], [3, 2]);
