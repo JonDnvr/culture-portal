@@ -16,6 +16,7 @@ import { TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, resolveTool, editRules } from './to
 import { autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
 import { draftFromDocument } from './document.ts';
+import { boardHelp } from './board.ts';
 import { PRACTICE_TOOL, draftPracticeCard } from './practice.ts';
 import { occurrences, addDays, clock } from '../_shared/rhythm.js';
 
@@ -57,7 +58,7 @@ Deno.serve(async (req) => {
 
     const input = await req.json().catch(() => ({}));
     const message = String(input.message ?? '').trim().slice(0, MAX_MESSAGE);
-    if (!message && input.draft !== 'document') return json({ error: 'Ask something first.' }, 400);
+    if (!message && !['document', 'board', 'practice'].includes(input.draft)) return json({ error: 'Ask something first.' }, 400);
 
     // Whose org: your membership. The super user works on the org they've opened.
     let orgId: string | null = null;
@@ -79,6 +80,16 @@ Deno.serve(async (req) => {
 
     // Start from a document (R11.2): suggestions for a person to review. Neither it nor they are kept here.
     if (input.draft === 'document') return json(await draftFromDocument(asUser, svc, orgId, user.id, input));
+
+    // Miles on the Workshop board (R11.13): suggestions to accept or decline. Nothing is written.
+    if (input.draft === 'board') return json(await boardHelp(asUser, svc, orgId, user.id, input));
+
+    // One behavior's "How to practice it", for drafting them all (R11.13): the same draft, card and approval.
+    if (input.draft === 'practice') {
+      const ctx = await buildContext(asUser, orgId, user.id, mem, undefined);
+      const { card } = await draftPracticeCard({ db: asUser, svc, orgId, userId: user.id, ctx, args: { behavior_number: input.behavior_number }, said: [], once: { used: false }, deadline: started + RESEARCH_BY });
+      return json({ card });
+    }
 
     // The conversation: an existing one of yours, or a new one.
     let threadId: string | null = input.thread_id ? String(input.thread_id) : null;
