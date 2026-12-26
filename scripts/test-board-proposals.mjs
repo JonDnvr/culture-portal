@@ -295,6 +295,41 @@ test('a culture board brings in behavior and value proposals, and sends to nothi
   assert.deepEqual((await t.all('select type from proposals where board_card_id = $1 order by type', [fresh])).map((p) => p.type), ['change', 'change', 'new_value']);
 });
 
+test('a note with no author comes off only for whoever leads, and is nobody\u2019s own', { skip }, async () => {
+  const t = await world();
+  const s = await live(t, [t.w.user, t.a]);
+  const note = await add(t, t.a, s.board, 'From Miles');
+  await t.db.query('update board_notes set by_user = null where id = $1', [note]);
+  assert.equal((await call(t.db, t.a, 'board_view', s.board)).notes[0].mine, false);
+  await assert.rejects(call(t.db, t.a, 'board_remove', s.board, note), /Only your own note/);
+  await call(t.db, t.w.user, 'board_remove', s.board, note);
+  assert.deepEqual(await cardsOn(t, s.board), []);
+  await assert.rejects(call(t.db, null, 'board_remove', s.board, note), /permission/);
+  await assert.rejects(call(t.db, null, 'board_view', s.board), /permission/);
+});
+
+test('a typed card title is not put under the author\u2019s name', { skip }, async () => {
+  const t = await world();
+  const r = await record(t, 'system');
+  const s = await live(t, [t.w.user, t.a]);
+  const two = async (x, y, title) => {
+    const n = await add(t, t.a, s.board, x);
+    const card = await cardOf(t, n);
+    await call(t.db, t.w.user, 'board_move', s.board, [await add(t, t.a, s.board, y)], card);
+    await t.db.query('update board_cards set title = $2 where id = $1', [card, title]);
+    return card;
+  };
+  const typed = await two('Pair up', 'Share notes', 'Words someone else typed');
+  const own = await two('Start early', 'Finish early', '  Finish early ');
+  const blank = await two('Ask first', 'Ask again', '   ');
+  await choose(t, s.board, typed, own, blank);
+  await send(t, t.w.user, s.board, [typed, own, blank], r);
+  const by = Object.fromEntries((await proposalsOn(t, r)).map((p) => [p.board_card_id, [p.user_id, p.via]]));
+  assert.deepEqual(by[typed], [t.w.user, 'brainstorm']);
+  assert.deepEqual(by[own], [t.a, 'portal']);
+  assert.deepEqual(by[blank], [t.a, 'portal']);
+});
+
 test('the migration runs twice', { skip }, async () => {
   const db = await replay(PGlite, repo);
   await applyFile(db, `${repo}/supabase/migrations/${NAME}`);

@@ -220,6 +220,58 @@ begin
              from board_sends s where s.board_id = b));
 end $$;
 
+-- A note can have no author (Miles's), so these two, else as r11.13a's, compare
+-- with "is distinct from": only whoever leads takes such a note off, and it is
+-- nobody's own.
+create or replace function board_remove(b uuid, p_note uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare n board_notes;
+begin
+  if (board_lock(b)).vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
+  select * into n from board_notes where id = p_note and board_id = b;
+  if n.id is null then return; end if;
+  if n.by_user is distinct from auth.uid() and not board_leads(b) then raise exception 'Only your own note comes off.'; end if;
+  perform board_reanchor(p_note, (select id from board_notes where card_id = n.card_id and id <> p_note order by seq limit 1));
+  delete from board_notes where id = p_note;
+  delete from board_cards c where c.id = n.card_id and not exists (select 1 from board_notes x where x.card_id = c.id);
+  if found then update boards set pool = array_remove(pool, n.card_id) where id = b and pool is not null; end if;
+  perform board_bump(b);
+end $$;
+
+create or replace function board_view(b uuid, p_ritual uuid default null)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare x boards; o uuid;
+begin
+  if not coalesce(board_can(b), false) then raise exception 'You can''t open that board.'; end if;
+  select * into x from boards where id = b;
+  o := x.org_id;
+  return json_build_object(
+    'board', json_build_object('id', x.id, 'org_id', x.org_id, 'status', x.status, 'seq', x.seq, 'aim', x.aim, 'each', x.each, 'vote', x.vote,
+       'round', x.round, 'pool', x.pool, 'thin', x.thin, 'fine', x.fine, 'areas', coalesce(x.areas, '[]'), 'culture', board_culture(b), 'shared', x.scope is not null),
+    'lead', board_leads(b),
+    'records', coalesce(can_lead(o), false),
+    'movers', board_movers(b),
+    'questions', case when p_ritual is null then '[]'::jsonb else board_questions(b, p_ritual) end,
+    'last', board_leads(b) and x.status = 'open' and not exists (select 1 from board_notes where board_id = b) and board_last(b) is not null,
+    'people', board_people(b),
+    'notes', (select coalesce(json_agg(json_build_object('id', n.id, 'card', n.card_id, 'ritual', n.ritual_id, 'q', n.q, 'label', n.q_label, 'asked', n.q_text, 'body', n.body, 'category', n.category,
+                  'by', case when n.by_user = auth.uid() or n.named then n.by_user end, 'mine', n.by_user is not distinct from auth.uid(), 'moved_by', n.moved_by) order by n.seq), '[]')
+              from board_notes n where n.board_id = b),
+    'cards', (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'state', c.state, 'value', c.value_id, 'behavior', bh.id,
+                  'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'unpublished', coalesce(bh.is_draft, false), 'moved_by', c.moved_by, 'checks', c.checks, 'became', c.became)
+                  order by (select min(n.seq) from board_notes n where n.card_id = c.id)), '[]')
+              from board_cards c left join behaviors bh on bh.id = c.behavior_id and bh.org_id = o where c.board_id = b),
+    'values', (select coalesce(json_agg(json_build_object('id', v.id, 'name', v.name, 'saved', v.value_id is not null) order by v.position, v.name), '[]')
+               from board_values v where v.board_id = b),
+    'moves', (select coalesce(json_agg(json_build_object('id', m.id, 'by', m.by_user, 'what', m.what) order by m.id desc), '[]')
+              from (select * from board_moves where board_id = b order by id desc limit 3) m),
+    'mine', (select coalesce(json_object_agg(card_id, n), '{}') from (
+               select n.card_id, sum(v.n)::int n from board_votes v join board_notes n on n.id = v.note_id
+                where v.board_id = b and v.user_id = auth.uid() and v.round = x.round group by n.card_id) m),
+    'done', json_build_object('n', (select count(*) from board_done d where d.board_id = b and d.user_id in (select board_room(b))),
+       'me', exists (select 1 from board_done where board_id = b and user_id = auth.uid())));
+end $$;
+
 -- 3. Send as proposals -------------------------------------------------------
 
 -- Only board_send sets a card link or says "from a brainstorm".
@@ -253,7 +305,8 @@ begin
 end $$;
 
 -- Chosen cards become proposals on a record. A proposal's author is the note's
--- only when every note on the card shows names and one person wrote them all;
+-- only when every note on the card shows names, one person wrote them all, and
+-- the card's title is empty or one of those notes (anyone moving cards types it);
 -- otherwise it is the sender's, "from a brainstorm". A card that came from a
 -- proposal there adds nothing: that proposal gets a line in its history.
 create or replace function board_send(b uuid, p_cards uuid[], p_kind text default null, p_id uuid default null, p_new_value boolean default false)
@@ -303,6 +356,10 @@ begin
     text_ := left(concat_ws(E'\n', title, (select string_agg(n.body, E'\n' order by n.seq) from board_notes n where n.card_id = c.id and n.body <> title)), 8000);
     select bool_and(n.named and n.by_user is not null) and count(distinct n.by_user) = 1, min(n.by_user::text)::uuid
       into own, author from board_notes n where n.card_id = c.id;
+    -- A typed title is someone else's words, so it isn't put under the author's name.
+    if nullif(btrim(c.title), '') is not null and not exists (select 1 from board_notes n where n.card_id = c.id and btrim(n.body) = btrim(c.title)) then
+      own := false;
+    end if;
     if not coalesce(own, false) or not exists (select 1 from memberships m where m.org_id = o and m.user_id = author) then
       own := false; author := auth.uid();
     end if;
@@ -326,7 +383,7 @@ do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'public' and p.proname = any (array['board_bring_proposals', 'board_bring', 'board_links', 'board_send']) loop
+            where n.nspname = 'public' and p.proname = any (array['board_bring_proposals', 'board_bring', 'board_remove', 'board_view', 'board_links', 'board_send']) loop
     execute format('revoke execute on function %s from public, anon', f.sig);
     execute format('grant execute on function %s to authenticated', f.sig);
   end loop;
