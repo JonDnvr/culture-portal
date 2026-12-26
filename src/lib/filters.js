@@ -9,6 +9,7 @@ export const FILTERS = [
   { key: 'awards', name: 'Awards', group: 'Talk and culture', about: 'Recognize people for behaviors; each award posts as soon as it is added.' },
   { key: 'check_in', name: 'Written check-in', group: 'Talk and culture', about: 'Each person answers the prompts; a Blocked answer can become an issue.' },
   { key: 'workshop_board', name: 'Idea board', group: 'Brainstorm', about: 'Collect ideas, group them, vote and choose, together on one board.' },
+  { key: 'small_groups', name: 'Small groups', group: 'Brainstorm', about: 'People talk in small groups, a few things at a time, then everyone looks together.' },
   { key: 'measures', name: 'Measures', group: 'Execute', about: "This week's numbers and zones, as on the Measures tab." },
   { key: 'rocks', name: 'Rocks', group: 'Execute', about: "This week's codes, as on the Rocks tab." },
   { key: 'goal_review', name: 'Goal review', group: 'Execute', about: 'The goals for the period, each one to close or set.' },
@@ -29,8 +30,10 @@ export const FILTERS = [
   { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.', retired: true }
 ];
 export const CULTURE = 'Build your culture';
-/** Rituals that rest on the Idea board, the organization's own filters included. */
-export const isBoard = (ctx, r) => ((ctx?.ritualFilters ?? []).find((f) => f.id === r.custom_filter_id)?.base ?? r.filter) === 'workshop_board';
+/** The filters that are Brainstorm's: any member runs them, and they go off with it. */
+export const BRAINSTORM_FILTERS = new Set(['workshop_board', 'small_groups']);
+/** Rituals that rest on one of them, the organization's own filters included. */
+export const isBoard = (ctx, r) => BRAINSTORM_FILTERS.has((ctx?.ritualFilters ?? []).find((f) => f.id === r.custom_filter_id)?.base ?? r.filter);
 /** Those that only Build your culture uses; the general board rituals are not among them. */
 export const isCulture = (ctx, r) => !!r.seeded_from?.startsWith('culture_');
 /** [everything else, Build your culture], each in the order given. */

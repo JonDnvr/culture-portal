@@ -2681,5 +2681,13 @@ export function subscribeBoard(orgId, onChange) {
     .subscribe();
   return () => { supabase.removeChannel(ch); };
 }
+/** Small groups (R11.14): one row per run changes, and every screen reads it again. */
+export function subscribeSg(orgId, onChange) {
+  const ch = supabase.channel(`sg:${orgId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sg_runs', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new))
+    .subscribe();
+  return () => { supabase.removeChannel(ch); };
+}
+export const suggestSituations = (orgId, ritualId, list = null) => invokeFunction('ai-coach', { draft: 'situations', ritual_id: ritualId, list, org_id: orgId });
 export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
 export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });

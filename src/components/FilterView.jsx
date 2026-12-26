@@ -28,6 +28,7 @@ const REVIEWS = {
 };
 const CouncilRecaps = lazy(() => import('./CouncilRecaps.jsx'));
 const WorkshopBoard = lazy(() => import('./WorkshopBoard.jsx'));
+const SmallGroups = React.lazy(() => import('./SmallGroups.jsx'));
 const loading = <Loading />;
 const DAY = 86400000;
 
@@ -87,7 +88,7 @@ function Prompts({ list }) {
 export default function RitualScreen({ ctx, ritual, onNotes, initial = null, people = null, behaviorIds = null, onBehaviors = null, live = null, added = [], onRate = null, parentId = null }) {
   const f = filterOf(ctx, ritual);
   // The workshop screens show their own question, except where it is only talked through.
-  const prompts = f.key === 'check_in' || (f.key === 'workshop_board' && f.settings.step !== 'talk') ? null : f.settings.prompts;
+  const prompts = f.key === 'check_in' || f.key === 'small_groups' || (f.key === 'workshop_board' && f.settings.step !== 'talk') ? null : f.settings.prompts;
   return (
     <div className="ritualscreen">
       {f.key === 'discussion' ? <PracticeStrip ritual={ritual} whole prompted={!!prompts?.length} /> : <PracticeStrip ritual={ritual} />}
@@ -134,6 +135,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onB
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorIds={behaviorIds} onBehaviors={onBehaviors} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
   if (key === 'workshop_board') return <Suspense fallback={loading}><WorkshopBoard ctx={ctx} ritual={ritual} st={st} live={live} /></Suspense>;
+  if (key === 'small_groups') return <Suspense fallback={loading}><SmallGroups ctx={ctx} ritual={ritual} st={st} live={live} /></Suspense>;
   if (key === 'highlights') return <Highlights ctx={ctx} onNotes={onNotes} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} saving={live?.saving} />;
   const Review = REVIEWS[key];

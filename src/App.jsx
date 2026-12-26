@@ -398,6 +398,7 @@ async function openTarget(ctx, target) {
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     else if (kind === 'awards') ctx.goto('wall');
+    else if (kind === 'name') ctx.goto('clarity');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     // From the Monday email: thank someone, or raise a pattern. Each opens its form, filled in; nothing is saved until you post it.

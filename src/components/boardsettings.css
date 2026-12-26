@@ -10,3 +10,9 @@
   .qrow>:nth-child(2){grid-area:b}
   .qrow>:nth-child(3){grid-area:x}
 }
+.sitrows{display:flex;flex-direction:column;gap:8px;min-width:0}
+.sitrow{border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;margin:0}
+.sitrow .field{align-self:stretch;max-width:100%}
+.sitfound{display:flex;flex-direction:column;gap:6px}
+.sitsug{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:4px 0}
+.sitsug p{margin:0;flex:1;min-width:0;overflow-wrap:anywhere}

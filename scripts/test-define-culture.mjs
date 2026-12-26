@@ -169,7 +169,7 @@ test('culture needs Brainstorm: each goes on and off with the other, and offerin
   assert.deepEqual((await addons(db, w)).sort(), ['brainstorm', 'define_culture']);
   const now = await visible(db, w.org);
   assert.ok([...RITUALS, ...GENERAL].every((n) => now.rituals.some((r) => r.name === n)));
-  assert.deepEqual(now.systems.map((x) => x.name).filter((n) => !before.systems.some((x) => x.name === n)).sort(), ['Brainstorm', 'Gather', 'Refine']);
+  assert.deepEqual(now.systems.map((x) => x.name).filter((n) => !before.systems.some((x) => x.name === n)).sort(), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
   // The agendas add up as designed.
   const minutes = (k) => val(`select sum(coalesce(rs.minutes, r.minutes))::int from ritual_systems rs join system_categories s on s.id = rs.system_category_id join rituals r on r.id = rs.ritual_id where s.org_id = $1 and s.seeded_from = $2 and rs.part = 'meeting'`, [w.org, k]);
   assert.deepEqual([await minutes('culture_gather'), await minutes('culture_refine')], [102, 110]);
@@ -189,7 +189,7 @@ test('culture needs Brainstorm: each goes on and off with the other, and offerin
   // Taking Brainstorm off takes culture with it, and the preview says so.
   const list = (await addons(db, w)).filter((k) => k !== 'brainstorm');
   const p = await call(db, w.user, 'rollout_preview', w.org, null, list);
-  assert.deepEqual(p.hidden_systems.sort(), ['Brainstorm', 'Gather', 'Refine']);
+  assert.deepEqual(p.hidden_systems.sort(), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
   assert.ok(GENERAL.every((n) => p.hidden_rituals.includes(n)));
   await on(db, w, list);
   assert.deepEqual(await addons(db, w), []);
