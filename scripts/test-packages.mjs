@@ -68,9 +68,7 @@ const roll = (db, user, org, stage = null, addons = null, pace = null) =>
   as(db, user, () => db.query('select set_rollout($1, $2, $3, $4)', [org, stage, addons, pace]));
 const status = (db, user, org) => as(db, user, async () => (await db.query('select rollout_status($1) s', [org])).rows[0].s);
 
-const GENERAL = ['Write ideas first', 'Collect ideas', 'Check for gaps', 'Group ideas', 'Vote on ideas', 'Choose together'];
-const ALWAYS = ['Behavior of the Week', 'Highlights', 'Attendance log', 'RSVP', 'Recognize', 'Session invite', 'Wrap-up',
-  ...GENERAL];
+const ALWAYS = ['Behavior of the Week', 'Highlights', 'Attendance log', 'RSVP', 'Recognize', 'Session invite', 'Wrap-up'];
 
 test('organizations already here keep everything; Vail Daily starts at stage 1', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < NAME);
@@ -93,7 +91,7 @@ test('organizations already here keep everything; Vail Daily starts at stage 1',
   assert.deepEqual(await all('select stage, addons, pace from rollouts where org_id = $1', [keeps.org]), [{ stage: 4, addons: ADDONS, pace: 'steady' }]);
   assert.deepEqual(await all('select stage, addons, pace from rollouts where org_id = $1', [vail.org]), [{ stage: 1, addons: [], pace: 'steady' }]);
   assert.deepEqual(await names(db, vail.org, 'system_categories'), []);
-  assert.deepEqual(await names(db, vail.org, 'rituals'), ALWAYS.filter((n) => !GENERAL.includes(n)).sort());
+  assert.deepEqual(await names(db, vail.org, 'rituals'), [...ALWAYS].sort());
   assert.equal(await val(`select count(*)::int from record_events where org_id = $1 and field = 'archived'`, [vail.org]), 0);
 
   // A second run resets nothing.
@@ -110,7 +108,7 @@ test('up, back and up again restores the same set, and keeps what people did', {
   const { val, one } = helpers(db);
   const w = await makeOrg(db, 'New Org');
   assert.equal((await status(db, w.user, w.org)).stage, 1);
-  assert.deepEqual(await names(db, w.org, 'system_categories'), ['Brainstorm']);
+  assert.deepEqual(await names(db, w.org, 'system_categories'), []);
   assert.deepEqual(await names(db, w.org, 'rituals'), [...ALWAYS].sort());
   assert.equal(await val('select rhythms_enabled from organizations where id = $1', [w.org]), false);
   await insert(db, 'rituals', { org_id: w.org, name: 'Our own', filter: 'discussion' });
@@ -118,7 +116,7 @@ test('up, back and up again restores the same set, and keeps what people did', {
   await roll(db, w.user, w.org, 4, ADDONS);
   assert.equal(await val('select rhythms_enabled from organizations where id = $1', [w.org]), true);
   const full = await visible(db, w.org);
-  assert.equal(full.systems.length, 11);
+  assert.equal(full.systems.length, 10);
 
   // Edits, a person's own archive, a renamed ready-made one and an own ritual on a held system.
   await db.query(`update rituals set practice = 'Ours.', name = 'Huddle check' where id = $1`, [await w.rit('Check-in')]);
@@ -134,8 +132,8 @@ test('up, back and up again restores the same set, and keeps what people did', {
 
   await roll(db, w.user, w.org, 1, []);
   const low = await visible(db, w.org);
-  assert.deepEqual(low.systems.map((x) => x.name), ['Brainstorm']);
-  assert.deepEqual(low.rituals.map((r) => r.name), ['Attendance log', 'Behavior of the Week', 'Check for gaps', 'Choose together', 'Collect ideas', 'Group ideas', 'Highlights', 'Kudos', 'Our own', 'RSVP', 'Session invite', 'Vote on ideas', 'Wrap-up', 'Write ideas first']);
+  assert.deepEqual(low.systems, []);
+  assert.deepEqual(low.rituals.map((r) => r.name), ['Attendance log', 'Behavior of the Week', 'Highlights', 'Kudos', 'Our own', 'RSVP', 'Session invite', 'Wrap-up']);
   assert.ok((await one('select paused_at from rhythms where id = $1', [huddle.id])).paused_at);
   // No bringing it back by hand, or by seeding it.
   const standup = await w.sys('standup');

@@ -1,4 +1,4 @@
-// R11.13 part 1: Define your culture and the Workshop board. Needs PGlite,
+// R11.13 part 1: the Idea board, and the Brainstorm and Build your culture add-ons. Needs PGlite,
 // like test-library.mjs:
 //   PGLITE=<path to its dist/index.js> npm run test:practice
 import test from 'node:test';
@@ -57,7 +57,17 @@ async function visible(db, org) {
 }
 const on = (db, w, list) => call(db, w.user, 'set_rollout', w.org, null, list, null);
 const addons = async (db, w) => (await call(db, w.user, 'rollout_status', w.org)).addons;
-const packOn = async (db, w) => (await call(db, w.user, 'rollout_status', w.org)).packages.find((p) => p.key === 'define_culture').on;
+const pack = async (db, w, key) => (await call(db, w.user, 'rollout_status', w.org)).packages.find((p) => p.key === key);
+/** What a platform admin's two boxes do. */
+const offer = (db, w) => db.query(`insert into rollouts (org_id, stage, addons, not_offered) values ($1, 4, array(select key from packages where kind = 'addon' and not starts_off), '{}')
+  on conflict (org_id) do update set not_offered = '{}'`, [w.org]);
+async function platformAdmin(db) {
+  const { val } = helpers(db);
+  const boss = await val(`insert into auth.users (email) values ('boss@x.test') returning id`);
+  await db.query('insert into platform_admins (user_id) values ($1)', [boss]);
+  return boss;
+}
+const GENERAL = ['Write ideas first', 'Collect ideas', 'Check for gaps', 'Group ideas', 'Vote on ideas', 'Choose together'];
 
 const rid = async (db, w, name) => helpers(db).val('select id from rituals where org_id = $1 and name = $2 and not archived order by created_at limit 1', [w.org, name]);
 const sid = async (db, w, key) => helpers(db).val('select id from system_categories where org_id = $1 and seeded_from = $2', [w.org, key]);
@@ -84,13 +94,14 @@ const view = (db, user, board) => call(db, user, 'board_view', board);
 async function setup() {
   const db = await replay(PGlite, repo);
   const w = await makeOrg(db, 'Workshop');
+  await offer(db, w);
   await on(db, w, ['define_culture']);
   const [a, b, c] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c };
 }
 const RITUALS = ['What the survey shows', 'From values to behaviors', 'Learn from excellence', 'Behaviors that build trust', 'Us at our best', 'Picture three years out', 'One ritual, one promise'];
 
-test('off for a no-row, an existing-row and a new organization; turning on and off changes nothing else', { skip }, async () => {
+test('the migration: Brainstorm on for organizations already here, off and not offered for new ones; culture offered to none', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < NAME);
   const { val, all } = helpers(db);
   const noRow = await makeOrg(db, 'No Row');
@@ -100,56 +111,89 @@ test('off for a no-row, an existing-row and a new organization; turning on and o
   await db.query('update rollouts set stage = 4, addons = $2 where org_id = $1', [noRow.org, ['one_to_ones', 'councils', 'thinking_time']]);
   await db.query('select apply_rollout($1)', [noRow.org]);
   await db.query('delete from rollouts where org_id = $1', [noRow.org]);
-  assert.ok((await visible(db, noRow.org)).systems.length >= 10);
-  const row = await makeOrg(db, 'Has Row');
-  await on(db, row, ['one_to_ones', 'thinking_time']);
+  const low = await makeOrg(db, 'Stage One');
+  assert.deepEqual([(await call(db, low.user, 'rollout_status', low.org)).stage, await addons(db, low)], [1, []]);
   await db.query(`insert into rituals (org_id, name, filter) values ($1, 'Group', 'discussion')`, [noRow.org]);
-  const before = await visible(db, noRow.org);
+  const before = { noRow: await visible(db, noRow.org), low: await visible(db, low.org) };
 
   await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
   await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
   const fresh = await makeOrg(db, 'Fresh');
 
-  for (const w of [noRow, row, fresh]) {
-    assert.equal(await packOn(db, w), false, 'off');
-    assert.ok(!(await addons(db, w)).includes('define_culture'));
-    assert.equal(await val(`select count(*)::int from system_categories where org_id = $1 and seeded_from like 'culture%'`, [w.org]), 0);
-    await assert.rejects(call(db, w.user, 'seed_system', w.org, 'culture_gather'), /Build your culture package/);
+  for (const [w, was] of [[noRow, before.noRow], [low, before.low]]) {
+    const b = await pack(db, w, 'brainstorm');
+    assert.deepEqual([b.on, b.offered], [true, true]);
+    const c = await pack(db, w, 'define_culture');
+    assert.deepEqual([c.on, c.offered], [false, false]);
+    // Only Brainstorm and its general rituals are new, and they are there once.
+    const after = await visible(db, w.org);
+    const brain = after.systems.find((x) => x.name === 'Brainstorm');
+    const added = after.rituals.filter((r) => !was.rituals.some((x) => x.id === r.id));
+    assert.ok(brain);
+    assert.deepEqual(added.map((r) => r.name).filter((n) => GENERAL.includes(n)).sort(), [...GENERAL].sort());
+    assert.deepEqual(after.systems.filter((x) => x.id !== brain.id), was.systems);
+    assert.ok(was.rituals.every((r) => after.rituals.some((x) => x.id === r.id)));
+    assert.equal((await call(db, w.user, 'rollout_preview', w.org, null, await addons(db, w))).hidden_rituals.length, 0);
   }
-  // Only Brainstorm and its general rituals are new, and they are there once.
-  const after = await visible(db, noRow.org);
-  const brain = after.systems.find((s) => s.name === 'Brainstorm');
-  const added = after.rituals.filter((r) => !before.rituals.some((x) => x.id === r.id));
-  assert.ok(brain);
-  assert.deepEqual(added.map((r) => r.name).sort(), ['Check for gaps', 'Choose together', 'Collect ideas', 'Group ideas', 'Vote on ideas', 'Write ideas first']);
-  assert.deepEqual({ systems: after.systems.filter((s) => s.id !== brain.id), rituals: after.rituals.filter((r) => !added.includes(r)), places: after.places.filter((x) => x.system_category_id !== brain.id) }, before);
   assert.equal(await val('select count(*)::int from rollouts where org_id = $1', [noRow.org]), 0, 'no row is made');
-
-  for (const w of [noRow, row, fresh]) {
-    const was = await visible(db, w.org);
-    const list = await addons(db, w);
-    const preview = await call(db, w.user, 'rollout_preview', w.org, null, [...list, 'define_culture']);
-    assert.deepEqual(preview.hidden_systems, []);
-    assert.deepEqual(preview.hidden_rituals, []);
-    await on(db, w, [...list, 'define_culture']);
-    assert.equal(await packOn(db, w), true);
-    const now = await visible(db, w.org);
-    assert.deepEqual(now.systems.filter((s) => !['Gather', 'Refine'].includes(s.name)), was.systems);
-    assert.ok(RITUALS.every((n) => now.rituals.some((r) => r.name === n)));
-    assert.deepEqual(await all(`select name from system_categories where org_id = $1 and seeded_from like 'culture%' and not archived order by 1`, [w.org]), [{ name: 'Gather' }, { name: 'Refine' }]);
-    await on(db, w, list);
-    const off = await visible(db, w.org);
-    for (const k of ['systems', 'rituals', 'places']) assert.deepEqual(off[k].filter((x) => !was[k].some((y) => JSON.stringify(x) === JSON.stringify(y))), [], `off again: extra ${k}`);
-    assert.deepEqual(off, was, 'off again leaves it as it was');
-    await on(db, w, [...list, 'define_culture']);
-    assert.deepEqual(await visible(db, w.org), now, 'and on again brings it back');
+  for (const key of ['brainstorm', 'define_culture']) {
+    const p = await pack(db, fresh, key);
+    assert.deepEqual([p.on, p.offered], [false, false], key);
+    await assert.rejects(on(db, fresh, [key]), /isn't offered/);
   }
-  // The org's own "Group" ritual is not taken for the workshop one.
-  assert.equal(await val(`select count(*)::int from rituals where org_id = $1 and name = 'Group'`, [noRow.org]), 1);
+  assert.equal(await val(`select count(*)::int from system_categories where org_id = $1 and (seeded_from = 'brainstorm' or seeded_from like 'culture%')`, [fresh.org]), 0);
+  assert.equal(await val(`select count(*)::int from rituals where org_id = $1 and filter = 'workshop_board'`, [fresh.org]), 0);
+  for (const w of [noRow, low, fresh]) await assert.rejects(call(db, w.user, 'seed_system', w.org, 'culture_gather'), /Build your culture package/);
+  await assert.rejects(on(db, low, ['brainstorm', 'define_culture']), /Build your culture isn't offered/);
+
+  // Turned off, it stays off when the migration runs again.
+  await on(db, low, []);
+  await on(db, noRow, ['one_to_ones']);
+  await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
+  for (const w of [low, noRow]) assert.equal((await pack(db, w, 'brainstorm')).on, false);
+  assert.ok(!(await visible(db, low.org)).systems.some((x) => x.name === 'Brainstorm'));
+});
+
+test('culture needs Brainstorm: each goes on and off with the other, and offering one offers both', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { val, all } = helpers(db);
+  const w = await makeOrg(db, 'Both');
+  const boss = await platformAdmin(db);
+  const offered = (keys) => call(db, boss, 'set_packages_offered', w.org, keys);
+  await assert.rejects(call(db, w.user, 'set_packages_offered', w.org, ['define_culture']), /Horizon Line/);
+  await offered(['define_culture']);
+  assert.equal((await pack(db, w, 'brainstorm')).offered, true);
+
+  const before = await visible(db, w.org);
+  await on(db, w, ['define_culture']);
+  assert.deepEqual((await addons(db, w)).sort(), ['brainstorm', 'define_culture']);
+  const now = await visible(db, w.org);
+  assert.ok([...RITUALS, ...GENERAL].every((n) => now.rituals.some((r) => r.name === n)));
+  assert.deepEqual(now.systems.map((x) => x.name).filter((n) => !before.systems.some((x) => x.name === n)).sort(), ['Brainstorm', 'Gather', 'Refine']);
   // The agendas add up as designed.
-  const minutes = (k) => val(`select sum(coalesce(rs.minutes, r.minutes))::int from ritual_systems rs join system_categories s on s.id = rs.system_category_id join rituals r on r.id = rs.ritual_id where s.org_id = $1 and s.seeded_from = $2 and rs.part = 'meeting'`, [fresh.org, k]);
-  assert.equal(await minutes('culture_gather'), 102);
-  assert.equal(await minutes('culture_refine'), 110);
+  const minutes = (k) => val(`select sum(coalesce(rs.minutes, r.minutes))::int from ritual_systems rs join system_categories s on s.id = rs.system_category_id join rituals r on r.id = rs.ritual_id where s.org_id = $1 and s.seeded_from = $2 and rs.part = 'meeting'`, [w.org, k]);
+  assert.deepEqual([await minutes('culture_gather'), await minutes('culture_refine')], [102, 110]);
+
+  // Withdrawing the offer turns nothing off.
+  await offered([]);
+  assert.equal((await pack(db, w, 'define_culture')).on, true);
+  assert.equal((await pack(db, w, 'brainstorm')).on, true);
+  // Culture alone goes off and leaves Brainstorm.
+  await on(db, w, ['brainstorm']);
+  assert.deepEqual(await addons(db, w), ['brainstorm']);
+  assert.ok(GENERAL.every((n) => now.rituals.some((r) => r.name === n)));
+  assert.deepEqual(await all(`select name from system_categories where org_id = $1 and seeded_from like 'culture%' and not archived`, [w.org]), []);
+  await offered(['define_culture']);
+  await on(db, w, ['brainstorm', 'define_culture']);
+  assert.deepEqual(await visible(db, w.org), now, 'on again brings it back');
+  // Taking Brainstorm off takes culture with it, and the preview says so.
+  const list = (await addons(db, w)).filter((k) => k !== 'brainstorm');
+  const p = await call(db, w.user, 'rollout_preview', w.org, null, list);
+  assert.deepEqual(p.hidden_systems.sort(), ['Brainstorm', 'Gather', 'Refine']);
+  assert.ok(GENERAL.every((n) => p.hidden_rituals.includes(n)));
+  await on(db, w, list);
+  assert.deepEqual(await addons(db, w), []);
+  assert.deepEqual(await visible(db, w.org), before);
 });
 
 test('pre-work is private until the session starts, and becomes notes once', { skip }, async () => {
@@ -227,7 +271,7 @@ test('only a session with an Idea board opens one, and a ritual added for one ru
 test('turning the group off stops a new board being made', { skip }, async () => {
   const { db, w } = await setup();
   const values = await rid(db, w, 'From values to behaviors');
-  await on(db, w, []);
+  await on(db, w, ['brainstorm']);
   await assert.rejects(call(db, w.user, 'board_open', w.org, values), /is off|no board|opens in the session/);
   assert.equal(await helpers(db).val('select count(*)::int from boards'), 0);
 });
@@ -604,11 +648,12 @@ test('undo takes back the move and keeps what was decided since', { skip }, asyn
 
 /* ------------------------------------------- the general Idea board */
 
-/** An organization with every package off: nothing but what everyone has. */
+/** An organization with Brainstorm and no other package. */
 async function bare() {
   const db = await replay(PGlite, repo);
   const w = await makeOrg(db, 'Plain');
-  await on(db, w, []);
+  await offer(db, w);
+  await on(db, w, ['brainstorm']);
   const [a, b, c, d] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c, d };
 }
@@ -624,7 +669,7 @@ async function opens(db, w, user, { system = null, ritual = null, people = [], t
 }
 const ask = async (db, u, board, w, list, name = 'Collect ideas') => call(db, u, 'board_ask', board, await rid(db, w, name), JSON.stringify(list));
 
-test('a member runs Brainstorm alone with every package off: two own questions, a vote, a choice', { skip }, async () => {
+test('a member runs Brainstorm alone with no other package: two own questions, a vote, a choice', { skip }, async () => {
   const { db, w, a, b, c } = await bare();
   const { val } = helpers(db);
   const collect = await rid(db, w, 'Collect ideas');
@@ -734,7 +779,7 @@ test('a team or one-to-one board is closed to those not in it, leaders included 
   assert.equal((await view(db, b, t.board)).board.id, t.board, 'the team reads it');
   assert.equal((await view(db, b, t.board)).notes.length, 0, 'and takes only its own pre-work');
   for (const u of [c, w.user]) await assert.rejects(call(db, u, 'board_view', t.board), /can't open/);
-  await on(db, w, ['one_to_ones']);
+  await on(db, w, ['brainstorm', 'one_to_ones']);
   const pact = await sid(db, w, 'pact');
   await db.query(`insert into ritual_systems (ritual_id, system_category_id, part, position) values ($1, $2, 'meeting', 20)`, [await rid(db, w, 'Collect ideas'), pact]);
   const two = await opens(db, w, a, { system: 'pact', invites: [b], people: [b] });
@@ -745,26 +790,27 @@ test('a team or one-to-one board is closed to those not in it, leaders included 
   }
 });
 
-test('turning culture off hides culture only, and running the migration again changes nothing', { skip }, async () => {
-  const { db, w, a } = await setup();
+test('turning Brainstorm off hides only its own things, refuses new sessions and keeps boards readable', { skip }, async () => {
+  const { db, w, a } = await bare();
   const { val } = helpers(db);
-  const general = ['Write ideas first', 'Collect ideas', 'Check for gaps', 'Group ideas', 'Vote on ideas', 'Choose together'];
-  const shown = async () => (await db.query('select name from rituals where org_id = $1 and not archived', [w.org])).rows.map((r) => r.name);
+  const mine = await val(`insert into rituals (org_id, name, filter) values ($1, 'Our board', 'workshop_board') returning id`, [w.org]);
+  const talk = await val(`insert into rituals (org_id, name, filter) values ($1, 'Our talk', 'discussion') returning id`, [w.org]);
+  const { board, it } = await opens(db, w, a, { system: 'brainstorm' });
+  await call(db, a, 'board_add', board, 'kept', await rid(db, w, 'Collect ideas'), 0);
+  const before = await visible(db, w.org);
   await on(db, w, []);
-  let now = await shown();
-  assert.ok(general.every((n) => now.includes(n)), 'general rituals stay');
-  assert.ok(!now.includes('From values to behaviors'));
-  // Even with Brainstorm archived by hand.
-  await db.query(`update system_categories set archived = true where org_id = $1 and seeded_from = 'brainstorm'`, [w.org]);
-  await on(db, w, ['define_culture']);
-  await on(db, w, []);
-  now = await shown();
-  assert.ok(general.every((n) => now.includes(n)));
-  const counts = async () => val(`select (select count(*) from rituals) || '/' || (select count(*) from system_categories) || '/' || (select count(*) from ritual_systems) || '/' || (select count(*) from system_categories where archived)`);
-  const before = await counts();
-  await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
-  assert.equal(await counts(), before);
-  // A general board is never "off".
-  const { board } = await opens(db, w, a, { ritual: 'Collect ideas' });
-  await call(db, a, 'board_add', board, 'x');
+  const after = await visible(db, w.org);
+  assert.deepEqual(before.systems.filter((x) => !after.systems.some((y) => y.id === x.id)).map((x) => x.name), ['Brainstorm']);
+  assert.deepEqual(before.rituals.filter((x) => !after.rituals.some((y) => y.id === x.id)).map((x) => x.name).sort(), [...GENERAL].sort(), 'their own and the everyday rituals stay');
+  assert.equal((await view(db, a, board)).notes.length, 1);
+  assert.equal(await call(db, a, 'board_join', it), board);
+  await assert.rejects(call(db, a, 'board_add', board, 'x'), /Brainstorm is off/);
+  for (const what of [{ system: 'brainstorm' }, { ritual: 'Our board' }]) await assert.rejects(opens(db, w, a, what), /Brainstorm is off/);
+  await assert.rejects(call(db, a, 'prework_form', w.org, null, mine), /Brainstorm is off/);
+  await opens(db, w, a, { ritual: 'Our talk' }).catch((e) => assert.match(e.message, /Brainstorm is off|no Idea board/));
+  await assert.rejects(as(db, w.user, async () => db.query('update rituals set archived = false where org_id = $1 and seeded_from = $2 and name = $3', [w.org, 'brainstorm', 'Check for gaps'])), /Brainstorm package/);
+  await on(db, w, ['brainstorm']);
+  assert.deepEqual(await visible(db, w.org), before);
+  await call(db, a, 'board_add', board, 'again', await rid(db, w, 'Collect ideas'), 0);
+  assert.ok(talk);
 });

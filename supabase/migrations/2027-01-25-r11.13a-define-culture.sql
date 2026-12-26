@@ -1,21 +1,40 @@
--- R11.13 part 1: the Idea board, and Build your culture as one use of it.
--- The board rituals are general (collect, check for gaps, group, vote, choose)
--- and anyone runs them; the ready-made Brainstorm system is in no package.
--- Build your culture is an add-on that starts off for every organization, with
--- two systems (Gather and Refine) that give the same rituals culture's own
--- questions. Safe to run twice.
+-- R11.13 part 1: the Idea board, sold as two add-ons, one on top of the other.
+-- Brainstorm: the general board rituals (collect, check for gaps, group, vote,
+-- choose) and a ready-made system; anyone in the organization runs them. On for
+-- every organization here when this runs; off and not offered for later ones.
+-- Build your culture: Gather and Refine, which give the same rituals culture's
+-- own questions. Needs Brainstorm. Off and not offered until a platform admin
+-- offers it. Safe to run twice.
 
--- 1. A package that starts off ----------------------------------------------
+-- 1. The two add-ons --------------------------------------------------
 
 alter table packages add column if not exists starts_off boolean not null default false;
 
 insert into packages (key, name, kind, level, position, about, systems, needs_execute, starts_off) values
-  ('define_culture', 'Build your culture', 'addon', null, 8,
+  ('brainstorm', 'Brainstorm', 'addon', null, 8,
+   'Collect ideas, group them, vote and choose, for any question.',
+   '{brainstorm}', false, false),
+  ('define_culture', 'Build your culture', 'addon', null, 9,
    'Gather what people see and want, then group, vote and write your behaviors and values.',
    '{culture_gather,culture_refine}', false, true)
 on conflict (key) do update
   set name = excluded.name, kind = excluded.kind, level = excluded.level, position = excluded.position,
       about = excluded.about, systems = excluded.systems, needs_execute = excluded.needs_execute, starts_off = excluded.starts_off;
+
+-- New rows offer neither add-on; no row at all offers Brainstorm only.
+alter table rollouts alter column not_offered set default '{brainstorm,define_culture}';
+
+-- Build your culture needs Brainstorm. Adding it brings Brainstorm on; taking
+-- Brainstorm off takes it too.
+create or replace function addons_fit(p_was text[], p_want text[])
+returns text[] language sql immutable set search_path = public as $$
+  select case
+    when not ('define_culture' = any (p_want)) or 'brainstorm' = any (p_want) then p_want
+    when 'brainstorm' = any (p_was) then array_remove(p_want, 'define_culture')
+    else p_want || 'brainstorm'::text
+  end;
+$$;
+revoke execute on function addons_fit(text[], text[]) from public, anon, authenticated;
 
 -- The system keys an org has off. No row: everything is on, except what starts off.
 create or replace function systems_off(o uuid)
@@ -31,8 +50,9 @@ create or replace function rollout_row(o uuid)
 returns rollouts language plpgsql security definer set search_path = public as $$
 declare r rollouts;
 begin
-  insert into rollouts (org_id, stage, addons)
-  select o, 4, array(select key from packages where kind = 'addon' and not starts_off order by position)
+  insert into rollouts (org_id, stage, addons, not_offered)
+  select o, 4, array(select key from packages where kind = 'addon' and not starts_off order by position),
+         array(select key from packages where starts_off order by position)
   on conflict (org_id) do nothing;
   select * into r from rollouts where org_id = o for update;
   return r;
@@ -48,7 +68,7 @@ begin
   end if;
   select * into r from rollouts where org_id = o;
   if r.org_id is null then
-    r.stage := 4; r.pace := 'steady'; r.not_offered := '{}';
+    r.stage := 4; r.pace := 'steady'; r.not_offered := array(select key from packages where starts_off order by position);
     r.addons := array(select key from packages where kind = 'addon' and not starts_off order by position);
   end if;
   select execute_enabled into ex from organizations where id = o;
@@ -72,13 +92,14 @@ grant execute on function rollout_status(uuid) to authenticated, service_role;
 
 create or replace function rollout_preview(o uuid, p_stage int, p_addons text[])
 returns json language plpgsql stable security definer set search_path = public as $$
-declare r rollouts; now_on text[]; new_on text[]; adds uuid[]; hides uuid[]; held uuid[];
+declare r rollouts; want text[]; now_on text[]; new_on text[]; adds uuid[]; hides uuid[]; held uuid[];
 begin
   if not can_roll_out(o) then raise exception 'Only leaders, champions and admins change packages.'; end if;
   select * into r from rollouts where org_id = o;
   if r.org_id is null then r.stage := 4; r.addons := array(select key from packages where kind = 'addon' and not starts_off); end if;
   now_on := package_systems(r.stage, r.addons);
-  new_on := package_systems(coalesce(p_stage, r.stage), coalesce(p_addons, r.addons));
+  want := addons_fit(r.addons, coalesce(p_addons, r.addons));
+  new_on := package_systems(coalesce(p_stage, r.stage), want);
   select coalesce(array_agg(id), '{}') into adds from system_categories
    where org_id = o and held_by_package and seeded_from = any (new_on);
   select coalesce(array_agg(id), '{}') into hides from system_categories
@@ -88,17 +109,176 @@ begin
     'systems', (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name, 'about', s.description) order by s.position, s.name), '[]')
       from system_categories s where s.id = any (adds)),
     'new', (select coalesce(json_agg(t.name order by t.name), '[]') from rituals t
-             where t.org_id = o and t.held_by_package and exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))),
+             where t.org_id = o and t.held_by_package and (exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))
+               or (t.seeded_from = 'brainstorm' and t.filter = 'workshop_board' and 'brainstorm' = any (want) and not ('brainstorm' = any (r.addons))))),
     'kept', (select coalesce(json_agg(t.name order by t.name), '[]') from rituals t
              where t.org_id = o and not t.archived and exists (select 1 from ritual_systems x where x.ritual_id = t.id and x.system_category_id = any (adds))),
     'hidden_systems', (select coalesce(json_agg(s.name order by s.position, s.name), '[]') from system_categories s where s.id = any (hides)),
     'hidden_rituals', (select coalesce(json_agg(t.name order by t.name), '[]') from rituals t
-             where t.org_id = o and not t.archived and cardinality(hides) > 0 and ritual_goes(t.id, held || hides)),
+             where t.org_id = o and not t.archived and ((cardinality(hides) > 0 and ritual_goes(t.id, held || hides))
+               or (t.seeded_from = 'brainstorm' and t.filter = 'workshop_board' and 'brainstorm' = any (r.addons) and not ('brainstorm' = any (want))))),
     'paused', (select coalesce(json_agg(h.name order by h.name), '[]') from rhythms h
              where h.org_id = o and h.system_category_id = any (hides) and h.paused_at is null and not h.archived));
 end $$;
 revoke execute on function rollout_preview(uuid, int, text[]) from public, anon;
 grant execute on function rollout_preview(uuid, int, text[]) to authenticated;
+
+-- Turning on and off (R11.12), with Brainstorm's rituals and the dependency.
+create or replace function apply_rollout(o uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare off text[]; held uuid[];
+  seeding text := coalesce(current_setting('cp.seeding', true), '');
+  was text := coalesce(current_setting('cp.rollout', true), '');
+begin
+  if not exists (select 1 from rollouts where org_id = o) then return; end if;
+  off := systems_off(o);
+  perform set_config('cp.seeding', 'on', true);
+  perform set_config('cp.rollout', 'on', true);
+
+  update system_categories set archived = true, held_by_package = true
+   where org_id = o and seeded_from = any (off) and not archived;
+  update system_categories set archived = false, held_by_package = false
+   where org_id = o and held_by_package and not (coalesce(seeded_from, '') = any (off));
+
+  select coalesce(array_agg(id), '{}') into held from system_categories where org_id = o and held_by_package;
+  update rituals r set archived = true, held_by_package = true
+   where r.org_id = o and not r.archived and ritual_goes(r.id, held);
+  update rituals r set archived = false, held_by_package = false
+   where r.org_id = o and r.held_by_package
+     and (not exists (select 1 from ritual_systems x where x.ritual_id = r.id)
+       or exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
+                   where x.ritual_id = r.id and not s.archived));
+
+  -- The general board rituals go with Brainstorm wherever they sit.
+  if 'brainstorm' = any (off) then
+    update rituals set archived = true, held_by_package = true
+     where org_id = o and not archived and seeded_from = 'brainstorm' and filter = 'workshop_board';
+  else
+    update rituals set archived = false, held_by_package = false
+     where org_id = o and held_by_package and seeded_from = 'brainstorm' and filter = 'workshop_board';
+  end if;
+
+  update rhythms set paused_at = portal_today(), held_by_package = true
+   where org_id = o and system_category_id = any (held) and paused_at is null and not archived;
+  update rhythms set pauses = pauses || jsonb_build_array(jsonb_build_object('from', paused_at, 'to', portal_today())),
+                     paused_at = null, held_by_package = false
+   where org_id = o and held_by_package and not (coalesce(system_category_id = any (held), false));
+
+  perform set_config('cp.seeding', seeding, true);
+  perform set_config('cp.rollout', was, true);
+end $$;
+revoke execute on function apply_rollout(uuid) from public, anon, authenticated;
+grant execute on function apply_rollout(uuid) to service_role;
+
+create or replace function held_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare k text; nm text; back boolean;
+begin
+  if not old.held_by_package then return new; end if;
+  if tg_table_name = 'rhythms' then back := new.paused_at is null;
+  else back := not new.archived; end if;
+  if not back then return new; end if;
+  if auth.uid() is not null and coalesce(current_setting('cp.rollout', true), '') <> 'on' then
+    if tg_table_name = 'system_categories' then
+      k := new.seeded_from;
+    elsif tg_table_name = 'rhythms' then
+      select seeded_from into k from system_categories where id = new.system_category_id;
+    elsif not exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
+                       where x.ritual_id = new.id and not s.archived) then
+      select s.seeded_from into k from ritual_systems x join system_categories s on s.id = x.system_category_id
+       where x.ritual_id = new.id and s.seeded_from = any (systems_off(new.org_id)) limit 1;
+    end if;
+    if tg_table_name = 'rituals' then
+      if new.seeded_from = 'brainstorm' and new.filter = 'workshop_board' and 'brainstorm' = any (systems_off(new.org_id)) then
+        k := 'brainstorm';
+      end if;
+    end if;
+    if k = any (systems_off(new.org_id)) then
+      select name into nm from packages where k = any (systems);
+      raise exception 'This is in the % package. Turn that on first.', nm;
+    end if;
+  end if;
+  new.held_by_package := false;
+  return new;
+end $$;
+revoke execute on function held_guard() from public, anon, authenticated;
+
+create or replace function set_rollout(o uuid, p_stage int default null, p_addons text[] default null, p_pace text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare r rollouts; st int; ad text[]; p packages; k text; added boolean := false; was text;
+begin
+  if not can_roll_out(o) then raise exception 'Only leaders, champions and admins change packages.'; end if;
+  r := rollout_row(o);
+  st := coalesce(p_stage, r.stage);
+  ad := array(select key from packages where kind = 'addon' and key = any (coalesce(p_addons, r.addons)) order by position);
+  ad := addons_fit(r.addons, ad);
+  ad := array(select key from packages where kind = 'addon' and key = any (ad) order by position);
+  if st not between 1 and 4 then raise exception 'There are four stages.'; end if;
+  for p in select * from packages
+            where (kind = 'level' and level > r.stage and level <= st) or (kind = 'addon' and key = any (ad) and not (key = any (r.addons)))
+            order by position
+  loop
+    perform package_check(o, p);
+    added := true;
+  end loop;
+
+  update rollouts set stage = st, addons = ad, pace = coalesce(p_pace, pace),
+         stage_since = case when st <> r.stage then now() else stage_since end,
+         snoozed_until = case when st <> r.stage then null else snoozed_until end,
+         changed_by = auth.uid(), changed_at = now()
+   where org_id = o;
+  if st <> r.stage or not (ad <@ r.addons and r.addons <@ ad) then
+    insert into rollout_events (org_id, by, from_stage, to_stage, from_addons, to_addons)
+    values (o, auth.uid(), r.stage, st, r.addons, ad);
+  end if;
+
+  was := coalesce(current_setting('cp.rollout', true), '');
+  if (st > r.stage and st >= 2) or exists (select 1 from unnest(ad) a where not (a = any (r.addons))) then
+    perform set_config('cp.rollout', 'on', true);
+    update organizations set rhythms_enabled = true where id = o and not rhythms_enabled;
+    perform set_config('cp.rollout', was, true);
+  end if;
+  perform apply_rollout(o);
+  -- A system of a newly added package that was never here is made now.
+  if added then
+    foreach k in array package_systems(st, ad) loop
+      continue when k = any (package_systems(r.stage, r.addons));
+      continue when exists (select 1 from system_categories where org_id = o and seeded_from = k);
+      perform seed_system(o, k);
+    end loop;
+  end if;
+end $$;
+revoke execute on function set_rollout(uuid, int, text[], text) from public, anon;
+grant execute on function set_rollout(uuid, int, text[], text) to authenticated, service_role;
+
+create or replace function set_packages_offered(o uuid, keys text[])
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not is_platform_admin() then raise exception 'Only Horizon Line chooses what is offered.'; end if;
+  if 'define_culture' = any (coalesce(keys, '{}')) then keys := keys || 'brainstorm'::text; end if;
+  perform rollout_row(o);
+  update rollouts set not_offered = array(select key from packages where key <> 'start' and not (key = any (coalesce(keys, '{}'))) order by position),
+         changed_by = auth.uid(), changed_at = now()
+   where org_id = o;
+end $$;
+revoke execute on function set_packages_offered(uuid, text[]) from public, anon;
+grant execute on function set_packages_offered(uuid, text[]) to authenticated;
+
+-- A new Idea board session needs Brainstorm. Only the board rituals and the
+-- Brainstorm system are refused; nothing else about a session changes.
+create or replace function board_session_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or new.status not in ('live', 'open') or not ('brainstorm' = any (systems_off(new.org_id))) then return new; end if;
+  if board_ritual(new.ritual_id)
+     or exists (select 1 from system_categories where id = new.system_category_id and org_id = new.org_id and seeded_from = 'brainstorm') then
+    raise exception 'Brainstorm is off.';
+  end if;
+  return new;
+end $$;
+revoke execute on function board_session_guard() from public, anon, authenticated;
+drop trigger if exists board_session_guard on iterations;
+create trigger board_session_guard before insert on iterations for each row execute function board_session_guard();
 
 -- 2. The rituals ------------------------------------------------------------
 
@@ -387,6 +567,7 @@ begin
             coalesce(board_slot(k, r.lib), seed_slot(k, r.lib, r.part)))
     on conflict (ritual_id, system_category_id, part) do nothing;
   end loop;
+  if k = 'brainstorm' then perform seed_ritual(o, k, 'bs_gaps'); end if;
   if k like 'culture\_%' then update system_categories set board_scope = 'culture' where id = sys; end if;
   perform set_config('cp.seeding', was, true);
   perform apply_rollout(o);
@@ -395,35 +576,17 @@ end $$;
 revoke execute on function seed_system(uuid, text) from public, anon;
 grant execute on function seed_system(uuid, text) to authenticated, service_role;
 
-create or replace function seed_r9_systems(o uuid) returns void language plpgsql security definer set search_path = public as $$
-declare k text; was text := coalesce(current_setting('cp.seeding', true), '');
-  fresh boolean := not exists (select 1 from system_categories where org_id = o and seeded_from is not null);
-begin
-  foreach k in array array['leadership_team','standup','pact','leadership_council','team_council','strategy_refresh','strategy_annual','same_page','light_check_in','thinking_time','brainstorm'] loop
-    perform seed_system(o, k);
-  end loop;
-  perform seed_highlights(o);
-  perform set_config('cp.seeding', 'on', true);
-  perform seed_ritual(o, 'attendance', 'attendance_log');
-  -- On no ready-made agenda, and everyone has it.
-  perform seed_ritual(o, 'brainstorm', 'bs_gaps');
-  perform set_config('cp.seeding', was, true);
-  if fresh then insert into rollouts (org_id) values (o) on conflict (org_id) do nothing; end if;
-  perform apply_rollout(o);
-end $$;
-revoke execute on function seed_r9_systems(uuid) from public, anon, authenticated;
-grant execute on function seed_r9_systems(uuid) to service_role;
-
--- Organizations already here get Brainstorm, once.
+-- Organizations already here get Brainstorm on and Build your culture not
+-- offered, once: a later run changes nothing an organization has chosen since.
 do $$
-declare o uuid; was text := coalesce(current_setting('cp.seeding', true), '');
+declare o uuid;
 begin
   if exists (select 1 from data_marks where mark = 'r11.13-brainstorm') then return; end if;
-  for o in select distinct org_id from system_categories where seeded_from is not null loop
+  update rollouts set
+    addons = array(select key from packages where kind = 'addon' and key = any (addons || 'brainstorm'::text) order by position),
+    not_offered = array(select key from packages where key = any (array_remove(not_offered, 'brainstorm') || 'define_culture'::text) order by position);
+  for o in select id from organizations order by created_at loop
     perform seed_system(o, 'brainstorm');
-    perform set_config('cp.seeding', 'on', true);
-    perform seed_ritual(o, 'brainstorm', 'bs_gaps');
-    perform set_config('cp.seeding', was, true);
   end loop;
   insert into data_marks (mark) values ('r11.13-brainstorm');
 end $$;
@@ -632,10 +795,15 @@ returns text language sql stable security definer set search_path = public as $$
   select coalesce((select coalesce(s.board_scope, s.id::text) from system_categories s where s.id = p_system and s.org_id = o), 'r:' || p_ritual::text);
 $$;
 
--- Whether a system's package is off. A general board never is.
+drop function if exists board_off(uuid, uuid);
+-- Why a system's board can't be used, or null. Every board rests on Brainstorm.
 create or replace function board_off(o uuid, p_system uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from system_categories s where s.id = p_system and s.org_id = o and s.seeded_from = any (systems_off(o)));
+returns text language sql stable security definer set search_path = public as $$
+  select case
+    when 'brainstorm' = any (systems_off(o)) then 'Brainstorm is off.'
+    when exists (select 1 from system_categories s join packages p on p.key = 'define_culture' and s.seeded_from = any (p.systems)
+                  where s.id = p_system and s.org_id = o and s.seeded_from = any (systems_off(o))) then 'Build your culture is off.'
+  end;
 $$;
 
 -- A board in a Build your culture system: the only kind with drafts and values.
@@ -678,7 +846,7 @@ begin
   if not coalesce(board_can(b), false) then raise exception 'You can''t open that board.'; end if;
   select * into x from boards where id = b for update;
   if p_open and x.status <> 'open' then raise exception 'This board is closed. It stays here to read.'; end if;
-  if p_open and board_off(x.org_id, x.system_id) then raise exception 'Build your culture is off.'; end if;
+  if p_open and board_off(x.org_id, x.system_id) is not null then raise exception '%', board_off(x.org_id, x.system_id); end if;
   return x;
 end $$;
 
@@ -691,7 +859,7 @@ create or replace function board_make(o uuid, p_scope text, p_system uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare b uuid; culture boolean;
 begin
-  if board_off(o, p_system) then raise exception 'Build your culture is off.'; end if;
+  if board_off(o, p_system) is not null then raise exception '%', board_off(o, p_system); end if;
   culture := exists (select 1 from system_categories s join packages p on p.key = 'define_culture' and s.seeded_from = any (p.systems) where s.id = p_system);
   insert into boards (org_id, scope, system_id, aim, created_by)
   values (o, p_scope, p_system, case when culture then 12 else 5 end, auth.uid()) returning id into b;
@@ -754,6 +922,14 @@ begin
     -- One ritual run from a system's agenda works for that system, where the agenda really holds it.
     sys := coalesce(i.system_category_id, (select system_category_id from iterations where id = i.parent_id),
       (select x.system_category_id from ritual_systems x where x.ritual_id = i.ritual_id and x.system_category_id::text = i.live_blocks -> 0 ->> 'system_id' limit 1));
+    -- Off: a board already made still opens to read. Asked first, as a system
+    -- that is off is hidden from board_system.
+    if board_off(i.org_id, sys) is not null then
+      select x.id into b from board_sessions k join boards x on x.id = k.board_id
+       where k.iteration_id = i.id and board_can(x.id) order by (x.status = 'open') desc, x.created_at desc limit 1;
+      if b is null then raise exception '%', board_off(i.org_id, sys); end if;
+      return b;
+    end if;
     sys := board_system(i.org_id, sys, i.ritual_id);
     agenda := sys is not null or board_ritual(i.ritual_id);
     -- A ritual added to this run only: a board of its own, with no pre-work.
@@ -761,7 +937,6 @@ begin
           join rituals r on r.id::text = k ->> 'ritual_id' and r.org_id = i.org_id where board_ritual(r.id))) then
       raise exception 'This session has no Idea board.';
     end if;
-    if board_off(i.org_id, sys) then raise exception 'Build your culture is off.'; end if;
     -- A shared board is never for a one-to-one.
     select case when session_one_to_one(i.id) then null else board_scope end into sc from system_categories where id = sys;
     own := sc is null;
@@ -1592,7 +1767,7 @@ begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
   if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
   sys := prework_system(o, p_system, p_ritual);
-  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  if board_off(o, sys) is not null then raise exception '%', board_off(o, sys); end if;
   sc := board_scope_key(o, sys, p_ritual);
   st := board_settings(o, sys, p_ritual);
   return json_build_object(
@@ -1616,7 +1791,7 @@ begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
   if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
   sys := prework_system(o, p_system, p_ritual);
-  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  if board_off(o, sys) is not null then raise exception '%', board_off(o, sys); end if;
   sc := board_scope_key(o, sys, p_ritual);
   select * into p from prework_questions(o, sys, p_ritual) x where x.ritual_id = p_asked and x.q = p_q;
   if p.question is null then raise exception 'That question isn''t asked any more.'; end if;
@@ -1635,7 +1810,7 @@ begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
   if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
   sys := prework_system(o, p_system, p_ritual);
-  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  if board_off(o, sys) is not null then raise exception '%', board_off(o, sys); end if;
   if nullif(btrim(coalesce(board_settings(o, sys, p_ritual) ->> 'gap', '')), '') is null then raise exception 'There is no gap question here.'; end if;
   sc := board_scope_key(o, sys, p_ritual);
   if gap_closed(o, sc) then raise exception 'This question closed when the session started.'; end if;

@@ -15,7 +15,7 @@ import BoardSettings, { cleanBoard } from '../components/BoardSettings.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
-import { addToTeam, leaveTeam } from '../lib/api.js';
+import { addToTeam, leaveTeam, getRollout } from '../lib/api.js';
 export { agendaOf, systemsHolding };
 import { labelsFor, personName } from '../components/items.jsx';
 import { PracticeFrame, SideBox, TiedBox, KIND } from '../components/RecordShell.jsx';
@@ -1126,10 +1126,22 @@ export const SYSTEM_LIBRARY = [
   { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote and choose.' }
 ];
 
+/** Whether Brainstorm is off here: the Idea board isn't offered then. */
+function useBoardOff(ctx) {   // ctx may be null (a form outside an organization)
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (ctx) getRollout(ctx.org.id).then((s) => { if (live) setOff(s?.packages?.some((p) => p.key === 'brainstorm' && !p.on) ?? false); }).catch(() => {});
+    return () => { live = false; };
+  }, [ctx?.org.id]);
+  return off;
+}
+
 /** Add a seeded system back, or restore an archived one. */
 function SystemLibrary({ ctx, toast, onClose, onDone }) {
   const [busy, setBusy] = useState(null);
   const have = (k) => (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === k);
+  const boardOff = useBoardOff(ctx);
   async function add(item) {
     setBusy(item.key);
     try {
@@ -1142,7 +1154,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
     <Modal title="System library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
       <div className="rowlist flat">
-        {SYSTEM_LIBRARY.map((item) => {
+        {SYSTEM_LIBRARY.filter((item) => !(boardOff && item.key === 'brainstorm')).map((item) => {
           const s = have(item.key);
           return (
             <div key={item.key} className="row">
@@ -1370,6 +1382,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
   });
   const [filterEdit, setFilterEdit] = useState(null);   // a custom filter being made or edited
   const custom = (ctx?.ritualFilters ?? []).filter((x) => !x.archived || x.id === f.custom_filter_id);
+  const boardOff = useBoardOff(ctx);
   const pickBuiltIn = (key) => setF((x) => ({ ...x, filter: key, custom_filter_id: null }));
   const pickCustom = (cf) => setF((x) => ({ ...x, filter: cf.base, custom_filter_id: cf.id }));
   const chosenCustom = custom.find((x) => x.id === f.custom_filter_id) ?? null;
@@ -1438,7 +1451,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           {FILTER_GROUPS.map((g) => (
             <React.Fragment key={g}>
               <span className="tg">{g}</span>
-              {FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter)).map((x) => (
+              {FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && x.key === 'workshop_board' && f.filter !== x.key)).map((x) => (
                 <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
               ))}
             </React.Fragment>
@@ -1446,7 +1459,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           {ctx && (
             <>
               <span className="tg">Your filters</span>
-              {custom.map((x) => (
+              {custom.filter((x) => !(boardOff && x.base === 'workshop_board' && f.custom_filter_id !== x.id)).map((x) => (
                 <button key={x.id} type="button" className="ftile" aria-pressed={f.custom_filter_id === x.id} title={x.purpose ?? ''} onClick={() => pickCustom(x)}>{x.name}{x.archived ? ' (archived)' : ''}</button>
               ))}
               {(ctx.canEdit || ctx.canLead) && <button type="button" className="ftile newtile" onClick={() => setFilterEdit({})}>+ Filter</button>}

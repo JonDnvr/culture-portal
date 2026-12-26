@@ -30,19 +30,20 @@ function useRollout(ctx) {
     } catch (e) { toast(e.message); return false; }
   };
   /** Asks before turning off or going back, naming what goes. */
-  const takeOff = async ({ title, action, ...fields }) => {
+  const takeOff = async ({ title, action, note, ...fields }) => {
     let p;
     try { p = await previewRollout(ctx.org.id, fields); } catch (e) { toast(e.message); return; }
     const hidden = [...p.hidden_systems, ...p.hidden_rituals];
     if (await confirmAction({ title, action, danger: false,
-      body: [hidden.length ? `Hidden: ${hidden.join(', ')}.` : 'Nothing is hidden.', p.paused.length ? `These rhythms pause: ${p.paused.join(', ')}.` : '',
+      body: [note, hidden.length ? `Hidden: ${hidden.join(', ')}.` : 'Nothing is hidden.', p.paused.length ? `These rhythms pause: ${p.paused.join(', ')}.` : '',
         'Sessions, awards and your edits are kept.'].filter(Boolean).join(' ') })) await change(fields, 'Done.');
   };
   const dialogs = (
     <>
-      {ask && <TurnOn ctx={ctx} ask={ask} onClose={() => setAsk(null)} onTurnOn={async (first) => {
+      {ask && <TurnOn ctx={ctx} ask={ask} also={ask.addons?.includes('define_culture') && !status.addons.includes('brainstorm')} onClose={() => setAsk(null)} onTurnOn={async (first) => {
         const { name, ...fields } = ask;
-        if (!(await change(fields, `${name} is on.`))) return;
+        const also = fields.addons?.includes('define_culture') && !status.addons.includes('brainstorm');
+        if (!(await change(fields, also ? `${name} and Brainstorm are on.` : `${name} is on.`))) return;
         setAsk(null);
         if (first) setSchedule(first);
       }} />}
@@ -54,7 +55,7 @@ function useRollout(ctx) {
 }
 
 /** Before anything comes on: its systems, the rituals new and already there. */
-function TurnOn({ ctx, ask, onClose, onTurnOn }) {
+function TurnOn({ ctx, ask, also, onClose, onTurnOn }) {
   const [p, setP] = useState(null);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -67,6 +68,7 @@ function TurnOn({ ctx, ask, onClose, onTurnOn }) {
         <button type="button" className={p?.systems.length ? 'btn ghost' : 'btn'} disabled={!p || busy} onClick={() => go(null)}>Turn on</button>
         {!!p?.systems.length && <button type="button" className="btn" disabled={busy} onClick={() => go(p.systems[0].id)}>Turn on and schedule</button>}
       </>}>
+      {also && <p>{ask.name} needs Brainstorm, so this turns Brainstorm on too.</p>}
       {!p ? <p className="quiet">Loading…</p> : (
         <>
           {p.systems.length > 0 && (
@@ -118,7 +120,7 @@ export function HeldNote({ ctx, system, ritual }) {
   const [all, setAll] = useState(null);
   useEffect(() => { (known ??= listPackages().catch(() => { known = null; return []; })).then(setAll); }, []);
   // A ritual is held with the system it sits on.
-  const key = system ?? (ctx.allSystems ?? []).find((s) => s.held_by_package && (ritual.ritual_systems ?? []).some((x) => x.system_category_id === s.id))?.seeded_from;
+  const key = system ?? (ritual.seeded_from === 'brainstorm' && ritual.filter === 'workshop_board' ? 'brainstorm' : null) ?? (ctx.allSystems ?? []).find((s) => s.held_by_package && (ritual.ritual_systems ?? []).some((x) => x.system_category_id === s.id))?.seeded_from;
   const pkg = all?.find((p) => p.systems.includes(key));
   return (
     <span className="meta heldnote">
@@ -139,9 +141,17 @@ export default function Packages({ ctx }) {
   const addons = shown.filter((p) => p.kind === 'addon');
   /** Why the stage can't move up to p: a level on the way that isn't offered or needs Execute. */
   const blocked = (p) => levels.some((x) => x.level > stage && x.level <= p.level && (x.needs_execute || !x.offered));
-  const offer = (key, on) => setPackagesOffered(ctx.org.id, packages.filter((p) => (p.key === key ? on : p.offered)).map((p) => p.key))
+  // Build your culture is offered with Brainstorm, and needs it while on.
+  const offer = (key, on) => setPackagesOffered(ctx.org.id, packages.filter((p) => (p.key === key ? on : p.offered && !(key === 'brainstorm' && !on && p.key === 'define_culture'))).map((p) => p.key))
     .then(rollout.load).catch((e) => toast(e.message));
   const offeredBox = (p) => ctx.isSuper && p.key !== 'start' && <CheckOption on={p.offered} set={(v) => offer(p.key, v)}>Offered to this organization</CheckOption>;
+
+  const turnOff = (p) => {
+    const both = p.key === 'brainstorm' && status.addons.includes('define_culture');
+    const gone = both ? ['brainstorm', 'define_culture'] : [p.key];
+    return takeOff({ addons: status.addons.filter((k) => !gone.includes(k)), title: both ? 'Turn off Brainstorm and Build your culture?' : `Turn off ${p.name}?`,
+      note: both ? 'Build your culture needs Brainstorm, so both go off.' : null, action: 'Turn off' });
+  };
 
   return (
     <section className="packages">
@@ -192,7 +202,7 @@ export default function Packages({ ctx }) {
             <div>
               <Switch on={p.on} disabled={!p.on && (p.needs_execute || !p.offered)} title={p.name}
                 set={(v) => (v ? turnOn({ name: p.name, addons: [...status.addons, p.key] })
-                  : takeOff({ addons: status.addons.filter((k) => k !== p.key), title: `Turn off ${p.name}?`, action: 'Turn off' }))}>
+                  : turnOff(p))}>
                 {p.about}{p.needs_execute ? ' Needs Execute.' : ''}
               </Switch>
               {offeredBox(p)}
