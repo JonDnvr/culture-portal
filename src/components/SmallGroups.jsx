@@ -3,6 +3,7 @@ import { boardCall, getPulse, joinLive, setWeeklyBehavior, subscribeSg, updateBe
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { surveyScores, surveyWord } from '../lib/surveyScores.js';
+import { pick, ready as readyArgs, roundMark, settle, stillMark, tapQueue } from '../lib/sgTaps.js';
 import { itemPractice, practicedByBehavior, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { Loading, confirmAction, useToast } from './ui.jsx';
 import { SaveLine } from './FilterView.jsx';
@@ -32,8 +33,10 @@ function useRun(ctx, ritual, live, given) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const id = useRef(given ?? null);
+  const latest = useRef(null);
   const read = useCallback(async () => {
     const v = await boardCall('sg_view', { p_run: id.current });
+    if (!(latest.current?.id === v.id && latest.current.seq > v.seq)) latest.current = v;
     setData((was) => (was && was.id === v.id && was.seq > v.seq ? was : v));
   }, []);
 
@@ -57,33 +60,35 @@ function useRun(ctx, ritual, live, given) {
     return () => { off = true; clearTimeout(timer); stop(); };
   }, [it, unsaved, given, org, ritual?.id, read]);
 
-  /**
-   * One change, then the run again. A second press waits for the first rather
-   * than the buttons greying out, which would drop keyboard focus. `quiet` is
-   * for the group's box, which saves whatever else is going on.
-   */
-  const locked = useRef(false);
-  const [back, setBack] = useState(null);
-  const act = useCallback(async (fn, args = {}, quiet = false) => {
-    if (!quiet) {
-      if (locked.current) return false;
-      locked.current = true;
-      setBusy(true);
-    }
-    const from = quiet ? null : document.activeElement;
+  /** One change, then the run again. */
+  const send = useCallback(async (fn, args) => {
     try {
       const out = await boardCall(fn, { p_run: id.current, ...args });
       await read();
       setErr('');
       return out ?? true;
-    } catch (e) { setErr(e.message); await read().catch(() => {}); return false; } finally {
-      if (!quiet) {
-        locked.current = false;
-        setBusy(false);
-        if (from && from !== document.body) setBack({ el: from, label: from.getAttribute('aria-label'), then: from.dataset.then });
-      }
-    }
+    } catch (e) { setErr(e.message); await read().catch(() => {}); return false; }
   }, [read]);
+
+  /**
+   * Buttons take turns rather than greying out, which would drop keyboard focus.
+   * `quiet` is the group's box, which saves whatever else is going on.
+   */
+  const [back, setBack] = useState(null);
+  const queue = useRef(null);
+  const pending = useRef(0);
+  const act = useCallback(async (fn, args = {}, { at, quiet = false } = {}) => {
+    if (quiet) return send(fn, args);
+    queue.current ??= tapQueue(send, () => latest.current);
+    const from = document.activeElement;
+    pending.current += 1;
+    setBusy(true);
+    try { return await queue.current(fn, args, at); } finally {
+      pending.current -= 1;
+      setBusy(pending.current > 0);
+      if (from && from !== document.body) setBack({ el: from, label: from.getAttribute('aria-label'), then: from.dataset.then });
+    }
+  }, [send]);
 
   return { data, err, busy, act, back };
 }
@@ -109,7 +114,7 @@ function useBoxes(act, d) {
   const [states, setStates] = useState({});
   const queue = useRef(null);
   const get = () => (queue.current ??= saveQueue(async (k, body) => {
-    if (!(await act('sg_write', { p_at: Number(k), p_body: body }, true))) throw new Error('not saved');
+    if (!(await act('sg_write', { p_at: Number(k), p_body: body }, { quiet: true }))) throw new Error('not saved');
   }, { wait: 900, onState: (k, s) => setStates((was) => ({ ...was, [k]: s })) }));
   const flush = (at) => get().flush(at === undefined ? undefined : String(at));
   const shown = d?.shown.join() ?? '';
@@ -269,9 +274,9 @@ function Move({ d, act, lead, running, last, nextWord = 'Next round', after = nu
   return (
     <div className="sg-act">
       <span className="sg-grow" role="status">{shown ? after : d.count > 0 ? `${d.ready} of ${pl(d.count, 'group')} ${d.ready === 1 ? 'is' : 'are'} ready` : ''}</span>
-      {!shown && d.grp && <button type="button" className="btn ghost small" aria-pressed={ready} onClick={() => act('sg_write', { p_at: d.at, p_ready: !ready })}>{ready ? '✓ Ready' : 'Ready'}</button>}
+      {!shown && d.grp && <button type="button" className="btn ghost small" aria-pressed={ready} onClick={() => act('sg_write', readyArgs(d.at), { at: d.at })}>{ready ? '✓ Ready' : 'Ready'}</button>}
       {lead && d.at > 0 && <button type="button" className="btn ghost small" data-back="" onClick={() => act('sg_step', { p_at: d.at - 1 })}>Back</button>}
-      {lead && !shown && <button type="button" className="btn small" onClick={() => act('sg_show')}>Show the room</button>}
+      {lead && !shown && <button type="button" className="btn small" onClick={() => act('sg_show', {}, { at: d.at })}>Show the room</button>}
       {lead && !last && <button type="button" className={`btn small${shown ? '' : ' ghost'}`} data-next="" onClick={() => act('sg_step', { p_at: d.at + 1 })}>{nextWord}</button>}
     </div>
   );
@@ -313,7 +318,7 @@ function Rounds(p) {
               <div className="sg-marks">
                 {['first', 'second'].map((m, i) => (
                   <button key={m} type="button" className="pill small" aria-pressed={my(i) === x.key} aria-label={`${c.marks[i]}: ${x.title}`}
-                    onClick={() => act('sg_mark', { p_key: x.key, p_mark: m, p_on: my(i) !== x.key })}>{c.marks[i]}</button>
+                    onClick={() => act('sg_mark', roundMark(d.at, x.key, m), { at: d.at })}>{c.marks[i]}</button>
                 ))}
               </div>
             )}
@@ -390,7 +395,7 @@ function Situations(p) {
             <div className="sg-chips" role="group" aria-labelledby="sg-help">
               {c.items.map((x) => (
                 <button key={x.key} type="button" className="pill small" aria-pressed={picks.includes(x.key)}
-                  onClick={() => act('sg_write', { p_at: d.at, p_picks: picks.includes(x.key) ? picks.filter((k) => k !== x.key) : [...picks, x.key] })}>{x.title}</button>
+                  onClick={() => act('sg_write', pick(d.at, x.key), { at: d.at })}>{x.title}</button>
               ))}
             </div>
             <GroupBox key={d.at} id="sg-do" d={d} boxes={boxes} nameOf={nameOf} label={c.follow || 'What would you do?'} />
@@ -478,12 +483,12 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
                 </div>
                 {!shown && running && (
                   <div className="sg-marks" role="group" aria-label={`Your mark for ${x.title}`}>
-                    {CHOICES.map(([k, w]) => <button key={k} type="button" className="pill small" aria-pressed={mine(i) === k} onClick={() => act('sg_mark', { p_key: x.key, p_mark: k, p_on: mine(i) !== k })}>{w}</button>)}
+                    {CHOICES.map(([k, w]) => <button key={k} type="button" className="pill small" aria-pressed={mine(i) === k} onClick={() => act('sg_mark', stillMark(i, x.key, k))}>{w}</button>)}
                   </div>
                 )}
                 {shown && (lead ? (
                   <div className="sg-marks" role="group" aria-label={`Settle ${x.title}`}>
-                    {CHOICES.map(([k, w]) => <button key={k} type="button" className="pill small" aria-pressed={d.settled[x.key] === k} onClick={() => act('sg_settle', { p_key: x.key, p_choice: d.settled[x.key] === k ? null : k })}>{w}</button>)}
+                    {CHOICES.map(([k, w]) => <button key={k} type="button" className="pill small" aria-pressed={d.settled[x.key] === k} onClick={() => act('sg_settle', settle(x.key, k))}>{w}</button>)}
                   </div>
                 ) : <span className="sg-tag">{CHOICES.find(([k]) => k === d.settled[x.key])?.[1] ?? 'Not settled'}</span>)}
                 {shown && !recap && current(x.key) && d.settled[x.key] === 'reword' && <button type="button" className="btn ghost small" onClick={() => propose(x.key)}>Propose new wording<span className="srword"> for {x.title}</span></button>}
@@ -498,7 +503,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
       {lead && running && (
         <div className="sg-act">
           <span className="sg-grow" role="status">{done}</span>
-          {!shown && <button type="button" className="btn small" data-then="home" onClick={() => act('sg_show')}>Show the room</button>}
+          {!shown && <button type="button" className="btn small" data-then="home" onClick={() => act('sg_show', {}, { at: d.at })}>Show the room</button>}
           {shown && ctx.canLead && (ctx.systems ?? []).some((s) => s.seeded_from === 'culture_refine' && !s.archived) &&
             <button type="button" className="btn ghost small" disabled={!kept} onClick={bring}>Bring what we have to a new board</button>}
         </div>

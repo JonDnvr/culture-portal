@@ -326,6 +326,48 @@ test('someone who cannot open Survey gets no scores on Still true?', { skip }, a
   assert.ok(!/score/i.test(JSON.stringify(await view(t, t.m[0], r.id))), 'the run carries none');
 });
 
+test('quick taps take turns: two marks, two picks, and Next pressed twice', { skip }, async () => {
+  const { tapQueue, roundMark, pick } = await import('../src/lib/sgTaps.js');
+  const t = await world({ people: 3, behaviors: 12 });
+  /** A screen as one person's: each change, then the run read again. */
+  const screen = async (u, id) => {
+    let d = await view(t, u, id);
+    const sent = [];
+    const tap = tapQueue(async (fn, args) => {
+      sent.push(fn);
+      const rest = fn === 'sg_mark' ? [args.p_key, args.p_mark, args.p_on] : fn === 'sg_write' ? [args.p_at, null, args.p_picks, null] : [args.p_at];
+      await go(t, u, fn, id, ...rest);
+      d = await view(t, u, id);
+      return true;
+    }, () => d);
+    return { tap, sent, now: () => d };
+  };
+  const r = await run(t, [t.w.user, ...t.m]);
+  await go(t, t.w.user, 'sg_make', r.id);
+  const a = await screen(t.m[0], r.id);
+  const [x, y] = keysOf(a.now());
+  // Both sent before either has come back.
+  await Promise.all([a.tap('sg_mark', roundMark(0, x, 'first'), 0), a.tap('sg_mark', roundMark(0, y, 'second'), 0)]);
+  assert.deepEqual(a.now().mine.map((m) => [m.slot, m.key]).sort(), [[0, x], [1, y]]);
+  // The same mark twice is on, then off, against what the first left.
+  await Promise.all([a.tap('sg_mark', roundMark(0, x, 'first'), 0), a.tap('sg_mark', roundMark(0, x, 'first'), 0)]);
+  assert.deepEqual(a.now().mine.map((m) => m.slot).sort(), [0, 1]);
+
+  const lead = await screen(t.w.user, r.id);
+  await Promise.all([lead.tap('sg_step', { p_at: 1 }), lead.tap('sg_step', { p_at: 1 })]);
+  assert.deepEqual([lead.sent, lead.now().at], [['sg_step'], 1]);
+  // Tapped on a screen that has since been left: nothing is sent.
+  await lead.tap('sg_show', {}, 0);
+  assert.deepEqual(lead.sent, ['sg_step']);
+
+  const s = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
+  await go(t, t.w.user, 'sg_make', s.id);
+  const b = await screen(t.m[1], s.id);
+  const [p, q] = b.now().content.items.map((i) => i.key);
+  await Promise.all([b.tap('sg_write', pick(0, p), 0), b.tap('sg_write', pick(0, q), 0)]);
+  assert.deepEqual([...b.now().box.picks].sort(), [p, q].sort());
+});
+
 test('real situations: edited for the run, answers as Group 1 and 2, only after showing', { skip }, async () => {
   const t = await world({ people: 7 });
   const r = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
