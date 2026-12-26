@@ -2665,3 +2665,32 @@ export async function getAiUsage(orgId) {
   return data;
 }
 
+
+/* ----------------------------------------------- the Workshop board (R11.13) */
+
+/** One of the board's functions; every write goes through them. */
+export const boardCall = (fn, args) => call(fn, args);
+/** Every change bumps the board's row, so one listener keeps the screen current. */
+export function subscribeBoard(orgId, onChange) {
+  const ch = supabase.channel(`board:${orgId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'boards', filter: `org_id=eq.${orgId}` }, () => onChange())
+    .subscribe();
+  return () => { supabase.removeChannel(ch); };
+}
+/** Your own pre-work still waiting, and your own gap answer. Nobody else's can be read. */
+export async function myPrework(orgId) {
+  const [lines, gap] = await Promise.all([
+    supabase.from('board_prework').select('q, body').eq('org_id', orgId).eq('boarded', false),
+    supabase.from('board_gaps').select('board_id, body').eq('org_id', orgId)
+  ]);
+  const error = lines.error ?? gap.error;
+  if (error) throw new Error(error.message);
+  const open = await supabase.from('boards').select('id').eq('org_id', orgId).eq('status', 'open');
+  const at = open.data?.[0]?.id;
+  return {
+    q: Object.fromEntries((lines.data ?? []).map((r) => [r.q, r.body])),
+    gap: (gap.data ?? []).find((r) => (at ? r.board_id === at : /^0{8}-/.test(r.board_id)))?.body ?? ''
+  };
+}
+export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
+export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });

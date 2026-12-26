@@ -1561,6 +1561,43 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       </>
     );
   }
+  if (filter === 'workshop_board') {
+    if (st.step === 'collect') {
+      return (
+        <>
+          <label className="fl" htmlFor="rit-q">The question</label>
+          <textarea id="rit-q" rows={3} value={st.question ?? ''} onChange={(e) => setting('question', e.target.value)} />
+          <div className="tagrow"><CheckOption on={st.names !== false} set={(v) => setting('names', v)}>Show who wrote each note</CheckOption></div>
+        </>
+      );
+    }
+    if (st.step === 'cover') {
+      return ['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer'].map((c) => (
+        <React.Fragment key={c}>
+          <label className="fl" htmlFor={`rit-cq-${c}`}>Question for {c}</label>
+          <input id={`rit-cq-${c}`} value={st.cq?.[c] ?? ''} onChange={(e) => setting('cq', { ...st.cq, [c]: e.target.value })} />
+        </React.Fragment>
+      ));
+    }
+    if (st.step === 'group') {
+      return (
+        <div className="tagrow">
+          <select className="field inline" value={st.movers === 'lead' ? 'lead' : 'all'} onChange={(e) => setting('movers', e.target.value)} aria-label="Who can move cards">
+            <option value="all">Everyone can move cards</option><option value="lead">Whoever leads moves cards</option>
+          </select>
+        </div>
+      );
+    }
+    if (st.step === 'talk') return prompts;
+    if (st.step) return null;
+    return (
+      <div className="tagrow">
+        <select className="field inline" value="" onChange={(e) => setting('step', e.target.value)} aria-label="Which step of the board">
+          <option value="">Collect notes</option><option value="cover">Have we covered it?</option><option value="group">Group</option><option value="vote">Vote</option><option value="choose">Choose</option><option value="write">Write</option><option value="values">Name the values</option>
+        </select>
+      </div>
+    );
+  }
   if (filter === 'strategy') return <div className="tagrow"><CheckOption on={!!st.plan_ahead} set={(v) => setting('plan_ahead', v)}>Plan next quarter: its {labels.rock.many.toLowerCase()} and {labels.measure.many.toLowerCase()} show under the strategy</CheckOption></div>;
   if (['rocks', 'measures', 'status_request'].includes(filter)) {
     const col = filter === 'rocks' ? 'by_theme' : 'all_themes';

@@ -1,0 +1,826 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, myPrework, subscribeBoard } from '../lib/api.js';
+import { saveQueue } from '../lib/saveQueue.js';
+import { useSessionRun } from '../lib/sessionRun.js';
+import { CheckOption, Loading } from './ui.jsx';
+import { SaveLine } from './FilterView.jsx';
+import PracticeCard from './PracticeCard.jsx';
+import './workshop.css';
+
+/*
+ * The Workshop board (R11.13): one filter, one step per ritual. The board is one
+ * per organization; every change goes through a database function, which checks
+ * who is asking, and bumps the board so everyone's screen reloads.
+ */
+
+const SIX = ['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer'];
+const QS = ['Values', 'Excellence', 'Trust', 'At our best'];
+const CHECKS = ['Someone could see it', 'It’s specific to us', 'It helps when things go wrong'];
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+export default function WorkshopBoard({ ctx, st, live }) {
+  const step = st.step ?? 'collect';
+  if (step === 'prework') return <Prework ctx={ctx} st={st} live={live} />;
+  return <Board ctx={ctx} st={st} live={live} step={step} />;
+}
+
+/* ------------------------------------------------------------- pre-work */
+
+function Prework({ ctx, st, live }) {
+  const org = ctx.org.id;
+  const it = live?.it;
+  const qs = st.prompts ?? [];
+  const [mine, setMine] = useState(null);
+  const [count, setCount] = useState(null);
+  const [state, setState] = useState({});
+  const [err, setErr] = useState('');
+  const queue = useRef(null);
+
+  const counted = useCallback(() => boardCall('prework_count', { o: org }).then(setCount).catch(() => {}), [org]);
+  useEffect(() => {
+    myPrework(org).then(setMine).catch((e) => setErr(e.message));
+    counted();
+    // What is typed and not yet saved goes when the screen closes.
+    return () => { queue.current?.flush(); };
+  }, [org, counted]);
+
+  const type = (i, body) => {
+    setMine((m) => (i === 4 ? { ...m, gap: body } : { ...m, q: { ...m.q, [i]: body } }));
+    queue.current ??= saveQueue(async (q, text) => {
+      await boardCall('prework_save', { o: org, p_q: q, p_body: text });
+      // In a run on your own time, having answered counts you as done.
+      if (it?.status === 'open') await joinLive(it.id, false).catch(() => {});
+      counted();
+    }, { onState: (q, v) => setState((x) => ({ ...x, [q]: v })) });
+    queue.current.push(i, body);
+  };
+
+  if (err) return <p className="meta" role="alert">{err}</p>;
+  if (!mine) return <Loading />;
+  const box = (i, label, text, value) => (
+    <div key={i} className="wb-q">
+      <label className="fl" htmlFor={`pre-${i}`}><b>{label}</b><span className="wb-ask">{text}</span></label>
+      <textarea id={`pre-${i}`} className="field" rows={3} value={value} onChange={(e) => type(i, e.target.value)} onBlur={() => queue.current?.flush(i)} />
+      {state[i] && <SaveLine state={state[i]} retry={() => queue.current.flush(i)} />}
+    </div>
+  );
+  return (
+    <div className="wb">
+      {count != null && <p className="meta">About 20 minutes, on your own time. {pl(count, 'person').replace('persons', 'people')} {count === 1 ? 'has' : 'have'} answered.</p>}
+      {qs.map((text, i) => box(i, QS[i], text, mine.q[i] ?? ''))}
+      <p className="meta">One thing on each line. Only you see your answers until the session opens.</p>
+      {st.gap && <>
+        {box(4, 'Optional, for the survey discussion', st.gap, mine.gap)}
+        <p className="meta">This stays off the board. Whoever leads sees the answers without names, and only once three people have answered.</p>
+      </>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ the board */
+
+/** The board this screen is on: the session's, or the organization's open one. */
+function useBoard(ctx, live) {
+  const org = ctx.org.id;
+  const it = live?.it?.id ?? null;
+  const [data, setData] = useState(null);
+  const [totals, setTotals] = useState({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const id = useRef(null);
+
+  const read = useCallback(async () => {
+    const v = await boardCall('board_view', { b: id.current });
+    if (v.board.vote === 'closed') {
+      const rows = await boardCall('board_totals', { b: id.current }).catch(() => []);
+      setTotals(Object.fromEntries((rows ?? []).map((r) => [r.card_id, r])));
+    } else setTotals({});
+    setData((was) => (was && was.board.id === v.board.id && was.board.seq > v.board.seq ? was : v));
+  }, []);
+
+  const open = useCallback(async () => {
+    id.current = it ? await boardCall('board_join', { p_iteration: it }) : await boardCall('board_open', { o: org });
+    await read();
+    setErr('');
+  }, [it, org, read]);
+
+  useEffect(() => {
+    let off = false, tries = 0, timer = null;
+    const first = () => open().catch((e) => {
+      if (off) return;
+      // Joining the session and opening the board happen side by side.
+      if (++tries < 4) timer = setTimeout(first, 1200);
+      else setErr(e.message);
+    });
+    if (it || ctx.canLead) first(); else setErr('The board opens in the session.');
+    const stop = subscribeBoard(org, () => { if (id.current) (it ? open() : read()).catch(() => {}); });
+    return () => { off = true; clearTimeout(timer); stop(); };
+  }, [it, org, open, read, ctx.canLead]);
+
+  /** One change, then the board again. */
+  const act = useCallback(async (fn, args = {}) => {
+    setBusy(true);
+    try {
+      const out = await boardCall(fn, { b: id.current, ...args });
+      if (fn === 'board_new') id.current = out;
+      await read();
+      setErr('');
+      return out ?? true;
+    } catch (e) { setErr(e.message); return false; } finally { setBusy(false); }
+  }, [read]);
+
+  return { data, totals, err, setErr, busy, act, read };
+}
+
+function Board({ ctx, st, live, step }) {
+  const b = useBoard(ctx, live);
+  const session = useSessionRun();
+  const [coach, setCoach] = useState(null);
+  useEffect(() => {
+    getAiUsage(ctx.org.id).then((u) => setCoach(u?.enabled && u.allowance > 0 ? u.coach_name || 'Miles' : null)).catch(() => {});
+  }, [ctx.org.id]);
+
+  if (!b.data) return b.err ? <p className="meta" role="status">{b.err}</p> : <Loading />;
+  const { board, notes, cards } = b.data;
+  const lead = b.data.lead;
+  const nameOf = (u) => (u === ctx.userId ? 'You' : (ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? live?.nameOf?.(u) ?? 'Someone');
+  const byCard = new Map(cards.map((c) => [c.id, []]));
+  for (const n of notes) byCard.get(n.card)?.push(n);
+  const label = (c) => c.draft_title ?? c.title ?? byCard.get(c.id)?.[0]?.body ?? '';
+  const closed = board.status !== 'open';
+  const p = { ctx, st, live, ...b, board, notes, cards, byCard, label, nameOf, lead, coach, closed, running: !!session?.running };
+  const View = STEPS[step] ?? Collect;
+  return (
+    <div className="wb" aria-busy={b.busy}>
+      {closed && <p className="meta">This board is closed. It stays here to read.</p>}
+      <View {...p} />
+      <p className="sr-only" role="status">{b.data.moves[0] ? `${nameOf(b.data.moves[0].by)} ${b.data.moves[0].what}` : ''}</p>
+      {b.err && <p className="milesErr" role="alert">{b.err}</p>}
+      {lead && !closed && step === 'collect' && notes.length > 0 && <NewBoard act={b.act} />}
+    </div>
+  );
+}
+
+function NewBoard({ act }) {
+  const [sure, setSure] = useState(false);
+  return sure
+    ? <p className="wb-row"><span>Close this board and start an empty one? This one stays readable.</span>
+      <button type="button" className="btn small" onClick={() => { setSure(false); act('board_new'); }}>Start a new board</button>
+      <button type="button" className="btn ghost small" onClick={() => setSure(false)}>Keep it</button></p>
+    : <p><button type="button" className="xlink" onClick={() => setSure(true)}>Start a new board</button></p>;
+}
+
+/** An add box for one thing someone could do. */
+function Add({ onAdd, label, disabled }) {
+  const [text, setText] = useState('');
+  const send = async (e) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    setText('');
+    if (!(await onAdd(t))) setText(t);
+  };
+  return (
+    <form className="wb-row" onSubmit={send}>
+      <input className="field wb-grow" value={text} maxLength={500} aria-label={label} placeholder="One thing you could see someone do" onChange={(e) => setText(e.target.value)} disabled={disabled} />
+      <button type="submit" className="btn small" disabled={disabled || !text.trim()}>Add</button>
+    </form>
+  );
+}
+
+/** A card's notes, folded until asked for. */
+function Notes({ list, open, toggle, names, nameOf }) {
+  if (list.length < 2) return null;
+  return (
+    <>
+      <button type="button" className="xlink wb-fold" aria-expanded={open} onClick={toggle}>{open ? '▾' : '▸'} {list.length} notes grouped</button>
+      {open && <ul className="wb-plain">{list.map((n) => <li key={n.id}>{n.body}{names && <span className="meta"> · {nameOf(n.by)}</span>}</li>)}</ul>}
+    </>
+  );
+}
+const useFolds = () => {
+  const [open, setOpen] = useState(() => new Set());
+  return {
+    has: (id) => open.has(id),
+    toggle: (id) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; }),
+    all: (ids) => setOpen((s) => (ids.every((i) => s.has(i)) ? new Set() : new Set(ids)))
+  };
+};
+
+/** One Miles request at a time, with its answer held until a person decides. */
+function useMiles(ctx, board, setErr) {
+  const [busy, setBusy] = useState(false);
+  const [got, setGot] = useState(null);
+  const ask = async (kind, cardId) => {
+    setBusy(true); setErr('');
+    try { setGot(await boardHelp(ctx.org.id, board.id, kind, cardId)); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return { busy, got, setGot, ask };
+}
+
+function Collect({ st, notes, act, nameOf, closed, lead, ctx }) {
+  const q = st.q ?? 0;
+  const here = notes.filter((n) => n.q === q).slice().reverse();
+  return (
+    <>
+      <p className="wb-question">{st.question}</p>
+      {!closed && <Add label="Your note" onAdd={(t) => act('board_add', { p_body: t, p_q: q })} />}
+      <p className="meta">Collect everything. No debate yet. {pl(here.length, 'note')} here, {notes.length} in all.</p>
+      <ul className="wb-cards">
+        {here.map((n) => (
+          <li key={n.id} className="wb-note">
+            {n.body}
+            <span className="meta">{st.names !== false && nameOf(n.by)}
+              {!closed && (n.by === ctx.userId || lead) && <> <button type="button" className="xlink" aria-label={`Take off ${n.body}`} onClick={() => act('board_remove', { p_note: n.id })}>Take off</button></>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Talk({ act, notes, closed }) {
+  return (
+    <>
+      <p className="meta">{pl(notes.length, 'note')} on the board. Add anything you hear.</p>
+      {!closed && <Add label="Your note" onAdd={(t) => act('board_add', { p_body: t })} />}
+    </>
+  );
+}
+
+function Survey({ ctx, lead, board }) {
+  const [gaps, setGaps] = useState(undefined);
+  useEffect(() => {
+    if (ctx.canLead) boardCall('gap_answers', { o: ctx.org.id }).then(setGaps).catch(() => setGaps(null));
+  }, [ctx.canLead, ctx.org.id, board.seq]);
+  if (!ctx.canLead) return <p className="meta">{lead ? '' : 'Whoever leads shares what the answers said.'}</p>;
+  return (
+    <>
+      <p className="partlabel">Where is the biggest gap?</p>
+      {gaps === undefined ? <Loading /> : gaps
+        ? <ul className="wb-cards">{gaps.map((t, i) => <li key={i} className="wb-note">{t}</li>)}</ul>
+        : <p className="meta">Answers show once three people have written one, without names.</p>}
+      <p className="meta">Survey results are on the Survey page.</p>
+    </>
+  );
+}
+
+function Cover({ ctx, st, board, notes, act, setErr, coach, closed, lead }) {
+  const miles = useMiles(ctx, board, setErr);
+  const [open, setOpen] = useState({});
+  const cq = st.cq ?? {};
+  const by = Object.fromEntries(SIX.map((c) => [c, notes.filter((n) => n.category === c)]));
+  const un = notes.filter((n) => !n.category);
+  const thin = board.thin ?? [];
+  const left = thin.filter((c) => !board.fine.includes(c));
+  const sorted = Object.keys(miles.got?.sorted ?? {}).length;
+  const kind = (n) => (
+    <select className="field inline" value={n.category ?? ''} disabled={closed} aria-label={`Which of the six: ${n.body}`}
+      onChange={async (e) => { await act('board_category', { p_note: n.id, p_category: e.target.value || null }); }}>
+      <option value="">Not sorted</option>{SIX.map((c) => <option key={c}>{c}</option>)}
+    </select>
+  );
+  return (
+    <>
+      <p>{board.thin
+        ? (left.length ? `${pl(left.length, 'area')} ${left.length === 1 ? 'looks' : 'look'} thin, so talk about ${left.length === 1 ? 'that one' : 'those'}.` : 'Nothing left to talk about here.')
+        : `${pl(notes.length - un.length, 'note')} sorted by the 6Cs.`}</p>
+      {!closed && un.length > 0 && coach && !miles.got && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow"><b>{coach} can sort {pl(un.length, 'note')} by the 6Cs.</b><br /><span className="meta">You check it, and move any that sit wrong. Or sort by hand below.</span></span>
+          <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('sort')}>{miles.busy ? 'Sorting…' : `Ask ${coach}`}</button>
+        </div>
+      )}
+      {miles.got && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow">{sorted ? `${coach} suggests a place for ${pl(sorted, 'note')}.` : `${coach} couldn’t place any of them.`}</span>
+          {sorted > 0 && <button type="button" className="btn small" onClick={async () => { if (await act('board_sort', { p_sorted: miles.got.sorted })) miles.setGot(null); }}>Use this sort</button>}
+          <button type="button" className="btn ghost small" onClick={() => miles.setGot(null)}>Not now</button>
+        </div>
+      )}
+      {!closed && !board.thin && notes.length > un.length && <p><button type="button" className="btn ghost small" onClick={() => act('board_count')}>Show what looks thin</button></p>}
+      {thin.map((c) => (
+        <div key={c} className="wb-box">
+          <div className="wb-row"><b className="wb-grow">{c}</b><span className="meta">{pl(by[c].length, 'note')}</span></div>
+          <p className="wb-question">{cq[c]}</p>
+          {board.fine.includes(c)
+            ? <div className="wb-row"><span className="meta">Fine as it is</span>{!closed && <button type="button" className="xlink" onClick={() => act('board_fine', { p_category: c, p_on: false })}>Open it again</button>}</div>
+            : !closed && <>
+              <Add label={`Add a note for ${c}`} onAdd={(t) => act('board_add', { p_body: t, p_category: c })} />
+              <button type="button" className="btn ghost small" onClick={() => act('board_fine', { p_category: c, p_on: true })}>We’re fine as is</button>
+            </>}
+        </div>
+      ))}
+      <p className="partlabel">All six</p>
+      {SIX.map((c) => (
+        <div key={c}>
+          <button type="button" className="xlink wb-fold" aria-expanded={!!open[c]} onClick={() => setOpen((o) => ({ ...o, [c]: !o[c] }))}>{open[c] ? '▾' : '▸'} {c} · {by[c].length}</button>
+          {open[c] && <ul className="wb-plain">{by[c].map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>}
+        </div>
+      ))}
+      {un.length > 0 && <>
+        <p className="meta">{pl(un.length, 'note')} not sorted.</p>
+        <ul className="wb-plain">{un.map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>
+      </>}
+      {lead && !closed && board.thin && <p><button type="button" className="xlink" onClick={() => act('board_count', { p_again: true })}>Count again</button></p>}
+    </>
+  );
+}
+
+/** Drag, or tap and Move to…: the same pieces for groups and for values. */
+const dragOf = (ids) => ({ draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', JSON.stringify(ids)); e.stopPropagation(); } });
+const dropOn = (fn) => ({
+  onDragOver: (e) => e.preventDefault(),
+  onDrop: (e) => {
+    e.preventDefault(); e.stopPropagation();
+    try { const ids = JSON.parse(e.dataTransfer.getData('text/plain')); if (Array.isArray(ids)) fn(ids); } catch { /* something else was dropped */ }
+  }
+});
+
+function Moves({ moves, nameOf, undo }) {
+  if (!moves.length) return null;
+  return (
+    <div className="wb-moves">
+      <p className="partlabel">Latest moves</p>
+      {moves.map((m, i) => <div key={m.id}><b>{nameOf(m.by)}</b> {m.what}{i === 0 && undo && <> <button type="button" className="xlink" onClick={undo}>Undo</button></>}</div>)}
+    </div>
+  );
+}
+
+function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, act, setErr, coach, closed }) {
+  const [sel, setSel] = useState([]);
+  const [filter, setFilter] = useState(-1);
+  const miles = useMiles(ctx, board, setErr);
+  const locked = closed || board.vote === 'open' || (data.movers === 'lead' && !lead);
+  const groups = cards.filter((c) => byCard.get(c.id).length > 1);
+  const loose = cards.filter((c) => byCard.get(c.id).length === 1).map((c) => byCard.get(c.id)[0]).filter((n) => filter < 0 || n.q === filter);
+  const here = new Set(notes.map((n) => n.id));
+  const chosen = sel.filter((id) => here.has(id));
+  const move = async (ids, to = null, title = null) => { if (!locked && await act('board_move', { p_notes: ids, p_to: to, p_title: title })) setSel([]); };
+  const chip = (n, inGroup) => (
+    <button key={n.id} type="button" className="wb-note" aria-pressed={chosen.includes(n.id)} disabled={locked} {...dragOf([n.id])}
+      {...(inGroup ? {} : dropOn((ids) => { if (!ids.includes(n.id)) move([...ids, n.id]); }))}
+      onClick={() => setSel((s) => (s.includes(n.id) ? s.filter((x) => x !== n.id) : [...s, n.id]))}>
+      {n.body}
+      <span className="meta">{!inGroup && nameOf(n.by)}{n.moved_by && n.moved_by !== ctx.userId && <span className="wb-tag">{nameOf(n.moved_by)} moved this</span>}</span>
+    </button>
+  );
+  // Suggestions that still name cards on the board.
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const sugg = (miles.got?.groups ?? []).filter((g) => g.cards.every((id) => byId.has(id) && byCard.get(id).length === 1) && (!g.to || byId.has(g.to)));
+  const take = async (g) => {
+    const ids = g.cards.flatMap((id) => byCard.get(id).map((n) => n.id));
+    return act('board_move', { p_notes: ids, p_to: g.to, p_title: g.title || null });
+  };
+  const drop = (g) => miles.setGot((x) => ({ groups: x.groups.filter((y) => y !== g) }));
+  const first = sugg[0];
+  return (
+    <>
+      <p>Put notes together when they ask for the same thing. {data.movers === 'lead' ? 'Whoever leads moves cards.' : 'Everyone can move cards.'} {pl(cards.length, 'card')} left from {pl(notes.length, 'note')}.</p>
+      {board.vote === 'open' && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow"><b>Voting is open, so cards stay put.</b><br /><span className="meta">Votes stay with their cards if you pause.</span></span>
+          {lead && <button type="button" className="btn ghost small" onClick={() => act('board_vote_set', { p_to: 'pause' })}>Pause the vote</button>}
+        </div>
+      )}
+      {!locked && coach && !miles.got && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow"><b>Want a hand with what’s left?</b><br /><span className="meta">Start on your own, and ask at any time.</span></span>
+          <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('group')}>{miles.busy ? 'Looking…' : `Ask ${coach}`}</button>
+        </div>
+      )}
+      {!locked && miles.got && (first ? (
+        <div className="wb-box">
+          <div className="wb-row"><b className="wb-grow">{first.to ? `${coach} thinks this belongs in “${label(byId.get(first.to))}”` : `${coach} thinks these say the same thing`}</b><span className="meta">{pl(sugg.length, 'suggestion')}</span></div>
+          <ul className="wb-plain">{first.cards.map((id) => <li key={id}>{label(byId.get(id))}</li>)}</ul>
+          <div className="wb-row">
+            <button type="button" className="btn small" onClick={async () => { if (await take(first)) drop(first); }}>{first.to ? 'Move' : 'Group them'}</button>
+            <button type="button" className="btn ghost small" onClick={() => drop(first)}>Not the same</button>
+            {sugg.length > 1 && <button type="button" className="xlink" onClick={async () => { for (const g of sugg) if (!(await take(g))) return; miles.setGot(null); }}>Take all {sugg.length}</button>}
+            <button type="button" className="xlink" onClick={() => miles.setGot(null)}>Hide</button>
+          </div>
+        </div>
+      ) : <div className="wb-box wb-row"><span className="wb-grow">{coach} sees nothing else to group.</span><button type="button" className="xlink" onClick={() => miles.setGot(null)}>Hide</button></div>)}
+      <Moves moves={data.moves} nameOf={nameOf} undo={locked ? null : () => act('board_undo')} />
+      <div className="wb-cards">
+        {groups.map((c) => (
+          <div key={c.id} className="wb-stack" role="group" aria-label={label(c)} {...dropOn((ids) => move(ids, c.id))}>
+            <Title key={label(c)} value={label(c)} disabled={locked} save={(t) => act('board_title', { p_card: c.id, p_title: t })} label="Group wording" />
+            {byCard.get(c.id).map((n) => chip(n, true))}
+          </div>
+        ))}
+      </div>
+      <div className="wb-row">
+        <p className="partlabel wb-grow">Not grouped</p>
+        <div className="tagrow" role="group" aria-label="Show">
+          {['All', ...QS].map((q, i) => <button key={q} type="button" className="pill small" aria-pressed={filter === i - 1} onClick={() => setFilter(i - 1)}>{q}</button>)}
+        </div>
+      </div>
+      <div className="wb-cards wb-drop" {...dropOn((ids) => move(ids))}>
+        {loose.map((n) => chip(n, false))}
+        {!loose.length && <span className="meta">Drop a note here to take it out of its group.</span>}
+      </div>
+      {chosen.length > 0 && !locked && (
+        <div className="wb-act wb-row">
+          <span className="wb-grow">{pl(chosen.length, 'note')} chosen</span>
+          {chosen.length > 1 && <button type="button" className="btn small" onClick={() => move(chosen)}>Group</button>}
+          <select className="field inline" value="" aria-label="Move to" onChange={(e) => move(chosen, e.target.value === 'none' ? null : e.target.value)}>
+            <option value="">Move to…</option><option value="none">Not grouped</option>
+            {groups.map((c) => <option key={c.id} value={c.id}>{label(c)}</option>)}
+          </select>
+          <button type="button" className="btn ghost small" onClick={() => setSel([])}>Clear</button>
+        </div>
+      )}
+      {cards.length > 20 && <p className="wb-warn">{cards.length} cards. Group down to about 20 first.</p>}
+    </>
+  );
+}
+
+/** Wording saved when you leave the box. */
+function Title({ value, save, label, disabled }) {
+  const [t, setT] = useState(value);
+  return <input className="field wb-title" value={t} aria-label={label} disabled={disabled} maxLength={300}
+    onChange={(e) => setT(e.target.value)} onBlur={() => { if (t.trim() && t !== value) save(t.trim()); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
+}
+
+const suggestVotes = (n, people) => (people >= 15 ? (n < 10 ? 2 : 3)
+  : n < 10 ? Math.min(3, Math.max(2, Math.round(n * 0.3))) : n <= 20 ? Math.min(5, Math.max(3, Math.round(n * 0.3))) : Math.min(7, Math.max(5, Math.round(n * 0.2))));
+
+function Vote({ data, board, cards, byCard, label, lead, act, closed }) {
+  const folds = useFolds();
+  const pool = cards.filter((c) => !board.pool || board.pool.includes(c.id));
+  const mine = data.mine ?? {};
+  const used = Object.values(mine).reduce((a, n) => a + n, 0);
+  const suggested = suggestVotes(pool.length, data.people);
+  const each = board.each ?? suggested;
+  const left = Math.max(0, each - used);
+  const open = board.vote === 'open';
+  const grouped = pool.filter((c) => byCard.get(c.id).length > 1).map((c) => c.id);
+  if (board.vote === 'none' || board.vote === 'paused') {
+    return (
+      <>
+        <p>{board.vote === 'paused' ? 'The vote is paused. Votes stay with their cards.' : `Which of these would change the most here? ${pl(pool.length, 'card')} to vote on.`}</p>
+        {pool.length > 20 && <p className="wb-warn">{pool.length} cards. Group down to about 20 first.</p>}
+        {lead && !closed ? (
+          <div className="wb-box">
+            <label className="wb-row"><span>Votes each</span><input type="number" min="1" max="10" className="field inline wb-num" value={each} onChange={(e) => e.target.value && act('board_vote_set', { p_to: 'each', p_each: Number(e.target.value) })} /></label>
+            <p className="meta">Suggested for {pl(pool.length, 'card')} and {data.people} people: {suggested}.</p>
+            <button type="button" className="btn" disabled={!pool.length} onClick={() => act('board_vote_set', { p_to: 'open', p_each: each })}>{board.vote === 'paused' ? 'Open the vote again' : 'Open the vote'}</button>
+          </div>
+        ) : <p className="meta">Whoever leads opens the vote.</p>}
+      </>
+    );
+  }
+  if (board.vote === 'closed') return <p>The vote is closed{board.round > 1 ? ` (round ${board.round})` : ''}. The result is in Choose.</p>;
+  return (
+    <>
+      <p>{board.round > 1 ? `Round ${board.round}, on the ${pool.length} cards still open.` : 'Which of these would change the most here?'}</p>
+      <div className="wb-box">
+        <p><b>{left ? `${pl(left, 'vote')} left` : 'All votes used'}</b> of {each} <span aria-hidden="true" className="wb-dots">{'●'.repeat(Math.min(used, each)) + '○'.repeat(left)}</span></p>
+        <p className="meta">Put more than one on a card if you feel strongly.</p>
+      </div>
+      <p><b>Quiet, please.</b> No talking until everyone is done. <span className="meta">{data.done.n} of {data.people} done. Counts stay hidden until the vote closes.</span></p>
+      {grouped.length > 0 && <button type="button" className="xlink" onClick={() => folds.all(grouped)}>{grouped.every((i) => folds.has(i)) ? 'Hide all notes' : 'Show all notes'}</button>}
+      <ul className="wb-cards">
+        {pool.map((c) => {
+          const n = mine[c.id] ?? 0;
+          return (
+            <li key={c.id} className={n ? 'wb-vote has' : 'wb-vote'}>
+              <span>{label(c)}</span>
+              <Notes list={byCard.get(c.id)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
+              <div className="wb-row">
+                <button type="button" className="btn ghost small wb-step" disabled={!n || data.done.me} aria-label={`Take a vote back from ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: -1 })}>−</button>
+                <span className="wb-grow wb-dots" aria-label={pl(n, 'vote')}>{n ? '●'.repeat(n) : <span className="meta">No votes</span>}</span>
+                <button type="button" className="btn ghost small wb-step" disabled={!left || data.done.me} aria-label={`Add a vote to ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: 1 })}>+</button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="wb-act wb-row">
+        <span className="wb-grow">{data.done.me ? 'Waiting for the others' : left ? `${pl(left, 'vote')} left` : 'Ready'}</span>
+        <button type="button" className={data.done.me ? 'btn ghost small' : 'btn small'} aria-pressed={data.done.me} onClick={() => act('board_vote_done', { p_on: !data.done.me })}>{data.done.me ? 'Change my votes' : 'I’m done'}</button>
+        {lead && <button type="button" className="btn ghost small" onClick={() => act('board_vote_set', { p_to: 'close' })}>Close the vote</button>}
+      </div>
+    </>
+  );
+}
+
+function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, closed }) {
+  const folds = useFolds();
+  if (board.vote === 'open' || board.vote === 'paused') return <p>The vote is still open. Choose once it closes.</p>;
+  const votes = (c) => totals[c.id]?.votes ?? 0;
+  const ordered = cards.slice().sort((a, c) => votes(c) - votes(a));
+  const of = (s) => ordered.filter((c) => (c.state ?? 'talk') === s);
+  const n = of('in').length;
+  const talk = of('talk').length;
+  const voted = Object.keys(totals).length > 0;
+  const rest = talk > Math.max(2, board.aim - n) ? talk : cards.length - n;
+  const section = (key, title, about) => (
+    <section>
+      <h4 className="wb-h">{title} <span className="meta">{of(key).length}</span></h4>
+      <p className="meta">{about}</p>
+      <ul className="wb-plain">
+        {of(key).map((c) => (
+          <li key={c.id} className="wb-pick">
+            <div className="wb-grow">
+              <span>{label(c)}</span>
+              {totals[c.id] && <span className="meta"> · {pl(totals[c.id].votes, 'vote')} from {totals[c.id].people === 1 ? '1 person' : `${totals[c.id].people} people`}</span>}
+              <Notes list={byCard.get(c.id)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
+            </div>
+            <div className="tagrow" role="group" aria-label={`Where ${label(c)} goes`}>
+              {[['in', 'In'], ['talk', 'Talk'], ['no', 'Not now']].map(([v, t]) => <button key={v} type="button" className="pill small" aria-pressed={key === v} disabled={closed} onClick={() => act('board_choose', { p_card: c.id, p_state: v })}>{t}</button>)}
+            </div>
+          </li>
+        ))}
+        {!of(key).length && <li className="meta">Nothing here.</li>}
+      </ul>
+    </section>
+  );
+  return (
+    <>
+      <p>{voted ? 'The vote sorted the list. Start with Talk, and settle each card together.' : board.vote === 'closed' ? 'Fewer than three people voted, so no counts show. Settle each card together.' : 'There’s no vote yet. Settle each card together.'}</p>
+      <div className="wb-box">
+        <div className="wb-row"><b className="wb-grow">{n} in</b>
+          <label className="wb-row"><span className="meta">Behaviors we want</span><AimBox key={board.aim} aim={board.aim} disabled={closed} save={(v) => act('board_aim', { p_aim: v })} /></label></div>
+        {(n < 6 || n > 30) && <p className="wb-warn">{n < 6 ? `Add at least ${6 - n} more` : `Take out ${n - 30}`}</p>}
+        <div className="tagrow">
+          {SIX.map((c) => {
+            const x = of('in').filter((k) => byCard.get(k.id).some((m) => m.category === c)).length;
+            return <span key={c} className={x ? 'wb-tag' : 'wb-tag warn'}>{c} {x || 'none yet'}</span>;
+          })}
+        </div>
+      </div>
+      {lead && !closed && board.vote === 'closed' && (
+        <div className="wb-row">
+          {n < board.aim && n < cards.length && <button type="button" className="btn ghost small" onClick={() => act('board_vote_again')}>Vote again on the {rest} left</button>}
+          {voted && <button type="button" className="btn ghost small" onClick={() => act('board_take_top')}>Take the top {board.aim}, no discussion</button>}
+        </div>
+      )}
+      {section('talk', 'Talk about', 'Someone wants these. Is it in, or not now?')}
+      {section('in', 'In', `The most supported, up to ${board.aim}, with at least two people behind them. Ties at the cutoff go to Talk.`)}
+      {section('no', 'Not now', 'Kept on the recap, so you can come back to them.')}
+      {lead && !closed && <MakeDrafts ctx={ctx} n={n} act={act} cards={cards} />}
+    </>
+  );
+}
+
+function AimBox({ aim, save, disabled }) {
+  const [v, setV] = useState(aim);
+  return <input type="number" min="6" max="30" className="field inline wb-num" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}
+    onBlur={() => { if (Number(v) && Number(v) !== aim) save(Number(v)); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
+}
+
+function MakeDrafts({ ctx, n, act, cards }) {
+  const made = cards.filter((c) => c.state === 'in' && c.behavior).length;
+  const todo = n - made;
+  if (!todo) return <p className="meta">{made ? `${pl(made, 'draft')} saved in Name.` : ''}</p>;
+  return (
+    <div className="wb-act wb-row">
+      <span className="wb-grow">{pl(n, 'behavior')}</span>
+      <button type="button" className="btn" disabled={n < 6 || n > 30} onClick={() => act('board_drafts').then((ok) => ok && ctx.reload())}>Make {pl(todo, 'draft')}</button>
+    </div>
+  );
+}
+
+const chosenOf = (cards) => cards.filter((c) => c.behavior);
+
+function Write({ ctx, board, cards, byCard, lead, act, setErr, coach, closed }) {
+  const list = chosenOf(cards);
+  const [at, setAt] = useState(null);
+  const c = list.find((x) => x.id === at) ?? list[0];
+  const written = list.filter((x) => x.good?.trim()).length;
+  return (
+    <>
+      {lead && !closed && <MakeDrafts ctx={ctx} n={cards.filter((x) => x.state === 'in').length} act={act} cards={cards} />}
+      {!c ? <p>Choose some behaviors first, then make the drafts.</p> : (
+        <>
+          <p>Work in pairs and take a few each. {written} of {list.length} written.</p>
+          <div className="wb-split">
+            <div>
+              {list.map((x) => (
+                <button key={x.id} type="button" className="wb-note" aria-pressed={x.id === c.id} onClick={() => setAt(x.id)}>
+                  {x.draft_title}<span className="meta">{x.good?.trim() ? '✓ Written' : 'To write'}</span>
+                </button>
+              ))}
+            </div>
+            <Draft key={c.id} ctx={ctx} board={board} c={c} notes={byCard.get(c.id)} act={act} setErr={setErr} coach={coach} closed={closed} />
+          </div>
+          <p className="meta">Only the title and what good looks like for now. How to practice it comes later, once the wording is agreed.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+function Draft({ ctx, board, c, notes, act, setErr, coach, closed }) {
+  const [title, setTitle] = useState(c.draft_title ?? '');
+  const [good, setGood] = useState(c.good ?? '');
+  const [saved, setSaved] = useState(false);
+  const miles = useMiles(ctx, board, setErr);
+  const fixed = closed || (!c.draft && !ctx.canEdit);
+  const dirty = title !== (c.draft_title ?? '') || good !== (c.good ?? '');
+  const save = async (checks = null, t = title, g = good) => {
+    if (await act('board_write', { p_card: c.id, p_title: t, p_good: g, p_checks: checks })) setSaved(true);
+  };
+  return (
+    <div className="wb-box">
+      {c.draft && <span className="wb-tag warn">Draft</span>}
+      <label className="fl" htmlFor="wb-t">Behavior</label>
+      <input id="wb-t" className="field" value={title} disabled={fixed} maxLength={300} onChange={(e) => { setTitle(e.target.value); setSaved(false); }} />
+      <label className="fl" htmlFor="wb-d">What good looks like</label>
+      <textarea id="wb-d" className="field" rows={3} value={good} disabled={fixed} placeholder="What would you see someone do?" onChange={(e) => { setGood(e.target.value); setSaved(false); }} />
+      <div className="wb-row">
+        <button type="button" className="btn small" disabled={fixed || !dirty || !title.trim()} onClick={() => save()}>Save</button>
+        {coach && !fixed && <button type="button" className="btn ghost small" disabled={miles.busy} onClick={() => miles.ask('wording', c.id)}>{miles.busy ? 'Writing…' : `Ask ${coach} for wording`}</button>}
+        {saved && !dirty && <span className="meta" role="status">Saved as a draft in Name</span>}
+      </div>
+      {miles.got && (
+        <div className="wb-box">
+          <p><b>{miles.got.title}</b><br />{miles.got.good}</p>
+          <div className="wb-row">
+            <button type="button" className="btn small" onClick={() => { setTitle(miles.got.title || title); setGood(miles.got.good || good); setSaved(false); miles.setGot(null); }}>Use it</button>
+            <button type="button" className="btn ghost small" onClick={() => miles.setGot(null)}>Not now</button>
+          </div>
+        </div>
+      )}
+      <p className="meta">From the board</p>
+      <ul className="wb-plain">{notes.map((n) => <li key={n.id}>“{n.body}”</li>)}</ul>
+      {CHECKS.map((t, i) => (
+        <div key={t} className="tagrow"><CheckOption on={c.checks.includes(i)} disabled={fixed || !title.trim()} set={(v) => save(v ? [...c.checks, i] : c.checks.filter((x) => x !== i))}>{t}</CheckOption></div>
+      ))}
+    </div>
+  );
+}
+
+function Values({ ctx, board, data, cards, lead, act, setErr, coach, nameOf, closed }) {
+  const list = chosenOf(cards);
+  const [sel, setSel] = useState([]);
+  const miles = useMiles(ctx, board, setErr);
+  const values = data.values;
+  const locked = closed || board.vote === 'open' || (data.movers === 'lead' && !lead);
+  const free = list.filter((c) => !c.value);
+  const chosen = sel.filter((id) => list.some((c) => c.id === id));
+  const place = async (ids, value = null) => { if (!locked && await act('board_place', { p_cards: ids, p_value: value })) setSel([]); };
+  const card = (c) => (
+    <button key={c.id} type="button" className="wb-note" aria-pressed={chosen.includes(c.id)} disabled={locked} {...dragOf([c.id])}
+      onClick={() => setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))}>
+      {c.draft_title}
+      {c.moved_by && c.moved_by !== ctx.userId && <span className="meta"><span className="wb-tag">{nameOf(c.moved_by)} moved this</span></span>}
+    </button>
+  );
+  if (!list.length) return <p>Choose some behaviors first, then make the drafts.</p>;
+  const sugg = (miles.got?.values ?? []);
+  const take = async () => {
+    for (const s of sugg) {
+      const id = s.id ?? await act('board_value', { p_id: null, p_name: s.name });
+      if (!id || !(await act('board_place', { p_cards: s.cards, p_value: id }))) return;
+    }
+    miles.setGot(null);
+  };
+  const used = values.filter((v) => list.some((c) => c.value === v.id));
+  const ready = !free.length && used.length >= 2 && used.length <= 7 && used.every((v) => v.name.trim());
+  return (
+    <>
+      <p>Which behaviors belong together? Name what they have in common, in a word or two. {data.movers === 'lead' ? 'Whoever leads moves cards.' : 'Everyone can move cards.'}</p>
+      {!locked && free.length > 0 && coach && !miles.got && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow"><b>{values.length ? `Want a hand with the ${free.length} left?` : `${coach} can suggest a start`}</b><br /><span className="meta">What you’ve placed stays where it is.</span></span>
+          <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('values')}>{miles.busy ? 'Looking…' : values.length ? 'Suggest places' : 'Suggest values'}</button>
+        </div>
+      )}
+      {miles.got && (
+        <div className="wb-box">
+          {sugg.length ? <ul className="wb-plain">{sugg.map((s, i) => (
+            <li key={i}><b>{s.name || values.find((v) => v.id === s.id)?.name}</b>: {s.cards.map((id) => list.find((c) => c.id === id)?.draft_title).filter(Boolean).join(', ')}</li>
+          ))}</ul> : <p>{coach} has nothing to suggest.</p>}
+          <div className="wb-row">
+            {sugg.length > 0 && <button type="button" className="btn small" onClick={take}>Use these</button>}
+            <button type="button" className="btn ghost small" onClick={() => miles.setGot(null)}>Not now</button>
+          </div>
+        </div>
+      )}
+      <Moves moves={data.moves} nameOf={nameOf} undo={locked ? null : () => act('board_undo')} />
+      <div className="wb-row">
+        <span className="wb-grow meta"><b>{pl(values.length, 'value')}</b>. Stay between 2 and 7.</span>
+        {!locked && !values.length && <button type="button" className="btn ghost small" onClick={() => act('board_values_start')}>Start from our values</button>}
+        {!locked && <button type="button" className="btn ghost small" disabled={values.length >= 7} onClick={() => act('board_value', { p_id: null, p_name: '' })}>+ Value</button>}
+      </div>
+      <div className="wb-cards">
+        {values.map((v) => {
+          const inIt = list.filter((c) => c.value === v.id);
+          return (
+            <div key={v.id} className="wb-stack" role="group" aria-label={v.name || 'A new value'} {...dropOn((ids) => place(ids, v.id))}>
+              <Title key={v.name} value={v.name} disabled={locked} label="Value name" save={(t) => act('board_value', { p_id: v.id, p_name: t })} />
+              <div className="wb-row"><span className="wb-grow meta">{pl(inIt.length, 'behavior')}{inIt.length > 8 ? ' · split it?' : ''}</span>
+                {!locked && <button type="button" className="xlink" aria-label={`Remove ${v.name || 'value'}`} onClick={() => act('board_value', { p_id: v.id, p_name: null })}>Remove</button>}</div>
+              {inIt.map(card)}
+              {!inIt.length && <span className="meta">Drop behaviors here.</span>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="partlabel">Not placed · {free.length}</p>
+      <div className="wb-cards wb-drop" {...dropOn((ids) => place(ids))}>{free.map(card)}</div>
+      <div className="wb-act wb-row">
+        <span className="wb-grow">{chosen.length ? `${chosen.length} chosen` : free.length ? `${free.length} to place` : 'All placed'}</span>
+        {chosen.length > 0 && !locked && <>
+          <select className="field inline" value="" aria-label="Move to" onChange={(e) => place(chosen, e.target.value === 'none' ? null : e.target.value)}>
+            <option value="">Move to…</option>
+            {values.map((v) => <option key={v.id} value={v.id}>{v.name || 'Unnamed'}</option>)}
+            <option value="none">Not placed</option>
+          </select>
+          <button type="button" className="btn ghost small" onClick={() => setSel([])}>Clear</button>
+        </>}
+        {lead && !closed && !chosen.length && <button type="button" className="btn small" disabled={!ready} onClick={() => act('board_save_values').then((ok) => ok && ctx.reload())}>{used.length && used.every((v) => v.saved) ? 'Save the values again' : 'Save the values to Name'}</button>}
+      </div>
+    </>
+  );
+}
+
+function Review({ data, cards }) {
+  const list = chosenOf(cards);
+  if (!list.length) return <p>Choose some behaviors first, then make the drafts.</p>;
+  const sets = [...data.values, { id: null, name: 'No value yet' }].map((v) => ({ ...v, list: list.filter((c) => (c.value ?? null) === v.id) })).filter((v) => v.list.length);
+  return (
+    <>
+      <p>{pl(list.length, 'behavior')} under {pl(data.values.length, 'value')}.</p>
+      <p className="meta">Ask the team before the wording is agreed. One week, on their own time: they comment, suggest wording, and say which would matter most and which would be hardest. Open a draft and choose Ask for input.</p>
+      {sets.map((v) => (
+        <section key={v.id ?? 'none'}>
+          <h4 className="wb-h">{v.name}</h4>
+          <ul className="wb-plain">{v.list.map((c) => (
+            <li key={c.id} className="wb-pick">
+              <div className="wb-grow"><b>{c.draft_title}</b>{c.draft && <span className="wb-tag warn">Draft</span>}{c.good && <div className="meta">{c.good}</div>}</div>
+              <button type="button" className="btn ghost small" aria-label={`Open ${c.draft_title}`} onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: 'behavior', id: c.behavior } }))}>Open</button>
+            </li>
+          ))}</ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+const AT_ONCE = 3;
+
+function Practice({ ctx, cards, coach }) {
+  const list = chosenOf(cards).map((c) => ({ c, b: ctx.behaviors.find((x) => x.id === c.behavior) })).filter((x) => x.b);
+  const [drafts, setDrafts] = useState({});
+  const [running, setRunning] = useState(false);
+  const [at, setAt] = useState(null);
+  const done = (b) => !!(b.hard_rule || b.quick_tip);
+  const has = (id) => drafts[id]?.card;
+  const todo = list.filter(({ b }) => !done(b) && !has(b.id));
+  const one = async (b) => {
+    setDrafts((d) => ({ ...d, [b.id]: { busy: true } }));
+    try {
+      const { card } = await draftPracticeFor(ctx.org.id, b.number);
+      setDrafts((d) => ({ ...d, [b.id]: { card } }));
+    } catch (e) { setDrafts((d) => ({ ...d, [b.id]: { error: e.message } })); }
+  };
+  const many = async (items) => {
+    setRunning(true);
+    const queue = items.slice();
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (queue.length) await one(queue.shift().b); }));
+    setRunning(false);
+  };
+  if (!list.length) return <p>Make the drafts first.</p>;
+  if (!ctx.canEdit) return <p className="meta">A champion or admin drafts How to practice it and approves each one.</p>;
+  const sel = list.find((x) => x.b.id === at) ?? list[0];
+  const failed = list.filter(({ b }) => drafts[b.id]?.error);
+  const started = Object.values(drafts);
+  const state = (b) => (done(b) ? '✓ Approved' : drafts[b.id]?.busy ? 'Drafting…' : drafts[b.id]?.error ? 'Didn’t work' : has(b.id) ? 'To check' : 'Not drafted');
+  return (
+    <>
+      <p>The wording is agreed, so now fill in how to live each one. {list.filter(({ b }) => done(b)).length} of {list.length} approved.</p>
+      {coach && todo.length > 0 && (
+        <div className="wb-box wb-row">
+          <span className="wb-grow"><b>{coach} can draft {todo.length === list.length ? `all ${list.length}` : `the other ${todo.length}`}</b><br /><span className="meta">Nothing is saved until someone approves it.</span></span>
+          <button type="button" className="btn small" disabled={running} onClick={() => many(todo)}>{running ? 'Drafting…' : 'Draft them all'}</button>
+        </div>
+      )}
+      {running && <p role="status"><progress max={started.length} value={started.filter((d) => !d.busy).length} aria-label="Drafting" /> <span className="meta">Keep this screen open.</span></p>}
+      {!running && failed.length > 0 && <p className="wb-row"><span className="milesErr">{pl(failed.length, 'draft')} didn’t work: {drafts[failed[0].b.id].error}</span><button type="button" className="btn ghost small" onClick={() => many(failed)}>Try again</button></p>}
+      <div className="wb-split">
+        <div>{list.map(({ b }) => (
+          <button key={b.id} type="button" className="wb-note" aria-pressed={b.id === sel.b.id} onClick={() => setAt(b.id)}>{b.title}<span className="meta">{state(b)}</span></button>
+        ))}</div>
+        <div>
+          {has(sel.b.id)
+            ? <PracticeCard key={sel.b.id} ctx={ctx} action={drafts[sel.b.id].card} onChange={(card) => setDrafts((d) => ({ ...d, [sel.b.id]: { card } }))} />
+            : <div className="wb-box">
+              <h4 className="wb-h">{sel.b.title}</h4>
+              <p className="meta">{done(sel.b) ? 'This one has its practice. Open it to change it.' : 'Try this, the rule, when we miss, coaching tips, teaching points and discussion questions.'}</p>
+              {done(sel.b)
+                ? <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: 'behavior', id: sel.b.id } }))}>Open</button>
+                : coach && <button type="button" className="btn small" disabled={running || drafts[sel.b.id]?.busy} onClick={() => one(sel.b)}>Draft this one</button>}
+            </div>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const STEPS = { survey: Survey, collect: Collect, talk: Talk, cover: Cover, group: Group, vote: Vote, choose: Choose, write: Write, values: Values, review: Review, practice: Practice };

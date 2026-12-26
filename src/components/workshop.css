@@ -1,0 +1,39 @@
+/* The Workshop board (R11.13). Loads with it. */
+.wb{display:flex;flex-direction:column;gap:10px;min-width:0;overflow-wrap:anywhere}
+.wb p,.wb ul{margin:0}
+.wb-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wb-grow{flex:1 1 12em;min-width:0}
+.wb select,.wb input,.wb textarea{max-width:100%}
+.wb-num.field.inline{width:5em}
+.wb-question{font-size:18px;line-height:1.4}
+.wb-ask{display:block;font-weight:400;line-height:1.4;margin:2px 0 4px}
+.wb-box{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.wb-box.wb-row{flex-direction:row;align-items:center}
+.wb-box form,.wb-box .field:not(.inline){align-self:stretch}
+.wb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px;list-style:none;padding:0;align-items:start}
+.wb-drop{min-height:52px;border:1px dashed var(--line);border-radius:6px;padding:6px}
+.wb-note{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:0}
+button.wb-note{cursor:pointer}
+button.wb-note:disabled{cursor:default}
+.wb-note[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.wb-note .meta{display:block;margin-top:2px}
+.wb-stack{border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.wb .wb-title{font-weight:600;width:100%}
+.wb-vote{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:8px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.wb-vote.has{border-color:var(--accent)}
+.wb-step{min-width:44px;min-height:36px}
+.wb-dots{color:var(--accent);letter-spacing:2px}
+.wb-fold{text-align:left;align-self:flex-start;padding:4px 0}
+.wb-plain{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;align-self:stretch}
+.wb-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0}
+.wb-pick>.wb-grow{display:flex;flex-direction:column}
+.wb-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
+.wb-split>div:first-child{display:flex;flex-direction:column;gap:6px}
+@media (max-width:640px){.wb-split{grid-template-columns:minmax(0,1fr)}}
+.wb-act{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:8px 0;z-index:2}
+.wb-tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px;margin-right:4px}
+.wb-tag.warn{border-color:var(--flag);color:var(--flag)}
+.wb-warn{color:var(--flag)}
+.wb-h{margin:6px 0 2px;font-size:16px}
+.wb-moves{font-size:13px}
+.wb .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

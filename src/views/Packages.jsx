@@ -157,7 +157,7 @@ export default function Packages({ ctx }) {
             </li>
           ))}
         </ol>
-        {stage === levels.length ? <p className="meta">Everything is on.</p> : (
+        {stage === levels.length ? <p className="meta">All four stages are on.</p> : (
           <>
             <p className="sublabel">Pace</p>
             <div className="tagrow" role="group" aria-label="Pace">

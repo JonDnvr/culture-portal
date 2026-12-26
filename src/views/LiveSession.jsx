@@ -569,7 +569,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
-              {(isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
+              {filterOf(ctx, block.ritual).key !== 'workshop_board' && (isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;
