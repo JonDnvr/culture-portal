@@ -350,6 +350,5 @@ export {
 // The Workshop board (R11.13).
 export const boardCall = (...a) => impl.boardCall(...a);
 export const subscribeBoard = (...a) => impl.subscribeBoard(...a);
-export const myPrework = (...a) => impl.myPrework(...a);
 export const boardHelp = (...a) => impl.boardHelp(...a);
 export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);

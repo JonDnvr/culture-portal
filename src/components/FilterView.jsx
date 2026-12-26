@@ -133,7 +133,7 @@ function FilterBody({ ctx, f, ritual, onNotes, initial, people, behaviorIds, onB
   if (key === 'decide_async') return <AboutItem ctx={ctx} it={live?.it} />;
   if (key === 'behavior_week') return <BehaviorWeek ctx={ctx} behaviorIds={behaviorIds} onBehaviors={onBehaviors} />;
   if (key === 'awards') return <Awards ctx={ctx} />;
-  if (key === 'workshop_board') return <Suspense fallback={loading}><WorkshopBoard ctx={ctx} st={st} live={live} /></Suspense>;
+  if (key === 'workshop_board') return <Suspense fallback={loading}><WorkshopBoard ctx={ctx} ritual={ritual} st={st} live={live} /></Suspense>;
   if (key === 'highlights') return <Highlights ctx={ctx} onNotes={onNotes} />;
   if (key === 'check_in') return <CheckIn prompts={st.prompts ?? ['Yesterday', 'Today', 'Blocked']} onNotes={onNotes} initial={initial} saving={live?.saving} />;
   const Review = REVIEWS[key];

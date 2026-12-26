@@ -31,7 +31,7 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail, HeldNote } from '../components/lazy.jsx';
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
-import { isOneToOne, isOwnTime, agendaOf } from '../lib/agenda.js';
+import { isOneToOne, isOwnTime, agendaOf, canStart } from '../lib/agenda.js';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 
@@ -451,7 +451,7 @@ function SessionRun({ ctx, it, reload, roomLater = false }) {
                   {k ? <button className="xlink strong" onClick={() => ctx.openRecord('iteration', k.id)}>{x.ritual.name}</button> : <span>{x.ritual.name}</span>}
                   <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                   {k ? <span className="statechip st-good">Done</span> : <span className="statechip st-open">Open</span>}
-                  {!k && ctx.canLead && !it.is_draft && <RunMenu here={() => setRun(x.ritual)} />}
+                  {!k && canStart(ctx, { ritual: x.ritual }) && !it.is_draft && <RunMenu here={() => setRun(x.ritual)} />}
                   {rhythm && ctx.canLead && !it.is_draft && <button className="btn ghost small" onClick={() => setMailing(x)}>Email it</button>}
                 </li>
               );
@@ -591,7 +591,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         {ritual.held_by_package && <HeldNote ctx={ctx} ritual={ritual} />}
       </>}
       actions={<>
-        {ctx.canLead && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
+        {canStart(ctx, { ritual }) && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
           here={() => setPracticing(true)} async={() => setAsyncing(true)} />}
         <AskButton ctx={ctx} rec={rec} reload={rel} />
         {mayEdit && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}

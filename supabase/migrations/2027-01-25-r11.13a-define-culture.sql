@@ -1,14 +1,16 @@
--- R11.13 part 1: Define your culture. An add-on that starts off for every
--- organization, with two systems (Gather and Refine) and one new ritual filter,
--- the Workshop board. Safe to run twice. Nothing is changed for anyone until a
--- leader turns the group on.
+-- R11.13 part 1: the Idea board, and Build your culture as one use of it.
+-- The board rituals are general (collect, check for gaps, group, vote, choose)
+-- and anyone runs them; the ready-made Brainstorm system is in no package.
+-- Build your culture is an add-on that starts off for every organization, with
+-- two systems (Gather and Refine) that give the same rituals culture's own
+-- questions. Safe to run twice.
 
 -- 1. A package that starts off ----------------------------------------------
 
 alter table packages add column if not exists starts_off boolean not null default false;
 
 insert into packages (key, name, kind, level, position, about, systems, needs_execute, starts_off) values
-  ('define_culture', 'Define your culture', 'addon', null, 8,
+  ('define_culture', 'Build your culture', 'addon', null, 8,
    'Gather what people see and want, then group, vote and write your behaviors and values.',
    '{culture_gather,culture_refine}', false, true)
 on conflict (key) do update
@@ -102,23 +104,38 @@ grant execute on function rollout_preview(uuid, int, text[]) to authenticated;
 
 insert into ritual_library (key, name, filter, minutes, settings, practice, practice_shows)
 values
-  ('dyc_prework', 'Pre-work', 'workshop_board', 20,
-   $j${"step":"prework","gap":"Where is the biggest gap between what we say we value and how we work day to day?","prompts":["Pick one value that matters most in your work. What would we see someone do when they live it, even on a hard day?","Think of someone you admire, or a moment that shaped you. What did they do that others don't?","What has someone here done that built your trust? What wears it down?","What do we do that makes us who we are? What must we start doing to become who we want to be?"]}$j$::jsonb,
-   E'About 20 minutes, on your own time. Write one thing you could see someone do on each line. Only you see your answers until the session opens, when each line goes on the board.', 'collapsed'),
+  ('bs_prework', 'Write ideas first', 'workshop_board', 20,
+   $j${"step":"prework","questions":[{"question":"What ideas do you have?"}]}$j$::jsonb,
+   E'On your own, before the session. One idea on each line. Only you see your answers until the session starts.', 'collapsed'),
+  ('bs_collect', 'Collect ideas', 'workshop_board', 15,
+   $j${"step":"collect","names":true,"questions":[{"question":"What ideas do you have?"}]}$j$::jsonb,
+   E'Write one idea at a time. Collect everything; no debate yet.', 'collapsed'),
+  ('bs_gaps', 'Check for gaps', 'workshop_board', 10,
+   $j${"step":"cover","areas":[{"name":"People","question":"Who is this for, and who is missing?"},{"name":"How we work","question":"What would have to change in how we work?"},{"name":"What we need","question":"What would we need to do it?"},{"name":"Risks","question":"What could go wrong?"}]}$j$::jsonb,
+   E'A question, not a quota. Talk about the areas that look thin, and say so if they are fine as they are.', 'collapsed'),
+  ('bs_group', 'Group ideas', 'workshop_board', 15,
+   $j${"step":"group","movers":"all"}$j$::jsonb,
+   E'Put notes together when they say the same thing. Keep the original wording. Leave apart what is only related.', 'collapsed'),
+  ('bs_vote', 'Vote on ideas', 'workshop_board', 5,
+   $j${"step":"vote"}$j$::jsonb,
+   E'Vote quietly, on your own. Counts stay hidden until everyone is done.', 'collapsed'),
+  ('bs_choose', 'Choose together', 'workshop_board', 20,
+   $j${"step":"choose"}$j$::jsonb,
+   E'The vote sorted the list. Spend your time on the ones people disagree on, and settle each together.', 'collapsed'),
   ('dyc_survey', 'What the survey shows', 'workshop_board', 12,
    $j${"step":"survey"}$j$::jsonb,
    E'Look at what people said before the session. Start with the gap between what we say and what we do. Listen for what is true here; don''t argue with it or try to find who said it.', 'collapsed'),
   ('dyc_values', 'From values to behaviors', 'workshop_board', 15,
-   $j${"step":"collect","q":0,"names":true,"question":"Pick one value that matters most in your work. What would we see someone do when they live it, even on a hard day?"}$j$::jsonb,
+   $j${"step":"collect","names":true,"questions":[{"label":"Values","question":"Pick one value that matters most in your work. What would we see someone do when they live it, even on a hard day?"}]}$j$::jsonb,
    E'A value on a wall changes nothing until someone can see it. Write what a person would do. Collect everything; no debate yet.', 'collapsed'),
   ('dyc_excellence', 'Learn from excellence', 'workshop_board', 15,
-   $j${"step":"collect","q":1,"names":true,"question":"Think of someone you admire, or a moment that shaped you. What did they do that others don't?"}$j$::jsonb,
+   $j${"step":"collect","names":true,"questions":[{"label":"Excellence","question":"Think of someone you admire, or a moment that shaped you. What did they do that others don't?"}]}$j$::jsonb,
    E'Tell the story in a sentence, then write what the person did. Small acts count.', 'collapsed'),
   ('dyc_trust', 'Behaviors that build trust', 'workshop_board', 25,
-   $j${"step":"collect","q":2,"names":true,"question":"What has someone here done that built your trust? What wears it down?"}$j$::jsonb,
+   $j${"step":"collect","names":true,"questions":[{"label":"Trust","question":"What has someone here done that built your trust? What wears it down?"}]}$j$::jsonb,
    E'Write what was done, not who failed to do it. Both what builds trust and what wears it down are useful.', 'collapsed'),
   ('dyc_best', 'Us at our best', 'workshop_board', 15,
-   $j${"step":"collect","q":3,"names":true,"question":"What do we do that makes us who we are? What must we start doing to become who we want to be?"}$j$::jsonb,
+   $j${"step":"collect","names":true,"questions":[{"label":"At our best","question":"What do we do that makes us who we are? What must we start doing to become who we want to be?"}]}$j$::jsonb,
    E'Some of what you write you already do. Some you want to start. Both belong on the board.', 'collapsed'),
   ('dyc_picture', 'Picture three years out', 'workshop_board', 10,
    $j${"step":"talk","prompts":["It's three years from now and things went well. What are we known for?","What do people here do then that they don't do now?"]}$j$::jsonb,
@@ -126,18 +143,6 @@ values
   ('dyc_promise', 'One ritual, one promise', 'workshop_board', 10,
    $j${"step":"talk","prompts":["What is one regular habit that would help us live what we wrote?","What will you do before we meet again?"]}$j$::jsonb,
    E'End with something small and real. Each person makes one promise they can keep.', 'collapsed'),
-  ('dyc_cover', 'Have we covered it?', 'workshop_board', 10,
-   $j${"step":"cover","cq":{"Character":"Who are we when it costs us?","Connection":"How do we treat people?","Craft":"How do we make decisions and do our work?","Cause":"Who is this for? What impact will we make?","Change":"How do we adapt, grow, and accept to stay significant?","Cheer":"What brings joy? How do we recognize progress and stay sharp?"}}$j$::jsonb,
-   E'A question, not a quota. Talk about the ones that look thin, and say so if they are fine as they are.', 'collapsed'),
-  ('dyc_group', 'Group', 'workshop_board', 15,
-   $j${"step":"group","movers":"all"}$j$::jsonb,
-   E'Put notes together when they ask for the same thing. Keep original wording. Leave apart what is only related.', 'collapsed'),
-  ('dyc_vote', 'Vote', 'workshop_board', 5,
-   $j${"step":"vote"}$j$::jsonb,
-   E'Which of these would change the most here? Vote quietly, on your own. Counts stay hidden until everyone is done.', 'collapsed'),
-  ('dyc_choose', 'Choose', 'workshop_board', 20,
-   $j${"step":"choose"}$j$::jsonb,
-   E'The vote sorted the list. Spend your time on the ones people disagree on, and settle each together.', 'collapsed'),
   ('dyc_write', 'Write it so you can see it', 'workshop_board', 40,
    $j${"step":"write"}$j$::jsonb,
    E'Work in pairs and take a few each. A good one is something you could watch someone do, is specific to you and helps when things go wrong.', 'collapsed'),
@@ -163,6 +168,9 @@ create or replace function seed_ritual(o uuid, k text, lib text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare rid uuid; l ritual_library;
 begin
+  -- The general board rituals belong to Brainstorm, whoever asks first, so no
+  -- package ever hides them.
+  if lib like 'bs\_%' then k := 'brainstorm'; end if;
   select * into l from ritual_library where key = lib;
   if l.key is null then raise exception 'No ready-made ritual called %', lib; end if;
   if lib = 'behavior_of_the_week' then
@@ -184,8 +192,37 @@ begin
 end $$;
 revoke execute on function seed_ritual(uuid, text, text) from public, anon, authenticated;
 
--- seed_system as R11.12 left it, with Gather and Refine. They are made only when
--- the group is turned on: seed_r9_systems does not list them.
+-- Systems that share one board name the same scope; without one, each session
+-- has its own.
+alter table system_categories add column if not exists board_scope text;
+
+-- A ritual the database must never hide: the general board ones.
+create or replace function ritual_always(p_filter text, p_seeded text)
+returns boolean language sql immutable set search_path = public as $$
+  select coalesce(p_filter in ('rsvp', 'invite', 'attendance', 'decide_async', 'highlights', 'awards', 'behavior_week')
+    or (p_filter = 'wrap_up' and p_seeded is distinct from 'team_council')
+    or (p_filter = 'workshop_board' and p_seeded = 'brainstorm'), false);
+$$;
+revoke execute on function ritual_always(text, text) from public, anon, authenticated;
+
+-- What Gather and Refine say differently from the general rituals.
+create or replace function board_slot(sk text, lib text)
+returns jsonb language sql immutable set search_path = public as $$
+  select case
+    when sk = 'culture_gather' and lib = 'bs_prework' then jsonb_build_object(
+      'gap', 'Where is the biggest gap between what we say we value and how we work day to day?',
+      'practice', 'About 20 minutes, on your own time. Write one thing you could see someone do on each line.')
+    when sk = 'culture_refine' and lib = 'bs_gaps' then jsonb_build_object('areas', $j$[
+      {"name":"Character","question":"Who are we when it costs us?"},{"name":"Connection","question":"How do we treat people?"},
+      {"name":"Craft","question":"How do we make decisions and do our work?"},{"name":"Cause","question":"Who is this for? What impact will we make?"},
+      {"name":"Change","question":"How do we adapt, grow, and accept to stay significant?"},{"name":"Cheer","question":"What brings joy? How do we recognize progress and stay sharp?"}]$j$::jsonb)
+    when sk = 'culture_refine' and lib = 'bs_vote' then jsonb_build_object('practice', 'Which of these would change the most here? Vote quietly, on your own. Counts stay hidden until everyone is done.')
+  end;
+$$;
+revoke execute on function board_slot(text, text) from public, anon, authenticated;
+
+-- seed_system as R11.12 left it, with Brainstorm, Gather and Refine. Gather and
+-- Refine are made only when their package is turned on.
 create or replace function seed_system(o uuid, k text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
@@ -220,6 +257,7 @@ begin
     ('same_page',          'Same Page Meeting',         'Monthly, 2 to 4 hours, for the visionary and the integrator.'),
     ('light_check_in',     'Lightweight check-in',      'Weekly, 15 minutes. A manager and one team member.'),
     ('thinking_time',      'Thinking time',             'Weekly, 2 hours, on your own.'),
+    ('brainstorm',         'Brainstorm',                 'About 1 hour: write ideas first, then collect, group, vote and choose.'),
     ('culture_gather',     'Gather',                    'About 1 hour 45 minutes: collect what people see and want.'),
     ('culture_refine',     'Refine',                    'About 1 hour 50 minutes: group, vote and write.')
   ) as x(k, nm, d) where x.k = seed_system.k;
@@ -313,8 +351,15 @@ begin
       ('light_check_in', 'meeting', 0, null, 'light_check_in', null),
       ('thinking_time', 'before', 0, null, 'session_invite', null),
       ('thinking_time', 'meeting', 0, null, 'thinking_time', null),
+      ('brainstorm', 'before', 0, null, 'session_invite', null),
+      ('brainstorm', 'before', 1, -2880, 'bs_prework', null),
+      ('brainstorm', 'meeting', 0, null, 'bs_collect', null),
+      ('brainstorm', 'meeting', 1, null, 'bs_group', null),
+      ('brainstorm', 'meeting', 2, null, 'bs_vote', null),
+      ('brainstorm', 'meeting', 3, null, 'bs_choose', null),
+      ('brainstorm', 'after', 0, 0, 'wrap_up', null),
       ('culture_gather', 'before', 0, null, 'session_invite', null),
-      ('culture_gather', 'before', 1, -10080, 'dyc_prework', null),
+      ('culture_gather', 'before', 1, -10080, 'bs_prework', null),
       ('culture_gather', 'meeting', 0, null, 'dyc_survey', null),
       ('culture_gather', 'meeting', 1, null, 'dyc_values', null),
       ('culture_gather', 'meeting', 2, null, 'dyc_excellence', null),
@@ -323,10 +368,10 @@ begin
       ('culture_gather', 'meeting', 5, null, 'dyc_picture', null),
       ('culture_gather', 'meeting', 6, null, 'dyc_promise', null),
       ('culture_refine', 'before', 0, null, 'session_invite', null),
-      ('culture_refine', 'meeting', 0, null, 'dyc_cover', null),
-      ('culture_refine', 'meeting', 1, null, 'dyc_group', null),
-      ('culture_refine', 'meeting', 2, null, 'dyc_vote', null),
-      ('culture_refine', 'meeting', 3, null, 'dyc_choose', null),
+      ('culture_refine', 'meeting', 0, null, 'bs_gaps', null),
+      ('culture_refine', 'meeting', 1, null, 'bs_group', null),
+      ('culture_refine', 'meeting', 2, null, 'bs_vote', null),
+      ('culture_refine', 'meeting', 3, null, 'bs_choose', null),
       ('culture_refine', 'meeting', 4, null, 'dyc_write', null),
       ('culture_refine', 'meeting', 5, null, 'dyc_name_values', null),
       ('culture_refine', 'after', 0, 0, 'dyc_review', null),
@@ -339,9 +384,10 @@ begin
     values (rid, sys, r.part, r.pos, case when r.part = 'meeting' then null else r.delay end,
             (select coalesce(r.mins, l.minutes) from ritual_library l, rituals x
               where r.part = 'meeting' and l.key = r.lib and x.id = rid and x.minutes is distinct from coalesce(r.mins, l.minutes)),
-            seed_slot(k, r.lib, r.part))
+            coalesce(board_slot(k, r.lib), seed_slot(k, r.lib, r.part)))
     on conflict (ritual_id, system_category_id, part) do nothing;
   end loop;
+  if k like 'culture\_%' then update system_categories set board_scope = 'culture' where id = sys; end if;
   perform set_config('cp.seeding', was, true);
   perform apply_rollout(o);
   return sys;
@@ -349,27 +395,66 @@ end $$;
 revoke execute on function seed_system(uuid, text) from public, anon;
 grant execute on function seed_system(uuid, text) to authenticated, service_role;
 
+create or replace function seed_r9_systems(o uuid) returns void language plpgsql security definer set search_path = public as $$
+declare k text; was text := coalesce(current_setting('cp.seeding', true), '');
+  fresh boolean := not exists (select 1 from system_categories where org_id = o and seeded_from is not null);
+begin
+  foreach k in array array['leadership_team','standup','pact','leadership_council','team_council','strategy_refresh','strategy_annual','same_page','light_check_in','thinking_time','brainstorm'] loop
+    perform seed_system(o, k);
+  end loop;
+  perform seed_highlights(o);
+  perform set_config('cp.seeding', 'on', true);
+  perform seed_ritual(o, 'attendance', 'attendance_log');
+  -- On no ready-made agenda, and everyone has it.
+  perform seed_ritual(o, 'brainstorm', 'bs_gaps');
+  perform set_config('cp.seeding', was, true);
+  if fresh then insert into rollouts (org_id) values (o) on conflict (org_id) do nothing; end if;
+  perform apply_rollout(o);
+end $$;
+revoke execute on function seed_r9_systems(uuid) from public, anon, authenticated;
+grant execute on function seed_r9_systems(uuid) to service_role;
+
+-- Organizations already here get Brainstorm, once.
+do $$
+declare o uuid; was text := coalesce(current_setting('cp.seeding', true), '');
+begin
+  if exists (select 1 from data_marks where mark = 'r11.13-brainstorm') then return; end if;
+  for o in select distinct org_id from system_categories where seeded_from is not null loop
+    perform seed_system(o, 'brainstorm');
+    perform set_config('cp.seeding', 'on', true);
+    perform seed_ritual(o, 'brainstorm', 'bs_gaps');
+    perform set_config('cp.seeding', was, true);
+  end loop;
+  insert into data_marks (mark) values ('r11.13-brainstorm');
+end $$;
+
 -- 3. The board ----------------------------------------------------------------
 
--- One open board per organization. No foreign keys into behaviors or values:
--- a second path between them would break the app's embedded selects.
+-- A board belongs to one session, or to a scope several systems share, where it
+-- lasts until someone starts a new one. No foreign keys into behaviors or
+-- values: a second path between them would break the app's embedded selects.
 create table if not exists boards (
   id         uuid primary key default gen_random_uuid(),
   org_id     uuid not null references organizations(id) on delete cascade,
+  scope      text,
+  system_id  uuid,
   status     text not null default 'open' check (status in ('open', 'closed')),
   seq        bigint not null default 0,
-  aim        int not null default 12 check (aim between 6 and 30),
+  aim        int not null default 5 check (aim between 1 and 30),
   each       int check (each between 1 and 10),
   vote       text not null default 'none' check (vote in ('none', 'open', 'paused', 'closed')),
   round      int not null default 1,
   pool       uuid[],
   thin       text[],
   fine       text[] not null default '{}',
+  -- [{name, question}], as first used; and questions changed for this board, by ritual.
+  areas      jsonb,
+  questions  jsonb not null default '{}'::jsonb,
   created_by uuid,
   created_at timestamptz not null default now(),
   closed_at  timestamptz
 );
-create unique index if not exists boards_one_open on boards (org_id) where status = 'open';
+create unique index if not exists boards_one_open on boards (org_id, scope) where status = 'open' and scope is not null;
 
 create table if not exists board_sessions (
   board_id     uuid not null references boards(id) on delete cascade,
@@ -395,7 +480,10 @@ create table if not exists board_cards (
   value_id    uuid,
   moved_by    uuid,
   checks      int[] not null default '{}',
-  saved_value uuid
+  saved_value uuid,
+  -- What a chosen card became: an action item, an issue or an idea.
+  became      text check (became in ('commitment', 'issue', 'idea')),
+  became_id   uuid
 );
 create index if not exists board_cards_board on board_cards (board_id);
 
@@ -403,9 +491,15 @@ create table if not exists board_notes (
   id         uuid primary key default gen_random_uuid(),
   board_id   uuid not null references boards(id) on delete cascade,
   card_id    uuid not null references board_cards(id) on delete cascade,
-  q          int check (q between 0 and 3),
+  -- Which question it answers, kept in the words it was asked in.
+  ritual_id  uuid,
+  q          int,
+  q_label    text,
+  q_text     text,
+  -- Whether names showed when it was written.
+  named      boolean not null default false,
   body       text not null check (length(body) between 1 and 500),
-  category   text check (category in ('Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer')),
+  category   text,
   by_user    uuid not null,
   moved_by   uuid,
   seq        bigint generated always as identity
@@ -439,24 +533,31 @@ create table if not exists board_moves (
 );
 
 -- Pre-work, private to its author. Once a session starts, each line is a note.
+-- The wording and whether names show are as they were when it was written.
 create table if not exists board_prework (
   id        uuid primary key default gen_random_uuid(),
   org_id    uuid not null references organizations(id) on delete cascade,
   user_id   uuid not null,
-  q         int not null check (q between 0 and 3),
+  scope     text not null,
+  ritual_id uuid not null,
+  q         int not null,
+  q_label   text,
+  q_text    text not null,
+  named     boolean not null default true,
   body      text not null check (length(body) <= 4000),
   boarded   boolean not null default false
 );
-create unique index if not exists board_prework_waiting on board_prework (org_id, user_id, q) where not boarded;
+create unique index if not exists board_prework_waiting on board_prework (org_id, user_id, scope, ritual_id, q) where not boarded;
 
 -- The gap question never goes on the board. No id and no time: nothing in a row
--- says who wrote which. board_id is all zeros until the org has a board.
+-- says who wrote which. board_id is all zeros until a session starts.
 create table if not exists board_gaps (
   org_id   uuid not null references organizations(id) on delete cascade,
+  scope    text not null,
   board_id uuid not null default '00000000-0000-0000-0000-000000000000',
   user_id  uuid not null,
   body     text not null check (length(body) <= 4000),
-  primary key (org_id, board_id, user_id)
+  primary key (org_id, scope, board_id, user_id)
 );
 
 do $$
@@ -469,59 +570,87 @@ begin
   end loop;
 end $$;
 
--- Who may see and work on a board: people who were in a session that used it,
--- and the leaders, champions and admins of its organization.
+-- Whether you are part of a session: what opens its board to you. A one-to-one
+-- stays between the two, whatever anyone's role.
+create or replace function board_in_session(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from iterations i where i.id = p_iteration and is_member(i.org_id) and case
+    when session_one_to_one(i.id) then session_pair_sees(i.id)
+    else i.recorded_by = auth.uid() or i.run_by = auth.uid()
+      or coalesce(auth.uid() = any (i.live_invites), false)
+      or exists (select 1 from session_people p where p.iteration_id = i.id and p.user_id = auth.uid())
+      or (i.team_id is not null and on_team(i.team_id))
+      or (i.rhythm_id is not null and can_see_rhythm(i.rhythm_id)) end);
+$$;
+
+-- The people in its sessions, and leaders for an organization-wide shared board.
 create or replace function board_can(b uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from boards x where x.id = b and is_member(x.org_id) and (
-    coalesce(can_lead(x.org_id), false)
-    or exists (select 1 from board_sessions s join session_people p on p.iteration_id = s.iteration_id
-                where s.board_id = b and p.user_id = auth.uid())));
+    (x.scope is not null and coalesce(can_lead(x.org_id), false))
+    or exists (select 1 from board_sessions s where s.board_id = b and board_in_session(s.iteration_id))));
 $$;
 
--- Whether whoever started a session may lead the organization. recorded_by is
--- the signed-in person on every insert, so a session can't claim another's.
-create or replace function board_by_lead(p_iteration uuid)
+-- Whether someone holds a leading role: leader, champion, admin or platform admin.
+create or replace function board_leader(o uuid, u uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from iterations i where i.id = p_iteration and (
-    exists (select 1 from platform_admins a where a.user_id = i.recorded_by)
-    or exists (select 1 from memberships m where m.org_id = i.org_id and m.user_id = i.recorded_by and m.role in ('leader', 'admin', 'champion', 'owner'))));
+  select exists (select 1 from platform_admins a where a.user_id = u)
+    or exists (select 1 from memberships m where m.org_id = o and m.user_id = u and m.role in ('leader', 'admin', 'champion', 'owner'));
 $$;
 
--- A session the board belongs in: Gather or Refine, or one whose agenda, as the
--- database has it, holds a Workshop board ritual. The blocks written on the
--- session count only when a leader started it.
-create or replace function board_session_ok(p_iteration uuid)
+create or replace function board_ritual(p_ritual uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from iterations i where i.id = p_iteration and (
-    exists (select 1 from system_categories s where s.id = i.system_category_id and s.org_id = i.org_id and s.seeded_from in ('culture_gather', 'culture_refine'))
-    or exists (select 1 from rituals r where r.org_id = i.org_id and not r.archived
-                 and (r.filter = 'workshop_board' or exists (select 1 from ritual_filters f where f.id = r.custom_filter_id and f.base = 'workshop_board'))
-                 and (r.id = i.ritual_id
-                      or exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id and s.org_id = i.org_id
-                                  where x.ritual_id = r.id and x.system_category_id = i.system_category_id)
-                      or (board_by_lead(i.id) and jsonb_typeof(i.live_blocks) = 'array'
-                          and exists (select 1 from jsonb_array_elements(i.live_blocks) k where k ->> 'ritual_id' = r.id::text))))));
+  select exists (select 1 from rituals r where r.id = p_ritual and not r.archived
+    and (r.filter = 'workshop_board' or exists (select 1 from ritual_filters f where f.id = r.custom_filter_id and f.base = 'workshop_board')));
 $$;
 
--- A live Gather started by a leader: what releases pre-work and the gap answers.
-create or replace function board_gather(p_iteration uuid)
+-- The system a session or a lone ritual works for, as the DATABASE has it: the
+-- session's own system when its agenda holds a board ritual. A ritual run alone
+-- takes the system it came with only when that system shares a board.
+create or replace function board_system(o uuid, p_system uuid, p_ritual uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select s.id from system_categories s where s.id = p_system and s.org_id = o and not s.archived
+        and exists (select 1 from ritual_systems x where x.system_category_id = s.id and board_ritual(x.ritual_id))),
+    (select s.id from rituals r join system_categories s on s.org_id = r.org_id and s.seeded_from = r.seeded_from and s.board_scope is not null and not s.archived
+      where p_system is null and r.id = p_ritual and r.org_id = o and board_ritual(r.id) limit 1));
+$$;
+
+-- A ritual's settings in a system: its filter's, its own, then that agenda's
+-- (or one that shares its board).
+create or replace function board_settings(o uuid, p_system uuid, p_ritual uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce((select coalesce(f.settings, '{}'::jsonb) || coalesce(r.settings, '{}'::jsonb) from rituals r left join ritual_filters f on f.id = r.custom_filter_id where r.id = p_ritual and r.org_id = o), '{}'::jsonb)
+    || coalesce((select x.settings from ritual_systems x join system_categories s on s.id = x.system_category_id and s.org_id = o
+                  join system_categories me on me.id = p_system
+                 where x.ritual_id = p_ritual and (s.id = me.id or s.board_scope = me.board_scope)
+                 order by (s.id = me.id) desc, (x.part = 'meeting') desc, s.position, s.id limit 1), '{}'::jsonb);
+$$;
+
+create or replace function board_scope_key(o uuid, p_system uuid, p_ritual uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce((select coalesce(s.board_scope, s.id::text) from system_categories s where s.id = p_system and s.org_id = o), 'r:' || p_ritual::text);
+$$;
+
+-- Whether a system's package is off. A general board never is.
+create or replace function board_off(o uuid, p_system uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select board_by_lead(p_iteration) and exists (select 1 from iterations i join system_categories s on s.id = i.system_category_id and s.org_id = i.org_id
-     where i.id = p_iteration and s.seeded_from = 'culture_gather' and i.status is distinct from 'open' and i.async_until is null);
+  select exists (select 1 from system_categories s where s.id = p_system and s.org_id = o and s.seeded_from = any (systems_off(o)));
+$$;
+
+-- A board in a Build your culture system: the only kind with drafts and values.
+create or replace function board_culture(b uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from boards x join system_categories s on s.id = x.system_id and s.org_id = x.org_id
+    join packages p on p.key = 'define_culture' and s.seeded_from = any (p.systems) where x.id = b);
 $$;
 
 create or replace function board_leads(b uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from boards x where x.id = b and is_member(x.org_id) and (
+  select coalesce(board_can(b), false) and exists (select 1 from boards x where x.id = b and (
     coalesce(can_lead(x.org_id), false)
     or exists (select 1 from board_sessions s join iterations i on i.id = s.iteration_id and i.status in ('live', 'open')
-                where s.board_id = b and board_by_lead(i.id) and can_lead_session(i.id))));
-$$;
-
-create or replace function board_off(o uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select 'culture_gather' = any (systems_off(o));
+                where s.board_id = b and can_lead_session(i.id))));
 $$;
 
 -- Everything else goes through the functions below. These four reads are all a
@@ -549,7 +678,7 @@ begin
   if not coalesce(board_can(b), false) then raise exception 'You can''t open that board.'; end if;
   select * into x from boards where id = b for update;
   if p_open and x.status <> 'open' then raise exception 'This board is closed. It stays here to read.'; end if;
-  if p_open and board_off(x.org_id) then raise exception 'Define your culture is off.'; end if;
+  if p_open and board_off(x.org_id, x.system_id) then raise exception 'Build your culture is off.'; end if;
   return x;
 end $$;
 
@@ -558,35 +687,51 @@ returns void language sql security definer set search_path = public as $$
   update boards set seq = seq + 1 where id = b;
 $$;
 
--- The org's open board, made if there is none. Callers check who is asking.
-create or replace function board_of(o uuid)
+create or replace function board_make(o uuid, p_scope text, p_system uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare b uuid;
+declare b uuid; culture boolean;
 begin
-  perform pg_advisory_xact_lock(hashtext('board:' || o::text));
-  select id into b from boards where org_id = o and status = 'open';
-  if b is null then
-    if board_off(o) then raise exception 'Define your culture is off.'; end if;
-    insert into boards (org_id, created_by) values (o, auth.uid()) returning id into b;
-    update board_gaps set board_id = b where org_id = o and board_id = '00000000-0000-0000-0000-000000000000';
-  end if;
+  if board_off(o, p_system) then raise exception 'Build your culture is off.'; end if;
+  culture := exists (select 1 from system_categories s join packages p on p.key = 'define_culture' and s.seeded_from = any (p.systems) where s.id = p_system);
+  insert into boards (org_id, scope, system_id, aim, created_by)
+  values (o, p_scope, p_system, case when culture then 12 else 5 end, auth.uid()) returning id into b;
   return b;
 end $$;
 
--- Each non-empty line of the pre-work becomes a note, once.
-create or replace function board_take_prework(b uuid)
+-- Whose waiting pre-work a session puts on its board. A team, rhythm or
+-- one-to-one session, and a private one a member runs, take their own people's.
+create or replace function board_takes(p_iteration uuid, u uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from iterations i where i.id = p_iteration and (
+    (i.team_id is null and i.rhythm_id is null and not session_one_to_one(i.id)
+      and (not (coalesce(i.live_here, false) or session_own_time(i.id)) or board_leader(i.org_id, i.recorded_by)))
+    or u = i.recorded_by or u = i.run_by or coalesce(u = any (i.live_invites), false)
+    or exists (select 1 from session_people p where p.iteration_id = i.id and p.user_id = u)
+    or exists (select 1 from team_members t where t.team_id = i.team_id and t.user_id = u and t.left_on is null)
+    or exists (select 1 from rhythm_people r where r.rhythm_id = i.rhythm_id and r.user_id = u)
+    or exists (select 1 from rhythms h join team_members t on t.team_id = h.team_id and t.left_on is null where h.id = i.rhythm_id and t.user_id = u)));
+$$;
+
+-- Each non-empty line of the waiting pre-work becomes a note, once, and the
+-- gap answers close onto this board.
+create or replace function board_take_prework(b uuid, p_iteration uuid, p_scope text)
 returns void language plpgsql security definer set search_path = public as $$
 declare o uuid; r record; line text; c uuid; n int := 0;
 begin
   select org_id into o from boards where id = b for update;
+  update board_gaps g set board_id = b where g.org_id = o and g.scope = p_scope and g.board_id = '00000000-0000-0000-0000-000000000000'
+    and board_takes(p_iteration, g.user_id)
+    and not exists (select 1 from board_gaps h where h.org_id = o and h.scope = p_scope and h.board_id = b and h.user_id = g.user_id);
   -- New cards wait while a vote is open.
   if (select vote from boards where id = b) = 'open' then return; end if;
-  for r in select * from board_prework where org_id = o and not boarded order by q, md5(body) for update loop
+  for r in select * from board_prework w where w.org_id = o and w.scope = p_scope and not w.boarded and board_takes(p_iteration, w.user_id)
+            order by w.ritual_id, w.q, md5(w.body) for update loop
     foreach line in array string_to_array(replace(r.body, E'\r', ''), E'\n') loop
       line := left(btrim(regexp_replace(btrim(line), '^[-*•]\s*', '')), 500);
       continue when line = '';
       insert into board_cards (board_id) values (b) returning id into c;
-      insert into board_notes (board_id, card_id, q, body, by_user) values (b, c, r.q, line, r.user_id);
+      insert into board_notes (board_id, card_id, ritual_id, q, q_label, q_text, named, body, by_user)
+      values (b, c, r.ritual_id, r.q, r.q_label, r.q_text, r.named, line, r.user_id);
       n := n + 1;
     end loop;
     update board_prework set boarded = true where id = r.id;
@@ -594,37 +739,75 @@ begin
   if n > 0 then perform board_bump(b); end if;
 end $$;
 
--- Opening the board inside a session: you are in it, the session is running.
+-- Opening the board inside a session. A running one gets its board; an ended
+-- one shows the last it used.
 create or replace function board_join(p_iteration uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare i iterations; b uuid; linked int;
+declare i iterations; sys uuid; agenda boolean; sc text; pre text; b uuid; linked int; own boolean;
 begin
   select * into i from iterations where id = p_iteration;
   if i.id is null or not coalesce(is_member(i.org_id), false) then raise exception 'That session isn''t one you can see.'; end if;
   if i.status in ('live', 'open') then
     if not in_session(i.id) then raise exception 'Join the session first.'; end if;
-    if not board_session_ok(i.id) then raise exception 'This session has no Workshop board.'; end if;
-    if board_off(i.org_id) then raise exception 'Define your culture is off.'; end if;
-    -- recorded_by is the one name on a session nobody can fake.
-    if not board_by_lead(i.id) then raise exception 'A leader has to start this session.'; end if;
-    b := board_of(i.org_id);
+    if session_one_to_one(i.id) and not session_pair_sees(i.id) then raise exception 'This board stays between the two.'; end if;
+    perform pg_advisory_xact_lock(hashtext('board:' || i.org_id::text));
+    -- One ritual run from a system's agenda works for that system, where the agenda really holds it.
+    sys := coalesce(i.system_category_id, (select system_category_id from iterations where id = i.parent_id),
+      (select x.system_category_id from ritual_systems x where x.ritual_id = i.ritual_id and x.system_category_id::text = i.live_blocks -> 0 ->> 'system_id' limit 1));
+    sys := board_system(i.org_id, sys, i.ritual_id);
+    agenda := sys is not null or board_ritual(i.ritual_id);
+    -- A ritual added to this run only: a board of its own, with no pre-work.
+    if not agenda and not (jsonb_typeof(i.live_blocks) = 'array' and exists (select 1 from jsonb_array_elements(i.live_blocks) k
+          join rituals r on r.id::text = k ->> 'ritual_id' and r.org_id = i.org_id where board_ritual(r.id))) then
+      raise exception 'This session has no Idea board.';
+    end if;
+    if board_off(i.org_id, sys) then raise exception 'Build your culture is off.'; end if;
+    -- A shared board is never for a one-to-one.
+    select case when session_one_to_one(i.id) then null else board_scope end into sc from system_categories where id = sys;
+    own := sc is null;
+    if own then
+      select x.id into b from board_sessions s join boards x on x.id = s.board_id
+       where s.iteration_id = i.id order by (x.status = 'open') desc, x.created_at desc limit 1;
+    else
+      select id into b from boards where org_id = i.org_id and scope = sc and status = 'open';
+      -- One already under way goes on with someone who was part of it, or a leader.
+      if b is not null and not exists (select 1 from board_sessions s where s.board_id = b and s.iteration_id = i.id)
+         and exists (select 1 from board_notes n where n.board_id = b)
+         and not board_leader(i.org_id, i.recorded_by)
+         and not exists (select 1 from board_sessions s join iterations j on j.id = s.iteration_id
+                          where s.board_id = b and (j.recorded_by = i.recorded_by or i.recorded_by = any (coalesce(j.live_invites, '{}'))
+                             or exists (select 1 from session_people p where p.iteration_id = j.id and p.user_id = i.recorded_by))) then
+        raise exception 'This board is already under way. Someone who was part of it, or a leader, starts the session.';
+      end if;
+    end if;
+    if b is null then b := board_make(i.org_id, sc, sys); end if;
     insert into board_sessions (board_id, iteration_id) values (b, i.id) on conflict do nothing;
     get diagnostics linked = row_count;
     if linked > 0 then perform board_bump(b); end if;
-    if i.status = 'live' and board_gather(i.id) then perform board_take_prework(b); end if;
+    if agenda and (select status from boards where id = b) = 'open' then
+      pre := board_scope_key(i.org_id, sys, i.ritual_id);
+      perform board_take_prework(b, i.id, pre);
+    end if;
   else
-    select board_id into b from board_sessions where iteration_id = i.id limit 1;
-    if b is null or not board_can(b) then raise exception 'No board to show.'; end if;
+    select x.id into b from board_sessions s join boards x on x.id = s.board_id
+     where s.iteration_id = i.id and board_can(x.id) order by (x.status = 'open') desc, x.created_at desc limit 1;
   end if;
+  if b is null or not board_can(b) then raise exception 'No board to show.'; end if;
   return b;
 end $$;
 
--- Opening it outside a session: leaders, champions and admins.
-create or replace function board_open(o uuid)
+-- A shared board, opened outside a session: leaders, champions and admins.
+create or replace function board_open(o uuid, p_ritual uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
+declare sys uuid; sc text; b uuid;
 begin
-  if not (coalesce(is_member(o), false) and coalesce(can_lead(o), false)) then raise exception 'Only leaders, champions and admins open the board here.'; end if;
-  return board_of(o);
+  if not (coalesce(is_member(o), false) and coalesce(can_lead(o), false)) then raise exception 'The board opens in the session.'; end if;
+  perform pg_advisory_xact_lock(hashtext('board:' || o::text));
+  sys := board_system(o, null, p_ritual);
+  select board_scope into sc from system_categories where id = sys;
+  if sc is null then raise exception 'The board opens in the session.'; end if;
+  select id into b from boards where org_id = o and scope = sc and status = 'open';
+  return coalesce(b, board_make(o, sc, sys));
 end $$;
 
 -- A new board closes the last, which stays readable.
@@ -635,7 +818,7 @@ begin
   x := board_lock(b);
   if not board_leads(b) then raise exception 'Only whoever leads starts a new board.'; end if;
   update boards set status = 'closed', closed_at = now(), seq = seq + 1, vote = case when vote in ('open', 'paused') then 'closed' else vote end where id = b;
-  nb := board_of(x.org_id);
+  nb := board_make(x.org_id, x.scope, x.system_id);
   insert into board_sessions (board_id, iteration_id)
   select nb, s.iteration_id from board_sessions s join iterations i on i.id = s.iteration_id where s.board_id = b and i.status in ('live', 'open')
   on conflict do nothing;
@@ -647,10 +830,87 @@ returns table (id uuid, status text, created_at timestamptz) language sql stable
   select x.id, x.status, x.created_at from boards x where x.org_id = o and board_can(x.id) order by x.created_at desc;
 $$;
 
--- A ritual setting the database has to enforce, from the org's own ritual.
-create or replace function board_setting(o uuid, p_step text, p_key text)
+-- The last board of the same system you can bring in: same team, same rhythm,
+-- and for a one-to-one the same two.
+create or replace function board_last(b uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select y.id from boards x
+    join board_sessions sx on sx.board_id = x.id join iterations i on i.id = sx.iteration_id and i.status in ('live', 'open')
+    join boards y on y.org_id = x.org_id and y.system_id = x.system_id and y.id <> x.id and y.scope is null and y.created_at <= x.created_at
+    join board_sessions sy on sy.board_id = y.id join iterations j on j.id = sy.iteration_id
+   where x.id = b and x.scope is null and x.status = 'open' and board_can(y.id)
+     and i.team_id is not distinct from j.team_id and i.rhythm_id is not distinct from j.rhythm_id
+     and (not session_one_to_one(i.id) and not session_one_to_one(j.id)
+          or (session_between(i.id) <@ session_between(j.id) and session_between(j.id) <@ session_between(i.id)))
+     and exists (select 1 from board_notes n where n.board_id = y.id)
+   order by y.created_at desc limit 1;
+$$;
+
+-- Copies its notes and groups into an empty board: no votes, choices or drafts.
+create or replace function board_bring(b uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare src uuid; c board_cards; nc uuid;
+begin
+  perform board_lock(b);
+  if not board_leads(b) then raise exception 'Only whoever leads brings in the last board.'; end if;
+  src := board_last(b);
+  if src is null or exists (select 1 from board_notes where board_id = b) then return; end if;
+  for c in select * from board_cards k where k.board_id = src order by (select min(seq) from board_notes n where n.card_id = k.id) loop
+    insert into board_cards (board_id, title) values (b, c.title) returning id into nc;
+    insert into board_notes (board_id, card_id, ritual_id, q, q_label, q_text, named, body, category, by_user)
+    select b, nc, ritual_id, q, q_label, q_text, named, body, category, by_user from board_notes where card_id = c.id order by seq;
+  end loop;
+  update boards set areas = coalesce(areas, (select areas from boards where id = src)), seq = seq + 1 where id = b;
+end $$;
+
+-- The questions a Collect ritual asks on this board.
+create or replace function board_questions(b uuid, p_ritual uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(x.questions -> p_ritual::text, board_settings(x.org_id, x.system_id, p_ritual) -> 'questions', '[{"question":"What ideas do you have?"}]'::jsonb) from boards x where x.id = b;
+$$;
+
+-- Whoever leads types or changes a question for this board. Notes already
+-- written keep the wording they answered.
+create or replace function board_ask(b uuid, p_ritual uuid, p_questions jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare x boards; list jsonb;
+begin
+  x := board_lock(b);
+  if not board_leads(b) then raise exception 'Only whoever leads changes the questions.'; end if;
+  if not exists (select 1 from rituals where id = p_ritual and org_id = x.org_id and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('label', nullif(left(btrim(q ->> 'label'), 40), ''), 'question', left(btrim(q ->> 'question'), 300))) order by ord), '[]')
+    into list from jsonb_array_elements(coalesce(p_questions, '[]')) with ordinality as t(q, ord) where btrim(coalesce(q ->> 'question', '')) <> '';
+  if jsonb_array_length(list) not between 1 and 8 then raise exception 'Ask one to eight questions.'; end if;
+  update boards set questions = questions || jsonb_build_object(p_ritual::text, list), seq = seq + 1 where id = b;
+end $$;
+
+-- The areas Check for gaps uses, kept on the board from the first time.
+create or replace function board_use_areas(b uuid, p_ritual uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare x boards; list jsonb;
+begin
+  x := board_lock(b);
+  if x.areas is not null then return; end if;
+  list := board_settings(x.org_id, x.system_id, p_ritual) -> 'areas';
+  if jsonb_typeof(list) is distinct from 'array' then return; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('name', left(btrim(a ->> 'name'), 40), 'question', left(btrim(coalesce(a ->> 'question', '')), 300)) order by ord), '[]')
+    into list from (select a, ord from jsonb_array_elements(list) with ordinality as t(a, ord) where btrim(coalesce(a ->> 'name', '')) <> '' limit 8) t;
+  if jsonb_array_length(list) < 2 then return; end if;
+  update boards set areas = list, seq = seq + 1 where id = b;
+end $$;
+
+create or replace function board_areas(b uuid)
+returns text[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(a ->> 'name' order by ord), '{}') from boards x, jsonb_array_elements(coalesce(x.areas, '[]')) with ordinality as t(a, ord) where x.id = b;
+$$;
+
+-- Who moves cards, from the Group ritual in this board's system.
+create or replace function board_movers(b uuid)
 returns text language sql stable security definer set search_path = public as $$
-  select settings ->> p_key from rituals where org_id = o and filter = 'workshop_board' and settings ->> 'step' = p_step and not archived order by created_at limit 1;
+  select coalesce((select board_settings(x.org_id, x.system_id, r.id) ->> 'movers' from boards x
+      join rituals r on r.org_id = x.org_id and r.filter = 'workshop_board' and r.settings ->> 'step' = 'group' and not r.archived
+     where x.id = b
+     order by exists (select 1 from ritual_systems y where y.ritual_id = r.id and y.system_category_id = x.system_id) desc, r.created_at limit 1), 'all');
 $$;
 
 -- Votes each, suggested from how many cards and people there are.
@@ -683,12 +943,12 @@ begin
   return query select * from board_tally(b);
 end $$;
 
--- People present in the running sessions a leader started: who a vote waits for.
+-- People present in its running sessions: who a vote waits for.
 create or replace function board_room(b uuid)
 returns setof uuid language sql stable security definer set search_path = public as $$
   select distinct p.user_id from board_sessions s join iterations i on i.id = s.iteration_id and i.status in ('live', 'open')
     join session_people p on p.iteration_id = i.id and p.status in ('present', 'late')
-   where s.board_id = b and board_by_lead(i.id);
+   where s.board_id = b;
 $$;
 
 create or replace function board_people(b uuid)
@@ -696,15 +956,8 @@ returns int language sql stable security definer set search_path = public as $$
   select count(*)::int from board_room(b);
 $$;
 
--- Whether a collect question shows who wrote each note. A note with no question
--- is named only when every question is.
-create or replace function board_named(o uuid, p_q int)
-returns boolean language sql stable security definer set search_path = public as $$
-  select not exists (select 1 from rituals where org_id = o and filter = 'workshop_board' and not archived
-     and settings ->> 'step' = 'collect' and settings ->> 'names' = 'false' and (p_q is null or settings ->> 'q' = p_q::text));
-$$;
 
-create or replace function board_view(b uuid)
+create or replace function board_view(b uuid, p_ritual uuid default null)
 returns json language plpgsql stable security definer set search_path = public as $$
 declare x boards; o uuid;
 begin
@@ -713,15 +966,18 @@ begin
   o := x.org_id;
   return json_build_object(
     'board', json_build_object('id', x.id, 'org_id', x.org_id, 'status', x.status, 'seq', x.seq, 'aim', x.aim, 'each', x.each, 'vote', x.vote,
-       'round', x.round, 'pool', x.pool, 'thin', x.thin, 'fine', x.fine),
+       'round', x.round, 'pool', x.pool, 'thin', x.thin, 'fine', x.fine, 'areas', coalesce(x.areas, '[]'), 'culture', board_culture(b), 'shared', x.scope is not null),
     'lead', board_leads(b),
-    'movers', coalesce(board_setting(o, 'group', 'movers'), 'all'),
+    'records', coalesce(can_lead(o), false),
+    'movers', board_movers(b),
+    'questions', case when p_ritual is null then '[]'::jsonb else board_questions(b, p_ritual) end,
+    'last', board_leads(b) and x.status = 'open' and not exists (select 1 from board_notes where board_id = b) and board_last(b) is not null,
     'people', board_people(b),
-    'notes', (select coalesce(json_agg(json_build_object('id', n.id, 'card', n.card_id, 'q', n.q, 'body', n.body, 'category', n.category, 'by', case when n.by_user = auth.uid() or board_named(o, n.q) then n.by_user end,
-                  'mine', n.by_user = auth.uid(), 'moved_by', n.moved_by) order by n.seq), '[]')
+    'notes', (select coalesce(json_agg(json_build_object('id', n.id, 'card', n.card_id, 'ritual', n.ritual_id, 'q', n.q, 'label', n.q_label, 'asked', n.q_text, 'body', n.body, 'category', n.category,
+                  'by', case when n.by_user = auth.uid() or n.named then n.by_user end, 'mine', n.by_user = auth.uid(), 'moved_by', n.moved_by) order by n.seq), '[]')
               from board_notes n where n.board_id = b),
     'cards', (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'state', c.state, 'value', c.value_id, 'behavior', bh.id,
-                  'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'unpublished', coalesce(bh.is_draft, false), 'moved_by', c.moved_by, 'checks', c.checks)
+                  'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'unpublished', coalesce(bh.is_draft, false), 'moved_by', c.moved_by, 'checks', c.checks, 'became', c.became)
                   order by (select min(n.seq) from board_notes n where n.card_id = c.id)), '[]')
               from board_cards c left join behaviors bh on bh.id = c.behavior_id and bh.org_id = o where c.board_id = b),
     'values', (select coalesce(json_agg(json_build_object('id', v.id, 'name', v.name, 'saved', v.value_id is not null) order by v.position, v.name), '[]')
@@ -737,14 +993,24 @@ end $$;
 
 -- Collect ---------------------------------------------------------------------
 
-create or replace function board_add(b uuid, p_body text, p_q int default null, p_category text default null)
+create or replace function board_add(b uuid, p_body text, p_ritual uuid default null, p_q int default null, p_category text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare c uuid; n uuid; t text := left(btrim(coalesce(p_body, '')), 500);
+declare x boards; c uuid; n uuid; t text := left(btrim(coalesce(p_body, '')), 500); ask jsonb; names boolean;
 begin
-  if (board_lock(b)).vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
+  x := board_lock(b);
+  if x.vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
   if t = '' then raise exception 'Write something first.'; end if;
+  if p_q is not null then
+    ask := board_questions(b, p_ritual) -> p_q;
+    if ask is null or p_q < 0 then raise exception 'That question isn''t on this board.'; end if;
+  end if;
+  if p_category is not null and not (p_category = any (board_areas(b))) then raise exception 'That area isn''t on this board.'; end if;
+  -- Names show on a note that answers no question only when the board's notes all do.
+  names := case when p_q is null then not exists (select 1 from board_notes where board_id = b and not named)
+                else coalesce(board_settings(x.org_id, x.system_id, p_ritual) ->> 'names', 'true') <> 'false' end;
   insert into board_cards (board_id) values (b) returning id into c;
-  insert into board_notes (board_id, card_id, q, body, by_user, category) values (b, c, p_q, t, auth.uid(), p_category) returning id into n;
+  insert into board_notes (board_id, card_id, ritual_id, q, q_label, q_text, named, body, by_user, category)
+  values (b, c, p_ritual, p_q, ask ->> 'label', ask ->> 'question', names, t, auth.uid(), p_category) returning id into n;
   perform board_bump(b);
   return n;
 end $$;
@@ -781,24 +1047,25 @@ create or replace function board_category(b uuid, p_note uuid, p_category text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform board_lock(b);
+  if p_category is not null and not (p_category = any (board_areas(b))) then raise exception 'That area isn''t on this board.'; end if;
   update board_notes set category = p_category where id = p_note and board_id = b;
   perform board_bump(b);
 end $$;
 
--- Which of the six are thin: fewer than two thirds of an even share. Fixed, so
+-- Which areas are thin: fewer than two thirds of an even share. Fixed, so
 -- a card doesn't vanish while people add.
 create or replace function board_count(b uuid, p_again boolean default false)
 returns void language plpgsql security definer set search_path = public as $$
-declare x boards; total int; t text[];
+declare x boards; total int; t text[]; names text[] := board_areas(b);
 begin
   x := board_lock(b);
   if x.thin is not null and not p_again then return; end if;
   if x.thin is not null and not board_leads(b) then raise exception 'Only whoever leads counts again.'; end if;
   select count(*) into total from board_notes where board_id = b and category is not null;
-  if total = 0 then return; end if;
+  if total = 0 or cardinality(names) < 2 then return; end if;
   select coalesce(array_agg(c.name order by c.ord), '{}') into t
-    from unnest(array['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer']) with ordinality as c(name, ord)
-   where (select count(*) from board_notes n where n.board_id = b and n.category = c.name) * 9 < total;
+    from unnest(names) with ordinality as c(name, ord)
+   where (select count(*) from board_notes n where n.board_id = b and n.category = c.name) * cardinality(names) * 3 < total * 2;
   update boards set thin = t, seq = seq + 1 where id = b;
 end $$;
 
@@ -810,7 +1077,7 @@ begin
   update board_notes n set category = e.value
     from jsonb_each_text(coalesce(p_sorted, '{}'::jsonb)) e
    where n.board_id = b and n.id::text = e.key and n.category is null
-     and e.value in ('Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer');
+     and e.value = any (board_areas(b));
   perform board_bump(b);
   perform board_count(b);
 end $$;
@@ -830,7 +1097,7 @@ declare x boards;
 begin
   x := board_lock(b);
   if x.vote = 'open' then raise exception 'Voting is open, so cards stay put.'; end if;
-  if coalesce(board_setting(x.org_id, 'group', 'movers'), 'all') = 'lead' and not board_leads(b) then
+  if board_movers(b) = 'lead' and not board_leads(b) then
     raise exception 'Only whoever leads moves cards.';
   end if;
 end $$;
@@ -1082,7 +1349,7 @@ create or replace function board_aim(b uuid, p_aim int)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform board_lock(b);
-  update boards set aim = greatest(6, least(30, p_aim)), seq = seq + 1 where id = b;
+  update boards set aim = greatest(case when board_culture(b) then 6 else 1 end, least(30, p_aim)), seq = seq + 1 where id = b;
 end $$;
 
 create or replace function board_take_top(b uuid)
@@ -1118,6 +1385,18 @@ begin
     each = board_suggest(cardinality(next), board_people(b)), seq = seq + 1 where id = b;
 end $$;
 
+-- A chosen card on a general board became an action item, an issue or an idea.
+create or replace function board_became(b uuid, p_card uuid, p_kind text, p_item uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare x boards;
+begin
+  x := board_lock(b);
+  if board_culture(b) then raise exception 'Chosen cards here become draft behaviors.'; end if;
+  if not exists (select 1 from items t where t.id = p_item and t.org_id = x.org_id and t.created_by = auth.uid()) then raise exception 'That item isn''t one you made.'; end if;
+  update board_cards set became = p_kind, became_id = p_item where id = p_card and board_id = b;
+  perform board_bump(b);
+end $$;
+
 -- Drafts, wording and values --------------------------------------------------
 
 -- Chosen cards become draft behaviors in Name, once each.
@@ -1126,7 +1405,8 @@ returns int language plpgsql security definer set search_path = public as $$
 declare x boards; c record; examples boolean; num int; bid uuid; made int := 0;
 begin
   x := board_lock(b);
-  if not board_leads(b) then raise exception 'Only whoever leads makes the drafts.'; end if;
+  if not board_culture(b) then raise exception 'This board doesn''t make behaviors.'; end if;
+  if not coalesce(can_lead(x.org_id), false) then raise exception 'A leader, champion or admin makes the drafts.'; end if;
   select coalesce(has_example_content, false) into examples from organizations where id = x.org_id;
   select coalesce(max(number), 0) into num from behaviors where org_id = x.org_id;
   for c in select k.id, left(coalesce(k.title, (select body from board_notes n where n.card_id = k.id order by seq limit 1)), 300) title
@@ -1155,6 +1435,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare x boards; h behaviors;
 begin
   x := board_lock(b);
+  if not board_culture(b) then raise exception 'This board doesn''t write behaviors.'; end if;
   select h2.* into h from board_cards c join behaviors h2 on h2.id = c.behavior_id and h2.org_id = x.org_id where c.id = p_card and c.board_id = b;
   if h.id is null then raise exception 'Make the draft first.'; end if;
   if not (h.is_draft or coalesce(h.is_example, false)) and not coalesce(can_edit(x.org_id), false) then
@@ -1174,6 +1455,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare x boards; examples boolean;
 begin
   x := board_lock(b);
+  if not board_culture(b) then raise exception 'This board doesn''t name values.'; end if;
   if exists (select 1 from board_values where board_id = b) then return; end if;
   select coalesce(has_example_content, false) into examples from organizations where id = x.org_id;
   insert into board_values (board_id, name, value_id, position)
@@ -1227,7 +1509,8 @@ returns void language plpgsql security definer set search_path = public as $$
 declare x boards; v record; vid uuid; examples boolean; n int; added int;
 begin
   x := board_lock(b);
-  if not board_leads(b) then raise exception 'Only whoever leads saves the values.'; end if;
+  if not board_culture(b) then raise exception 'This board doesn''t name values.'; end if;
+  if not coalesce(can_lead(x.org_id), false) then raise exception 'A leader, champion or admin saves the values.'; end if;
   select count(*) into n from board_values bv where bv.board_id = b and exists (select 1 from board_cards c where c.value_id = bv.id and c.behavior_id is not null and c.state = 'in');
   if n < 2 or n > 7 then raise exception 'Name two to seven values, each with a behavior.'; end if;
   if exists (select 1 from board_values bv where bv.board_id = b and btrim(bv.name) = '' and exists (select 1 from board_cards c where c.value_id = bv.id)) then
@@ -1260,76 +1543,133 @@ end $$;
 
 -- Pre-work ------------------------------------------------------------------
 
--- Whether the session has started on the open board: the gap answers are out.
-create or replace function gap_closed(o uuid)
-returns boolean language plpgsql stable security definer set search_path = public as $$
+-- The system a pre-work screen belongs to: the session's, or for a ritual run
+-- alone the one it came with.
+create or replace function prework_system(o uuid, p_system uuid, p_ritual uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select id from system_categories where id = p_system and org_id = o and not archived),
+    (select s.id from rituals r join system_categories s on s.org_id = r.org_id and s.seeded_from = r.seeded_from and not s.archived
+      where r.id = p_ritual and r.org_id = o limit 1));
+$$;
+
+-- The questions of the Collect rituals in the system, or in those that share its
+-- board; with none, the pre-work ritual's own.
+create or replace function prework_questions(o uuid, p_system uuid, p_ritual uuid)
+returns table (ritual_id uuid, q int, label text, question text, named boolean)
+language sql stable security definer set search_path = public as $$
+  with sys as (select s.id, s.position from system_categories s join system_categories me on me.id = p_system
+                where s.org_id = o and not s.archived and (s.id = me.id or s.board_scope = me.board_scope)),
+  collect as (
+    select distinct on (r.id) r.id, sys.position sp, x.part, x.position, board_settings(o, sys.id, r.id) st
+      from sys join ritual_systems x on x.system_category_id = sys.id join rituals r on r.id = x.ritual_id and board_ritual(r.id)
+     order by r.id, (x.part = 'meeting') desc, sys.position),
+  asked as (
+    select c.id, c.st, c.sp, c.position from collect c where coalesce(c.st ->> 'step', 'collect') = 'collect'
+    union all
+    select p_ritual, board_settings(o, p_system, p_ritual), 0, 0
+     where not exists (select 1 from collect c where coalesce(c.st ->> 'step', 'collect') = 'collect'))
+  select a.id, (t.ord - 1)::int, nullif(btrim(t.q ->> 'label'), ''), btrim(t.q ->> 'question'), coalesce(a.st ->> 'names', 'true') <> 'false'
+    from asked a, jsonb_array_elements(case when jsonb_typeof(a.st -> 'questions') = 'array' then a.st -> 'questions' else '[]'::jsonb end) with ordinality as t(q, ord)
+   where btrim(coalesce(t.q ->> 'question', '')) <> ''
+   order by a.sp, a.position, a.id, t.ord;
+$$;
+
+-- Whether a session has started for this scope: the gap question has closed.
+create or replace function gap_closed(o uuid, p_scope text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from boards x join board_sessions s on s.board_id = x.id join iterations i on i.id = s.iteration_id
+    where x.org_id = o and x.status = 'open' and i.status in ('live', 'open')
+      and (x.scope = p_scope or x.system_id::text = p_scope));
+$$;
+
+-- Everything the pre-work screen shows: your own answers, the questions, who has
+-- answered, and whether the gap question is still open.
+create or replace function prework_form(o uuid, p_system uuid, p_ritual uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare sys uuid; sc text; st jsonb;
 begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
-  return exists (select 1 from boards x join board_sessions s on s.board_id = x.id
-                  where x.org_id = o and x.status = 'open' and board_gather(s.iteration_id));
+  if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
+  sys := prework_system(o, p_system, p_ritual);
+  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  sc := board_scope_key(o, sys, p_ritual);
+  st := board_settings(o, sys, p_ritual);
+  return json_build_object(
+    'system', (select name from system_categories where id = sys),
+    'questions', (select coalesce(json_agg(json_build_object('ritual', p.ritual_id, 'q', p.q, 'label', p.label, 'question', p.question, 'named', p.named,
+        'body', coalesce((select w.body from board_prework w where w.org_id = o and w.user_id = auth.uid() and w.scope = sc and w.ritual_id = p.ritual_id and w.q = p.q and not w.boarded), ''))), '[]')
+      from prework_questions(o, sys, p_ritual) p),
+    'gap', nullif(btrim(coalesce(st ->> 'gap', '')), ''),
+    'gap_body', coalesce((select body from board_gaps g where g.org_id = o and g.scope = sc and g.user_id = auth.uid() and g.board_id = '00000000-0000-0000-0000-000000000000'), ''),
+    'gap_closed', gap_closed(o, sc),
+    'count', (select count(distinct user_id) from (
+        select user_id from board_prework where org_id = o and scope = sc and not boarded
+        union select user_id from board_gaps where org_id = o and scope = sc and board_id = '00000000-0000-0000-0000-000000000000') a));
 end $$;
 
--- Your own answer to one question; 4 is the gap question. Empty takes it off.
-create or replace function prework_save(o uuid, p_q int, p_body text)
+-- Your own answer to one question. Empty takes it off.
+create or replace function prework_save(o uuid, p_system uuid, p_ritual uuid, p_asked uuid, p_q int, p_body text)
 returns void language plpgsql security definer set search_path = public as $$
-declare t text := btrim(coalesce(p_body, ''), E' \r\n\t'); b uuid;
+declare t text := btrim(coalesce(p_body, ''), E' \r\n\t'); sys uuid; sc text; p record;
 begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
-  if 'culture_gather' = any (systems_off(o)) then raise exception 'Define your culture is off.'; end if;
-  if p_q = 4 then
-    if gap_closed(o) then raise exception 'This question closed when the session started.'; end if;
-    b := coalesce((select id from boards where org_id = o and status = 'open'), '00000000-0000-0000-0000-000000000000');
-    if t = '' then delete from board_gaps where org_id = o and board_id = b and user_id = auth.uid();
-    else insert into board_gaps (org_id, board_id, user_id, body) values (o, b, auth.uid(), left(t, 4000))
-      on conflict (org_id, board_id, user_id) do update set body = excluded.body;
-    end if;
-  elsif p_q between 0 and 3 then
-    if t = '' then delete from board_prework where org_id = o and user_id = auth.uid() and q = p_q and not boarded;
-    else insert into board_prework (org_id, user_id, q, body) values (o, auth.uid(), p_q, left(t, 4000))
-      on conflict (org_id, user_id, q) where not boarded do update set body = excluded.body;
-    end if;
+  if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
+  sys := prework_system(o, p_system, p_ritual);
+  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  sc := board_scope_key(o, sys, p_ritual);
+  select * into p from prework_questions(o, sys, p_ritual) x where x.ritual_id = p_asked and x.q = p_q;
+  if p.question is null then raise exception 'That question isn''t asked any more.'; end if;
+  if t = '' then delete from board_prework where org_id = o and user_id = auth.uid() and scope = sc and ritual_id = p_asked and q = p_q and not boarded;
+  else insert into board_prework (org_id, user_id, scope, ritual_id, q, q_label, q_text, named, body)
+    values (o, auth.uid(), sc, p_asked, p_q, p.label, p.question, p.named, left(t, 4000))
+    on conflict (org_id, user_id, scope, ritual_id, q) where not boarded
+    do update set body = excluded.body, q_label = excluded.q_label, q_text = excluded.q_text, named = excluded.named;
   end if;
 end $$;
 
--- How many have answered, and nothing else.
-create or replace function prework_count(o uuid)
-returns int language plpgsql stable security definer set search_path = public as $$
+create or replace function gap_save(o uuid, p_system uuid, p_ritual uuid, p_body text)
+returns void language plpgsql security definer set search_path = public as $$
+declare t text := btrim(coalesce(p_body, ''), E' \r\n\t'); sys uuid; sc text;
 begin
   if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
-  return (select count(distinct u)::int from (
-    select user_id u from board_prework where org_id = o and (not boarded)
-    union select n.by_user from board_notes n join boards x on x.id = n.board_id where x.org_id = o and x.status = 'open' and n.q is not null
-    union select g.user_id from board_gaps g where g.org_id = o
-      and g.board_id in ('00000000-0000-0000-0000-000000000000', coalesce((select id from boards where org_id = o and status = 'open'), '00000000-0000-0000-0000-000000000000'))) a);
+  if not exists (select 1 from rituals where id = p_ritual and org_id = o and board_ritual(id)) then raise exception 'That ritual has no board.'; end if;
+  sys := prework_system(o, p_system, p_ritual);
+  if board_off(o, sys) then raise exception 'Build your culture is off.'; end if;
+  if nullif(btrim(coalesce(board_settings(o, sys, p_ritual) ->> 'gap', '')), '') is null then raise exception 'There is no gap question here.'; end if;
+  sc := board_scope_key(o, sys, p_ritual);
+  if gap_closed(o, sc) then raise exception 'This question closed when the session started.'; end if;
+  if t = '' then delete from board_gaps where org_id = o and scope = sc and board_id = '00000000-0000-0000-0000-000000000000' and user_id = auth.uid();
+  else insert into board_gaps (org_id, scope, user_id, body) values (o, sc, auth.uid(), left(t, 4000))
+    on conflict (org_id, scope, board_id, user_id) do update set body = excluded.body;
+  end if;
 end $$;
 
--- The gap answers, for whoever leads: no names, no order that means anything,
--- and none until three people have answered.
-create or replace function gap_answers(o uuid)
+-- The gap answers on a board, for leaders, champions and admins: no names, no
+-- order that means anything, and none until three people have answered.
+create or replace function gap_answers(b uuid)
 returns text[] language plpgsql stable security definer set search_path = public as $$
-declare b uuid; texts text[]; people int;
+declare x boards; texts text[]; people int;
 begin
-  if not (coalesce(is_member(o), false) and coalesce(can_lead(o), false)) then raise exception 'Only leaders, champions and admins see these.'; end if;
-  b := coalesce((select id from boards where org_id = o and status = 'open'), '00000000-0000-0000-0000-000000000000');
-  select count(distinct user_id), array_agg(body order by md5(body)) into people, texts
-    from board_gaps where org_id = o and board_id in (b, '00000000-0000-0000-0000-000000000000');
-  if people < 3 or not gap_closed(o) then return null; end if;
+  select * into x from boards where id = b;
+  if x.id is null or not (coalesce(is_member(x.org_id), false) and coalesce(can_lead(x.org_id), false)) then raise exception 'Only leaders, champions and admins see these.'; end if;
+  select count(distinct user_id), array_agg(body order by md5(body)) into people, texts from board_gaps where board_id = b;
+  if people < 3 then return null; end if;
   return texts;
 end $$;
 
 -- Grants: the functions a person calls, and nothing else.
-revoke execute on function board_can(uuid), board_leads(uuid), board_lock(uuid, boolean), board_bump(uuid), board_of(uuid), board_take_prework(uuid),
-  board_join(uuid), board_open(uuid), board_new(uuid), board_list(uuid), board_setting(uuid, text, text), board_people(uuid), board_by_lead(uuid), board_session_ok(uuid), board_gather(uuid), board_off(uuid), board_room(uuid), board_named(uuid, int), gap_closed(uuid),
-  board_suggest(int, int), board_tally(uuid), board_totals(uuid), board_view(uuid), board_add(uuid, text, int, text), board_reanchor(uuid, uuid),
-  board_remove(uuid, uuid), board_category(uuid, uuid, text), board_count(uuid, boolean), board_sort(uuid, jsonb), board_fine(uuid, text, boolean),
-  board_may_move(uuid), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid, bigint), board_pool(uuid), board_sort_by_vote(uuid),
-  board_vote_set(uuid, text, int), board_vote(uuid, uuid, int), board_vote_done(uuid, boolean), board_choose(uuid, uuid, text), board_aim(uuid, int),
-  board_take_top(uuid), board_vote_again(uuid), board_drafts(uuid), board_write(uuid, uuid, text, text, int[]), board_values_start(uuid),
-  board_value(uuid, uuid, text), board_place(uuid, uuid[], uuid), board_save_values(uuid), prework_save(uuid, int, text), prework_count(uuid),
-  gap_answers(uuid) from public, anon, authenticated;
-grant execute on function board_can(uuid), board_join(uuid), board_open(uuid), board_new(uuid), board_list(uuid), board_totals(uuid), board_view(uuid),
-  board_add(uuid, text, int, text), board_remove(uuid, uuid), board_category(uuid, uuid, text), board_count(uuid, boolean), board_sort(uuid, jsonb),
-  board_fine(uuid, text, boolean), board_move(uuid, uuid[], uuid, text), board_title(uuid, uuid, text), board_undo(uuid, bigint), board_vote_set(uuid, text, int),
-  board_vote(uuid, uuid, int), board_vote_done(uuid, boolean), board_choose(uuid, uuid, text), board_aim(uuid, int), board_take_top(uuid),
-  board_vote_again(uuid), board_drafts(uuid), board_write(uuid, uuid, text, text, int[]), board_values_start(uuid), board_value(uuid, uuid, text),
-  board_place(uuid, uuid[], uuid), board_save_values(uuid), prework_save(uuid, int, text), prework_count(uuid), gap_answers(uuid), gap_closed(uuid) to authenticated;
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and (p.proname like 'board\_%' or p.proname like 'prework\_%' or p.proname like 'gap\_%') loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
+    if f.proname = any (array['board_can', 'board_join', 'board_open', 'board_new', 'board_list', 'board_bring', 'board_totals', 'board_view', 'board_add', 'board_remove',
+        'board_ask', 'board_use_areas', 'board_category', 'board_count', 'board_sort', 'board_fine', 'board_move', 'board_title', 'board_undo', 'board_vote_set',
+        'board_vote', 'board_vote_done', 'board_choose', 'board_aim', 'board_take_top', 'board_vote_again', 'board_became', 'board_drafts', 'board_write',
+        'board_values_start', 'board_value', 'board_place', 'board_save_values', 'prework_form', 'prework_save', 'gap_save', 'gap_answers']) then
+      execute format('grant execute on function %s to authenticated', f.sig);
+    end if;
+  end loop;
+end $$;

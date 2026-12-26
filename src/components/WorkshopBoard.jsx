@@ -1,85 +1,84 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, myPrework, subscribeBoard } from '../lib/api.js';
+import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, subscribeBoard } from '../lib/api.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { CheckOption, Loading } from './ui.jsx';
-import { SaveLine, filterOf } from './FilterView.jsx';
+import { SaveLine } from './FilterView.jsx';
 import { AskForm } from './AskForm.jsx';
+import { ItemDialog } from './items.jsx';
+import { QuestionRows, cleanBoard } from './BoardSettings.jsx';
+import { labelsFor } from '../lib/itemCore.js';
 import PracticeCard from './PracticeCard.jsx';
 import './workshop.css';
 
 /*
- * The Workshop board (R11.13): one filter, one step per ritual. The board is one
- * per organization; every change goes through a database function, which checks
- * who is asking, and bumps the board so everyone's screen reloads.
+ * The Idea board (R11.13): one filter, one step per ritual. A session has its
+ * own board, unless its system shares one (Gather and Refine do). Every change
+ * goes through a database function, which checks who is asking, and bumps the
+ * board so everyone's screen reloads.
  */
 
-const SIX = ['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer'];
-const QS = ['Values', 'Excellence', 'Trust', 'At our best'];
 const CHECKS = ['Someone could see it', 'It’s specific to us', 'It helps when things go wrong'];
 const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** What a note's question is called: its label, or the question itself. */
+const asked = (n) => n.label ?? n.asked;
 
-export default function WorkshopBoard({ ctx, st, live }) {
+export default function WorkshopBoard({ ctx, ritual, st, live }) {
   const step = st.step ?? 'collect';
-  if (step === 'prework') return <Prework ctx={ctx} st={st} live={live} />;
-  return <Board ctx={ctx} st={st} live={live} step={step} />;
+  if (step === 'prework') return <Prework ctx={ctx} ritual={ritual} live={live} />;
+  return <Board ctx={ctx} ritual={ritual} st={st} live={live} step={step} />;
 }
 
 /* ------------------------------------------------------------- pre-work */
 
-function Prework({ ctx, st, live }) {
-  const org = ctx.org.id;
+function Prework({ ctx, ritual, live }) {
   const it = live?.it;
-  // The same questions as on the board: each Collect ritual's own, else the pre-work's.
-  const collects = (ctx.rituals ?? []).map((r) => filterOf(ctx, r)).filter((x) => x.key === 'workshop_board' && x.settings.step === 'collect').map((x) => x.settings);
-  const qs = QS.map((_, q) => collects.find((c) => (c.q ?? 0) === q)?.question?.trim() || st.prompts?.[q]).map((t) => t ?? '');
-  const named = !collects.length || collects.some((c) => c.names !== false);
-  const [closedGap, setClosedGap] = useState(false);
-  const [mine, setMine] = useState(null);
-  const [count, setCount] = useState(null);
+  const where = { o: ctx.org.id, p_system: live?.systemId ?? it?.system_category_id ?? null, p_ritual: ritual.id };
+  const [form, setForm] = useState(null);
   const [state, setState] = useState({});
   const [err, setErr] = useState('');
   const queue = useRef(null);
+  const read = () => boardCall('prework_form', where);
 
-  const counted = useCallback(() => boardCall('prework_count', { o: org }).then(setCount).catch(() => {}), [org]);
   useEffect(() => {
-    myPrework(org).then(setMine).catch((e) => setErr(e.message));
-    boardCall('gap_closed', { o: org }).then((v) => setClosedGap(!!v)).catch(() => {});
-    counted();
+    read().then(setForm).catch((e) => setErr(e.message));
     // What is typed and not yet saved goes when the screen closes.
     const leave = () => { queue.current?.flush(); };
     window.addEventListener('pagehide', leave);
     return () => { window.removeEventListener('pagehide', leave); leave(); };
-  }, [org, counted]);
+  }, [where.o, where.p_system, where.p_ritual]);
 
-  const type = (i, body) => {
-    setMine((m) => (i === 4 ? { ...m, gap: body } : { ...m, q: { ...m.q, [i]: body } }));
-    queue.current ??= saveQueue(async (q, text) => {
-      await boardCall('prework_save', { o: org, p_q: q, p_body: text });
+  const type = (key, body) => {
+    setForm((f) => (key === 'gap' ? { ...f, gap_body: body } : { ...f, questions: f.questions.map((x) => (`${x.ritual}|${x.q}` === key ? { ...x, body } : x)) }));
+    queue.current ??= saveQueue(async (k, text) => {
+      const [asks, q] = k.split('|');
+      await (k === 'gap' ? boardCall('gap_save', { ...where, p_body: text }) : boardCall('prework_save', { ...where, p_asked: asks, p_q: Number(q), p_body: text }));
       // In a run on your own time, having answered counts you as done.
       if (it?.status === 'open') await joinLive(it.id, false).catch(() => {});
-      counted();
-    }, { onState: (q, v) => setState((x) => ({ ...x, [q]: v })) });
-    queue.current.push(i, body);
+      // Only the count and whether the gap question closed; what is being typed stays.
+      read().then((f) => setForm((was) => ({ ...was, count: f.count, gap_closed: f.gap_closed }))).catch(() => {});
+    }, { onState: (k, v) => setState((x) => ({ ...x, [k]: v })) });
+    queue.current.push(key, body);
   };
 
   if (err) return <p className="meta" role="alert">{err}</p>;
-  if (!mine) return <Loading />;
-  const box = (i, label, text, value, closed = false) => (
-    <div key={i} className="wb-q">
-      <label className="fl" htmlFor={`pre-${i}`}><b>{label}</b><span className="wb-ask">{text}</span></label>
-      <textarea id={`pre-${i}`} className="field" rows={3} value={value} disabled={closed} onChange={(e) => type(i, e.target.value)} onBlur={() => queue.current?.flush(i)} />
-      {state[i] && <SaveLine state={state[i]} retry={() => queue.current.flush(i)} />}
+  if (!form) return <Loading />;
+  const box = (key, label, text, value, closed = false) => (
+    <div key={key} className="wb-q">
+      <label className="fl" htmlFor={`pre-${key}`}>{label && <b>{label}</b>}<span className="wb-ask">{text}</span></label>
+      <textarea id={`pre-${key}`} className="field" rows={3} value={value} disabled={closed} onChange={(e) => type(key, e.target.value)} onBlur={() => queue.current?.flush(key)} />
+      {state[key] && <SaveLine state={state[key]} retry={() => queue.current.flush(key)} />}
     </div>
   );
+  const named = form.questions.some((x) => x.named);
   return (
     <div className="wb">
-      {count != null && <p className="meta">About 20 minutes, on your own time. {pl(count, 'person').replace('persons', 'people')} {count === 1 ? 'has' : 'have'} answered.</p>}
-      {qs.map((text, i) => text && box(i, QS[i], text, mine.q[i] ?? ''))}
-      <p className="meta">One thing on each line. Only you see your answers until the session opens.{named ? ' Then your name shows with your notes.' : ''}</p>
-      {st.gap && <>
-        {box(4, 'Optional, for the survey discussion', st.gap, mine.gap, closedGap)}
-        <p className="meta">{closedGap ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Whoever leads sees the answers without names, once three people have answered.</p>
+      <p className="meta">{pl(form.count, 'person').replace('persons', 'people')} {form.count === 1 ? 'has' : 'have'} answered.</p>
+      {form.questions.map((x) => box(`${x.ritual}|${x.q}`, x.label, x.question, x.body))}
+      <p className="meta">One idea on each line. Only you see your answers until someone starts a {form.system ? `${form.system} session` : 'session'}. Then each line goes on that session’s board{named ? ', with your name' : ', without your name'}. A team or one-to-one session takes only its own people’s.</p>
+      {form.gap && <>
+        {box('gap', 'Optional', form.gap, form.gap_body, form.gap_closed)}
+        <p className="meta">{form.gap_closed ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Only leaders, champions and admins see the answers, without names, once three or more people have answered and the session has started.</p>
       </>}
     </div>
   );
@@ -87,10 +86,12 @@ function Prework({ ctx, st, live }) {
 
 /* ------------------------------------------------------------ the board */
 
-/** The board this screen is on: the session's, or the organization's open one. */
-function useBoard(ctx, live) {
+/** The board this screen is on: the session's, or outside one a shared board. */
+function useBoard(ctx, ritual, live) {
   const org = ctx.org.id;
   const it = live?.it?.id ?? null;
+  const unsaved = !!live && !it;
+  const session = useSessionRun();
   const [data, setData] = useState(null);
   const [totals, setTotals] = useState({});
   const [err, setErr] = useState('');
@@ -98,35 +99,37 @@ function useBoard(ctx, live) {
   const id = useRef(null);
 
   const read = useCallback(async () => {
-    const v = await boardCall('board_view', { b: id.current });
+    const v = await boardCall('board_view', { b: id.current, p_ritual: ritual.id });
     if (v.board.vote === 'closed') {
       const rows = await boardCall('board_totals', { b: id.current }).catch(() => []);
       setTotals(Object.fromEntries((rows ?? []).map((r) => [r.card_id, r])));
     } else setTotals({});
     setData((was) => (was && was.board.id === v.board.id && was.board.seq > v.board.seq ? was : v));
-  }, []);
+  }, [ritual.id]);
 
   const open = useCallback(async () => {
-    id.current = it ? await boardCall('board_join', { p_iteration: it }) : await boardCall('board_open', { o: org });
+    id.current = it ? await boardCall('board_join', { p_iteration: it }) : await boardCall('board_open', { o: org, p_ritual: ritual.id });
     await read();
     setErr('');
-  }, [it, org, read]);
+  }, [it, org, ritual.id, read]);
 
   useEffect(() => {
     let off = false, tries = 0, timer = null;
+    // Run It Here isn't saved until something changes; the board is that change.
+    if (unsaved) { session?.ensure().catch((e) => setErr(e.message)); return undefined; }
     const first = () => open().catch((e) => {
       if (off) return;
       // Joining the session and opening the board happen side by side.
       if (++tries < 4) timer = setTimeout(first, 1200);
       else setErr(e.message);
     });
-    if (it || ctx.canLead) first(); else setErr('The board opens in the session.');
+    first();
     const stop = subscribeBoard(org, (row) => {
-      if (!id.current) return;
-      (row?.id === id.current && row.status === 'open' ? read() : open()).catch(() => {});
+      if (!id.current || row?.id !== id.current) return;
+      (row.status === 'open' ? read() : open()).catch(() => {});
     });
     return () => { off = true; clearTimeout(timer); stop(); };
-  }, [it, org, open, read, ctx.canLead]);
+  }, [it, unsaved, org, open, read]);
 
   /** One change, then the board again. */
   const act = useCallback(async (fn, args = {}) => {
@@ -143,8 +146,8 @@ function useBoard(ctx, live) {
   return { data, totals, err, setErr, busy, act, read };
 }
 
-function Board({ ctx, st, live, step }) {
-  const b = useBoard(ctx, live);
+function Board({ ctx, ritual, st, live, step }) {
+  const b = useBoard(ctx, ritual, live);
   const session = useSessionRun();
   const [coach, setCoach] = useState(null);
   useEffect(() => {
@@ -153,18 +156,20 @@ function Board({ ctx, st, live, step }) {
 
   if (!b.data) return b.err ? <p className="meta" role="status">{b.err}</p> : <Loading />;
   const { board, notes, cards } = b.data;
-  const lead = b.data.lead;
+  const { lead, records } = b.data;
   const nameOf = (u) => (u === ctx.userId ? 'You' : (ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? live?.nameOf?.(u) ?? 'Someone');
   const byCard = new Map(cards.map((c) => [c.id, []]));
   for (const n of notes) byCard.get(n.card)?.push(n);
   const label = (c) => c.draft_title ?? c.title ?? byCard.get(c.id)?.[0]?.body ?? '';
   const closed = board.status !== 'open';
   const still = closed || board.vote === 'open';
-  const p = { ctx, st, live, ...b, board, notes, cards, byCard, label, nameOf, lead, coach, closed, still, running: !!session?.running };
-  const View = STEPS[step] ?? Collect;
+  const p = { ctx, ritual, st, live, ...b, board, notes, cards, byCard, label, nameOf, lead, records, coach, closed, still, session, running: !!session?.running };
+  // Behaviors and values are only made on a Build your culture board.
+  const View = !board.culture && CULTURE_STEPS.includes(step) ? NotHere : STEPS[step] ?? Collect;
   return (
     <div className="wb" aria-busy={b.busy}>
       {closed && <p className="meta">This board is closed. It stays here to read.</p>}
+      {b.data.last && step === 'collect' && <p><button type="button" className="btn ghost small" onClick={() => b.act('board_bring')}>Bring in the last board</button></p>}
       <View {...p} />
       <p className="sr-only" role="status">{b.data.moves[0] ? `${nameOf(b.data.moves[0].by)} ${b.data.moves[0].what}` : ''}</p>
       {b.err && <p className="milesErr" role="alert">{b.err}</p>}
@@ -172,6 +177,9 @@ function Board({ ctx, st, live, step }) {
     </div>
   );
 }
+
+const NotHere = () => <p className="meta">This step is part of Build your culture. It works in a Refine session.</p>;
+const CULTURE_STEPS = ['write', 'values', 'review', 'practice'];
 
 function NewBoard({ act }) {
   const [sure, setSure] = useState(false);
@@ -182,7 +190,7 @@ function NewBoard({ act }) {
     : <p><button type="button" className="xlink" onClick={() => setSure(true)}>Start a new board</button></p>;
 }
 
-/** An add box for one thing someone could do. */
+/** An add box for one idea. */
 function Add({ onAdd, label, disabled }) {
   const [text, setText] = useState('');
   const send = async (e) => {
@@ -194,7 +202,7 @@ function Add({ onAdd, label, disabled }) {
   };
   return (
     <form className="wb-row" onSubmit={send}>
-      <input className="field wb-grow" value={text} maxLength={500} aria-label={label} placeholder="One thing you could see someone do" onChange={(e) => setText(e.target.value)} disabled={disabled} />
+      <input className="field wb-grow" value={text} maxLength={500} aria-label={label} placeholder="One idea at a time" onChange={(e) => setText(e.target.value)} disabled={disabled} />
       <button type="submit" className="btn small" disabled={disabled || !text.trim()}>Add</button>
     </form>
   );
@@ -233,24 +241,46 @@ function useMiles(ctx, board, setErr) {
 
 const Put = () => <p className="meta">Voting is open, so cards stay put.</p>;
 
-function Collect({ st, notes, act, nameOf, closed, still, lead }) {
-  const q = st.q ?? 0;
-  const here = notes.filter((n) => n.q === q).slice().reverse();
+function Collect({ ritual, st, data, notes, act, nameOf, closed, still, lead }) {
+  const [editing, setEditing] = useState(null);
+  const questions = data.questions;
+  const mine = (i, text) => notes.filter((n) => n.ritual === ritual.id && n.q === i && n.asked === text);
+  const shown = new Set(questions.flatMap((x, i) => mine(i, x.question).map((n) => n.id)));
+  // Notes on a question this ritual no longer asks here stay in sight, in its old words.
+  const earlier = notes.filter((n) => n.ritual === ritual.id && !shown.has(n.id));
+  const list = (here) => (
+    <ul className="wb-cards">
+      {here.slice().reverse().map((n) => (
+        <li key={n.id} className="wb-note">
+          {n.body}
+          <span className="meta">{n.by && nameOf(n.by)}
+            {!still && (n.mine || lead) && <> <button type="button" className="xlink" aria-label={`Take off ${n.body}`} onClick={() => act('board_remove', { p_note: n.id })}>Take off</button></>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  const save = async () => { if (await act('board_ask', { p_ritual: ritual.id, p_questions: cleanBoard({ questions: editing }).questions ?? [] })) setEditing(null); };
   return (
     <>
-      <p className="wb-question">{st.question}</p>
-      {!still ? <Add label="Your note" onAdd={(t) => act('board_add', { p_body: t, p_q: q })} /> : !closed && <Put />}
-      <p className="meta">Collect everything. No debate yet. {pl(here.length, 'note')} here, {notes.length} in all.</p>
-      <ul className="wb-cards">
-        {here.map((n) => (
-          <li key={n.id} className="wb-note">
-            {n.body}
-            <span className="meta">{st.names !== false && n.by && nameOf(n.by)}
-              {!still && (n.mine || lead) && <> <button type="button" className="xlink" aria-label={`Take off ${n.body}`} onClick={() => act('board_remove', { p_note: n.id })}>Take off</button></>}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {!still ? null : !closed && <Put />}
+      {questions.map((x, i) => (
+        <section key={`${i}-${x.question}`} className="wb-collect">
+          {x.label && <p className="partlabel">{x.label}</p>}
+          <p className="wb-question">{x.question}</p>
+          {!still && <Add label={x.label ? `Your note on ${x.label}` : 'Your note'} onAdd={(t) => act('board_add', { p_body: t, p_ritual: ritual.id, p_q: i })} />}
+          {list(mine(i, x.question))}
+        </section>
+      ))}
+      {earlier.length > 0 && <section><p className="partlabel">Earlier questions</p>{[...new Set(earlier.map((n) => n.asked))].map((q) => <div key={q}><p className="meta">{q}</p>{list(earlier.filter((n) => n.asked === q))}</div>)}</section>}
+      <p className="meta">Collect everything. No debate yet. {pl(notes.length, 'note')} on the board.</p>
+      {lead && !still && (editing
+        ? <div className="wb-box">
+          <QuestionRows id="wb-ask" list={editing} onChange={setEditing} />
+          <div className="wb-row"><button type="button" className="btn small" disabled={!editing.some((x) => x.question?.trim())} onClick={save}>Save questions</button>
+            <button type="button" className="btn ghost small" onClick={() => setEditing(null)}>Cancel</button></div>
+        </div>
+        : <p><button type="button" className="xlink" onClick={() => setEditing(questions.length ? questions : [{}])}>Change the questions</button></p>)}
     </>
   );
 }
@@ -264,12 +294,12 @@ function Talk({ act, notes, closed, still }) {
   );
 }
 
-function Survey({ ctx, lead, board }) {
+function Survey({ records, board }) {
   const [gaps, setGaps] = useState(undefined);
   useEffect(() => {
-    if (ctx.canLead) boardCall('gap_answers', { o: ctx.org.id }).then(setGaps).catch(() => setGaps(null));
-  }, [ctx.canLead, ctx.org.id, board.seq]);
-  if (!ctx.canLead) return <p className="meta">{lead ? '' : 'Whoever leads shares what the answers said.'}</p>;
+    if (records) boardCall('gap_answers', { b: board.id }).then(setGaps).catch(() => setGaps(null));
+  }, [records, board.id, board.seq]);
+  if (!records) return <p className="meta">A leader, champion or admin sees the private answers and can share what they said.</p>;
   return (
     <>
       <p className="partlabel">Where is the biggest gap?</p>
@@ -281,29 +311,32 @@ function Survey({ ctx, lead, board }) {
   );
 }
 
-function Cover({ ctx, st, board, notes, act, setErr, coach, closed, still, lead }) {
+function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, lead }) {
   const miles = useMiles(ctx, board, setErr);
   const [open, setOpen] = useState({});
-  const cq = st.cq ?? {};
-  const by = Object.fromEntries(SIX.map((c) => [c, notes.filter((n) => n.category === c)]));
+  const names = board.areas.map((a) => a.name);
+  const cq = Object.fromEntries(board.areas.map((a) => [a.name, a.question]));
+  useEffect(() => { if (!board.areas.length && !closed) act('board_use_areas', { p_ritual: ritual.id }); }, [board.id, board.areas.length, closed]);
+  const by = Object.fromEntries(names.map((c) => [c, notes.filter((n) => n.category === c)]));
   const un = notes.filter((n) => !n.category);
   const thin = board.thin ?? [];
   const left = thin.filter((c) => !board.fine.includes(c));
   const sorted = Object.keys(miles.got?.sorted ?? {}).length;
   const kind = (n) => (
-    <select className="field inline" value={n.category ?? ''} disabled={closed} aria-label={`Which of the six: ${n.body}`}
+    <select className="field inline" value={n.category ?? ''} disabled={closed} aria-label={`Which area: ${n.body}`}
       onChange={async (e) => { await act('board_category', { p_note: n.id, p_category: e.target.value || null }); }}>
-      <option value="">Not sorted</option>{SIX.map((c) => <option key={c}>{c}</option>)}
+      <option value="">Not sorted</option>{names.map((c) => <option key={c}>{c}</option>)}
     </select>
   );
+  if (!names.length) return <p className="meta">This board has no areas to check.</p>;
   return (
     <>
       <p>{board.thin
         ? (left.length ? `${pl(left.length, 'area')} ${left.length === 1 ? 'looks' : 'look'} thin, so talk about ${left.length === 1 ? 'that one' : 'those'}.` : 'Nothing left to talk about here.')
-        : `${pl(notes.length - un.length, 'note')} sorted by the 6Cs.`}</p>
+        : `${pl(notes.length - un.length, 'note')} sorted into areas.`}</p>
       {!closed && un.length > 0 && coach && !miles.got && (
         <div className="wb-box wb-row">
-          <span className="wb-grow"><b>{coach} can sort {pl(un.length, 'note')} by the 6Cs.</b><br /><span className="meta">You check it, and move any that sit wrong. Or sort by hand below.</span></span>
+          <span className="wb-grow"><b>{coach} can sort {pl(un.length, 'note')} into these areas.</b><br /><span className="meta">You check it, and move any that sit wrong. Or sort by hand below.</span></span>
           <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('sort')}>{miles.busy ? 'Sorting…' : `Ask ${coach}`}</button>
         </div>
       )}
@@ -327,8 +360,8 @@ function Cover({ ctx, st, board, notes, act, setErr, coach, closed, still, lead 
             </>}
         </div>
       ))}
-      <p className="partlabel">All six</p>
-      {SIX.map((c) => (
+      <p className="partlabel">All areas</p>
+      {names.map((c) => (
         <div key={c}>
           <button type="button" className="xlink wb-fold" aria-expanded={!!open[c]} onClick={() => setOpen((o) => ({ ...o, [c]: !o[c] }))}>{open[c] ? '▾' : '▸'} {c} · {by[c].length}</button>
           {open[c] && <ul className="wb-plain">{by[c].map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>}
@@ -365,11 +398,12 @@ function Moves({ moves, nameOf, undo }) {
 
 function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, act, setErr, coach, closed }) {
   const [sel, setSel] = useState([]);
-  const [filter, setFilter] = useState(-1);
+  const [filter, setFilter] = useState(null);
+  const sorts = [...new Set(notes.map(asked).filter(Boolean))];
   const miles = useMiles(ctx, board, setErr);
   const locked = closed || board.vote === 'open' || (data.movers === 'lead' && !lead);
   const groups = cards.filter((c) => byCard.get(c.id).length > 1);
-  const loose = cards.filter((c) => byCard.get(c.id).length === 1).map((c) => byCard.get(c.id)[0]).filter((n) => filter < 0 || n.q === filter);
+  const loose = cards.filter((c) => byCard.get(c.id).length === 1).map((c) => byCard.get(c.id)[0]).filter((n) => !filter || asked(n) === filter);
   const here = new Set(notes.map((n) => n.id));
   const chosen = sel.filter((id) => here.has(id));
   const [said, setSaid] = useState('');
@@ -441,9 +475,9 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
       </div>
       <div className="wb-row">
         <p className="partlabel wb-grow">Not grouped</p>
-        <div className="tagrow" role="group" aria-label="Show">
-          {['All', ...QS].map((q, i) => <button key={q} type="button" className="pill small" aria-pressed={filter === i - 1} onClick={() => setFilter(i - 1)}>{q}</button>)}
-        </div>
+        {sorts.length > 1 && <div className="tagrow" role="group" aria-label="Show">
+          {[null, ...sorts].map((q) => <button key={q ?? ''} type="button" className="pill small wb-pill" aria-pressed={filter === q} onClick={() => setFilter(q)}>{q ?? 'All'}</button>)}
+        </div>}
       </div>
       <div className="wb-cards wb-drop" {...dropOn((ids) => move(ids))}>
         {loose.map((n) => chip(n, false))}
@@ -535,8 +569,32 @@ function Vote({ data, board, cards, byCard, label, lead, act, closed }) {
   );
 }
 
-function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, closed }) {
+/** A chosen card on a general board becomes an action item, an issue or an idea, as a highlight does. */
+function Becomes({ ctx, card, text, act, session, closed }) {
+  const [open, setOpen] = useState(false);
+  const [as, setAs] = useState(null);
+  const labels = labelsFor(ctx.org);
+  const kinds = [['commitment', labels.commitment.one], ...(ctx.org.execute_enabled ? [['issue', labels.issue.one], ['idea', 'Idea']] : [])];
+  const made = { commitment: labels.commitment.one, issue: labels.issue.one, idea: 'Idea' }[card.became];
+  if (made) return <span className="wb-tag">{made} made</span>;
+  if (closed) return null;
+  const seed = { ...(as === 'commitment' ? { kind: 'commitment' } : { kind: 'issue', issue_type: as === 'idea' ? 'idea' : 'blocker' }),
+    title: text.slice(0, 120), body: text.length > 120 ? text : '', level: session?.oneToOne ? 'person' : 'org', requested_by: session?.pair ?? null, behavior_ids: [] };
+  return (
+    <div className="wb-row">
+      {open ? <>
+        {kinds.map(([k, name]) => <button key={k} type="button" className="capadd" onClick={() => setAs(k)}>+ {name}</button>)}
+        <button type="button" className="xlink" onClick={() => setOpen(false)}>Leave it</button>
+      </> : <button type="button" className="xlink" aria-label={`Add to it: ${text}`} onClick={() => setOpen(true)}>Add to it</button>}
+      {as && <ItemDialog ctx={ctx} item={null} seed={seed} strategy={ctx.strategy} items={ctx.items} onClose={() => setAs(null)}
+        onSaved={(saved) => { if (saved?.id) { session?.added(saved); act('board_became', { p_card: card.id, p_kind: as, p_item: saved.id }); } setAs(null); setOpen(false); ctx.refreshItems?.(); }} />}
+    </div>
+  );
+}
+
+function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, records, act, session, closed }) {
   const folds = useFolds();
+  const low = board.culture ? 6 : 1;
   if (board.vote === 'open' || board.vote === 'paused') return <p>The vote is still open. Choose once it closes.</p>;
   const votes = (c) => totals[c.id]?.votes ?? 0;
   const ordered = cards.slice().sort((a, c) => votes(c) - votes(a));
@@ -556,6 +614,7 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, cl
               <span>{label(c)}</span>
               {totals[c.id] && <span className="meta">{pl(totals[c.id].votes, 'vote')} from {totals[c.id].people === 1 ? '1 person' : `${totals[c.id].people} people`}</span>}
               <Notes list={byCard.get(c.id)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
+              {key === 'in' && !board.culture && <Becomes ctx={ctx} card={c} text={label(c)} act={act} session={session} closed={closed} />}
             </div>
             <div className="tagrow" role="group" aria-label={`Where ${label(c)} goes`}>
               {[['in', 'In'], ['talk', 'Talk'], ['no', 'Not now']].map(([v, t]) => <button key={v} type="button" className="pill small" aria-pressed={key === v} disabled={closed} onClick={() => act('board_choose', { p_card: c.id, p_state: v })}>{t}</button>)}
@@ -571,10 +630,10 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, cl
       <p>{voted ? 'The vote sorted the list. Start with Talk, and settle each card together.' : board.vote === 'closed' ? 'Fewer than three people voted, so no counts show. Settle each card together.' : 'There’s no vote yet. Settle each card together.'}</p>
       <div className="wb-box">
         <div className="wb-row"><b className="wb-grow">{n} in</b>
-          <label className="wb-row"><span className="meta">Behaviors we want</span><AimBox key={board.aim} aim={board.aim} disabled={closed} save={(v) => act('board_aim', { p_aim: v })} /></label></div>
-        {(n < 6 || n > 30) && <p className="wb-warn">{n < 6 ? `Add at least ${6 - n} more` : `Take out ${n - 30}`}</p>}
+          <label className="wb-row"><span className="meta">{board.culture ? 'Behaviors we want' : 'How many we want'}</span><AimBox key={board.aim} aim={board.aim} min={low} disabled={closed} save={(v) => act('board_aim', { p_aim: v })} /></label></div>
+        {((board.culture && n < 6) || n > 30) && <p className="wb-warn">{n < low ? `Add at least ${low - n} more` : `Take out ${n - 30}`}</p>}
         <div className="tagrow">
-          {SIX.map((c) => {
+          {board.areas.map(({ name: c }) => {
             const x = of('in').filter((k) => byCard.get(k.id).some((m) => m.category === c)).length;
             return <span key={c} className={x ? 'wb-tag' : 'wb-tag warn'}>{c} {x || 'none yet'}</span>;
           })}
@@ -589,21 +648,22 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, cl
       {section('talk', 'Talk about', 'Someone wants these. Is it in, or not now?')}
       {section('in', 'In', `The most supported, up to ${board.aim}, with at least two people behind them. Ties at the cutoff go to Talk.`)}
       {section('no', 'Not now', 'Kept on the recap, so you can come back to them.')}
-      {lead && !closed && <MakeDrafts ctx={ctx} n={n} act={act} cards={cards} />}
+      {board.culture && !closed && <MakeDrafts ctx={ctx} n={n} act={act} cards={cards} records={records} />}
     </>
   );
 }
 
-function AimBox({ aim, save, disabled }) {
+function AimBox({ aim, min, save, disabled }) {
   const [v, setV] = useState(aim);
-  return <input type="number" min="6" max="30" className="field inline wb-num" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}
+  return <input type="number" min={min} max="30" className="field inline wb-num" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}
     onBlur={() => { if (Number(v) && Number(v) !== aim) save(Number(v)); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
 }
 
-function MakeDrafts({ ctx, n, act, cards }) {
+function MakeDrafts({ ctx, n, act, cards, records }) {
   const made = chosenOf(cards).length;
   const todo = n - made;
   if (!todo) return <p className="meta">{made ? `${pl(made, 'draft')} saved in Name.` : ''}</p>;
+  if (!records) return <p className="meta">A leader, champion or admin makes the drafts.</p>;
   return (
     <div className="wb-act wb-row">
       <span className="wb-grow">{pl(n, 'behavior')}</span>
@@ -614,7 +674,7 @@ function MakeDrafts({ ctx, n, act, cards }) {
 
 const chosenOf = (cards) => cards.filter((c) => c.behavior && c.state === 'in');
 
-function Write({ ctx, board, cards, byCard, lead, act, read, setErr, coach, closed }) {
+function Write({ ctx, board, cards, byCard, records, act, read, setErr, coach, closed }) {
   const list = chosenOf(cards);
   const [at, setAt] = useState(null);
   const [edits, setEdits] = useState({});
@@ -642,7 +702,7 @@ function Write({ ctx, board, cards, byCard, lead, act, read, setErr, coach, clos
   const type = (key, text) => { setEdits((e) => ({ ...e, [key]: text })); queue.current.push(key, text); };
   return (
     <>
-      {lead && !closed && <MakeDrafts ctx={ctx} n={cards.filter((x) => x.state === 'in').length} act={act} cards={cards} />}
+      {!closed && <MakeDrafts ctx={ctx} n={cards.filter((x) => x.state === 'in').length} act={act} cards={cards} records={records} />}
       {!c ? <p>Choose some behaviors first, then make the drafts.</p> : (
         <>
           <p>Work in pairs and take a few each. {written} of {list.length} written.</p>
@@ -699,7 +759,7 @@ function Draft({ ctx, board, c, notes, act, setErr, coach, closed, edits, state,
   );
 }
 
-function Values({ ctx, board, data, cards, lead, act, setErr, coach, nameOf, closed }) {
+function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, nameOf, closed }) {
   const list = chosenOf(cards);
   const [sel, setSel] = useState([]);
   const miles = useMiles(ctx, board, setErr);
@@ -778,18 +838,19 @@ function Values({ ctx, board, data, cards, lead, act, setErr, coach, nameOf, clo
           </select>
           <button type="button" className="btn ghost small" onClick={() => setSel([])}>Clear</button>
         </>}
-        {lead && !closed && !chosen.length && <button type="button" className="btn small" disabled={!ready} onClick={() => act('board_save_values').then((ok) => ok && ctx.reload())}>{used.length && used.every((v) => v.saved) ? 'Save the values again' : 'Save the values to Name'}</button>}
+        {!records && !closed && <span className="meta">A leader, champion or admin saves the values.</span>}
+        {records && !closed && !chosen.length && <button type="button" className="btn small" disabled={!ready} onClick={() => act('board_save_values').then((ok) => ok && ctx.reload())}>{used.length && used.every((v) => v.saved) ? 'Save the values again' : 'Save the values to Name'}</button>}
       </div>
     </>
   );
 }
 
-function Review({ ctx, data, cards, lead }) {
+function Review({ ctx, data, cards, records }) {
   const [asking, setAsking] = useState(false);
   const list = chosenOf(cards);
   // Published drafts nobody has asked about yet, in the board's order.
   const about = new Set((ctx.activity?.iterations ?? []).map((i) => (i.about_kind === 'behavior' ? i.about_id : null)).filter(Boolean));
-  const toAsk = lead || ctx.canEdit ? list.filter((c) => c.draft && !c.unpublished && !about.has(c.behavior)).map((c) => ({ kind: 'behavior', id: c.behavior, title: c.draft_title })) : [];
+  const toAsk = records || ctx.canEdit ? list.filter((c) => c.draft && !c.unpublished && !about.has(c.behavior)).map((c) => ({ kind: 'behavior', id: c.behavior, title: c.draft_title })) : [];
   if (!list.length) return <p>Choose some behaviors first, then make the drafts.</p>;
   const sets = [...data.values, { id: null, name: 'No value yet' }].map((v) => ({ ...v, list: list.filter((c) => (c.value ?? null) === v.id) })).filter((v) => v.list.length);
   return (

@@ -10,7 +10,8 @@ import {
   seedSystem, archiveSystem, deleteSystem, saveRitualFilter, deleteRitualFilter, setSessionPeople, listSessionPeople, listRhythmAttendance, rateSession
 } from '../lib/api.js';
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
-import { agendaOf, inSystem, systemsHolding, PART_ORDER, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, inSystem, systemsHolding, canStart, PART_ORDER, PART_NAME } from '../lib/agenda.js';
+import BoardSettings, { cleanBoard } from '../components/BoardSettings.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
@@ -761,9 +762,9 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
             {/* As on a system's card: Open and Run. Edit, Archive and Delete are on its page. */}
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => openIt(r.id)}>Open</button>
-              {!r.archived && <RunMenu live={ctx.canLead && (() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message)))}
+              {!r.archived && <RunMenu live={canStart(ctx, { ritual: r }) && (() => goLive(ctx, { ritual: r }).catch((e) => toast(e.message)))}
                 here={() => setModal({ kind: 'run', ritual: r, readFor: r.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : bs.map((b) => b.id) })}
-                async={ctx.canLead && (() => setModal({ kind: 'async', ritual: r }))} />}
+                async={canStart(ctx, { ritual: r }) && (() => setModal({ kind: 'async', ritual: r }))} />}
             </div>
           </div>
           </React.Fragment>
@@ -841,9 +842,9 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 
   const canMake = ctx.canEdit || ctx.canLead;
   const runSystem = (s) => (
-    <RunMenu live={ctx.canLead && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
+    <RunMenu live={canStart(ctx, { system: s }) && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
       here={() => setModal({ kind: 'runSystem', s, p: null, b: null })}
-      async={ctx.canLead && (() => setModal({ kind: 'async', system: s }))} />
+      async={canStart(ctx, { system: s }) && (() => setModal({ kind: 'async', system: s }))} />
   );
   // A system's own sessions, newest first; not ritual runs inside them, nor archived ones.
   const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
@@ -978,7 +979,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && (
                             <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min, fromSystem: s.id })}
-                              async={ctx.canLead && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
+                              async={canStart(ctx, { ritual: x.ritual }) && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
                           )}
                         </li>
                       ))}
@@ -1084,7 +1085,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 function ownWords({ prompts, practice, talk, ...rest } = {}) {
   const ask = (prompts ?? []).map((x) => x.trim()).filter(Boolean);
   const text = String(practice ?? '').trim();
-  return { ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) };
+  return cleanBoard({ ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) });
 }
 
 /** One agenda row's "For this system only": questions and text used instead of the ritual's. */
@@ -1096,8 +1097,11 @@ function SlotWords({ row, ritual, filter, onChange }) {
   return (
     <details className="slotwords">
       <summary>For this system only{changed ? <span className="meta"> · changed</span> : ''}<span className="srword"> ({ritual.name})</span></summary>
-      <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
-      <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
+      {filter.key === 'workshop_board' && <BoardSettings id={id} own={st} base={filter.settings} set={set} />}
+      {(filter.key !== 'workshop_board' || filter.settings.step === 'talk') && <>
+        <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
+        <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
+      </>}
       <label className="fl" htmlFor={`${id}-text`}>Text, in place of the ritual's own</label>
       <textarea id={`${id}-text`} rows={4} value={st.practice ?? ''} placeholder={ritual.practice ?? ''} onChange={(e) => set('practice', e.target.value)} />
       {(filter.key === 'check_in' || st.talk) && <CheckOption on={!!st.talk} set={(v) => set('talk', v)}>Talk these through, with no boxes to fill</CheckOption>}
@@ -1118,7 +1122,8 @@ export const SYSTEM_LIBRARY = [
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
-  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
+  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },
+  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote and choose.' }
 ];
 
 /** Add a seeded system back, or restore an archived one. */
@@ -1382,7 +1387,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       await onSave({
         name: f.name.trim(), practice: f.practice.trim() || null, filter: f.filter,
         minutes: f.minutes === '' || f.minutes == null ? null : Math.max(0, Number(f.minutes) || 0),
-        practice_shows: f.practice_shows, settings: f.settings, custom_filter_id: f.custom_filter_id ?? null,
+        practice_shows: f.practice_shows, settings: f.filter === 'workshop_board' ? cleanBoard(f.settings ?? {}) : f.settings, custom_filter_id: f.custom_filter_id ?? null,
         ...(ctx ? { owner_id: f.owner_id || null, owner: f.owner.trim() || null } : {})
       }, behaviors ? ids : null, null);
     }
@@ -1560,6 +1565,20 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       <textarea id="rit-ask" rows={3} value={(st.prompts ?? []).join('\n')} onChange={(e) => setting('prompts', linesOf(e.target.value))} />
     </>
   );
+  if (filter === 'workshop_board') {
+    const steps = [['collect', 'Collect ideas'], ['prework', 'Write ideas first'], ['cover', 'Check for gaps'], ['group', 'Group ideas'], ['vote', 'Vote on ideas'], ['choose', 'Choose together']];
+    const step = st.step ?? 'collect';
+    return (
+      <>
+        <label className="fl" htmlFor="rit-step">What people do</label>
+        <select id="rit-step" className="field" value={step} onChange={(e) => setting('step', e.target.value)}>
+          {steps.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          {!steps.some(([v]) => v === step) && <option value={step}>A Build your culture step</option>}
+        </select>
+        {step === 'talk' ? prompts : <BoardSettings id="rit-board" own={st} set={setting} />}
+      </>
+    );
+  }
   if (filter === 'discussion') {
     return (
       <>
