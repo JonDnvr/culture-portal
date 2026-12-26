@@ -66,14 +66,14 @@ function TurnOn({ ctx, ask, also, onClose, onTurnOn }) {
       footer={<>
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
         <button type="button" className={p?.systems.length ? 'btn ghost' : 'btn'} disabled={!p || busy} onClick={() => go(null)}>Turn on</button>
-        {!!p?.systems.length && <button type="button" className="btn" disabled={busy} onClick={() => go(p.systems[0].id)}>Turn on and schedule</button>}
+        {!!p?.systems.length && <button type="button" className="btn" disabled={busy} onClick={() => go(p.systems[0])}>Turn on and schedule</button>}
       </>}>
       {also && <p>{ask.name} needs Brainstorm, so this turns Brainstorm on too.</p>}
       {!p ? <p className="quiet">Loading…</p> : (
         <>
           {p.systems.length > 0 && (
             <ul className="plainlist">
-              {p.systems.map((s) => <li key={s.id}><b>{s.name}</b>{s.about && <span className="meta"> · {s.about}</span>}</li>)}
+              {p.systems.map((s) => <li key={s.id ?? s.key}><b>{s.name}</b>{s.about && <span className="meta"> · {s.about}</span>}</li>)}
             </ul>
           )}
           {p.new.length > 0 && <p><b>New rituals:</b> {p.new.join(', ')}</p>}
