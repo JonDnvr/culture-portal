@@ -547,7 +547,7 @@ export async function listSessionPeople(iterationId) {
 /* ------------------------------------------------------------------ live mode */
 
 /** Start a live session: everyone opens it, the facilitator moves the agenda. */
-export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null }) {
+export async function startLive(orgId, { systemId = null, ritualId = null, rhythmId = null, scheduledFor = null, teamId = null, blocks, behaviorIds = [], here = false, parentId = null, startedAt = null, about = null }) {
   const user = await localUser();
   const now = new Date().toISOString();
   const began = startedAt ?? now;
@@ -557,7 +557,9 @@ export async function startLive(orgId, { systemId = null, ritualId = null, rhyth
     recorded_by: user.id, recorded_by_name: user.user_metadata?.display_name ?? user.email,
     run_by: user.id, run_by_name: user.user_metadata?.display_name ?? user.email, live_blocks: blocks, current_block: blocks[0]?.ritual_id ?? null, behavior_ids: behaviorIds,
     // Run It Here: the same screen, seen only by whoever runs it and whoever they invite.
-    ...(here ? { live_here: true } : {}), ...(parentId ? { parent_id: parentId } : {})
+    ...(here ? { live_here: true } : {}), ...(parentId ? { parent_id: parentId } : {}),
+    // "Brainstorm this": the record the board starts from and can send back to.
+    ...(about ? { brainstorm_kind: about.kind, brainstorm_id: about.id } : {})
   }).select().single();
   if (error) throw new Error(error.message);
   await joinLive(data.id, false);

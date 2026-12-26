@@ -8,6 +8,7 @@ import { AskForm } from './AskForm.jsx';
 import { ItemDialog } from './items.jsx';
 import { QuestionRows, cleanBoard } from './BoardSettings.jsx';
 import { labelsFor } from '../lib/itemCore.js';
+import { SendProposals } from './Brainstorm.jsx';
 import PracticeCard from './PracticeCard.jsx';
 import './workshop.css';
 
@@ -99,7 +100,10 @@ function useBoard(ctx, ritual, live) {
   const id = useRef(null);
 
   const read = useCallback(async () => {
-    const v = await boardCall('board_view', { b: id.current, p_ritual: ritual.id });
+    const [v, links] = await Promise.all([boardCall('board_view', { b: id.current, p_ritual: ritual.id }), boardCall('board_links', { b: id.current })]);
+    v.about = links.about;
+    v.sent = links.sent;
+    v.notes = v.notes.map((n) => (links.from.includes(n.id) ? { ...n, proposed: true } : n));
     if (v.board.vote === 'closed') {
       const rows = await boardCall('board_totals', { b: id.current }).catch(() => []);
       setTotals(Object.fromEntries((rows ?? []).map((r) => [r.card_id, r])));
@@ -163,13 +167,15 @@ function Board({ ctx, ritual, st, live, step }) {
   const label = (c) => c.draft_title ?? c.title ?? byCard.get(c.id)?.[0]?.body ?? '';
   const closed = board.status !== 'open';
   const still = closed || board.vote === 'open';
-  const p = { ctx, ritual, st, live, ...b, board, notes, cards, byCard, label, nameOf, lead, records, coach, closed, still, session, running: !!session?.running };
+  const p = { ctx, ritual, st, live, ...b, board, notes, cards, byCard, label, nameOf, lead, records, coach, closed, still, session, running: !!session?.running, about: b.data.about, sent: b.data.sent };
   // Behaviors and values are only made on a Build your culture board.
   const View = !board.culture && CULTURE_STEPS.includes(step) ? NotHere : STEPS[step] ?? Collect;
   return (
     <div className="wb" aria-busy={b.busy}>
       {closed && <p className="meta">This board is closed. It stays here to read.</p>}
       {b.data.last && step === 'collect' && <p><button type="button" className="btn ghost small" onClick={() => b.act('board_bring')}>Bring in the last board</button></p>}
+      {b.data.about && <p className="meta">About {b.data.about.name}</p>}
+      {lead && !still && board.culture && ['collect', 'cover', 'group'].includes(step) && <BringProposals act={b.act} />}
       <View {...p} />
       <p className="sr-only" role="status">{b.data.moves[0] ? `${nameOf(b.data.moves[0].by)} ${b.data.moves[0].what}` : ''}</p>
       {b.err && <p className="milesErr" role="alert">{b.err}</p>}
@@ -188,6 +194,17 @@ function NewBoard({ act }) {
       <button type="button" className="btn small" onClick={() => { setSure(false); act('board_new'); }}>Start a new board</button>
       <button type="button" className="btn ghost small" onClick={() => setSure(false)}>Keep it</button></p>
     : <p><button type="button" className="xlink" onClick={() => setSure(true)}>Start a new board</button></p>;
+}
+
+/** Build your culture: the open proposals on behaviors and values, as notes. */
+function BringProposals({ act }) {
+  const [said, setSaid] = useState('');
+  return (
+    <p className="wb-row">
+      <button type="button" className="btn ghost small" onClick={() => act('board_bring_proposals').then((n) => n !== false && setSaid(Number(n) > 0 ? `${pl(Number(n), 'proposal')} brought in.` : 'No other open proposals to bring in.'))}>Bring in proposals</button>
+      <span className="meta" role="status">{said}</span>
+    </p>
+  );
 }
 
 /** An add box for one idea. */
@@ -248,6 +265,8 @@ function Collect({ ritual, st, data, notes, act, nameOf, closed, still, lead }) 
   const shown = new Set(questions.flatMap((x, i) => mine(i, x.question).map((n) => n.id)));
   // Notes on a question this ritual no longer asks here stay in sight, in its old words.
   const earlier = notes.filter((n) => n.ritual === ritual.id && !shown.has(n.id));
+  // Notes brought in from proposals answer no question.
+  const proposed = notes.filter((n) => n.proposed && n.ritual !== ritual.id);
   const list = (here) => (
     <ul className="wb-cards">
       {here.slice().reverse().map((n) => (
@@ -264,6 +283,7 @@ function Collect({ ritual, st, data, notes, act, nameOf, closed, still, lead }) 
   return (
     <>
       {!still ? null : !closed && <Put />}
+      {proposed.length > 0 && <section className="wb-collect"><p className="partlabel">From proposals</p>{list(proposed)}</section>}
       {questions.map((x, i) => (
         <section key={`${i}-${x.question}`} className="wb-collect">
           {x.label && <p className="partlabel">{x.label}</p>}
@@ -592,7 +612,7 @@ function Becomes({ ctx, card, text, act, session, closed }) {
   );
 }
 
-function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, records, act, session, closed }) {
+function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, records, act, session, closed, about, sent }) {
   const folds = useFolds();
   const low = board.culture ? 6 : 1;
   if (board.vote === 'open' || board.vote === 'paused') return <p>The vote is still open. Choose once it closes.</p>;
@@ -614,6 +634,7 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, records
               <span>{label(c)}</span>
               {totals[c.id] && <span className="meta">{pl(totals[c.id].votes, 'vote')} from {totals[c.id].people === 1 ? '1 person' : `${totals[c.id].people} people`}</span>}
               <Notes list={byCard.get(c.id)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
+              {sent.some((s) => s.card === c.id) && <span className="wb-tag">{sent.some((s) => s.card === c.id && !s.marked) ? 'Sent as a proposal' : 'Marked on its proposal'}</span>}
               {key === 'in' && !board.culture && <Becomes ctx={ctx} card={c} text={label(c)} act={act} session={session} closed={closed} />}
             </div>
             <div className="tagrow" role="group" aria-label={`Where ${label(c)} goes`}>
@@ -649,6 +670,7 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, records
       {section('in', 'In', `The most supported, up to ${board.aim}, with at least two people behind them. Ties at the cutoff go to Talk.`)}
       {section('no', 'Not now', 'Kept on the recap, so you can come back to them.')}
       {board.culture && !closed && <MakeDrafts ctx={ctx} n={n} act={act} cards={cards} records={records} />}
+      {lead && of('in').length > 0 && <SendProposals ctx={ctx} board={board} about={about} cards={of('in')} label={label} act={act} />}
     </>
   );
 }

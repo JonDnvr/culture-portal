@@ -97,7 +97,7 @@ export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null
       {guide?.(rec, reload)}
       <ChangesWaiting ctx={ctx} rec={rec} reload={reload} />
       <Proposals ctx={ctx} rec={rec} reload={reload} />
-      <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} canLead={ctx.canLead} />
+      <SocialBar ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} canLead={ctx.canLead} />
       <div className="threadcols">
         <div className="threadmain">
           <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />

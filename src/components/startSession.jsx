@@ -19,7 +19,7 @@ function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null })
  * Start a live session and open it: a system or one ritual, for a rhythm's
  * date, for a team, or on its own (then only whoever is invited sees it).
  */
-export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null, fromSystem = null }) {
+export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null, fromSystem = null, about = null }) {
   const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => (min && ritual ? { ...b, min } : b));
   if (here) {
     // Run It Here: the same screen, run in this browser; saved at the first change.
@@ -36,7 +36,7 @@ export async function goLive(ctx, { system = null, ritual = null, rhythm = null,
   const row = await startLive(ctx.org.id, {
     systemId: system?.id ?? null, ritualId: ritual?.id ?? null, rhythmId: rhythm?.id ?? null,
     scheduledFor: rhythm ? date : null, teamId: teamId ?? (rhythm?.audience === 'team' ? rhythm.team_id : null) ?? null,
-    blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), here, parentId
+    blocks, behaviorIds: behaviorIds ?? liveCredit(ctx, blocks), here, parentId, about
   });
   ctx.openLive(row.id);
   return row;

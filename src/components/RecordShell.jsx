@@ -93,7 +93,7 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         actions={actions} />
       <div className="shellbody recorddesc">{children}</div>
       {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
-      {rec && <SocialBar rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
+      {rec && <SocialBar ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
@@ -134,7 +134,7 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
       {desc && <div className="shellbody recorddesc">{desc}</div>}
       {rec && <Proposals ctx={ctx} rec={rec} reload={reload} />}
       {rec && banner?.(rec, reload)}
-      {rec && <SocialBar rec={rec} reload={reload} sub={kind} run={runWays(ctx, kind, id)} canPropose={canProposeOn(ctx, rec)} />}
+      {rec && <SocialBar ctx={ctx} rec={rec} reload={reload} sub={kind} run={runWays(ctx, kind, id)} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
@@ -462,7 +462,7 @@ export function TiedPage({ ctx, tie }) {
           </>} />
         <div className="shellbody recorddesc">{desc}</div>
         {rec && <Proposals ctx={ctx} rec={rec} reload={reload} onChosen={() => { ctx.refreshItems?.(); reload(); }} />}
-        {rec && <SocialBar rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
+        {rec && <SocialBar ctx={ctx} rec={rec} reload={reload} sub={tie.kind} canPropose={canProposeOn(ctx, rec)} />}
         <div className="threadcols">
           <div className="threadmain">
             {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
