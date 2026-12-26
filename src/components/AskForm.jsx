@@ -79,15 +79,18 @@ const ASK_HINT = {
  * button and the lightbulb both open it. It never changes the record: it takes
  * a note, who responds and a date.
  */
-export function AskForm({ ctx, rec, onCancel, onDone }) {
+export function AskForm({ ctx, rec, recs = null, onCancel, onDone }) {
   const toast = useToast();
-  const item = aboutOfRun(ctx, { about_kind: rec.kind, about_id: rec.id }) ?? practiceAsItem(rec.kind, rec);
+  const itemOf = (x) => aboutOfRun(ctx, { about_kind: x.kind, about_id: x.id }) ?? practiceAsItem(x.kind, x);
+  // With recs, one set of choices asks about each of them, rec the first.
+  const several = (recs?.length ?? 0) > 1;
+  const item = itemOf(rec);
   // A value takes changes too, and nobody owns it.
   const practice = isPractice(item) || item.kind === 'value';
   const [note, setNote] = useState('');
   const [all, setAll] = useState(false);
   const [ids, setIds] = useState([]);
-  const [date, setDate] = useState(isoDate(atFive(3)));
+  const [date, setDate] = useState(isoDate(atFive((recs?.length ?? 0) > 1 ? 7 : 3)));
   const [miles, setMiles] = useState(null);     // { busy } | { why } | { off }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -122,11 +125,21 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
     if (!asked.length) return setErr('Choose at least one person to respond.');
     if (!date || endOf(date) <= new Date().toISOString()) return setErr('Pick a date still to come.');
     setBusy(true);
-    let run;
-    try { run = await startDecideAsync(ctx.org.id, { item, invited: asked, until: endOf(date), note: note.trim() }); }
-    catch (e) { setErr(e.message); setBusy(false); return; }
+    let run, made = 0;
+    for (const one of (recs ?? [rec]).map(itemOf)) {
+      try {
+        const r = await startDecideAsync(ctx.org.id, { item: one, invited: asked, until: endOf(date), note: note.trim(), quiet: made > 0 });
+        run ??= r; made += 1;
+      } catch (e) {
+        if (several && /already open/.test(e.message)) continue;   // someone else just asked
+        setErr(made ? `Asked about ${made}. ${e.message}` : e.message); setBusy(false); return;
+      }
+    }
+    if (!run) { setErr('Each of these has already been asked about.'); setBusy(false); return; }
+    // One email, about the first, however many there are.
     const sent = await emailIt(ctx, run, item, asked).catch(() => 0);
-    toast(sent ? `Asked ${asked.length}. It's in their Inbox and email.` : `Asked ${asked.length}. It's in their Inbox; nobody could be emailed.`);
+    const where = several ? `${made} in their Inbox` : "It's in their Inbox";
+    toast(sent ? `Asked ${asked.length}. ${where}${several ? ', and one email' : ' and email'}.` : `Asked ${asked.length}. ${where}; nobody could be emailed.`);
     onDone();
     if (!(ctx.allRituals ?? ctx.rituals ?? []).some((r) => r.id === run.ritual_id)) await ctx.reload?.();
     ctx.refreshActivity?.();
@@ -137,9 +150,9 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
     <div className="askform">
       <div className="sectionhead">
         <label className="fl">What do you want input on?</label>
-        <span className="note"><button type="button" className="capadd" disabled={miles?.busy} onClick={askMiles}>
+        <span className="note">{!several && <button type="button" className="capadd" disabled={miles?.busy} onClick={askMiles}>
           <img className="milesmini" src="/miles.webp" alt="" /> {miles?.busy ? 'Miles is reading…' : 'Prompts from Miles'}
-        </button></span>
+        </button>}</span>
       </div>
       <RichTextArea value={note} onChange={setNote} rows={4} placeholder={ASK_HINT[item.kind] ?? 'Describe the request.'} />
       {miles?.off && <p className="meta">Miles isn't available just now. Write it in your own words.</p>}
@@ -172,7 +185,7 @@ export function AskForm({ ctx, rec, onCancel, onDone }) {
           <input id={`ask-date-${rec.id}`} type="date" className="field" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} />
         </div>
       </div>
-      <p className="meta">They're asked in their Inbox and by email. {after}</p>
+      <p className="meta">{several ? `They're asked about each of the ${recs.length} in their Inbox, and get one email, about the first.` : "They're asked in their Inbox and by email."} {after}</p>
       <div className="btnrow">
         <button type="button" className="btn small" onClick={start} disabled={busy}>{busy ? 'Asking…' : asked.length ? `Ask ${asked.length} for proposals` : 'Ask for proposals'}</button>
         <button type="button" className="btn ghost small" onClick={onCancel}>Cancel</button>

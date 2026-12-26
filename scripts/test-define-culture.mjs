@@ -250,9 +250,13 @@ test('a later round with one voter shows nothing of it, and keeps the earlier co
   await round(db, w, board, [[a, cards[0]], [b, cards[0]], [c, cards[0]]]);
   await round(db, w, board, [[a, cards[3]]], true);
   assert.deepEqual(await totalsOf(db, w.user, board), { [cards[0]]: [3, 3] });
-  const v = await view(db, w.user, board);
+  let v = await view(db, w.user, board);
   assert.equal(v.cards.find((x) => x.id === cards[3]).state, 'talk');
   assert.ok(v.board.pool.every((id) => v.cards.find((x) => x.id === id).state === 'talk'));
+  // A third round with three voters sorts by its own votes only.
+  await round(db, w, board, [a, b, c].map((u) => [u, cards[3]]), true);
+  v = await view(db, w.user, board);
+  assert.ok(v.board.pool.filter((id) => id !== cards[3]).every((id) => v.cards.find((x) => x.id === id).state === 'no'));
 });
 
 test('grouping keeps the choice, the draft and the value, and undo restores them', { skip }, async () => {
@@ -515,4 +519,24 @@ test('a new board closes the last, which stays readable; turning the group off k
   await on(db, w, (await addons(db, w)).filter((k) => k !== 'define_culture'));
   assert.equal((await view(db, w.user, board)).notes.length, 6);
   await assert.rejects(call(db, a, 'prework_save', w.org, 0, 'x'), /is off/);
+});
+
+test('Miles’s answers are kept only where they name what is on the board', async () => {
+  const { build } = await import('esbuild');
+  const out = await build({ entryPoints: [fileURLToPath(new URL('../supabase/functions/ai-coach/board.ts', import.meta.url))], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
+    plugins: [{ name: 'no-ai', setup: (b) => {
+      b.onResolve({ filter: /_shared\/ai\.ts$/ }, () => ({ path: 'ai', namespace: 'stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export class AiError {} export const chat = 0, modelFor = 0, recordRun = 0;' }));
+    } }] });
+  const { asked, checked } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+  const v = { values: [{ id: 'v1', name: 'Candor' }], notes: [['n1', 'a'], ['n2', 'b'], ['n3', 'c'], ['n4', 'c'], ['n5', 'd']].map(([id, card]) => ({ id, card, body: id, category: null })),
+    cards: ['a', 'b', 'c', 'd'].map((id) => ({ id, behavior: `h${id}`, state: id === 'd' ? 'talk' : 'in', value: null })) };
+  assert.deepEqual(checked('sort', v, { sorted: { n1: 'Craft', nope: 'Craft', n2: 'Courage' } }), { sorted: { n1: 'Craft' } });
+  assert.deepEqual(checked('group', v, { groups: [{ cards: ['a', 'a', 'zz'], title: 'One' }, { cards: ['a', 'b', 'd'], title: 'Two' }, { cards: ['a'], to: 'c' }, null] }).groups.map((g) => g.cards), [['a', 'b', 'd']]);
+  assert.deepEqual(checked('group', v, { groups: 'no' }), { groups: [] });
+  const many = Array.from({ length: 9 }, (_, i) => ({ name: `V${i}`, cards: [['a', 'b', 'c'][i] ?? 'zz'] }));
+  assert.equal(checked('values', { ...v, values: Array.from({ length: 6 }, (_, i) => ({ id: `v${i}`, name: 'x' })) }, { values: many }).values.length, 1, 'seven at most');
+  assert.deepEqual(checked('values', v, { values: [{ id: 'nope', name: '', cards: ['a'] }, { id: 'v1', cards: ['a', 'a', 'd', 'zz'] }, { name: 'New', cards: 'a' }] }).values, [{ id: 'v1', name: '', cards: ['a'] }]);
+  for (const kind of ['sort', 'group', 'wording', 'values']) assert.doesNotThrow(() => checked(kind, v, {}));
+  assert.doesNotMatch(asked('values', v, '').text, /\nd: /, 'only what is In');
 });

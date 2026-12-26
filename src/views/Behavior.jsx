@@ -551,7 +551,10 @@ function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEF
         <>
           <label className="fl">Ritual</label>
           <select className="field" value={id} onChange={(e) => setId(e.target.value)}>
-            {available.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>)}
+            {byCulture(null, available).map((list, i) => {
+              const options = list.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>);
+              return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
+            })}
           </select>
         </>
       ) : <div className="empty">Every ritual is already applied here. Use + Ritual to write another.</div>}

@@ -28,6 +28,11 @@ export const FILTERS = [
   { key: 'decide_async', name: 'Decide Async', group: 'Execute', about: "One item, its write-up and everyone's comments. For an issue, its owner decides." },
   { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.', retired: true }
 ];
+export const CULTURE = 'Define your culture';
+/** Rituals on the Workshop board, the organization's own filters included. */
+export const isCulture = (ctx, r) => ((ctx?.ritualFilters ?? []).find((f) => f.id === r.custom_filter_id)?.base ?? r.filter) === 'workshop_board';
+/** [everything else, Define your culture], each in the order given. */
+export const byCulture = (ctx, list) => [list.filter((r) => !isCulture(ctx, r)), list.filter((r) => isCulture(ctx, r))];
 export const FILTER = Object.fromEntries(FILTERS.map((f) => [f.key, f]));
 export const FILTER_GROUPS = [...new Set(FILTERS.map((f) => f.group))];
 export const EXECUTE_FILTERS = new Set(['measures', 'rocks', 'issues', 'commitments', 'headlines', 'strategy', 'status_request', 'quarter_review', 'theme_review', 'decide_async']);

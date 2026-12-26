@@ -609,7 +609,8 @@ export async function saveAnswer(iterationId, ritualId, answer) {
  * its owner, who leads it and, for an issue, decides. Anyone can start one.
  */
 const ABOUT_COLUMN = { measure: 'about_measure_id', theme: 'about_theme_id', behavior: 'about_behavior_id', ritual: 'about_ritual_id', system: 'about_system_id', rhythm: 'about_rhythm_id', value: 'about_value_id' };
-export async function startDecideAsync(orgId, { item, invited, until, note = null }) {
+// quiet: no reminder email, for all but the first of several asked at once.
+export async function startDecideAsync(orgId, { item, invited, until, note = null, quiet = false }) {
   const { data: rid, error: e1 } = await supabase.rpc('decide_async_ritual', { p_org: orgId });
   if (e1) throw new Error(e1.message);
   const user = await localUser();
@@ -620,7 +621,8 @@ export async function startDecideAsync(orgId, { item, invited, until, note = nul
     org_id: orgId, ritual_id: rid, [ABOUT_COLUMN[item.kind] ?? 'about_item_id']: item.id, held_at: now, started_at: now, status: 'open', is_draft: false,
     async_until: until, async_note: note || null, async_invited: asked.length, live_invites: asked,
     recorded_by: user.id, recorded_by_name: name, run_by: item.owner_id ?? user.id, run_by_name: null,
-    live_blocks: [{ ritual_id: rid, min: null, ...(ABOUT_COLUMN[item.kind] ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: []
+    live_blocks: [{ ritual_id: rid, min: null, ...(ABOUT_COLUMN[item.kind] ? {} : { item_id: item.id }) }], current_block: null, behavior_ids: [],
+    ...(quiet ? { async_reminded_at: now } : {})
   }).select().single();
   if (error?.code === '23505') throw new Error('One is already open on this. Only one runs at a time: open it from the notice at the top.');
   if (error) throw new Error(error.message);
@@ -2673,7 +2675,7 @@ export const boardCall = (fn, args) => call(fn, args);
 /** Every change bumps the board's row, so one listener keeps the screen current. */
 export function subscribeBoard(orgId, onChange) {
   const ch = supabase.channel(`board:${orgId}:${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'boards', filter: `org_id=eq.${orgId}` }, () => onChange())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'boards', filter: `org_id=eq.${orgId}` }, (p) => onChange(p.new))
     .subscribe();
   return () => { supabase.removeChannel(ch); };
 }

@@ -35,7 +35,7 @@ const jsonIn = (text: string) => {
 const str = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** The part of the board each job reads, and the ids an answer may name. */
-function asked(kind: string, v: any, cardId: string) {
+export function asked(kind: string, v: any, cardId: string) {
   const notesOf = (c: string) => v.notes.filter((n: any) => n.card === c).map((n: any) => n.body);
   const label = (c: any) => c.draft_title ?? c.title ?? notesOf(c.id)[0] ?? '';
   if (kind === 'sort') {
@@ -53,7 +53,7 @@ function asked(kind: string, v: any, cardId: string) {
     const c = v.cards.find((x: any) => x.id === cardId);
     return c ? { text: `LINE: ${label(c)}\nWHAT PEOPLE WROTE:\n${notesOf(c.id).join('\n')}${c.good ? `\nWHAT GOOD LOOKS LIKE SO FAR: ${c.good}` : ''}` } : null;
   }
-  const chosen = v.cards.filter((c: any) => c.behavior);
+  const chosen = v.cards.filter((c: any) => c.behavior && c.state === 'in');
   const loose = chosen.filter((c: any) => !c.value);
   if (!loose.length) return null;
   return { text: `VALUES SO FAR:\n${v.values.map((x: any) => `${x.id}: ${x.name} (${chosen.filter((c: any) => c.value === x.id).map(label).join(' | ')})`).join('\n') || '(none)'}\n\nNOT PLACED:\n${
@@ -61,7 +61,7 @@ function asked(kind: string, v: any, cardId: string) {
 }
 
 /** Keeps only what names something on this board. */
-function checked(kind: string, v: any, out: any) {
+export function checked(kind: string, v: any, out: any) {
   const size = new Map<string, number>();
   for (const n of v.notes) size.set(n.card, (size.get(n.card) ?? 0) + 1);
   if (kind === 'sort') {
@@ -81,15 +81,17 @@ function checked(kind: string, v: any, out: any) {
     return { groups: groups.slice(0, 6) };
   }
   if (kind === 'wording') return { title: str(out.title, 300), good: str(out.good, 1000) };
-  const loose = new Set(v.cards.filter((c: any) => c.behavior && !c.value).map((c: any) => c.id));
+  const loose = new Set(v.cards.filter((c: any) => c.behavior && c.state === 'in' && !c.value).map((c: any) => c.id));
   const have = new Set(v.values.map((x: any) => x.id));
   const values = [];
   let added = 0;
   for (const x of Array.isArray(out.values) ? out.values : []) {
     const id = have.has(x?.id) ? x.id : null;
     const name = id ? '' : str(x?.name, 80);
+    // A value that can't be kept must not use up its cards.
+    if (!id && (!name || v.values.length + added >= 7)) continue;
     const cards = (Array.isArray(x?.cards) ? x.cards : []).filter((c: string) => loose.delete(c));
-    if (!cards.length || (!id && (!name || v.values.length + added >= 7))) continue;
+    if (!cards.length) continue;
     if (!id) added += 1;
     values.push({ id, name, cards });
   }

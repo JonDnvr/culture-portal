@@ -18,7 +18,7 @@ button.wb-note:disabled{cursor:default}
 .wb-note[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .wb-note .meta{display:block;margin-top:2px}
 .wb-stack{border:1px solid var(--line);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
-.wb .wb-title{font-weight:600;width:100%}
+.wb .wb-title{font-weight:600;width:100%;field-sizing:content}
 .wb-vote{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:8px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .wb-vote.has{border-color:var(--accent)}
 .wb-step{min-width:44px;min-height:36px}
@@ -26,7 +26,7 @@ button.wb-note:disabled{cursor:default}
 .wb-fold{text-align:left;align-self:flex-start;padding:4px 0}
 .wb-plain{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;align-self:stretch}
 .wb-pick{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0}
-.wb-pick>.wb-grow{display:flex;flex-direction:column}
+.wb-pick>.wb-grow{display:flex;flex-direction:column;align-items:flex-start}
 .wb-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}
 .wb-split>div:first-child{display:flex;flex-direction:column;gap:6px}
 @media (max-width:640px){.wb-split{grid-template-columns:minmax(0,1fr)}}

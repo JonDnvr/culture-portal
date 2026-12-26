@@ -718,7 +718,7 @@ begin
                   'mine', n.by_user = auth.uid(), 'moved_by', n.moved_by) order by n.seq), '[]')
               from board_notes n where n.board_id = b),
     'cards', (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'state', c.state, 'value', c.value_id, 'behavior', bh.id,
-                  'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'moved_by', c.moved_by, 'checks', c.checks)
+                  'draft_title', bh.title, 'good', bh.description, 'draft', coalesce(bh.is_draft or bh.is_example, false), 'unpublished', coalesce(bh.is_draft, false), 'moved_by', c.moved_by, 'checks', c.checks)
                   order by (select min(n.seq) from board_notes n where n.card_id = c.id)), '[]')
               from board_cards c left join behaviors bh on bh.id = c.behavior_id and bh.org_id = o where c.board_id = b),
     'values', (select coalesce(json_agg(json_build_object('id', v.id, 'name', v.name, 'saved', v.value_id is not null) order by v.position, v.name), '[]')
@@ -968,12 +968,14 @@ begin
   end if;
   room := x.aim - (select count(*) from board_cards where board_id = b and state = 'in' and id not in (select board_pool(b)));
   with q as (select p.id, coalesce(t.votes, 0) v, row_number() over (order by coalesce(t.votes, 0) desc, p.id) rn
-               from board_pool(b) p(id) left join board_tally(b) t on t.card_id = p.id)
+               from board_pool(b) p(id) left join (select n.card_id, sum(v.n)::int votes, count(distinct v.user_id)::int people
+                 from board_votes v join board_notes n on n.id = v.note_id where v.board_id = b and v.round = x.round group by n.card_id) t on t.card_id = p.id)
   select case when room > 0 and (select count(*) from q) > room
                 and (select v from q where rn = room) = (select v from q where rn = room + 1)
               then (select v from q where rn = room) else -1 end into tie;
   with q as (select p.id, coalesce(t.votes, 0) v, coalesce(t.people, 0) p, row_number() over (order by coalesce(t.votes, 0) desc, p.id) rn
-               from board_pool(b) p(id) left join board_tally(b) t on t.card_id = p.id)
+               from board_pool(b) p(id) left join (select n.card_id, sum(v.n)::int votes, count(distinct v.user_id)::int people
+                 from board_votes v join board_notes n on n.id = v.note_id where v.board_id = b and v.round = x.round group by n.card_id) t on t.card_id = p.id)
   update board_cards c set state = case when q.p >= 2 and q.rn <= room and q.v <> tie then 'in' when q.v > 0 then 'talk' else 'no' end
     from q where q.id = c.id;
 end $$;

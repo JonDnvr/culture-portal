@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Tag, useToast, confirmAction, Modal, Emailed } from '../components/ui.jsx';
 import PersonPicker, { pickableTeams } from '../components/PersonPicker.jsx';
 import RitualScreen, { filterOf, SaveLine } from '../components/FilterView.jsx';
+import { byCulture, CULTURE } from '../lib/filters.js';
 import { inSystem, isOneToOne, isOwnTime } from '../lib/agenda.js';
 import { ROOM_WORDS, leadsSession } from '../components/Attendance.jsx';
 import { IN_ROOM } from '../lib/rhythm.js';
@@ -496,8 +497,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           {isLead && !ended && !isAsync && (adding ? (
             <select className="field inline" value="" aria-label="Add a ritual for this run" onChange={(e) => addBlock(e.target.value)}>
               <option value="">Add a ritual…</option>
-              {[...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))
-                .map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              {byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => {
+                const options = list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>);
+                return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
+              })}
             </select>
           ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>

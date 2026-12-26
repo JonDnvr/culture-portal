@@ -31,7 +31,7 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
@@ -293,7 +293,8 @@ function StartNow({ ctx, teamId = null, onClose }) {
       <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Pick a system or a ritual</option>
         <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
-        <optgroup label="Rituals">{[...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>
+        {byCulture(ctx, [...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => list.length > 0 && (
+          <optgroup key={i} label={i ? CULTURE : 'Rituals'}>{list.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>))}
       </select>
       <label className="fl">How to run it</label>
       {Object.entries(RUN_WAYS).map(([k, [name, what]]) => (
@@ -721,12 +722,15 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
         </span>
       </div>
 
-      {(embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).map((r) => {
+      {byCulture(ctx, embedded && !loose ? [...list].sort((a, b) => a.name.localeCompare(b.name)) : list).flat().map((r, i, all) => {
         const bs = carriers(r);
+        const heads = isCulture(ctx, r) && !(i > 0 && isCulture(ctx, all[i - 1]));
         const mine = runsFor(r);
         const last = mine[0];
         return (
-          <div key={r.id} className="placement rit" {...clickOpen(() => openIt(r.id))}>
+          <React.Fragment key={r.id}>
+          {heads && <h3 className="culturehead">{CULTURE}</h3>}
+          <div className="placement rit" {...clickOpen(() => openIt(r.id))}>
             <div className="ph">
               <button type="button" className="psys linkbtn" onClick={() => openIt(r.id)}>{r.name}</button>
               <span>{r.is_example && <> <Tag type="warn">Example</Tag></>}{r.archived && <> <Tag type="warn">Archived</Tag></>}</span>
@@ -762,6 +766,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
                 async={ctx.canLead && (() => setModal({ kind: 'async', ritual: r }))} />}
             </div>
           </div>
+          </React.Fragment>
         );
       })}
       {!list.length && (rituals.length
@@ -1177,7 +1182,8 @@ function RitualPicker({ ctx, value, onPick }) {
   const [open, setOpen] = useState(false);
   const all = [...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const chosen = all.find((r) => r.id === value);
-  const list = all.filter((r) => matches(q, [r.name, filterOf(ctx, r).name, r.practice].join(' '))).slice(0, 40);
+  const list = byCulture(ctx, all.filter((r) => matches(q, [r.name, filterOf(ctx, r).name, r.practice].join(' ')))).flat().slice(0, 40);
+  const firstCulture = list.find((r) => isCulture(ctx, r))?.id;
   return (
     <div className="picker" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <input type="search" className="field inline" aria-label="Find a ritual to add" placeholder="Find a ritual to add…"
@@ -1186,12 +1192,13 @@ function RitualPicker({ ctx, value, onPick }) {
         onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); onPick(list[0].id); setOpen(false); } if (e.key === 'Escape') setOpen(false); }} />
       {open && (
         <div className="pickerlist" role="listbox">
-          {list.length ? list.map((r) => (
-            <button key={r.id} type="button" role="option" aria-selected={r.id === value} className="pickeropt"
+          {list.length ? list.map((r) => (<React.Fragment key={r.id}>
+            {r.id === firstCulture && <p className="partlabel" role="presentation">{CULTURE}</p>}
+            <button type="button" role="option" aria-selected={r.id === value} className="pickeropt"
               onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(r.id); setOpen(false); }}>
               <span>{r.name}</span><span className="meta">{filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</span>
             </button>
-          )) : <p className="meta" style={{ margin: 6 }}>No ritual matches.</p>}
+          </React.Fragment>)) : <p className="meta" style={{ margin: 6 }}>No ritual matches.</p>}
         </div>
       )}
     </div>
@@ -1589,6 +1596,15 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
       );
     }
     if (st.step === 'talk') return prompts;
+    if (st.step === 'prework') {
+      return (
+        <>
+          <p className="meta">Pre-work asks each Collect ritual’s question.</p>
+          <label className="fl" htmlFor="rit-gap">The optional gap question. Leave it empty to skip it.</label>
+          <textarea id="rit-gap" rows={2} value={st.gap ?? ''} onChange={(e) => setting('gap', e.target.value)} />
+        </>
+      );
+    }
     if (st.step) return null;
     return (
       <div className="tagrow">
