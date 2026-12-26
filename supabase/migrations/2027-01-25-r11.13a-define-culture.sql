@@ -483,8 +483,9 @@ $$;
 -- the signed-in person on every insert, so a session can't claim another's.
 create or replace function board_by_lead(p_iteration uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from iterations i join memberships m on m.org_id = i.org_id and m.user_id = i.recorded_by
-                  where i.id = p_iteration and m.role in ('leader', 'admin', 'champion', 'owner'));
+  select exists (select 1 from iterations i where i.id = p_iteration and (
+    exists (select 1 from platform_admins a where a.user_id = i.recorded_by)
+    or exists (select 1 from memberships m where m.org_id = i.org_id and m.user_id = i.recorded_by and m.role in ('leader', 'admin', 'champion', 'owner'))));
 $$;
 
 -- A session the board belongs in: Gather or Refine, or one whose agenda, as the
@@ -604,6 +605,8 @@ begin
     if not in_session(i.id) then raise exception 'Join the session first.'; end if;
     if not board_session_ok(i.id) then raise exception 'This session has no Workshop board.'; end if;
     if board_off(i.org_id) then raise exception 'Define your culture is off.'; end if;
+    -- recorded_by is the one name on a session nobody can fake.
+    if not board_by_lead(i.id) then raise exception 'A leader has to start this session.'; end if;
     b := board_of(i.org_id);
     insert into board_sessions (board_id, iteration_id) values (b, i.id) on conflict do nothing;
     get diagnostics linked = row_count;
@@ -890,7 +893,11 @@ begin
     when (select count(*) from board_notes where card_id = dest) > 1 then ' into a new group'
     else ' out of its group' end;
   insert into board_moves (board_id, by_user, what, undo)
-  values (b, auth.uid(), what, jsonb_build_object('kind', 'notes', 'notes', was, 'cards', cards, 'made', case when p_to is null then dest end, 'pool', to_jsonb(old_pool)));
+  select b, auth.uid(), what, jsonb_build_object('kind', 'notes', 'notes', was, 'cards', cards, 'made', case when p_to is null then dest end, 'pool', to_jsonb(old_pool),
+    'dest', dest, 'vote', x.vote, 'round', x.round,
+    -- How the move left the cards, to tell what was decided after it.
+    'after', (select jsonb_object_agg(c.id, to_jsonb(c)) from board_cards c where c.board_id = b and (c.id = dest or c.id = any (src))))
+    from boards x where x.id = b;
   delete from board_moves where board_id = b and id not in (select id from board_moves where board_id = b order by id desc limit 20);
   perform board_bump(b);
   return dest;
@@ -907,7 +914,8 @@ end $$;
 -- Undoes one move, of cards or of values, while it is still the latest.
 create or replace function board_undo(b uuid, p_move bigint)
 returns void language plpgsql security definer set search_path = public as $$
-declare m board_moves; e record; c jsonb; made uuid; bh uuid;
+declare m board_moves; e record; c jsonb; made uuid; bh uuid; x boards;
+  dest board_cards; cur board_cards; was board_cards; left_as board_cards; ahead board_cards; decided boolean; back uuid[] := '{}';
 begin
   perform board_may_move(b);
   select * into m from board_moves where board_id = b order by id desc limit 1;
@@ -920,11 +928,33 @@ begin
   else
     -- A draft made on the group since goes back with one of its cards.
     made := (m.undo ->> 'made')::uuid;
-    select behavior_id into bh from board_cards where id = made;
+    select * into x from boards where id = b;
+    select * into dest from board_cards where id = (m.undo ->> 'dest')::uuid;
+    bh := (select behavior_id from board_cards where id = made);
+    -- A vote closed since the move is a decision, even where it says the same.
+    decided := x.vote = 'closed' and (m.undo ->> 'vote' is distinct from 'closed' or x.round is distinct from (m.undo ->> 'round')::int);
     for c in select * from jsonb_array_elements(coalesce(m.undo -> 'cards', '[]')) loop
+      was := jsonb_populate_record(null::board_cards, c);
+      select * into cur from board_cards where id = was.id and board_id = b;
+      if cur.id is null then
+        -- It comes back, with whatever was decided about the group it was in.
+        left_as := jsonb_populate_record(null::board_cards, m.undo -> 'after' -> (m.undo ->> 'dest'));
+        ahead := dest;
+        back := back || was.id;
+      else
+        left_as := jsonb_populate_record(null::board_cards, m.undo -> 'after' -> (was.id::text));
+        ahead := cur;
+      end if;
+      if ahead.id is not null then
+        if decided or ahead.state is distinct from left_as.state then was.state := ahead.state; end if;
+        if ahead.value_id is distinct from left_as.value_id then was.value_id := ahead.value_id; end if;
+        if ahead.checks is distinct from left_as.checks then was.checks := ahead.checks; end if;
+      end if;
+      if cur.id is not null and cur.behavior_id is distinct from left_as.behavior_id then
+        was.behavior_id := cur.behavior_id; was.saved_value := cur.saved_value;
+      end if;
       insert into board_cards (id, board_id, title, state, behavior_id, value_id, checks, saved_value)
-      values ((c ->> 'id')::uuid, b, c ->> 'title', c ->> 'state', (c ->> 'behavior_id')::uuid, (c ->> 'value_id')::uuid,
-              coalesce((select array_agg(v::int) from jsonb_array_elements_text(c -> 'checks') v), '{}'), (c ->> 'saved_value')::uuid)
+      values (was.id, b, was.title, was.state, was.behavior_id, was.value_id, coalesce(was.checks, '{}'), was.saved_value)
       on conflict (id) do update set state = excluded.state, behavior_id = excluded.behavior_id, value_id = excluded.value_id,
         checks = excluded.checks, saved_value = excluded.saved_value;
     end loop;
@@ -936,8 +966,12 @@ begin
       update board_cards set behavior_id = bh where id = (select id from board_cards where board_id = b and id <> made and behavior_id is null
         and id in (select value::uuid from jsonb_each_text(m.undo -> 'notes')) limit 1);
     end if;
-    delete from board_cards x where x.board_id = b and not exists (select 1 from board_notes n where n.card_id = x.id);
-    if jsonb_typeof(m.undo -> 'pool') = 'array' then
+    delete from board_cards y where y.board_id = b and not exists (select 1 from board_notes n where n.card_id = y.id);
+    -- After a closed vote the pool stays, with the cards that came back beside their group.
+    if decided then
+      if dest.id = any (x.pool) then update boards set pool = x.pool || back where id = b; end if;
+      update boards set pool = array(select u from unnest(pool) u where exists (select 1 from board_cards k where k.id = u)) where id = b and pool is not null;
+    elsif jsonb_typeof(m.undo -> 'pool') = 'array' then
       update boards set pool = array(select v::uuid from jsonb_array_elements_text(m.undo -> 'pool') v) where id = b;
     end if;
   end if;

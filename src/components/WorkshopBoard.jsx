@@ -554,7 +554,7 @@ function Choose({ ctx, board, totals, notes, cards, byCard, label, lead, act, cl
           <li key={c.id} className="wb-pick">
             <div className="wb-grow">
               <span>{label(c)}</span>
-              {totals[c.id] && <span className="meta"> · {pl(totals[c.id].votes, 'vote')} from {totals[c.id].people === 1 ? '1 person' : `${totals[c.id].people} people`}</span>}
+              {totals[c.id] && <span className="meta">{pl(totals[c.id].votes, 'vote')} from {totals[c.id].people === 1 ? '1 person' : `${totals[c.id].people} people`}</span>}
               <Notes list={byCard.get(c.id)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
             </div>
             <div className="tagrow" role="group" aria-label={`Where ${label(c)} goes`}>

@@ -22,6 +22,7 @@ import { PracticeList } from '../components/Ideas.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { RecordIteration, PlacementForm, RitualForm } from '../components/lazy.jsx';
 import { systemsHolding } from '../lib/agenda.js';
+import { byCulture, CULTURE } from '../lib/filters.js';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -283,7 +284,7 @@ export default function Behavior({ ctx, id }) {
           onDone={() => { setModal(null); reload(); }} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'applyRitual' && (
-        <ApplyRitualForm behavior={b} rituals={rituals} toast={toast} term={term}
+        <ApplyRitualForm ctx={ctx} behavior={b} rituals={rituals} toast={toast} term={term}
           onDone={() => { setModal(null); reload(); }} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'newRitual' && (
@@ -530,7 +531,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
   );
 }
 
-function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEFAULT_TERM }) {
+function ApplyRitualForm({ ctx, behavior, rituals, onDone, onClose, toast, term = DEFAULT_TERM }) {
   const used = new Set(behavior.rituals.map((r) => r.id));
   const available = rituals.filter((r) => !used.has(r.id));
   const [id, setId] = useState(available[0]?.id);
@@ -551,7 +552,7 @@ function ApplyRitualForm({ behavior, rituals, onDone, onClose, toast, term = DEF
         <>
           <label className="fl">Ritual</label>
           <select className="field" value={id} onChange={(e) => setId(e.target.value)}>
-            {byCulture(null, available).map((list, i) => {
+            {byCulture(ctx, available).map((list, i) => {
               const options = list.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>);
               return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
             })}
