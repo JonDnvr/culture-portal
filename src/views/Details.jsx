@@ -163,6 +163,7 @@ export function AwardPage({ ctx, id }) {
 
 // What the council pulse noted in a session; it draws nothing when there's none.
 const CouncilNotes = lazy(() => import('../components/CouncilPulse.jsx').then((m) => ({ default: m.CouncilNotes })));
+const SmallGroupsRecap = lazy(() => import('../components/SmallGroups.jsx').then((m) => ({ default: m.SmallGroupsRecap })));
 
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
@@ -181,6 +182,8 @@ export function IterationPage({ ctx, id }) {
         {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
         {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
         <Suspense fallback={null}><CouncilNotes ctx={ctx} iterationId={it.id} /></Suspense>
+        {(it.live_blocks ?? []).some((b) => filterOf(ctx, (ctx.allRituals ?? ctx.rituals).find((r) => r.id === b.ritual_id))?.key === 'small_groups') &&
+          <Suspense fallback={null}><SmallGroupsRecap ctx={ctx} iterationId={it.id} /></Suspense>}
         <SessionItems ctx={ctx} iteration={it} />
         {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
         {(it.async_until || own || (!it.parent_id && it.status !== 'live')) && <SessionAnswers ctx={ctx} it={it} live={!it.async_until && !own} />}

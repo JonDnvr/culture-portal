@@ -17,6 +17,7 @@ import { autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.
 import { statusDetail, weekEnding } from './detail.ts';
 import { draftFromDocument } from './document.ts';
 import { boardHelp } from './board.ts';
+import { situationHelp } from './situations.ts';
 import { PRACTICE_TOOL, draftPracticeCard } from './practice.ts';
 import { occurrences, addDays, clock } from '../_shared/rhythm.js';
 
@@ -58,7 +59,7 @@ Deno.serve(async (req) => {
 
     const input = await req.json().catch(() => ({}));
     const message = String(input.message ?? '').trim().slice(0, MAX_MESSAGE);
-    if (!message && !['document', 'board', 'practice'].includes(input.draft)) return json({ error: 'Ask something first.' }, 400);
+    if (!message && !['document', 'board', 'practice', 'situations'].includes(input.draft)) return json({ error: 'Ask something first.' }, 400);
 
     // Whose org: your membership. The super user works on the org they've opened.
     let orgId: string | null = null;
@@ -83,6 +84,8 @@ Deno.serve(async (req) => {
 
     // Miles on the Workshop board (R11.13): suggestions to accept or decline. Nothing is written.
     if (input.draft === 'board') return json(await boardHelp(asUser, svc, orgId, user.id, input));
+    // Miles suggests situations to try (R11.14); nothing is written.
+    if (input.draft === 'situations') return json(await situationHelp(asUser, svc, orgId, user.id, input));
 
     // One behavior's "How to practice it", for drafting them all (R11.13): the same draft, card and approval.
     if (input.draft === 'practice') {

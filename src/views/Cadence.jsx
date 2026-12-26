@@ -12,6 +12,7 @@ import {
 import RitualScreen, { filterOf } from '../components/FilterView.jsx';
 import { agendaOf, inSystem, systemsHolding, canStart, PART_ORDER, PART_NAME } from '../lib/agenda.js';
 import BoardSettings, { cleanBoard } from '../components/BoardSettings.jsx';
+import GroupSettings, { cleanGroups } from '../components/GroupSettings.jsx';
 import { unreadNotices, liveForMe } from '../lib/teams.js';
 import { setActiveSession } from '../lib/sessionScope.js';
 import { IN_ROOM, occurrences, todayISO, addDays, scheduleWords, clock } from '../lib/rhythm.js';
@@ -32,7 +33,7 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, BRAINSTORM_FILTERS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
@@ -1085,11 +1086,11 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 function ownWords({ prompts, practice, talk, ...rest } = {}) {
   const ask = (prompts ?? []).map((x) => x.trim()).filter(Boolean);
   const text = String(practice ?? '').trim();
-  return cleanBoard({ ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) });
+  return cleanGroups(cleanBoard({ ...rest, ...(ask.length ? { prompts: ask } : {}), ...(text ? { practice: text } : {}), ...(talk ? { talk: true } : {}) }));
 }
 
 /** One agenda row's "For this system only": questions and text used instead of the ritual's. */
-function SlotWords({ row, ritual, filter, onChange }) {
+function SlotWords({ ctx, row, ritual, filter, onChange }) {
   const st = row.settings ?? {};
   const set = (k, v) => onChange({ ...st, [k]: v });
   const id = `slot-${row.key}`;
@@ -1098,7 +1099,8 @@ function SlotWords({ row, ritual, filter, onChange }) {
     <details className="slotwords">
       <summary>For this system only{changed ? <span className="meta"> · changed</span> : ''}<span className="srword"> ({ritual.name})</span></summary>
       {filter.key === 'workshop_board' && <BoardSettings id={id} own={st} base={filter.settings} set={set} />}
-      {(filter.key !== 'workshop_board' || filter.settings.step === 'talk') && <>
+      {filter.key === 'small_groups' && <GroupSettings ctx={ctx} ritual={ritual} id={id} own={st} base={{ ...filter.settings, ...(ritual.settings ?? {}) }} set={set} />}
+      {filter.key !== 'small_groups' && (filter.key !== 'workshop_board' || filter.settings.step === 'talk') && <>
         <label className="fl" htmlFor={`${id}-ask`}>Questions, one a line</label>
         <textarea id={`${id}-ask`} rows={3} value={(st.prompts ?? []).join('\n')} placeholder={(filter.settings.prompts ?? []).join('\n')} onChange={(e) => set('prompts', linesOf(e.target.value))} />
       </>}
@@ -1318,7 +1320,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
               </select>
               <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Remove from the agenda" title="Remove from the agenda">✕</button>
             </div>
-            {ritual(r.ritual_id) && <SlotWords row={r} ritual={ritual(r.ritual_id)} filter={filterOf(ctx, ritual(r.ritual_id))} onChange={(v) => upd(r.key, 'settings', v)} />}
+            {ritual(r.ritual_id) && <SlotWords ctx={ctx} row={r} ritual={ritual(r.ritual_id)} filter={filterOf(ctx, ritual(r.ritual_id))} onChange={(v) => upd(r.key, 'settings', v)} />}
             </React.Fragment>
           ))}
           {!rows.some((r) => r.part === part) && <p className="meta">Nothing here yet. Drop a ritual here.</p>}
@@ -1400,7 +1402,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       await onSave({
         name: f.name.trim(), practice: f.practice.trim() || null, filter: f.filter,
         minutes: f.minutes === '' || f.minutes == null ? null : Math.max(0, Number(f.minutes) || 0),
-        practice_shows: f.practice_shows, settings: f.filter === 'workshop_board' ? cleanBoard(f.settings ?? {}) : f.settings, custom_filter_id: f.custom_filter_id ?? null,
+        practice_shows: f.practice_shows, settings: f.filter === 'workshop_board' ? cleanBoard(f.settings ?? {}) : f.filter === 'small_groups' ? cleanGroups(f.settings ?? {}) : f.settings, custom_filter_id: f.custom_filter_id ?? null,
         ...(ctx ? { owner_id: f.owner_id || null, owner: f.owner.trim() || null } : {})
       }, behaviors ? ids : null, null);
     }
@@ -1449,7 +1451,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
         <label className="fl">Filter: what it shows when it runs</label>
         <div className="filtertiles">
           {FILTER_GROUPS.map((g) => {
-            const tiles = FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && x.key === 'workshop_board' && f.filter !== x.key));
+            const tiles = FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && BRAINSTORM_FILTERS.has(x.key) && f.filter !== x.key));
             return !!tiles.length && (
               <React.Fragment key={g}>
                 <span className="tg">{g}</span>
@@ -1462,7 +1464,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
           {ctx && (
             <>
               <span className="tg">Your filters</span>
-              {custom.filter((x) => !(boardOff && x.base === 'workshop_board' && f.custom_filter_id !== x.id)).map((x) => (
+              {custom.filter((x) => !(boardOff && BRAINSTORM_FILTERS.has(x.base) && f.custom_filter_id !== x.id)).map((x) => (
                 <button key={x.id} type="button" className="ftile" aria-pressed={f.custom_filter_id === x.id} title={x.purpose ?? ''} onClick={() => pickCustom(x)}>{x.name}{x.archived ? ' (archived)' : ''}</button>
               ))}
               {(ctx.canEdit || ctx.canLead) && <button type="button" className="ftile newtile" onClick={() => setFilterEdit({})}>+ Filter</button>}
@@ -1594,6 +1596,9 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
         {step === 'talk' ? prompts : <BoardSettings id="rit-board" own={st} set={setting} />}
       </>
     );
+  }
+  if (filter === 'small_groups') {
+    return <GroupSettings ctx={ctx} id="rit-groups" own={st} set={setting} pickStep />;
   }
   if (filter === 'discussion') {
     return (

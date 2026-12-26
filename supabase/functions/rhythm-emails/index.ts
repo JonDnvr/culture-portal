@@ -158,7 +158,7 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
 
   if (key === 'invite') {
     subject = `Invitation: ${name}, ${dayWords(date)}`;
-    body = `<p>You're invited to <b>${esc(name)}</b>, ${esc(when)}. The invite is attached for your calendar.</p>${practice}<p>${button('Open the rhythm', open)}</p>`;
+    body = `<p>You're invited to <b>${esc(name)}</b>, ${esc(when)}. The invite is attached for your calendar.</p>${practice}${st.link === 'behaviors' ? `<p><a href="${esc(link('name'))}">Read them before we meet.</a></p>` : ''}<p>${button('Open the rhythm', open)}</p>`;
     ics = icsFor(r, date, org);
   } else if (key === 'rsvp') {
     subject = `Are you coming? ${name}, ${dayWords(date)}`;
