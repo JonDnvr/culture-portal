@@ -814,3 +814,47 @@ test('turning Brainstorm off hides only its own things, refuses new sessions and
   await call(db, a, 'board_add', board, 'again', await rid(db, w, 'Collect ideas'), 0);
   assert.ok(talk);
 });
+
+test('a note with no question shows no name where a Collect ritual has names off', { skip }, async () => {
+  const { db, w, a, b } = await bare();
+  const collect = await rid(db, w, 'Collect ideas');
+  const by = async (board, body) => (await view(db, b, board)).notes.find((n) => n.body === body).by;
+  // Off on the ritual, in a system: an empty board already hides.
+  await db.query(`update rituals set settings = settings || '{"names":false}' where id = $1`, [collect]);
+  const one = await opens(db, w, a, { system: 'brainstorm', people: [b] });
+  await call(db, b, 'board_join', one.it);
+  await call(db, a, 'board_add', one.board, 'from talk');
+  assert.equal(await by(one.board, 'from talk'), null);
+  // A system's agenda can say off while the ritual has them on, and the other way.
+  await db.query(`update rituals set settings = settings || '{"names":true}' where id = $1`, [collect]);
+  await db.query(`update ritual_systems set settings = settings || '{"names":false}' where ritual_id = $1`, [collect]);
+  const two = await opens(db, w, a, { system: 'brainstorm', people: [b] });
+  await call(db, b, 'board_join', two.it);
+  await call(db, a, 'board_add', two.board, 'hidden');
+  assert.equal(await by(two.board, 'hidden'), null);
+  await db.query(`update ritual_systems set settings = settings - 'names' where ritual_id = $1`, [collect]);
+  const three = await opens(db, w, a, { system: 'brainstorm', people: [b] });
+  await call(db, b, 'board_join', three.it);
+  await call(db, a, 'board_add', three.board, 'shown');
+  assert.equal(await by(three.board, 'shown'), a);
+  // Outside a system, the session's agenda decides.
+  await db.query(`update rituals set settings = settings || '{"names":false}' where id = $1`, [collect]);
+  const gaps = await rid(db, w, 'Check for gaps');
+  const lone = await opens(db, w, a, { ritual: 'Check for gaps', blocks: [{ ritual_id: gaps }, { ritual_id: collect }] });
+  await call(db, a, 'board_add', lone.board, 'lone');
+  assert.equal((await view(db, a, lone.board)).notes[0].by, a, 'your own is yours');
+  assert.equal(await helpers(db).val(`select named from board_notes where body = 'lone'`), false);
+});
+
+test('the migration turns Practice on once, and leaves the rhythm emails alone', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < NAME);
+  const { one } = helpers(db);
+  const w = await makeOrg(db, 'Vail Daily');
+  await db.query('update organizations set rhythms_enabled = false, rhythm_emails_enabled = false where id = $1', [w.org]);
+  const org = () => one('select rhythms_enabled r, rhythm_emails_enabled e from organizations where id = $1', [w.org]);
+  await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
+  assert.deepEqual(await org(), { r: true, e: false });
+  await db.query('update organizations set rhythms_enabled = false where id = $1', [w.org]);
+  await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
+  assert.deepEqual(await org(), { r: false, e: false });
+});

@@ -1,0 +1,12 @@
+/* A question or area row: its short name, its wording, and remove. Its own
+   file, as these also show in forms, where the board's styles aren't loaded. */
+/* Full width, also inside the board's own boxes, which otherwise shrink it. */
+.qrows{align-self:stretch;width:100%}
+.qrow{display:grid;grid-template-columns:11rem minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.qrow input[type=text]{width:100%;min-width:0;margin:0}
+@media (max-width:560px){
+  .qrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'a x' 'b b';margin-bottom:18px}
+  .qrow>:nth-child(1){grid-area:a}
+  .qrow>:nth-child(2){grid-area:b}
+  .qrow>:nth-child(3){grid-area:x}
+}

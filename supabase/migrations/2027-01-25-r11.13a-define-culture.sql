@@ -579,9 +579,14 @@ grant execute on function seed_system(uuid, text) to authenticated, service_role
 -- Organizations already here get Brainstorm on and Build your culture not
 -- offered, once: a later run changes nothing an organization has chosen since.
 do $$
-declare o uuid;
+declare o uuid; was text := coalesce(current_setting('cp.rollout', true), '');
 begin
   if exists (select 1 from data_marks where mark = 'r11.13-brainstorm') then return; end if;
+  -- Brainstorm is reached from the Practice page, so Practice comes on with it,
+  -- as it does when set_rollout adds an add-on. Rhythm emails stay as they are.
+  perform set_config('cp.rollout', 'on', true);
+  update organizations set rhythms_enabled = true where not rhythms_enabled;
+  perform set_config('cp.rollout', was, true);
   update rollouts set
     addons = array(select key from packages where kind = 'addon' and key = any (addons || 'brainstorm'::text) order by position),
     not_offered = array(select key from packages where key = any (array_remove(not_offered, 'brainstorm') || 'define_culture'::text) order by position);
@@ -1168,6 +1173,30 @@ end $$;
 
 -- Collect ---------------------------------------------------------------------
 
+-- Whether a note that answers no question may show who wrote it. The Collect
+-- rituals are those of the board's system (and any sharing its board), and of
+-- the agendas of the sessions on the board.
+create or replace function board_names(b uuid, p_ritual uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  with x as (select * from boards where id = b),
+  here as (
+    select s.id sys, k.ritual_id from x
+      join system_categories me on me.id = x.system_id
+      join system_categories s on s.org_id = x.org_id and not s.archived and (s.id = me.id or s.board_scope = me.board_scope)
+      join ritual_systems k on k.system_category_id = s.id
+    union all
+    select x.system_id, i.ritual_id from x join board_sessions s on s.board_id = x.id join iterations i on i.id = s.iteration_id
+    union all
+    select x.system_id, r.id from x join board_sessions s on s.board_id = x.id join iterations i on i.id = s.iteration_id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(i.live_blocks) = 'array' then i.live_blocks else '[]'::jsonb end) k
+      join rituals r on r.id::text = k ->> 'ritual_id' and r.org_id = x.org_id)
+  select not exists (select 1 from board_notes n where n.board_id = b and not n.named)
+     and not exists (select 1 from x, here h where board_ritual(h.ritual_id)
+           and coalesce(board_settings(x.org_id, h.sys, h.ritual_id) ->> 'step', 'collect') = 'collect'
+           and board_settings(x.org_id, h.sys, h.ritual_id) ->> 'names' = 'false')
+     and not exists (select 1 from x where board_settings(x.org_id, x.system_id, p_ritual) ->> 'names' = 'false');
+$$;
+
 create or replace function board_add(b uuid, p_body text, p_ritual uuid default null, p_q int default null, p_category text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare x boards; c uuid; n uuid; t text := left(btrim(coalesce(p_body, '')), 500); ask jsonb; names boolean;
@@ -1180,8 +1209,9 @@ begin
     if ask is null or p_q < 0 then raise exception 'That question isn''t on this board.'; end if;
   end if;
   if p_category is not null and not (p_category = any (board_areas(b))) then raise exception 'That area isn''t on this board.'; end if;
-  -- Names show on a note that answers no question only when the board's notes all do.
-  names := case when p_q is null then not exists (select 1 from board_notes where board_id = b and not named)
+  -- A note that answers no question shows its name only when every note here
+  -- does, and no ritual collecting on this board has names off.
+  names := case when p_q is null then board_names(b, p_ritual)
                 else coalesce(board_settings(x.org_id, x.system_id, p_ritual) ->> 'names', 'true') <> 'false' end;
   insert into board_cards (board_id) values (b) returning id into c;
   insert into board_notes (board_id, card_id, ritual_id, q, q_label, q_text, named, body, by_user, category)

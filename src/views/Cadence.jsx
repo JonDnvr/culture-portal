@@ -1448,14 +1448,17 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
       <div className="filterzone">
         <label className="fl">Filter: what it shows when it runs</label>
         <div className="filtertiles">
-          {FILTER_GROUPS.map((g) => (
-            <React.Fragment key={g}>
-              <span className="tg">{g}</span>
-              {FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && x.key === 'workshop_board' && f.filter !== x.key)).map((x) => (
-                <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
-              ))}
-            </React.Fragment>
-          ))}
+          {FILTER_GROUPS.map((g) => {
+            const tiles = FILTERS.filter((x) => x.group === g && (!x.retired || x.key === f.filter) && !(boardOff && x.key === 'workshop_board' && f.filter !== x.key));
+            return !!tiles.length && (
+              <React.Fragment key={g}>
+                <span className="tg">{g}</span>
+                {tiles.map((x) => (
+                  <button key={x.key} type="button" className="ftile" aria-pressed={!f.custom_filter_id && f.filter === x.key} title={filterAbout(x.key, labelsFor(ctx.org), ctx.org)} onClick={() => pickBuiltIn(x.key)}>{filterName(x.key, labelsFor(ctx.org))}</button>
+                ))}
+              </React.Fragment>
+            );
+          })}
           {ctx && (
             <>
               <span className="tg">Your filters</span>
@@ -1598,52 +1601,6 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
         {prompts}
         <div className="tagrow"><CheckOption on={st.items === 'same_people'} set={(v) => setting('items', v ? 'same_people' : null)}>In a one-to-one, list the open {labels.commitment.many.toLowerCase()} between you from before</CheckOption></div>
       </>
-    );
-  }
-  if (filter === 'workshop_board') {
-    if (st.step === 'collect') {
-      return (
-        <>
-          <label className="fl" htmlFor="rit-q">The question</label>
-          <textarea id="rit-q" rows={3} value={st.question ?? ''} onChange={(e) => setting('question', e.target.value)} />
-          <div className="tagrow"><CheckOption on={st.names !== false} set={(v) => setting('names', v)}>Show who wrote each note</CheckOption></div>
-        </>
-      );
-    }
-    if (st.step === 'cover') {
-      return ['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer'].map((c) => (
-        <React.Fragment key={c}>
-          <label className="fl" htmlFor={`rit-cq-${c}`}>Question for {c}</label>
-          <input id={`rit-cq-${c}`} value={st.cq?.[c] ?? ''} onChange={(e) => setting('cq', { ...st.cq, [c]: e.target.value })} />
-        </React.Fragment>
-      ));
-    }
-    if (st.step === 'group') {
-      return (
-        <div className="tagrow">
-          <select className="field inline" value={st.movers === 'lead' ? 'lead' : 'all'} onChange={(e) => setting('movers', e.target.value)} aria-label="Who can move cards">
-            <option value="all">Everyone can move cards</option><option value="lead">Whoever leads moves cards</option>
-          </select>
-        </div>
-      );
-    }
-    if (st.step === 'talk') return prompts;
-    if (st.step === 'prework') {
-      return (
-        <>
-          <p className="meta">Pre-work asks each Collect ritual’s question.</p>
-          <label className="fl" htmlFor="rit-gap">The optional gap question. Leave it empty to skip it.</label>
-          <textarea id="rit-gap" rows={2} value={st.gap ?? ''} onChange={(e) => setting('gap', e.target.value)} />
-        </>
-      );
-    }
-    if (st.step) return null;
-    return (
-      <div className="tagrow">
-        <select className="field inline" value="" onChange={(e) => setting('step', e.target.value)} aria-label="Which step of the board">
-          <option value="">Collect notes</option><option value="cover">Have we covered it?</option><option value="group">Group</option><option value="vote">Vote</option><option value="choose">Choose</option><option value="write">Write</option><option value="values">Name the values</option>
-        </select>
-      </div>
     );
   }
   if (filter === 'strategy') return <div className="tagrow"><CheckOption on={!!st.plan_ahead} set={(v) => setting('plan_ahead', v)}>Plan next quarter: its {labels.rock.many.toLowerCase()} and {labels.measure.many.toLowerCase()} show under the strategy</CheckOption></div>;
