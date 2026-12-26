@@ -441,7 +441,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
 /** Wording saved when you leave the box. */
 function Title({ value, save, label, disabled }) {
   const [t, setT] = useState(value);
-  return <input className="field wb-title" value={t} aria-label={label} disabled={disabled} maxLength={300}
+  return <textarea className="field wb-title" rows={t.length > 22 ? 2 : 1} value={t} aria-label={label} disabled={disabled} maxLength={300}
     onChange={(e) => setT(e.target.value)} onBlur={() => { if (t.trim() && t !== value) save(t.trim()); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
 }
 
