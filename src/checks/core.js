@@ -253,15 +253,22 @@ export function offerBox() {
     <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${DEBRIEF_URL ? `<a class="btn ${trial ? 'btn-ghost' : 'btn-p'}" href="${esc(DEBRIEF_URL)}" target="_blank" rel="noopener">Book a 20-minute debrief</a>` : ''}</div></div>`);
 }
 
-let joined = '';
+// The token of a personal invitation link, kept only while this page is open. Sent with an opt-in so that the address
+// it was mailed to needn't confirm again.
+const INVITE = (() => { try { return new URLSearchParams(window.location.search).get('t') || null; } catch { return null; } })();
+let asked = '';   // 'joined' or 'check-email', once someone has asked on this page
 /**
  * The optional email opt-in. It sends the address, the words agreed to and which check, never a score.
  * respondent: they also answered someone's survey, so no source is sent that could be tied to those answers.
  */
 export function optinBox(check, { respondent = false } = {}) {
   const box = el('<div class="save-box noprint hlg-optin"></div>');
-  const done = () => { box.innerHTML = '<p role="status"><b>Thanks, noted.</b> If you unsubscribed before, sign in with that email to join again.</p>'; };
-  if (joined) { done(); return box; }
+  const done = () => {
+    box.innerHTML = asked === 'joined' ? '<p role="status"><b>You’re signed up.</b></p>'
+      : '<h3>Check your email</h3><p role="status">Open the link we sent and confirm. Until then you’re not on the list.</p><button type="button" class="btn-link">Send it again</button>';
+    const again = box.querySelector('button'); if (again) again.onclick = () => { asked = ''; paint(); };
+  };
+  const paint = () => {
   box.innerHTML = `<h3>Stay in touch</h3><form novalidate><label class="hlg-consent"><input type="checkbox" id="ho_ok" /><span>${esc(OPTIN_WORDING)}</span></label>
     <div class="hlg-optin-row"><label for="ho_email">Email</label><input type="email" id="ho_email" autocomplete="email" placeholder="you@company.com" value="${esc(auth.current()?.email ?? '')}" /><button class="btn btn-ghost">Sign me up</button></div>
     <div class="hlg-msg"></div></form><p>Optional. Your scores are not stored with your email. <a href="/checks?unsubscribe">Unsubscribe</a></p>`;
@@ -272,11 +279,28 @@ export function optinBox(check, { respondent = false } = {}) {
     work(form.querySelector('button'), 'Sending…', form.querySelector('.hlg-msg'), async () => {
       if (!form.querySelector('#ho_ok').checked) throw new Error('Tick the box first, so we know you agree.');
       if (!validEmail(email)) throw new Error('Enter a valid email.');
-      await rpc('campaign_optin', { p_email: email, p_wording: OPTIN_WORDING, p_check: check, p_source: respondent ? {} : getSource() });
-      joined = email; done();
+      asked = (await call('optin', { email, wording: OPTIN_WORDING, check, source: respondent ? {} : getSource(), invite: INVITE })).status; done();
     });
   };
+  };
+  if (asked) done(); else paint();
   return box;
+}
+
+/** /checks?confirm=<token>, from the confirmation email. Nothing happens until the button: mail scanners open links. */
+export function startConfirm(root) {
+  const { body } = frame(root, { here: 'all', title: 'Confirm your email', sub: 'One press and you’re on the list.' });
+  const token = new URLSearchParams(window.location.search).get('confirm') ?? '';
+  const form = el('<form class="hlg-form hlg-unsub" novalidate><p class="res-para">Press the button to get occasional tips on building team culture from Horizon Line Group.</p><button class="btn btn-p">Confirm</button><div class="hlg-msg"></div></form>');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    work(form.querySelector('button'), 'Confirming…', form.querySelector('.hlg-msg'), async () => {
+      const ok = await rpc('campaign_confirm', { p_token: token });
+      body.innerHTML = ok ? '<p class="res-para" role="status"><b>Confirmed.</b> You’re on the list.</p>'
+        : '<p class="res-para" role="status"><b>This link has expired or was already used.</b> If you meant to sign up, ask again from your result.</p>';
+    });
+  };
+  body.appendChild(form);
 }
 
 /** Counts a check someone finished for themselves. It never holds anyone up. */

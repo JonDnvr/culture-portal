@@ -1,7 +1,7 @@
 // The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a leader check, or all of them on one page.
 import '../front.css';
 import './checks.css';
-import { auth, startAll, startUnsubscribe } from './core.js';
+import { auth, startAll, startUnsubscribe, startConfirm } from './core.js';
 import { captureSource } from '../lib/campaign.js';
 import { isChunkError, mayRecover, recover, UPDATING } from '../lib/reload.js';
 
@@ -20,7 +20,8 @@ function movedNote() {
   // Each screen scrolls to the top of the app, so leave room for this above it.
   root.style.scrollMarginTop = `${p.offsetHeight + 32}px`;
 }
-const page = params.has('unsubscribe') ? Promise.resolve(() => { document.title = 'Unsubscribe'; startUnsubscribe(root); })
+const page = params.has('confirm') ? Promise.resolve(() => { document.title = 'Confirm your email'; startConfirm(root); })
+  : params.has('unsubscribe') ? Promise.resolve(() => { document.title = 'Unsubscribe'; startUnsubscribe(root); })
   : kind === 'all' ? Promise.resolve(() => { document.title = 'Free culture and leadership checks'; startAll(root); })
   : ['inspire', 'maturity'].includes(kind)
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })

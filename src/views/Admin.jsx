@@ -837,7 +837,7 @@ function CampaignSources() {
           <div key={label(r)} className="row">
             <div>
               <div className="t">{label(r)}</div>
-              <div className="s">{n(r.completions, 'completion')}, {n(r.optins, 'opt-in')}, {n(r.trials, 'trial')}</div>
+              <div className="s">{n(r.completions, 'completion')}, {n(r.optins, 'confirmed opt-in')}{r.pending ? ` (${r.pending} awaiting confirmation)` : ''}, {n(r.trials, 'trial')}</div>
             </div>
           </div>
         ))}

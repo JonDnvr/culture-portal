@@ -50,28 +50,136 @@ const person = async (db, email, { confirmed = true, admin = false, app = {} } =
   if (admin) await db.query('insert into platform_admins (user_id) values ($1)', [id]);
   return id;
 };
-const optin = (db, user, email, { wording = OPTIN_WORDING, check = 'team', source = {} } = {}) =>
-  as(db, user, () => db.query('select campaign_optin($1, $2, $3, $4)', [email, wording, check, JSON.stringify(source)]));
+const INVITE_SQL = `insert into check_surveys (code, owner_id, label) values ($1, $2, 'T') returning id`;
+/** The function's own call, as it makes it: service role, with whoever it found signed in. */
+async function optin(db, user, email, { wording = OPTIN_WORDING, check = 'team', source = {}, invite = null, ip = '1.2.3.4' } = {}) {
+  await db.exec('set role service_role');
+  try { return (await db.query('select campaign_optin($1, $2, $3, $4, $5, $6, $7) v', [email, wording, check, JSON.stringify(source), invite, user, ip])).rows[0].v; }
+  finally { await db.exec('reset role'); }
+}
+const confirm = (db, token) => as(db, null, async () => (await db.query('select campaign_confirm($1) v', [token])).rows[0].v);
+/** Asked and confirmed. */
+const join = async (db, email, opts) => confirm(db, (await optin(db, null, email, opts)).token);
 const unsub = (db, token, email) => as(db, null, () => db.query('select campaign_unsubscribe($1, $2)', [token, email]));
 const rows = async (db, sql) => (await db.query(sql)).rows;
 const row = async (db, email) => (await db.query('select * from marketing_optins where email = $1', [email])).rows[0];
+const pending = async (db, email) => (await db.query('select * from marketing_pending where email = $1', [email])).rows[0];
+const forgetLimits = (db) => db.exec('delete from rate_hits');
 
-test('opt-in: validated, holds the wording and source, never scores or a link to anything', { skip }, async () => {
+test('opt-in: pending until confirmed, confirmed once, holds the wording and source and nothing else', { skip }, async () => {
   const db = await replay(PGlite, repo);
-  await optin(db, null, '  Pat@Example.COM ', { check: 'inspire', source: { utm_source: 'News<script>', ref: 'ab_1', code: 'team-x' } });
+  const first = await optin(db, null, '  Pat@Example.COM ', { check: 'inspire', source: { utm_source: 'News<script>', ref: 'ab_1', code: 'team-x' } });
+  assert.equal(first.status, 'check-email');
+  assert.equal(await row(db, 'pat@example.com'), undefined, 'not on the list yet');
+  const p = await pending(db, 'pat@example.com');
+  assert.ok(p.expires_at > new Date());
+  assert.doesNotMatch(JSON.stringify(p), new RegExp(first.token), 'only a hash is kept');
+  assert.equal(await confirm(db, 'nonsense'), false);
+  assert.equal(await confirm(db, first.token), true);
+  assert.equal(await confirm(db, first.token), false, 'once');
+  assert.equal(await pending(db, 'pat@example.com'), undefined);
   const r = await row(db, 'pat@example.com');
   assert.equal(r.wording, OPTIN_WORDING);
   assert.equal(r.check_kind, 'inspire');
   assert.equal(r.utm_source, 'newsscript');
   assert.equal(r.ref, 'ab_1');
-  assert.equal(r.proven, false);
-  assert.ok(r.consented_at);
-  assert.deepEqual(Object.keys(r).sort(), ['check_kind', 'consented_at', 'email', 'id', 'proven', 'ref', 'unsubscribe_token', 'unsubscribed_at', 'utm_campaign', 'utm_medium', 'utm_source', 'wording']);
-  assert.equal((await rows(db, `select 1 from pg_constraint where contype = 'f' and (conrelid in ('marketing_optins'::regclass, 'campaign_events'::regclass)
-    or confrelid in ('marketing_optins'::regclass, 'campaign_events'::regclass))`)).length, 0);
+  assert.equal(r.confirmed_by, 'email');
+  assert.deepEqual(Object.keys(r).sort(), ['check_kind', 'confirmed_by', 'consented_at', 'email', 'id', 'ref', 'unsubscribe_token', 'unsubscribed_at', 'utm_campaign', 'utm_medium', 'utm_source', 'wording']);
+  const ours = `('marketing_optins'::regclass, 'marketing_pending'::regclass, 'campaign_events'::regclass)`;
+  assert.equal((await rows(db, `select 1 from pg_constraint where contype = 'f' and (conrelid in ${ours} or confrelid in ${ours})`)).length, 0);
   await assert.rejects(optin(db, null, 'not-an-email'), /valid email/);
   await assert.rejects(optin(db, null, 'a@b.co', { wording: 'Send me anything' }), /Reload the page/);
   await assert.rejects(optin(db, null, 'a@b.co', { check: 'other' }), /doesn't exist/);
+});
+
+test('an expired link does nothing, a second request replaces the first, and the answer doesn’t show who is listed', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const old = await optin(db, null, 'a@x.test');
+  await db.exec(`update marketing_pending set expires_at = now() - interval '1 minute'`);
+  assert.equal(await confirm(db, old.token), false);
+  assert.equal(await row(db, 'a@x.test'), undefined);
+  assert.equal(await pending(db, 'a@x.test'), undefined, 'removed');
+  const one = await optin(db, null, 'a@x.test');
+  const two = await optin(db, null, 'a@x.test');
+  assert.equal(await confirm(db, one.token), false);
+  assert.equal(await confirm(db, two.token), true);
+  await forgetLimits(db);
+  const listed = await optin(db, null, 'a@x.test');
+  const unlisted = await optin(db, null, 'b@x.test');
+  assert.deepEqual(Object.keys(listed).sort(), Object.keys(unlisted).sort());
+  assert.equal(listed.status, unlisted.status);
+  assert.equal((await rows(db, `select 1 from cron.job where jobname = 'campaign-expired-optins'`)).length, 1);
+});
+
+test('a personal invitation or being signed in skips the email, only for that same address', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const owner = await person(db, 'lead@x.test');
+  const survey = (await db.query(INVITE_SQL, ['demo-code', owner])).rows[0].id;
+  const token = (await db.query(`insert into check_invites (survey_id, email) values ($1, 'Invitee@x.test') returning token`, [survey])).rows[0].token;
+
+  assert.equal((await optin(db, null, 'someone@x.test', { invite: token })).status, 'check-email', 'another address typed');
+  assert.equal((await optin(db, null, 'invitee@x.test', { invite: 'demo-code' })).status, 'check-email', 'a shared code proves nothing');
+  assert.equal((await optin(db, null, 'invitee@x.test', { invite: token })).status, 'joined');
+  const r = await row(db, 'invitee@x.test');
+  assert.equal(r.confirmed_by, 'invitation');
+  assert.equal(await pending(db, 'invitee@x.test'), undefined);
+  assert.doesNotMatch(JSON.stringify(r), new RegExp(`${token}|${survey}|demo-code`));
+
+  assert.equal((await optin(db, owner, 'lead@x.test')).status, 'joined');
+  assert.equal((await row(db, 'lead@x.test')).confirmed_by, 'signin');
+  assert.equal((await optin(db, owner, 'else@x.test')).status, 'check-email');
+  assert.equal((await optin(db, await person(db, 'u@x.test', { app: { email_unproven: true } }), 'u@x.test')).status, 'check-email');
+  assert.equal((await optin(db, await person(db, 'n@x.test', { confirmed: false }), 'n@x.test')).status, 'check-email');
+});
+
+test('unsubscribe by token or address; only proof of the address joins again', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await join(db, 'a@x.test', { source: { ref: 'first' } });
+  await join(db, 'b@x.test');
+  await unsub(db, (await row(db, 'a@x.test')).unsubscribe_token, null);
+  assert.ok((await row(db, 'a@x.test')).unsubscribed_at);
+  assert.equal((await row(db, 'b@x.test')).unsubscribed_at, null, 'only that address');
+  await unsub(db, null, ' B@X.test ');
+  assert.ok((await row(db, 'b@x.test')).unsubscribed_at);
+  await unsub(db, 'nonsense', 'nobody@x.test');
+  await unsub(db, null, null);
+
+  await forgetLimits(db);
+  const again = await optin(db, null, 'a@x.test');
+  assert.ok((await row(db, 'a@x.test')).unsubscribed_at, 'asking is not enough');
+  assert.equal(await confirm(db, again.token), true);
+  const a = await row(db, 'a@x.test');
+  assert.equal(a.unsubscribed_at, null);
+  assert.equal(a.ref, 'first', 'the source that first brought them stays');
+
+  const asked = await optin(db, null, 'c@x.test');
+  await unsub(db, null, 'c@x.test');
+  assert.equal(await confirm(db, asked.token), false, 'unsubscribing withdraws a pending request');
+});
+
+test('only platform admins read; nobody writes the tables or calls the opt-in directly', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await join(db, 'a@x.test');
+  await optin(db, null, 'w@x.test');
+  await as(db, null, () => db.query(`select campaign_completed('team', '{}')`));
+  const member = await person(db, 'm@x.test');
+  const admin = await person(db, 'boss@x.test', { admin: true });
+  for (const [table, cols] of [['marketing_optins', '*'], ['marketing_pending', 'email, expires_at'], ['campaign_events', '*']]) {
+    await assert.rejects(as(db, null, () => db.query(`select ${cols} from ${table}`)), /permission denied/);
+    assert.equal((await as(db, member, () => db.query(`select ${cols} from ${table}`))).rows.length, 0);
+    assert.equal((await as(db, admin, () => db.query(`select ${cols} from ${table}`))).rows.length, 1);
+    for (const who of [null, member, admin]) {
+      await assert.rejects(as(db, who, () => db.query(`delete from ${table}`)), /permission denied/);
+      await assert.rejects(as(db, who, () => db.query(`update ${table} set ref = 'x'`)), /permission denied/);
+    }
+  }
+  await assert.rejects(as(db, admin, () => db.query('select token_hash from marketing_pending')), /permission denied/);
+  await assert.rejects(as(db, null, () => db.query('select campaign_counts()')), /permission denied/);
+  await assert.rejects(as(db, member, () => db.query('select campaign_counts()')), /platform admin/);
+  for (const who of [null, member, admin]) {
+    for (const sql of [`select campaign_trial('{}')`, `select campaign_join('z@x.test', 'w', 'team', 'email', '{}')`,
+      `select campaign_optin('z@x.test', 'w', 'team')`]) await assert.rejects(as(db, who, () => db.query(sql)), /permission denied/);
+  }
 });
 
 test('the database cleans a source exactly as the browser does', { skip }, async () => {
@@ -84,66 +192,58 @@ test('the database cleans a source exactly as the browser does', { skip }, async
   }
 });
 
-test('unsubscribe by token or address; only the signed-in owner of the address can join again', { skip }, async () => {
-  const db = await replay(PGlite, repo);
-  await optin(db, null, 'a@x.test', { source: { ref: 'first' } });
-  await optin(db, null, 'b@x.test');
-  await unsub(db, (await row(db, 'a@x.test')).unsubscribe_token, null);
-  assert.ok((await row(db, 'a@x.test')).unsubscribed_at);
-  assert.equal((await row(db, 'b@x.test')).unsubscribed_at, null, 'only that address');
-  await unsub(db, null, ' B@X.test ');
-  assert.ok((await row(db, 'b@x.test')).unsubscribed_at);
-  await unsub(db, 'nonsense', 'nobody@x.test');
-  await unsub(db, null, null);
-
-  await optin(db, null, 'a@x.test');
-  assert.ok((await row(db, 'a@x.test')).unsubscribed_at, 'a stranger can’t undo it');
-  await optin(db, await person(db, 'other@x.test'), 'a@x.test');
-  assert.ok((await row(db, 'a@x.test')).unsubscribed_at, 'nor someone signed in as somebody else');
-  await optin(db, await person(db, 'b@x.test', { app: { email_unproven: true } }), 'b@x.test');
-  assert.ok((await row(db, 'b@x.test')).unsubscribed_at, 'nor an address nobody has proven');
-  await optin(db, await person(db, 'a@x.test'), 'a@x.test');
-  const a = await row(db, 'a@x.test');
-  assert.equal(a.unsubscribed_at, null);
-  assert.equal(a.proven, true);
-  assert.equal(a.ref, 'first', 'the source that first brought them stays');
-});
-
-test('only platform admins read; nobody writes the tables directly', { skip }, async () => {
-  const db = await replay(PGlite, repo);
-  await optin(db, null, 'a@x.test');
-  await as(db, null, () => db.query(`select campaign_completed('team', '{}')`));
-  const member = await person(db, 'm@x.test');
-  const admin = await person(db, 'boss@x.test', { admin: true });
-  for (const table of ['marketing_optins', 'campaign_events']) {
-    await assert.rejects(as(db, null, () => db.query(`select * from ${table}`)), /permission denied/);
-    assert.equal((await as(db, member, () => db.query(`select * from ${table}`))).rows.length, 0);
-    assert.equal((await as(db, admin, () => db.query(`select * from ${table}`))).rows.length, 1);
-    for (const who of [null, member, admin]) {
-      await assert.rejects(as(db, who, () => db.query(`delete from ${table}`)), /permission denied/);
-      await assert.rejects(as(db, who, () => db.query(`update ${table} set ref = 'x'`)), /permission denied/);
-    }
-  }
-  await assert.rejects(as(db, null, () => db.query('select campaign_counts()')), /permission denied/);
-  await assert.rejects(as(db, member, () => db.query('select campaign_counts()')), /platform admin/);
-  for (const who of [null, member]) await assert.rejects(as(db, who, () => db.query(`select campaign_trial('{}')`)), /permission denied/);
-});
-
 test('counts by source; bad checks are ignored and tries are limited', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const admin = await person(db, 'boss@x.test', { admin: true });
   const src = { utm_source: 'linkedin', ref: 'p1' };
   const done = (check, s = {}) => as(db, null, () => db.query('select campaign_completed($1, $2)', [check, JSON.stringify(s)]));
   await done('team', src); await done('maturity', src); await done('inspire'); await done('bogus', src);
-  await optin(db, null, 'a@x.test', { source: src });
+  await join(db, 'a@x.test', { source: src });
+  await optin(db, null, 'b@x.test', { source: src });
+  await optin(db, null, 'old@x.test', { source: src });
+  await db.exec(`update marketing_pending set expires_at = now() - interval '1 minute' where email = 'old@x.test'`);
   await db.exec('set role service_role'); await db.query('select campaign_trial($1)', [JSON.stringify(src)]); await db.exec('reset role');
   const counts = (await as(db, admin, () => db.query('select campaign_counts() v'))).rows[0].v;
   assert.deepEqual(counts, [
-    { utm_source: 'linkedin', utm_medium: '', utm_campaign: '', ref: 'p1', completions: 2, optins: 1, trials: 1 },
-    { utm_source: '', utm_medium: '', utm_campaign: '', ref: '', completions: 1, optins: 0, trials: 0 }
+    { utm_source: 'linkedin', utm_medium: '', utm_campaign: '', ref: 'p1', completions: 2, optins: 1, pending: 1, trials: 1 },
+    { utm_source: '', utm_medium: '', utm_campaign: '', ref: '', completions: 1, optins: 0, pending: 0, trials: 0 }
   ]);
   for (let i = 0; i < 70; i += 1) await done('team');
   assert.equal((await rows(db, `select count(*)::int n from campaign_events where kind = 'completion'`))[0].n, 60);
-  for (let i = 0; i < 5; i += 1) await optin(db, null, 'same@x.test');
-  await assert.rejects(optin(db, null, 'same@x.test'), /Too many tries/);
+  for (let i = 0; i < 3; i += 1) await optin(db, null, 'same@x.test', { ip: `9.9.9.${i}` });
+  await assert.rejects(optin(db, null, 'same@x.test', { ip: '8.8.8.8' }), /Too many tries/, 'by address');
+  for (let i = 0; i < 20; i += 1) await optin(db, null, `n${i}@x.test`, { ip: '7.7.7.7' });
+  await assert.rejects(optin(db, null, 'one-more@x.test', { ip: '7.7.7.7' }), /Too many tries/, 'by visitor');
+});
+
+/** The optin function itself, with Deno, Supabase and the mailer stood in for. */
+async function loadFunction({ rpc, user = null, sent = true }) {
+  const { transform } = await import('esbuild');
+  const source = readFileSync(`${repo}supabase/functions/optin/index.ts`, 'utf8').replace(/^import .*$/gm, '');
+  const { code } = await transform(source, { loader: 'ts' });
+  const mail = [];
+  let handler;
+  new Function('Deno', 'createClient', 'APP_URL', 'sendNote', code)(
+    { env: { get: () => 'x' }, serve: (h) => { handler = h; } },
+    () => ({ auth: { getUser: async () => ({ data: { user } }) }, rpc }),
+    'https://app.test', async (...args) => { mail.push(args); return { sent }; });
+  const post = async (body) => (await handler(new Request('https://f.test', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } }))).json();
+  return { post, mail };
+}
+
+test('the function emails only a pending address, and never hands the link to the browser', async () => {
+  const calls = [];
+  let f = await loadFunction({ rpc: async (name, args) => { calls.push([name, args]); return { data: { status: 'check-email', email: 'a@x.test', token: 'secret123' } }; } });
+  assert.deepEqual(await f.post({ email: 'A@x.test', wording: 'w', check: 'team', invite: 'inv' }), { status: 'check-email' });
+  assert.equal(calls[0][1].p_ip, '1.1.1.1');
+  assert.equal(calls[0][1].p_invite, 'inv');
+  assert.equal(f.mail[0][0], 'a@x.test');
+  assert.equal(f.mail[0][3].url, 'https://app.test/checks?confirm=secret123');
+
+  f = await loadFunction({ rpc: async () => ({ data: { status: 'joined' } }) });
+  assert.deepEqual(await f.post({}), { status: 'joined' });
+  assert.equal(f.mail.length, 0);
+
+  f = await loadFunction({ rpc: async () => ({ data: { status: 'check-email', email: 'a@x.test', token: 't' } }), sent: false });
+  assert.match((await f.post({})).error, /could not send/);
 });
