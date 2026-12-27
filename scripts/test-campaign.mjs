@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay } from './db-chain.mjs';
 import { cleanSource, OPTIN_WORDING } from '../supabase/functions/_shared/campaign.js';
+import { confirmEmail, CONFIRM_SUBJECT } from '../supabase/functions/_shared/confirmEmail.js';
 import { captureSource, getSource } from '../src/lib/campaign.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -58,6 +59,10 @@ async function optin(db, user, email, { wording = OPTIN_WORDING, check = 'team',
   finally { await db.exec('reset role'); }
 }
 const confirm = (db, token) => as(db, null, async () => (await db.query('select campaign_confirm($1) v', [token])).rows[0].v);
+const link = (db, token) => as(db, null, async () => (await db.query('select campaign_link($1) v', [token])).rows[0].v);
+const renew = async (db, token) => { await db.exec('set role service_role'); try { return (await db.query('select campaign_renew($1) v', [token])).rows[0].v; } finally { await db.exec('reset role'); } };
+/** Time passing, for every pending request. */
+const later = (db, span) => db.exec(`update marketing_pending set asked_at = asked_at - interval '${span}', expires_at = expires_at - interval '${span}'`);
 /** Asked and confirmed. */
 const join = async (db, email, opts) => confirm(db, (await optin(db, null, email, opts)).token);
 const unsub = (db, token, email) => as(db, null, () => db.query('select campaign_unsubscribe($1, $2)', [token, email]));
@@ -74,9 +79,14 @@ test('opt-in: pending until confirmed, confirmed once, holds the wording and sou
   const p = await pending(db, 'pat@example.com');
   assert.ok(p.expires_at > new Date());
   assert.doesNotMatch(JSON.stringify(p), new RegExp(first.token), 'only a hash is kept');
-  assert.equal(await confirm(db, 'nonsense'), false);
-  assert.equal(await confirm(db, first.token), true);
-  assert.equal(await confirm(db, first.token), false, 'once');
+  const days = (p.expires_at - p.asked_at) / 86400000;
+  assert.equal(Math.round(days), 4, 'a link lasts 4 days');
+  assert.equal(await link(db, first.token), 'ready');
+  assert.equal(await row(db, 'pat@example.com'), undefined, 'looking changes nothing');
+  assert.equal(await confirm(db, 'nonsense'), 'unknown');
+  assert.equal(await confirm(db, first.token), 'confirmed');
+  assert.equal(await confirm(db, first.token), 'used', 'once');
+  assert.equal(await link(db, first.token), 'used');
   assert.equal(await pending(db, 'pat@example.com'), undefined);
   const r = await row(db, 'pat@example.com');
   assert.equal(r.wording, OPTIN_WORDING);
@@ -84,7 +94,7 @@ test('opt-in: pending until confirmed, confirmed once, holds the wording and sou
   assert.equal(r.utm_source, 'newsscript');
   assert.equal(r.ref, 'ab_1');
   assert.equal(r.confirmed_by, 'email');
-  assert.deepEqual(Object.keys(r).sort(), ['check_kind', 'confirmed_by', 'consented_at', 'email', 'id', 'ref', 'unsubscribe_token', 'unsubscribed_at', 'utm_campaign', 'utm_medium', 'utm_source', 'wording']);
+  assert.deepEqual(Object.keys(r).sort(), ['check_kind', 'confirm_hash', 'confirmed_by', 'consented_at', 'email', 'id', 'ref', 'unsubscribe_token', 'unsubscribed_at', 'utm_campaign', 'utm_medium', 'utm_source', 'wording']);
   const ours = `('marketing_optins'::regclass, 'marketing_pending'::regclass, 'campaign_events'::regclass)`;
   assert.equal((await rows(db, `select 1 from pg_constraint where contype = 'f' and (conrelid in ${ours} or confrelid in ${ours})`)).length, 0);
   await assert.rejects(optin(db, null, 'not-an-email'), /valid email/);
@@ -92,23 +102,50 @@ test('opt-in: pending until confirmed, confirmed once, holds the wording and sou
   await assert.rejects(optin(db, null, 'a@b.co', { check: 'other' }), /doesn't exist/);
 });
 
-test('an expired link does nothing, a second request replaces the first, and the answer doesn’t show who is listed', { skip }, async () => {
+test('an expired link can send a new one to the same address, which replaces it', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const old = await optin(db, null, 'a@x.test', { source: { ref: 'p1' } });
+  assert.deepEqual(await renew(db, old.token), { status: 'gone' }, 'not while it still works');
+  await later(db, '4 days 1 minute');
+  assert.equal(await link(db, old.token), 'expired');
+  assert.equal(await confirm(db, old.token), 'expired');
+  assert.equal(await row(db, 'a@x.test'), undefined);
+  const next = await renew(db, old.token);
+  assert.equal(next.email, 'a@x.test');
+  assert.equal(await link(db, old.token), 'unknown', 'replaced');
+  assert.deepEqual(await renew(db, old.token), { status: 'gone' });
+  // It couldn't be sent: the expired link can ask again.
+  await db.query('select campaign_unrenew($1, $2)', [next.token, old.token]);
+  assert.equal(await link(db, old.token), 'expired');
+  const sent = await renew(db, old.token);
+  assert.equal(await confirm(db, sent.token), 'confirmed');
+  assert.equal((await row(db, 'a@x.test')).ref, 'p1');
+
+  await forgetLimits(db);
+  let t = (await optin(db, null, 'b@x.test')).token;
+  for (let i = 0; i < 2; i += 1) { await later(db, '5 days'); t = (await renew(db, t)).token; }
+  await later(db, '5 days');
+  await assert.rejects(renew(db, t), /Too many tries/, 'by address, shared with asking');
+});
+
+test('a week after expiry the request is deleted, and the answer doesn’t show who is listed', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const old = await optin(db, null, 'a@x.test');
-  await db.exec(`update marketing_pending set expires_at = now() - interval '1 minute'`);
-  assert.equal(await confirm(db, old.token), false);
-  assert.equal(await row(db, 'a@x.test'), undefined);
+  await later(db, '11 days 1 minute');
+  assert.equal(await link(db, old.token), 'unknown');
+  assert.deepEqual(await renew(db, old.token), { status: 'gone' });
+  const job = (await rows(db, `select command from cron.job where jobname = 'campaign-expired-optins'`))[0].command;
+  await db.exec(job);
   assert.equal(await pending(db, 'a@x.test'), undefined, 'removed');
   const one = await optin(db, null, 'a@x.test');
   const two = await optin(db, null, 'a@x.test');
-  assert.equal(await confirm(db, one.token), false);
-  assert.equal(await confirm(db, two.token), true);
+  assert.equal(await confirm(db, one.token), 'unknown');
+  assert.equal(await confirm(db, two.token), 'confirmed');
   await forgetLimits(db);
   const listed = await optin(db, null, 'a@x.test');
   const unlisted = await optin(db, null, 'b@x.test');
   assert.deepEqual(Object.keys(listed).sort(), Object.keys(unlisted).sort());
   assert.equal(listed.status, unlisted.status);
-  assert.equal((await rows(db, `select 1 from cron.job where jobname = 'campaign-expired-optins'`)).length, 1);
 });
 
 test('a personal invitation or being signed in skips the email, only for that same address', { skip }, async () => {
@@ -154,14 +191,14 @@ test('unsubscribe by token or address; only proof of the address joins again', {
   await forgetLimits(db);
   const again = await optin(db, null, 'a@x.test');
   assert.ok((await row(db, 'a@x.test')).unsubscribed_at, 'asking is not enough');
-  assert.equal(await confirm(db, again.token), true);
+  assert.equal(await confirm(db, again.token), 'confirmed');
   const a = await row(db, 'a@x.test');
   assert.equal(a.unsubscribed_at, null);
   assert.equal(a.ref, 'first', 'the source that first brought them stays');
 
   const asked = await optin(db, null, 'c@x.test');
   await unsub(db, null, 'c@x.test');
-  assert.equal(await confirm(db, asked.token), false, 'unsubscribing withdraws a pending request');
+  assert.equal(await confirm(db, asked.token), 'unknown', 'unsubscribing withdraws a pending request');
 });
 
 test('only platform admins read; nobody writes the tables or calls the opt-in directly', { skip }, async () => {
@@ -230,13 +267,39 @@ async function loadFunction({ rpc, user = null, sent = true }) {
   const { code } = await transform(source, { loader: 'ts' });
   const mail = [];
   let handler;
-  new Function('Deno', 'createClient', 'APP_URL', 'sendNote', code)(
+  new Function('Deno', 'createClient', 'APP_URL', 'confirmEmail', 'fetch', code)(
     { env: { get: () => 'x' }, serve: (h) => { handler = h; } },
     () => ({ auth: { getUser: async () => ({ data: { user } }) }, rpc }),
-    'https://app.test', async (...args) => { mail.push(args); return { sent }; });
+    'https://app.test', confirmEmail, async (url, init) => { mail.push(JSON.parse(init.body)); return { ok: sent }; });
   const post = async (body, token = 'x') => (await handler(new Request('https://f.test', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } }))).json();
   return { post, mail };
 }
+
+test('the confirmation email puts the button first, with the link and the reasons under it', () => {
+  const { subject, html, text } = confirmEmail('https://app.test/checks?confirm=abc');
+  assert.equal(subject, CONFIRM_SUBJECT);
+  const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
+  assert.ok(at('<h1') < at('>Confirm my email</a>'));
+  assert.ok(at('>Confirm my email</a>') < at('open this link'));
+  assert.ok(at('open this link') < at('You’re getting this'));
+  at('lasts 4 days');
+  assert.match(text, /Confirm my email: https:\/\/app\.test\/checks\?confirm=abc/);
+});
+
+test('the function sends a new link only to the address on file, and puts the old one back if it can’t', async () => {
+  const calls = [];
+  const rpc = async (name, args) => { calls.push([name, args]); return { data: { status: 'check-email', email: 'a@x.test', token: 'new' } }; };
+  let f = await loadFunction({ rpc });
+  assert.deepEqual(await f.post({ renew: 'old', email: 'other@x.test' }), { status: 'check-email' });
+  assert.deepEqual(f.mail[0].to, ['a@x.test']);
+  assert.equal(calls.length, 1);
+  f = await loadFunction({ rpc, sent: false });
+  assert.match((await f.post({ renew: 'old' })).error, /could not send/);
+  assert.deepEqual(calls.at(-1), ['campaign_unrenew', { p_new: 'new', p_old: 'old' }]);
+  f = await loadFunction({ rpc: async () => ({ data: { status: 'gone' } }) });
+  assert.deepEqual(await f.post({ renew: 'old' }), { status: 'gone' });
+  assert.equal(f.mail.length, 0);
+});
 
 test('the function emails only a pending address, and never hands the link to the browser', async () => {
   const calls = [];
@@ -244,8 +307,8 @@ test('the function emails only a pending address, and never hands the link to th
   assert.deepEqual(await f.post({ email: 'A@x.test', wording: 'w', check: 'team', invite: 'inv' }), { status: 'check-email' });
   assert.equal(calls[0][1].p_ip, '1.1.1.1');
   assert.equal(calls[0][1].p_invite, 'inv');
-  assert.equal(f.mail[0][0], 'a@x.test');
-  assert.equal(f.mail[0][3].url, 'https://app.test/checks?confirm=secret123');
+  assert.deepEqual(f.mail[0].to, ['a@x.test']);
+  assert.match(f.mail[0].html, /href="https:\/\/app\.test\/checks\?confirm=secret123"/);
 
   f = await loadFunction({ rpc: async () => ({ data: { status: 'joined' } }) });
   assert.deepEqual(await f.post({}), { status: 'joined' });

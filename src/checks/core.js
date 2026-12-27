@@ -287,20 +287,29 @@ export function optinBox(check, { respondent = false } = {}) {
   return box;
 }
 
-/** /checks?confirm=<token>, from the confirmation email. Nothing happens until the button: mail scanners open links. */
+/** /checks?confirm=<token>, from the confirmation email. Nothing changes until a button: mail scanners open links. */
 export function startConfirm(root) {
-  const { body } = frame(root, { here: 'all', title: 'Confirm your email', sub: 'One press and you’re on the list.' });
+  const { body } = frame(root, { here: 'all', title: 'Confirm your email', sub: 'Team culture tips from Horizon Line Group.' });
   const token = new URLSearchParams(window.location.search).get('confirm') ?? '';
-  const form = el('<form class="hlg-form hlg-unsub" novalidate><p class="res-para">Press the button to get occasional tips on building team culture from Horizon Line Group.</p><button class="btn btn-p">Confirm</button><div class="hlg-msg"></div></form>');
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    work(form.querySelector('button'), 'Confirming…', form.querySelector('.hlg-msg'), async () => {
-      const ok = await rpc('campaign_confirm', { p_token: token });
-      body.innerHTML = ok ? '<p class="res-para" role="status"><b>Confirmed.</b> You’re on the list.</p>'
-        : '<p class="res-para" role="status"><b>This link has expired or was already used.</b> If you meant to sign up, ask again from your result.</p>';
-    });
+  const say = (bold, rest) => { body.innerHTML = `<p class="res-para" role="status"><b>${bold}</b> ${rest}</p>`; };
+  const ask = (lead, label, busy, fn) => {
+    const form = el(`<form class="hlg-form hlg-unsub" novalidate><p class="res-para">${lead}</p><button class="btn btn-p">${label}</button><div class="hlg-msg"></div></form>`);
+    form.onsubmit = (e) => { e.preventDefault(); work(form.querySelector('button'), busy, form.querySelector('.hlg-msg'), fn); };
+    body.innerHTML = ''; body.appendChild(form);
   };
-  body.appendChild(form);
+  const show = (state) => {
+    if (state === 'ready') ask('Press the button to get occasional tips on building team culture from Horizon Line Group.', 'Confirm my email', 'Confirming…',
+      async () => show(await rpc('campaign_confirm', { p_token: token })));
+    else if (state === 'confirmed') say('Confirmed.', 'You’re on the list.');
+    else if (state === 'used') say('Already confirmed.', 'You’re on the list, so there’s nothing else to do.');
+    else if (state === 'expired') ask('<b>This link has expired.</b> We can send a new one to the address it was sent to.', 'Send me a new link', 'Sending…', async () => {
+      const { status } = await call('optin', { renew: token });
+      if (status === 'gone') show('unknown'); else say('Check your email.', 'We sent a new link. It lasts 4 days.');
+    });
+    else say('This link no longer works.', 'A newer one may have replaced it. You can also ask again from your result.');
+  };
+  body.innerHTML = '<p class="hint">Loading…</p>';
+  rpc('campaign_link', { p_token: token }).then(show).catch((e) => { body.innerHTML = `<div class="hlg-err" role="alert">${esc(e.message)}</div>`; });
 }
 
 /** Counts a check someone finished for themselves. It never holds anyone up. */
