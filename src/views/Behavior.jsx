@@ -464,14 +464,17 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
             onClick={() => toggleValue(v.id)}>{v.name}</button>
         ))}
       </div>
-      <label className="fl">6Cs this carries</label>
-      <div className="tagrow">
-        {categories.map((c) => (
-          <button key={c.name} className="pill" aria-pressed={f.categories.includes(c.name)}
-            title={c.question} onClick={() => toggleCat(c.name)}>{c.name}</button>
-        ))}
+      {/* Hidden with the 6C tags off; what was picked is kept. */}
+      <div className="sixcs">
+        <label className="fl">6Cs this carries</label>
+        <div className="tagrow">
+          {categories.map((c) => (
+            <button key={c.name} className="pill" aria-pressed={f.categories.includes(c.name)}
+              title={c.question} onClick={() => toggleCat(c.name)}>{c.name}</button>
+          ))}
+        </div>
+        <p className="meta">Pick any that fit; none is fine. It shows under each one in the category filters and counts.</p>
       </div>
-      <p className="meta">Pick any that fit; none is fine. It shows under each one in the category filters and counts.</p>
       <label className="fl">Try this</label>
       <input type="text" value={f.quick_tip} onChange={(e) => setF({ ...f, quick_tip: e.target.value })} />
       <label className="fl">Coaching tips, one per line</label>

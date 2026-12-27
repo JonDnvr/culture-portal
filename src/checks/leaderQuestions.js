@@ -1,5 +1,8 @@
 // The two leader checks: their questions, what the scores mean, and what to work on. Unchanged from the website.
 import { PRACTICES } from '../lib/practices.js';
+import { CS_GROUP, SIX } from './six.js';
+
+export { CS_GROUP };
 
 /* ─── QUESTIONS ────────────────────────────────────────────────────
    Leadership Maturity (Part 2): ten questions on how the leader grows people who can run the business without them.
@@ -182,7 +185,6 @@ export var QS_OTHERS = [
    Part 1 never touches the maturity stage. In the self-assessment the items appear in random order with no headers and the
    answers are unlabeled; the leader picks one answer, or two next to each other.
    Order of the stored array r.cs (18): 1a 1b 1c 2a 2b 2c 3a 3b 3c 4a 4b 4c 5a 5b 5c 6a 6b 6c. */
-export var CS_GROUP = { heart:{label:'Heart',color:'#4E9055'}, bridge:{label:'Bridge',color:'#A1742C'}, head:{label:'Head',color:'#1F75AE'} };
 export var CI = [
   { code:"1a", c:"character", cname:"Character", short:"Values when it costs", title:"Character: Values when it costs", inner:false,
     sub:"When a decision tests our values (a deal, a top performer, an uncomfortable conversation), I:",
@@ -352,16 +354,16 @@ export var CI_OTHERS = [
 ];
 /* The six Cs, in the order the hexagon draws them. items = positions in CI. */
 export var CS = [
-  { key:'character', name:'Character', build:PRACTICES.Character, ask:'Who are we when it costs us?', grp:'bridge', items:[0,1,2],
+  { ...SIX[0], build:PRACTICES.Character, items:[0,1,2],
     drain:'says one thing and does another' },
-  { key:'connection', name:'Connection', build:PRACTICES.Connection, ask:'How do we treat people?', grp:'heart', items:[3,4,5],
+  { ...SIX[1], build:PRACTICES.Connection, items:[3,4,5],
     drain:'pits people against each other, or punishes the messenger' },
-  { key:'cheer', name:'Cheer', build:PRACTICES.Cheer, ask:'What brings us joy?', grp:'heart', items:[15,16,17],
+  { ...SIX[2], build:PRACTICES.Cheer, items:[15,16,17],
     drain:'never stops to celebrate, and runs the team on empty' },
-  { key:'craft', name:'Craft', build:PRACTICES.Craft, ask:'How do we create clarity and build capability?', grp:'bridge', items:[6,7,8],
+  { ...SIX[3], build:PRACTICES.Craft, items:[6,7,8],
     drain:'leaves people guessing, with no coaching or feedback' },
-  { key:'change', name:'Change', build:PRACTICES.Change, ask:'How do we stay significant?', grp:'head', items:[12,13,14],
+  { ...SIX[4], build:PRACTICES.Change, items:[12,13,14],
     drain:'clings to how it has always been done' },
-  { key:'cause', name:'Cause', build:PRACTICES.Cause, ask:'Who is this for and why does it matter?', grp:'head', items:[9,10,11],
+  { ...SIX[5], build:PRACTICES.Cause, items:[9,10,11],
     drain:'gives no direction or reason why' }
 ];

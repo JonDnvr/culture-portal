@@ -402,6 +402,8 @@ async function openTarget(ctx, target) {
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
     // From a trial's last emails: Home, with the handout ready to open (a new window needs a click).
     else if (kind === 'handout') { window.__cpHandout = true; ctx.goto('home'); }
+    // From a team result in the surveys app: Build your culture, or Practice where it isn't on.
+    else if (kind === 'culture') { const s = (ctx.systems ?? []).find((x) => x.seeded_from === 'culture_gather'); if (s) ctx.openRecord('system', s.id); else ctx.goto('cadence'); }
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'name') ctx.goto('clarity');
     else if (kind === 'mine') ctx.goto('mine');

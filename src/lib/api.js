@@ -33,6 +33,7 @@ export const cancelMyRequest = (...a) => impl.cancelMyRequest(...a);
 export const orgInviteInfo = (...a) => impl.orgInviteInfo(...a);
 export const acceptOrgInvite = (...a) => impl.acceptOrgInvite(...a);
 export const listTeamChecks = (...a) => impl.listTeamChecks(...a);
+export const claimTeamChecks = (...a) => impl.claimTeamChecks(...a);
 export const listOrganizationNames = (...a) => impl.listOrganizationNames(...a);
 export const requestAccess = (...a) => impl.requestAccess(...a);
 export const listAccessRequests = (...a) => impl.listAccessRequests(...a);

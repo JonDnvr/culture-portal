@@ -1320,7 +1320,7 @@ group by b.id, b.org_id, b.number, b.title;
 
 -- -------------------------------------------------------- new columns
 
-alter table organizations add column if not exists show_categories boolean not null default true;
+alter table organizations add column if not exists show_categories boolean not null default false;
 
 alter table organizations add column if not exists logo_url text;
 

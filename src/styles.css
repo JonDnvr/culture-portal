@@ -827,7 +827,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .choice[aria-pressed="true"]{border:2px solid var(--hlg-navy,#0E3A52);padding:8px 10px;background:var(--hlg-wash,#EEF4F7)}
 
 /* the 5C switch: off hides every category tag and filter */
-.hide-cats .tag.tg-category{display:none}
+.hide-cats .tag.tg-category,.hide-cats .sixcs{display:none}
 .orgcard .orglogo{margin-bottom:10px}
 .placement.sys{border:2px solid var(--t-system);border-radius:7px}
 .placement.sys .psys{color:var(--t-system)}

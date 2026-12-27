@@ -1408,6 +1408,8 @@ export const orgInviteInfo = (token) => rpcOrThrow('org_invite_info', { p_token:
 export const acceptOrgInvite = (token) => rpcOrThrow('accept_org_invite', { p_token: token });
 /** Combined Team Culture Check results shared with this organization, for leaders and admins. */
 export const listTeamChecks = (orgId) => rpcOrThrow('team_checks', { p_org: orgId });
+/** Surveys carried from before this organization existed; only its champion's own. */
+export const claimTeamChecks = (orgId) => rpcOrThrow('check_claim', { p_org: orgId });
 
 export async function listAccessRequests(orgId) {
   const { data, error } = await supabase

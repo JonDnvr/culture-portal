@@ -365,3 +365,7 @@ body{margin:0;background:var(--hlg-sand)}
 .hlg-h2{font-size:22px;letter-spacing:-.01em}
 .hlg-inv-d{font-size:13px;margin:10px 0}.hlg-inv-d summary{cursor:pointer;font-weight:600}.hlg-inv-d p{margin:6px 0;overflow-wrap:anywhere}
 
+/* what to do with a result */
+.hlg-next{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
+.hlg-next a.btn{text-decoration:none}
+.hlg-next .hint,.hlg-next .msg{flex-basis:100%;margin:0}

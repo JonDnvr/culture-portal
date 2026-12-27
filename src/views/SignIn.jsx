@@ -19,6 +19,8 @@ import {
  * the portal at full size instead of signing in inside the frame, because
  * Stripe and the portal itself need the whole window.
  */
+// The team check is the one front door; the leadership checks sit behind one link.
+const FRONT = CHECK_PAGES.filter((c) => c.kind === 'team');
 const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const startMode = () => {
   const m = new URLSearchParams(window.location.search).get('mode');
@@ -44,7 +46,7 @@ function FrontHeader({ onSignIn }) {
       <nav className="hlg-nav" aria-label="Culture Portal and free checks">
         <a href="/" target="_top" aria-current="page"><span className="lg">Culture Portal</span><span className="sm">Portal</span></a>
         <a className="hlg-navk" href={ALL_CHECKS} target="_top"><span className="w">Free&nbsp;</span>checks</a>
-        {CHECK_PAGES.map((c) => (
+        {FRONT.map((c) => (
           <a key={c.kind} href={c.href} target="_top"><span className="lg">{c.name}</span><span className="sm">{c.short}</span></a>
         ))}
       </nav>
@@ -146,13 +148,14 @@ export default function SignIn({ invite = null }) {
           <div className="hlg-try">
             <h2 className="hlg-youget">Free checks, no account needed</h2>
             <ul>
-              {CHECK_PAGES.map((c) => (
+              {FRONT.map((c) => (
                 <li key={c.kind}><a href={c.href} target="_top">
                   <span className="ico" dangerouslySetInnerHTML={{ __html: checkIcon(c.kind) }} />
                   <span><strong>{c.name}</strong>{c.blurb}</span><span className="go">{c.minutes} min →</span>
                 </a></li>
               ))}
             </ul>
+            <p className="hlg-members"><a href={ALL_CHECKS} target="_top">More leadership checks</a></p>
           </div>
         </section>
       </div>

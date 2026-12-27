@@ -2,7 +2,8 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. What differs is where
 // answers are kept (see the 2027-01-06 migration) and that one account works here and in the portal.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, debriefLink, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
+import { CHECK_PAGES } from '../lib/checkPages.js';
 import { comparePanel } from './compare.js';
 import { matrixSVG as drawMatrix } from './matrix.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
@@ -184,13 +185,15 @@ export function start(root) {
     addCode:function(label,code,base,team){ return rpc('check_create',{p_label:label,p_code:code,p_base:base?base.r.answers:null,p_team:team||null}).then(function(s){ return s.code; }); },
     removeCode:function(code){ return rpc('check_remove',{p_code:code}); },
     share:function(code,team){ return rpc('check_share',{p_code:code,p_team:team||null}); },
+    carry:function(code){ return rpc('check_carry',{p_code:code}); },
+    addTeam:function(org){ return supabase.from('teams').insert({org_id:org,name:'Our team',created_by:auth.current().id}).select('id').single().then(function(x){ if(x.error) throw new Error('Your team couldn\u2019t be made. Add one in the portal, then try again.'); return x.data; }); },
     full:function(code){ return rpc('check_full',{p_code:code}); },
     codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with your team leader.');
       if(i.kind!=='team'){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
       return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
-    teams:function(){ var o=auth.current()&&auth.current().org; if(!o||['leader','admin','champion','owner'].indexOf(o.role)<0) return Promise.resolve([]); return supabase.from('teams').select('id, name').eq('org_id',o.id).eq('archived',false).order('name').then(function(x){ return x.data||[]; }); }
+    teams:function(){ var o=auth.current()&&auth.current().org; if(!o||['leader','admin','champion','owner'].indexOf(o.role)<0) return Promise.resolve([]); return supabase.from('teams').select('id, name, is_example').eq('org_id',o.id).eq('archived',false).order('name').then(function(x){ return x.data||[]; }); }
   };
 
   /* ─── STATE ────────────────────────────────────────────────────── */
@@ -568,9 +571,11 @@ export function start(root) {
     mine.querySelector('#mr').onclick=function(){ go('results'); };
     body.appendChild(mine);
     body.appendChild(el('<div class="section-h">See where you stand</div>'));
-    var offer=el('<div class="offers"><div class="callout"><b>Leadership checks</b><br><span style="font-size:13px">How do you inspire, and where does your energy go? Eighteen questions on Centeredness, ten on Maturity.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+CHECK_URL.inspire+'" style="text-decoration:none">Inspirational Check</a> <a class="btn btn-p" href="'+CHECK_URL.maturity+'" style="text-decoration:none">Maturity Check</a></p></div><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
+    var others=CHECK_PAGES.filter(function(c){ return c.kind!=='team'; }).map(function(c){ return '<a href="'+c.href+'">'+esc(c.name)+'</a>'; }).join(' · ');
+    var offer=el('<div class="offers"><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
     offer.querySelector('#own1').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(offer);
+    body.appendChild(el('<p class="hint">Leadership checks: '+others+'</p>'));
   }
 
   /* ─── RESULTS SCREEN ───────────────────────────────────────────── */
@@ -578,15 +583,49 @@ export function start(root) {
     var en=S.entry; if(!en){ go('intro'); return; }
     if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as the <b>leader’s view</b> for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
     else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. Your team leader sees results once 3 people have answered.</div>')); }
+    // Your own view, not an answer to someone's survey: asking the team comes first.
+    var own=!en.leader&&!en.respondent;
+    if(own) body.appendChild(ownNext(en));
     renderReport(body,en.r);
     body.appendChild(printBtn());
-    var offer=en.respondent?null:offerBox(); if(offer) body.appendChild(offer);
+    var offer=en.respondent?null:offerBox({debrief:!own}); if(offer) body.appendChild(offer);
     if(!en.leader) renderSaveBox(body,en);
     body.appendChild(optinBox('team',{respondent:en.respondent}));
     renderShare(body);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(again);
+  }
+
+  /* ─── WHAT TO DO NEXT ──────────────────────────────────────────── */
+  function toShare(){ var b=root.querySelector('.share-box'); if(b) b.scrollIntoView({block:'start'}); }
+  function ownNext(en){
+    var box=el('<div class="hlg-next noprint"><button class="btn btn-p">Ask my team</button>'+debriefLink('btn-ghost')+'<p class="hint">Asking your team takes a free account, so only you can see the results.</p><div class="msg"></div></div>');
+    box.querySelector('button').onclick=function(){
+      if(!API.current()){ S.asking=true; modal('Create a free account to ask your team',function(b,close){ authPanel(b,{modes:['create','signin','reset'],mode:'create',createLabel:'Create account and keep my result',keep:keepEntry,onDone:close}); }); return; }
+      if(en.saved){ toShare(); return; }
+      API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); setTimeout(toShare,900); }).catch(function(e){ setMsg(box.querySelector('.msg'),'err-msg',e.message); });
+    };
+    return box;
+  }
+  /* A team result: into the portal, a new one or theirs. */
+  function teamNext(info){
+    var acc=API.current(), o=acc.org, lead=!!o&&['leader','admin','champion','owner'].indexOf(o.role)>=0, build=lead||!acc.hasOrg, code=S.adminCode;
+    var box=el('<div class="hlg-next noprint">'+(build?'<button class="btn btn-p">Build your culture from these results</button>':'')+debriefLink(build?'btn-ghost':'btn-p')+(build?'<p class="hint">'+(lead?'Shares the combined scores with your team in the '+esc(o.name)+' portal. Single answers and comments are never shared.':'Free for 30 days, no card. The combined scores show in your new portal.')+'</p>':'')+'<div class="msg"></div></div>');
+    var btn=box.querySelector('button'); if(!btn) return box;
+    var failed=function(e){ btn.disabled=false; setMsg(box.querySelector('.msg'),'err-msg',e.message); };
+    var open=function(){ window.location.assign(PORTAL+'?open=culture'); };
+    btn.onclick=function(){
+      btn.disabled=true;
+      if(!lead){ API.carry(code).then(function(){ window.location.assign(PORTAL+'?mode=create'); }).catch(failed); return; }
+      API.teams().then(function(list){
+        var teams=list.filter(function(t){ return !t.is_example; });
+        if(teams.some(function(t){ return t.id===info.team; })) return open();
+        if(teams.length>1){ btn.disabled=false; return shareWindow({code:code},teams,open); }
+        return (teams.length?Promise.resolve(teams[0]):API.addTeam(o.id)).then(function(t){ return API.share(code,t.id); }).then(open);
+      }).catch(failed);
+    };
+    return box;
   }
 
   function renderSaveBox(body,en){
@@ -733,11 +772,11 @@ export function start(root) {
   }
   function openTeam(code){ S.adminCode=code; S.adminFull=null; go('teamResults'); }
   /* share the combined scores with a team in the portal, or stop */
-  function shareWindow(c,teams){
+  function shareWindow(c,teams,done){
     modal('Share with your portal',function(b,close){
       var org=(auth.current()||{}).org;
       b.innerHTML='<p class="res-para">Leaders and admins'+(org?' at '+esc(org.name):'')+' see the combined scores once 3 people have answered. They never see single answers or comments.</p><div class="fg"><label for="sw_t">Team</label><select id="sw_t"><option value="">Don’t share</option>'+teams.map(function(x){ return '<option value="'+x.id+'"'+(x.id===c.team?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></div><button class="btn btn-p">Save</button><div class="msg"></div>';
-      b.querySelector('button').onclick=function(){ API.share(c.code,b.querySelector('#sw_t').value).then(function(){ close(); S.adminCodes=null; render(); }).catch(function(e){ setMsg(b.querySelector('.msg'),'err-msg',e.message); }); };
+      b.querySelector('button').onclick=function(){ var team=b.querySelector('#sw_t').value; API.share(c.code,team).then(function(){ close(); if(done&&team) return done(); S.adminCodes=null; render(); }).catch(function(e){ setMsg(b.querySelector('.msg'),'err-msg',e.message); }); };
     });
   }
   function renderSaved(body){
@@ -780,12 +819,12 @@ export function start(root) {
     body.appendChild(el('<h2 style="font-size:20px;font-weight:800;margin:10px 0 0">'+esc(info.label)+'</h2>'));
     if(entries.length<MIN_TEAM){ body.appendChild(el('<div class="callout" style="margin-top:12px"><b>Results appear once '+MIN_TEAM+' people have responded.</b> '+got+' of '+MIN_TEAM+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>')); return; }
     if(held>0) body.appendChild(el('<div class="callout noprint" style="margin-top:12px"><b>Showing '+entries.length+' of '+got+' answers.</b> New ones appear 3 at a time while the survey is open, so no one can be picked out. Close it to see them all.</div>'));
+    body.appendChild(teamNext(info));
     var agg=aggregate(entries);
     var mine=base||(leader?leader.r:null);   // "My result": the saved result chosen when the code was made, else the leader's own answers
     renderReport(body,agg,{team:{n:agg.n,points:agg.points,range:agg.range,qstats:agg.qstats,earlier:F.earlier,hhRange:agg.hhRange,blockRange:agg.blockRange},you:mine,leader:true,myLabel:'My result',leaderMissing:!mine});
     renderTeamExtras(body,agg,entries,leader);
     var cmp=el('<div></div>'); body.appendChild(cmp); comparePanel(cmp,S.adminCode);
-    var offer=offerBox(); if(offer) body.appendChild(offer);
     body.appendChild(el('<div class="section-h">Individual responses</div>'));
     entries.forEach(function(e){
       var r=e.r;
@@ -806,8 +845,9 @@ export function start(root) {
     if(!u && ['account','report','teamResults'].indexOf(S.screen)>=0) S.screen='intro';
     else if(u && S.screen==='adminAuth') S.screen='account';
     var en=S.entry;
-    if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); },render); return; }
-    render();
+    var asked=function(){ render(); if(u&&S.asking&&S.screen==='results'){ S.asking=false; setTimeout(toShare,900); } };
+    if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; asked(); },asked); return; }
+    asked();
   });
   function useCodeInfo(info){ S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
   var urlCode=nc(qsParam('code')), me=auth.current();

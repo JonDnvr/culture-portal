@@ -5,6 +5,7 @@ import { supabase, rpc } from './client.js';
 import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
+import { hexSVG } from './six.js';
 
 export function start(root, kind) {
   function detectTraps(rs){
@@ -341,18 +342,6 @@ export function start(root, kind) {
     try{ root.scrollIntoView({block:'start'}); }catch(e){}
   }
 
-  /* Static hexagon of the six Cs, used on the intro. Colors follow the Heart / Bridge / Head groups. */
-  function hexLogo(){
-    var W=300,H=220,cx=150,cy=110,R=62,s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Hexagon of the six Cs around a centered core">';
-    function pt(i,r){ var a=-Math.PI/2+i*Math.PI/3; return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; }
-    function poly(r){ return [0,1,2,3,4,5].map(function(i){ var q=pt(i,r); return q[0].toFixed(1)+','+q[1].toFixed(1); }).join(' '); }
-    s+='<polygon points="'+poly(R)+'" fill="#F4F1EA" stroke="#1B3A5C" stroke-width="1.6"/><polygon points="'+poly(R*0.55)+'" fill="#E6EDF4" stroke="#1B3A5C" stroke-width="1.2"/>';
-    CS.forEach(function(c,i){ var o=pt(i,R), n=pt(i,R*0.55), col=CS_GROUP[c.grp].color; s+='<line x1="'+o[0].toFixed(1)+'" y1="'+o[1].toFixed(1)+'" x2="'+n[0].toFixed(1)+'" y2="'+n[1].toFixed(1)+'" stroke="'+col+'" stroke-width="1.6"/><circle cx="'+o[0].toFixed(1)+'" cy="'+o[1].toFixed(1)+'" r="5.5" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>'; });
-    s+='<text x="'+cx+'" y="'+(cy+3)+'" text-anchor="middle" font-size="8.5" font-weight="800" letter-spacing=".06em" fill="#1B3A5C">CENTERED</text>';
-    CS.forEach(function(c,i){ var q=pt(i,R+18), a=-Math.PI/2+i*Math.PI/3, an=Math.cos(a)>0.3?'start':Math.cos(a)<-0.3?'end':'middle';
-      s+='<text x="'+q[0].toFixed(1)+'" y="'+(q[1]+(Math.sin(a)>0.3?9:Math.sin(a)<-0.3?-2:4)).toFixed(1)+'" text-anchor="'+an+'" font-size="12.5" font-weight="800" fill="'+CS_GROUP[c.grp].color+'">'+c.name+'</text>'; });
-    return s+'</svg>';
-  }
   /* The maturity graphic: a square with its two diagonals, the two dash-dot arcs, and the DO, MANAGE, LEAD arrows climbing to the top right. */
   function matLogo(){
     function arrow(pts,col,edge,word,x,y,a){
@@ -375,7 +364,7 @@ export function start(root, kind) {
     var started=S.answers.some(function(v){return v>0;});
     more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
     if(IS_CEN){
-      more.appendChild(el('<div class="insp">'+hexLogo()+'<div><h3>Six Cs, one steady center</h3><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
+      more.appendChild(el('<div class="insp">'+hexSVG()+'<div><h3>Six Cs, one steady center</h3><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
       more.appendChild(el('<p class="lede">This check shows how you inspire today: your strongest C, any gap to shore up, and how steady you are when pressure hits. It ends with where to focus to grow your impact most.</p>'));
     } else {
       more.appendChild(el('<div class="insp">'+matLogo()+'<div><h3>Doing, managing, leading</h3><p>The more of your time goes to setting direction and developing others, the more the business can run without you.</p></div></div>'));

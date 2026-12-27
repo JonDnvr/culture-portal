@@ -9,7 +9,7 @@ import logo from '../assets/hlg-logo.webp';
 export const PORTAL = '/';
 const SITE = { home: 'https://horizonlinegroup.com/' };
 /** Where each check lives. */
-export const CHECK_URL = Object.fromEntries(CHECK_PAGES.map((c) => [c.kind, c.href]));
+export const CHECK_URL = Object.fromEntries(CHECK_PAGES.map((c) => [c.kind, c.run ?? c.href]));
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -205,9 +205,11 @@ export function choosePassword(host, { token, type, next }) {
 function header(here, keep) {
   const u = auth.current();
   const tab = (href, name, short, on) => `<a href="${href}"${on ? ' aria-current="page"' : ''}><span class="lg">${esc(name)}</span><span class="sm">${esc(short)}</span></a>`;
+  // The team check is the front door, so its pages show no leader checks.
+  const pages = here === 'team' ? CHECK_PAGES.filter((c) => c.kind === 'team') : CHECK_PAGES;
   const top = el(`<header class="hlg-top"><div class="hlg-bar"><a class="hlg-mark" href="${SITE.home}"><img class="hlg-logo" src="${logo}" alt="" /><span>Horizon Line Group</span></a>
     <div class="hlg-acct">${u ? `<span class="hlg-who">${esc(u.name || u.email)}</span><button class="hlg-link">Sign out</button>` : '<button class="btn btn-ghost hlg-signin">Sign in</button>'}</div></div>
-    <nav class="hlg-nav" aria-label="Culture Portal and free checks">${tab(PORTAL, u?.org ? `${u.org.name} portal` : 'Culture Portal', 'Portal')}<a class="hlg-navk" href="${ALL_CHECKS}"${here === 'all' ? ' aria-current="page"' : ''}><span class="w">Free&nbsp;</span>checks</a>${CHECK_PAGES.map((c) => tab(c.href, c.name, c.short, c.kind === here)).join('')}</nav></header>`);
+    <nav class="hlg-nav" aria-label="Culture Portal and free checks">${tab(PORTAL, u?.org ? `${u.org.name} portal` : 'Culture Portal', 'Portal')}<a class="hlg-navk" href="${ALL_CHECKS}"${here === 'all' ? ' aria-current="page"' : ''}><span class="w">Free&nbsp;</span>checks</a>${pages.map((c) => tab(CHECK_URL[c.kind], c.name, c.short, c.kind === here)).join('')}</nav></header>`);
   top.querySelector('button').onclick = u ? () => auth.logout()
     : () => modal('Sign in or create an account', (b, close) => authPanel(b, { modes: ['signin', 'create', 'reset'], mode: 'signin', check: here === 'all' ? 'team' : here, keep, onDone: close }));
   return top;
@@ -244,13 +246,16 @@ export function frame(root, { here, title, sub, keep, landing }) {
 
 /* ------------------------------------------------------------ the campaign: an offer, an opt-in, a count */
 
-/** The trial and the debrief, beside a result. Null when there is nothing to offer. */
-export function offerBox() {
+/** The booking link as a button, or nothing while there is no booking page. */
+export const debriefLink = (kind) => (DEBRIEF_URL ? `<a class="btn ${kind}" href="${esc(DEBRIEF_URL)}" target="_blank" rel="noopener">Book a 20-minute debrief</a>` : '');
+
+/** The trial and the debrief, beside a result. Null when there is nothing to offer. { debrief: false } where the page already has that button. */
+export function offerBox({ debrief = true } = {}) {
   const trial = !auth.current()?.hasOrg;
-  if (!trial && !DEBRIEF_URL) return null;
+  if (!trial && !(debrief && DEBRIEF_URL)) return null;
   return el(`<div class="save-box noprint hlg-offer"><h3>Put this to work with your team</h3>
     <p>${trial ? 'The Culture Portal turns your values into behaviors your team names, practices and recognizes every week. Free for 30 days.' : 'Talk through what your result means and where to start.'}</p>
-    <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${DEBRIEF_URL ? `<a class="btn ${trial ? 'btn-ghost' : 'btn-p'}" href="${esc(DEBRIEF_URL)}" target="_blank" rel="noopener">Book a 20-minute debrief</a>` : ''}</div></div>`);
+    <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${debrief ? debriefLink(trial ? 'btn-ghost' : 'btn-p') : ''}</div></div>`);
 }
 
 let joined = false;

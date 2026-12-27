@@ -3,17 +3,28 @@
  * what has been done; this only shows it. × closes it for good.
  */
 import React, { useEffect, useState } from 'react';
-import { trialState, dismissNotice } from '../lib/api.js';
+import { trialState, dismissNotice, claimTeamChecks, listTeamChecks } from '../lib/api.js';
+import { latestResults } from '../lib/teamChecks.js';
+import { lowestOf } from './teamCheckParts.jsx';
 import { longDate } from '../lib/billing.js';
 import { useToast } from './ui.jsx';
 
 export default function TrialGuide({ ctx }) {
   const { org, goto, openRecord, openBehavior, term } = ctx;
   const [g, setG] = useState(null);
+  const [survey, setSurvey] = useState(null);   // the newest shared team result
   const toast = useToast();
   useEffect(() => {
     let live = true;
-    trialState(org.id).then((x) => live && setG(x?.guide ?? null)).catch(() => {});
+    trialState(org.id).then(async (x) => {
+      if (!live) return;
+      setG(x?.guide ?? null);
+      if (!x?.guide) return;
+      // A survey run before this portal existed joins it here.
+      await claimTeamChecks(org.id).catch(() => {});
+      const latest = latestResults(await listTeamChecks(org.id)).map((t) => t.r).sort((a, b) => String(b.on).localeCompare(String(a.on)))[0];
+      if (live) setSurvey(latest ?? null);
+    }).catch(() => {});
     return () => { live = false; };
   }, [org.id]);
   if (!g) return null;
@@ -25,8 +36,10 @@ export default function TrialGuide({ ctx }) {
   const go = (label, onClick) => <button type="button" className="btn ghost small" onClick={onClick}>{label}</button>;
   const weeks = [
     { title: 'Team check and Gather', steps: [
-      { done: g.check, text: 'Take the Team Culture Check, and invite your team to take it', act: <a className="btn ghost small" href="/checks">Open the check</a> },
-      { done: g.gather, text: 'Run Gather with your team: what people see and want', act: go('Open Gather', () => system('culture_gather', 'cadence')) }] },
+      { done: g.check || !!survey, text: 'Take the Team Culture Check, and invite your team to take it', act: <a className="btn ghost small" href="/checks">Open the check</a> },
+      { done: g.gather, text: survey
+        ? `Run Gather with your team. Talk about what they rated lowest: ${lowestOf(survey.result).map((x) => x.t).join(', ')}`
+        : 'Run Gather with your team: what people see and want', act: go('Open Gather', () => system('culture_gather', 'cadence')) }] },
     { title: `Refine into values and ${term.many}`, steps: [
       { done: g.refine, text: g.drafts
         ? `${g.drafts} ${g.drafts === 1 ? `${term.one} is` : `${term.many} are`} still a draft. Publish to show on Home and the handout`

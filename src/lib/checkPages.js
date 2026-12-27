@@ -3,7 +3,7 @@ export const ALL_CHECKS = '/checks?check=all';
 export const CHECK_PAGES = [
   { kind: 'team', name: 'Team Culture', short: 'Team', href: '/checks', blurb: 'Where your team stands on heart and head.', minutes: 8,
     who: 'For teams', about: 'See how your leadership translates to team culture and performance. Twenty-four questions on heart and head. Score yourself, with an option to run it for your whole team.' },
-  { kind: 'inspire', name: 'Inspirational Leadership', short: 'Inspire', href: '/checks?check=inspire', blurb: 'How you inspire others, and how steady you are under pressure.', minutes: 7,
+  { kind: 'inspire', name: 'Inspirational Leadership', short: 'Inspire', href: '/inspirational-leadership', run: '/checks?check=inspire', blurb: 'How you inspire others, and how steady you are under pressure.', minutes: 7,
     who: 'For leaders', about: 'See how you inspire others. Eighteen questions map your 6Cs and Centeredness, with an option to ask others for 360 feedback.' },
   { kind: 'maturity', name: 'Leadership Maturity', short: 'Maturity', href: '/checks?check=maturity', blurb: 'Where your energy goes: doing, managing or leading.', minutes: 4,
     who: 'For leaders', about: 'See where your energy goes: doing, managing or leading. Ten questions find your stage, with an option to ask others for 360 feedback.' }
