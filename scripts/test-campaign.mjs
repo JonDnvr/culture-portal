@@ -52,9 +52,9 @@ const person = async (db, email, { confirmed = true, admin = false, app = {} } =
 };
 const INVITE_SQL = `insert into check_surveys (code, owner_id, label) values ($1, $2, 'T') returning id`;
 /** The function's own call, as it makes it: service role, with whoever it found signed in. */
-async function optin(db, user, email, { wording = OPTIN_WORDING, check = 'team', source = {}, invite = null, ip = '1.2.3.4' } = {}) {
+async function optin(db, user, email, { wording = OPTIN_WORDING, check = 'team', source = {}, invite = null, ip = '1.2.3.4', amr = 'otp' } = {}) {
   await db.exec('set role service_role');
-  try { return (await db.query('select campaign_optin($1, $2, $3, $4, $5, $6, $7) v', [email, wording, check, JSON.stringify(source), invite, user, ip])).rows[0].v; }
+  try { return (await db.query('select campaign_optin($1, $2, $3, $4, $5, $6, $7, $8) v', [email, wording, check, JSON.stringify(source), invite, user, ip, JSON.stringify([{ method: amr, timestamp: 1 }])])).rows[0].v; }
   finally { await db.exec('reset role'); }
 }
 const confirm = (db, token) => as(db, null, async () => (await db.query('select campaign_confirm($1) v', [token])).rows[0].v);
@@ -128,8 +128,15 @@ test('a personal invitation or being signed in skips the email, only for that sa
   assert.equal((await optin(db, owner, 'lead@x.test')).status, 'joined');
   assert.equal((await row(db, 'lead@x.test')).confirmed_by, 'signin');
   assert.equal((await optin(db, owner, 'else@x.test')).status, 'check-email');
-  assert.equal((await optin(db, await person(db, 'u@x.test', { app: { email_unproven: true } }), 'u@x.test')).status, 'check-email');
   assert.equal((await optin(db, await person(db, 'n@x.test', { confirmed: false }), 'n@x.test')).status, 'check-email');
+});
+
+test('an account an admin made is marked confirmed but proves nothing until an emailed link signs it in', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const made = await person(db, 'new@x.test');   // email_confirm: true, with a password the admin chose
+  assert.equal((await optin(db, made, 'new@x.test', { amr: 'password' })).status, 'check-email');
+  assert.equal(await row(db, 'new@x.test'), undefined);
+  assert.equal((await optin(db, made, 'new@x.test', { amr: 'recovery' })).status, 'joined');
 });
 
 test('unsubscribe by token or address; only proof of the address joins again', { skip }, async () => {
@@ -227,7 +234,7 @@ async function loadFunction({ rpc, user = null, sent = true }) {
     { env: { get: () => 'x' }, serve: (h) => { handler = h; } },
     () => ({ auth: { getUser: async () => ({ data: { user } }) }, rpc }),
     'https://app.test', async (...args) => { mail.push(args); return { sent }; });
-  const post = async (body) => (await handler(new Request('https://f.test', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } }))).json();
+  const post = async (body, token = 'x') => (await handler(new Request('https://f.test', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': '1.1.1.1, 2.2.2.2' } }))).json();
   return { post, mail };
 }
 
@@ -243,6 +250,15 @@ test('the function emails only a pending address, and never hands the link to th
   f = await loadFunction({ rpc: async () => ({ data: { status: 'joined' } }) });
   assert.deepEqual(await f.post({}), { status: 'joined' });
   assert.equal(f.mail.length, 0);
+
+  // How the signed-in session began comes from the token the auth server accepted; signed out, nothing does.
+  const jwt = `h.${Buffer.from(JSON.stringify({ amr: [{ method: 'password' }] })).toString('base64url')}.s`;
+  for (const [user, want] of [[{ id: 'u1' }, [{ method: 'password' }]], [null, []]]) {
+    let got;
+    f = await loadFunction({ user, rpc: async (name, args) => { got = args.p_amr; return { data: { status: 'joined' } }; } });
+    await f.post({}, jwt);
+    assert.deepEqual(got, want);
+  }
 
   f = await loadFunction({ rpc: async () => ({ data: { status: 'check-email', email: 'a@x.test', token: 't' } }), sent: false });
   assert.match((await f.post({})).error, /could not send/);

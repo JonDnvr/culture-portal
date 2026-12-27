@@ -80,11 +80,13 @@ language sql security definer set search_path = public as $$
 $$;
 
 -- Called only by the optin function, which sends the email: the confirmation token never reaches the browser.
--- p_user is who the function found signed in. p_invite is the token from a personal invitation link; it is only
+-- p_user is who the function found signed in, and p_amr how that session began. As with imported website results
+-- (claim_site_results), only a sign-in from an emailed link counts: accounts an admin made are marked confirmed
+-- without any email, and the admin chose their password. p_invite is the token from a personal invitation link; it is only
 -- compared with the address it was sent to, never stored, and nothing about the survey is kept.
 -- What it answers depends on the proof offered, never on whether the address is already listed.
 create or replace function campaign_optin(p_email text, p_wording text, p_check text, p_source jsonb default '{}',
-  p_invite text default null, p_user uuid default null, p_ip text default '') returns jsonb
+  p_invite text default null, p_user uuid default null, p_ip text default '', p_amr jsonb default '[]') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare e text := lower(trim(coalesce(p_email, ''))); how text; t text;
 begin
@@ -96,8 +98,9 @@ begin
     or not within_limit('optinday:' || md5(e), 6, interval '1 day')
     then raise exception 'Too many tries. Wait a while, then ask again.'; end if;
   delete from marketing_pending where expires_at < now();
-  if exists (select 1 from auth.users u where u.id = p_user and lower(u.email) = e and u.email_confirmed_at is not null
-      and coalesce(u.raw_app_meta_data ->> 'email_unproven', '') <> 'true') then how := 'signin';
+  if exists (select 1 from auth.users u where u.id = p_user and lower(u.email) = e and u.email_confirmed_at is not null)
+    and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_amr) = 'array' then p_amr else '[]'::jsonb end) a
+      where a ->> 'method' in ('otp', 'magiclink', 'recovery', 'invite', 'email/signup')) then how := 'signin';
   elsif exists (select 1 from check_invites i where i.token = p_invite and lower(i.email) = e) then how := 'invitation';
   end if;
   if how is not null then
@@ -175,9 +178,9 @@ begin
       group by utm_source, utm_medium, utm_campaign, ref) t), '[]');
 end $$;
 
-revoke execute on function campaign_join(text, text, text, text, jsonb), campaign_optin(text, text, text, jsonb, text, uuid, text), campaign_confirm(text),
+revoke execute on function campaign_join(text, text, text, text, jsonb), campaign_optin(text, text, text, jsonb, text, uuid, text, jsonb), campaign_confirm(text),
   campaign_unsubscribe(text, text), campaign_completed(text, jsonb), campaign_trial(jsonb), campaign_counts() from public, anon, authenticated;
-grant execute on function campaign_optin(text, text, text, jsonb, text, uuid, text) to service_role;
+grant execute on function campaign_optin(text, text, text, jsonb, text, uuid, text, jsonb) to service_role;
 grant execute on function campaign_confirm(text), campaign_unsubscribe(text, text), campaign_completed(text, jsonb) to anon, authenticated;
 grant execute on function campaign_counts() to authenticated;
 grant execute on function campaign_trial(jsonb) to service_role;
