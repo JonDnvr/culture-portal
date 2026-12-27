@@ -16,7 +16,7 @@ export type Msg = { role: 'system' | 'user' | 'assistant'; content: string | Ant
 
 export type Usage = {
   allowance: number; spent: number; mine_today: number; daily_cap: number;
-  enabled: boolean; coach_name: string;
+  enabled: boolean; coach_name: string; can_buy?: boolean;
 };
 
 export class AiError extends Error {
@@ -27,9 +27,10 @@ export class AiError extends Error {
 /** Refuses before any call is made when the org or the person is out of allowance. */
 export function checkAllowance(u: Usage) {
   if (!u.enabled) throw new AiError(`${u.coach_name} is turned off for your organization.`, 403);
+  const more = u.can_buy ? 'You can buy more in Admin, Plan and billing.' : 'Ask your culture champion to buy more.';
   if (u.allowance <= 0) throw new AiError(`Your plan has no ${u.coach_name} allowance.`, 402);
   if (u.spent >= u.allowance) {
-    throw new AiError(`Your organization has used this month's ${u.coach_name} allowance. It resets on the 1st, or an owner can add more.`, 402);
+    throw new AiError(`Your organization has used this month's ${u.coach_name} allowance. It resets on the 1st. ${more}`, 402);
   }
   if (u.daily_cap > 0 && u.mine_today >= u.daily_cap) {
     throw new AiError(`You've reached today's limit for ${u.coach_name}. It resets tomorrow.`, 429);

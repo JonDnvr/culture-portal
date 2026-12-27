@@ -7,8 +7,10 @@ import {
   billingNotices, PLAN_INFO, STATUS_LABEL, STATUS_TONE, OVERRIDE_LABEL,
   money, longDate, addDays, rateFor, TRIAL_DAYS, GRACE_DAYS
 } from '../lib/billing.js';
+import { BUNDLE } from '../../supabase/functions/_shared/bundles.js';
 import { Tag, confirmAction, Switch } from '../components/ui.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { BundlePlans, MilesCredit, SuperBundle, planName } from './Bundles.jsx';
 
 
 const EVENT_LABEL = {
@@ -19,6 +21,17 @@ const EVENT_LABEL = {
   'card-removed': 'Payment method removed',
   payment: 'Payment received',
   'payment-failed': 'Payment failed',
+  'bundle-chosen': 'Bundle chosen',
+  'bundle-changed': 'Bundle changed',
+  'downgrade-scheduled': 'Change scheduled',
+  'downgrade-dropped': 'Scheduled change dropped',
+  'bundle-override': 'Changed by Horizon Line',
+  'people-approved': 'Higher head count agreed',
+  'people-billed': 'Head count billed',
+  'miles-bought': 'Extra Miles bought',
+  'miles-refunded': 'Extra Miles refunded',
+  'miles-disputed': 'Extra Miles payment disputed',
+  'miles-dispute-won': 'Dispute closed',
   'payment-recorded': 'Payment date set by Horizon Line',
   'set-by-super': 'Changed by Horizon Line',
   'rates-set': 'Rates set by Horizon Line',
@@ -35,6 +48,8 @@ function describe(e) {
   const d = e.detail ?? {};
   const bits = [];
   if (d.plan) bits.push(PLAN_INFO[d.plan]?.name ?? d.plan);
+  if (BUNDLE[d.bundle]) bits.push(BUNDLE[d.bundle].name);
+  if (d.people) bits.push(`${d.people} people`);
   if (d.cycle) bits.push(d.cycle);
   if (d.amount) bits.push(money(d.amount));
   if (d.paid_through) bits.push(`paid through ${d.paid_through}`);
@@ -49,10 +64,11 @@ function describe(e) {
 /** One line saying where the organization stands, with its key date. */
 function StatusLine({ billing }) {
   const s = billing.state;
-  const plan = PLAN_INFO[s.plan]?.name ?? s.plan;
+  const bundled = planName(billing);
+  const plan = bundled ?? PLAN_INFO[s.plan]?.name ?? s.plan;
   let line = '';
   if (s.status === 'override') line = `${OVERRIDE_LABEL[s.kind] ?? 'Arranged'} through ${longDate(s.until)}`;
-  else if (s.status === 'trial') line = `Free trial of the unlimited plan through ${longDate(s.until)}${billing.cycle ? `; keeping ${PLAN_INFO[billing.plan]?.name}, billed ${billing.cycle}` : '; no plan picked yet'}${s.card ? ', card on file' : ''}`;
+  else if (s.status === 'trial') line = `Free trial through ${longDate(s.until)}${billing.cycle ? `; keeping ${BUNDLE[billing.bundles?.bundle]?.name ?? PLAN_INFO[billing.plan]?.name}, billed ${billing.cycle}` : '; no plan picked yet'}${s.card ? ', card on file' : ''}`;
   else if (s.status === 'active') line = `Paid through ${longDate(s.until)}, renews ${longDate(addDays(s.until, 1))}`;
   else if (s.status === 'cancelling') line = `Paid through ${longDate(s.until)}, then ends`;
   else if (s.status === 'grace') line = `Payment overdue, grace period to ${longDate(s.until)}`;
@@ -80,6 +96,8 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
   const notices = billingNotices(billing.org ?? org, billing.today);
   const override = s.status === 'override';
   const rates = billing.rates;
+  // The two older plans stay only for organizations that already had them.
+  const legacy = !billing.bundles || (billing.bundles.legacy && !billing.bundles.bundle);
   const after = async (msg) => { if (msg) toast(msg); await refreshOrgs(); reload(); };
 
   async function pick(plan) {
@@ -110,7 +128,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
   async function beginTrial() {
     try {
       const res = await startTrial(org.id);
-      await after(`Trial started. Unlimited people through ${longDate(res.trial_ends_at)}.`);
+      await after(`Trial started. It runs through ${longDate(res.trial_ends_at)}.`);
     } catch (e) { toast(e.message); }
   }
 
@@ -149,7 +167,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
             <span className="note">{TRIAL_DAYS}-day free trial, then automatic renewal</span>
           </div>
           <ol className="howline">
-            <li>Every portal starts with a {TRIAL_DAYS}-day free trial of the unlimited plan. No card, no choice to make.</li>
+            <li>Every portal starts with a {TRIAL_DAYS}-day free trial with everything but Launch your culture. No card, no choice to make.</li>
             <li>Before it ends, pick the plan you want to keep and add a payment method. Stripe takes the card and billing address and works out any sales tax.</li>
             <li>Billing starts the day after the trial and renews automatically. You get a reminder before each renewal and a receipt after each payment.</li>
             <li>No card by the end of the trial, or a payment that fails for {GRACE_DAYS} days, and access narrows to the culture champion. Nothing is ever deleted; adding a card brings everyone back.</li>
@@ -157,15 +175,21 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
         </section>
       )}
 
-      {!override && (
+      {!override && billing.bundles && (
+        <BundlePlans ctx={ctx} billing={billing} canAct={canAct} after={after} toast={toast} />
+      )}
+
+      {billing.bundles && <MilesCredit ctx={ctx} billing={billing} canAct={canAct} toast={toast} />}
+
+      {!override && legacy && (
         <section>
           <div className="sectionhead">
             <h2>Options</h2>
-            <span className="note">Both plans include everything</span>
+            <span className="note">Your current plans. Both include everything</span>
           </div>
           {!billing.trial_used && billing.plan === 'free' && canAct && (
             <div className="notice infonotice cardline">
-              <span>Start a {TRIAL_DAYS}-day free trial of the unlimited plan. No card and no plan to pick yet.</span>
+              <span>Start a {TRIAL_DAYS}-day free trial. No card and no plan to pick yet.</span>
               <button className="btn small" onClick={beginTrial}>Start the free trial</button>
             </div>
           )}
@@ -362,8 +386,10 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
         </div>
       </section>
 
+      <SuperBundle ctx={ctx} billing={billing} after={after} toast={toast} />
+
       <section>
-        <div className="sectionhead"><h2>Rates</h2><span className="note">This organization's own prices</span></div>
+        <div className="sectionhead"><h2>Rates</h2><span className="note">The two older plans, for this organization</span></div>
         <div className="settinggrid">
           {['small', 'unlimited'].map((p) => (
             <div key={p} className="panel">

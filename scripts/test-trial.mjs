@@ -12,7 +12,7 @@ const NAME = '2027-01-29-r11.16-trial.sql';
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
 const skip = PGlite ? false : 'PGlite is not installed';
-const HELD = /included when you subscribe/;
+const HELD = /included with any annual plan/;
 
 const val = async (db, sql, args) => Object.values((await db.query(sql, args)).rows[0] ?? { v: null })[0];
 /** Runs fn signed in as a user, under RLS. */

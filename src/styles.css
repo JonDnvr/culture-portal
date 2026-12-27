@@ -2145,3 +2145,6 @@ td .rowlink + .pickit{margin-left:8px}
 .trialguide li[aria-current]{border-left-color:var(--accent)}
 .trialstep{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;font-family:"Archivo";font-size:14px;padding:3px 0}
 .trialstep .done{color:var(--muted)}
+
+/* Four bundles side by side, fewer as the screen narrows. */
+.plangrid.bundlegrid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }

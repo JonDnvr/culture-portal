@@ -2,6 +2,7 @@ import { invitedBy } from './invited.js';
 import { getSource } from './campaign.js';
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
+import { BUNDLE, priceAt } from '../../supabase/functions/_shared/bundles.js';
 import { forgetDismissed } from './dismiss.js';
 import { todayISO } from './dates.js';
 
@@ -307,8 +308,11 @@ async function manageUsers(action, payload) {
   return invokeFunction('manage-users', { action, ...payload });
 }
 
-export const createUser = (orgId, { email, name, role, sendWelcome = true, teamId = null }) =>
-  manageUsers('create', { orgId, email, name, role, sendWelcome, teamId });
+export const createUser = async (orgId, { email, name, role, sendWelcome = true, teamId = null }) => {
+  const res = await manageUsers('create', { orgId, email, name, role, sendWelcome, teamId });
+  syncPeople(orgId);
+  return res;
+};
 
 /** Who was invited and hasn't confirmed their address. */
 export async function unconfirmedMembers(orgId) {
@@ -321,7 +325,11 @@ export async function unconfirmedMembers(orgId) {
 export const sendWelcomeEmail = (userId) => manageUsers('send-welcome', { userId });
 
 export const updateUserRole = (userId, role) => manageUsers('set-role', { userId, role });
-export const removeUser = (userId) => manageUsers('remove', { userId });
+export const removeUser = async (userId, orgId) => {
+  const res = await manageUsers('remove', { userId });
+  if (orgId) syncPeople(orgId);
+  return res;
+};
 export const resetUserPassword = (userId, password) => manageUsers('reset-password', { userId, password });
 
 export async function createOrganization(fields) {
@@ -1670,7 +1678,14 @@ export async function getBilling(orgId) {
   // billing.js give the screens their wording and dates.
   const today = new Date().toISOString().slice(0, 10);
   const org = data.org ?? {};
+  // The bundle (R11.18); null until the database has it.
+  const { data: bundles } = await supabase.rpc('bundle_status', { o: orgId });
+  if (bundles?.bundle) {
+    org.bundle_name = BUNDLE[bundles.bundle].name;
+    org.bundle_price = priceAt(bundles.prices, bundles.bundle, org.billing_cycle ?? 'monthly', bundles.people);
+  }
   return {
+    bundles,
     ...data, today, org,
     state: accessState(org, today),
     trial_ends_at: org.trial_ends_at, trial_used: !!org.trial_used,
@@ -1748,15 +1763,58 @@ export async function getPlatformPricing() {
   return data;
 }
 
+/* Bundles (R11.18). */
+
+/** Brings Stripe's head count in step. Never fails the change that called it: the daily job repeats it. */
+export function syncPeople(orgId) {
+  return invokeFunction('billing', { action: 'sync-people', orgId }).catch(() => null);
+}
+export const seatQuote = (orgId, adding = 1) => call('seat_quote', { o: orgId, adding });
+export const peopleQuote = (orgId, adding) => invokeFunction('billing', { action: 'people-quote', orgId, adding });
+export const approvePeople = (orgId, n) => call('approve_people', { o: orgId, n });
+export const quoteBundle = (orgId, bundle, cycle) => invokeFunction('billing', { action: 'quote', orgId, bundle, cycle });
+export const chooseBundle = (orgId, fields) => invokeFunction('billing', { action: 'choose-bundle', orgId, ...fields });
+export const keepPlan = (orgId) => invokeFunction('billing', { action: 'keep-plan', orgId });
+export async function buyMiles(orgId, pack) {
+  const data = await invokeFunction('billing', { action: 'buy-miles', orgId, pack, returnUrl: window.location.origin + window.location.pathname });
+  if (data?.url) window.location.href = data.url;
+}
+export const superSetBundle = (orgId, fields) => call('super_set_bundle', { o: orgId, p: fields });
+export async function getBundlePricing() {
+  const { data, error } = await supabase.rpc('get_bundle_pricing');
+  if (error) throw error;
+  return data;
+}
+export async function setBundlePricing(bundles) {
+  const { error } = await supabase.from('platform_settings').update({ bundles }).eq('id', 1);
+  if (error) throw error;
+}
+/** The multiplier on extra Miles is left out of the public prices. */
+export async function getAllBundlePricing() {
+  const { data, error } = await supabase.from('platform_settings').select('bundles').eq('id', 1).single();
+  if (error) throw error;
+  return data.bundles;
+}
+export async function getMilesAllowances() {
+  const { data, error } = await supabase.from('ai_plan_limits').select('plan, monthly_allowance_usd');
+  if (error) throw error;
+  return Object.fromEntries(data.map((r) => [r.plan, Number(r.monthly_allowance_usd)]));
+}
+export async function setMilesAllowance(plan, usd) {
+  const { error } = await supabase.from('ai_plan_limits').update({ monthly_allowance_usd: usd }).eq('plan', plan);
+  if (error) throw error;
+}
+
 export async function setPlatformPricing(rates) {
   const { error } = await supabase.from('platform_settings').update({ rates }).eq('id', 1);
   if (error) throw error;
 }
 
 /** Bring an inactive person back; the database refuses when the plan is full. */
-export async function setMemberActive(userId, active) {
+export async function setMemberActive(userId, active, orgId) {
   const { error } = await supabase.from('memberships').update({ inactive: !active }).eq('user_id', userId);
   if (error) throw error;
+  if (orgId) syncPeople(orgId);
 }
 
 /** Uploads the organization's logo to the public logos bucket. */

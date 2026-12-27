@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import stone from '../assets/horizon-stone.webp';
 import hlgLogo from '../assets/hlg-logo.webp';
 import { PasswordInput } from '../components/ui.jsx';
-import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
+import { TRIAL_DAYS, money } from '../lib/billing.js';
+import { BUNDLES, DEFAULT_BUNDLE_PRICES } from '../../supabase/functions/_shared/bundles.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import {
   signIn, signOut, createPortal, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
-  listOrganizationNames, getPlatformPricing
+  listOrganizationNames, getBundlePricing
 } from '../lib/api.js';
 
 /**
@@ -81,7 +82,7 @@ export default function SignIn({ invite = null }) {
               <p>
                 <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> No card
                 to start. Gather what your team sees, turn it into values and behaviors, and practice them.
-                Launch your culture is included when you subscribe.
+                Launch your culture is included with any annual plan, or with Complete.
               </p>
               <p>
                 If you don't subscribe, nothing is deleted. The culture champion can still sign in and
@@ -215,8 +216,8 @@ function CreatePortal() {
   const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '' });
   const [sentTo, setSentTo] = useState('');
   const [again, setAgain] = useState(false);
-  const [rates, setRates] = useState(DEFAULT_RATES);
-  useEffect(() => { getPlatformPricing().then((r) => r && setRates(r)).catch(() => {}); }, []);
+  const [bundlePrices, setBundlePrices] = useState(DEFAULT_BUNDLE_PRICES);
+  useEffect(() => { getBundlePricing().then((r) => r && setBundlePrices(r)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -258,13 +259,14 @@ function CreatePortal() {
         </p>
 
         <div className="pricebox">
-          <div><strong>Up to 9 people</strong><span>{money(rates.small.monthly)} a month or {money(rates.small.yearly)} a year</span></div>
-          <div><strong>Unlimited people</strong><span>{money(rates.unlimited.monthly)} a month or {money(rates.unlimited.yearly)} a year</span></div>
+          {BUNDLES.map((b) => (
+            <div key={b.id}><strong>{b.name}</strong><span>{money(bundlePrices[b.id].small_monthly)} a month for up to 9 people, {money(bundlePrices[b.id].large_monthly)} up to {bundlePrices.included}</span></div>
+          ))}
         </div>
         <p className="meta">
-          Both plans include everything, pick a plan and set up payment only if you keep it. The
-          trial gives you unlimited people for {TRIAL_DAYS} days, with no card, and everything except
-          Launch your culture, which is included when you subscribe.
+          A year costs ten months. Pick a bundle and set up payment only if you keep it. The trial
+          runs {TRIAL_DAYS} days, with no card, and has everything except Launch your culture, which is
+          included with any annual plan, or with Complete.
         </p>
         <p className="meta">
           <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> Nothing

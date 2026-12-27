@@ -1,0 +1,207 @@
+/**
+ * The four bundles (R11.18): the champion compares and changes them, buys more
+ * Miles, and the super user overrides anything for one organization.
+ */
+import React, { useEffect, useState } from 'react';
+import { quoteBundle, chooseBundle, keepPlan, addPaymentMethod, buyMiles, superSetBundle, listPackages } from '../lib/api.js';
+import { money, longDate } from '../lib/billing.js';
+import { confirmAction } from '../components/ui.jsx';
+import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, priceAt, turnsOff } from '../../supabase/functions/_shared/bundles.js';
+
+/** What to call the plan, or null to keep the older plans' names. */
+export function planName(billing) {
+  const b = billing?.bundles;
+  if (!b || (b.legacy && !b.bundle && !b.override)) return null;
+  if (b.effective) return BUNDLE[b.effective].name;
+  if (billing.state?.status === 'trial') return 'Trial, everything';
+  return BUNDLE[b.bundle]?.name ?? null;
+}
+
+export function BundlePlans({ ctx, billing, canAct, after, toast }) {
+  const { org } = ctx;
+  const b = billing.bundles;
+  const [cycle, setCycle] = useState(billing.cycle ?? 'monthly');
+  const [busy, setBusy] = useState(false);
+  const current = { bundle: b.bundle, cycle: billing.cycle };
+  const per = cycle === 'yearly' ? 'year' : 'month';
+
+  async function pick(id) {
+    setBusy(true);
+    try {
+      const q = await quoteBundle(org.id, id, cycle);
+      if (q.when === 'same') return toast('That is already your plan.');
+      const price = `${money(q.price)} a ${per}, plus any tax, for ${q.people} ${q.people === 1 ? 'person' : 'people'}.`;
+      const lost = b.bundle || b.legacy ? turnsOff(current, { bundle: id, cycle }) : [];
+      const off = lost.length ? ` Turns off: ${lost.join('; ')}. Nothing is deleted, and it comes back if you upgrade.` : '';
+      const body = q.when === 'period_end'
+        ? `Takes effect ${longDate(q.on)}; until then nothing changes. Then ${price}${off}`
+        : q.when === 'checkout'
+          ? `${price} Stripe takes your card next. First charge ${longDate(q.first_charge)}.${off}`
+          : q.first_charge
+            ? `${price} Nothing is charged today; first charge ${longDate(q.first_charge)}. Applies at once.${off}`
+            : `${money(q.due)} is charged now${q.tax ? `, ${money(q.tax)} tax included` : ''}, for the rest of this period. Then ${price} Applies at once.`;
+      const ok = await confirmAction({
+        title: `${q.when === 'period_end' ? 'Change to' : 'Choose'} ${BUNDLE[id].name}, billed ${cycle}?`,
+        action: q.when === 'period_end' ? 'Schedule the change' : q.when === 'checkout' ? 'Continue to payment' : 'Confirm', danger: false, body
+      });
+      if (!ok) return;
+      const r = await chooseBundle(org.id, { bundle: id, cycle, proration_date: q.proration_date });
+      if (r.when === 'payment') {
+        if (r.url) window.location.href = r.url;
+        else toast('The payment did not go through, so nothing changed. Update the card and try again.', 9000);
+        return;
+      }
+      if (r.when === 'checkout') { await addPaymentMethod(org.id); return; }
+      await after(r.when === 'period_end' ? `Scheduled for ${longDate(r.on)}.` : `${BUNDLE[id].name} is on.`);
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <section>
+      <div className="sectionhead">
+        <h2>Bundles</h2>
+        <span className="note">Each includes the one before. Priced for your {b.people} {b.people === 1 ? 'person' : 'people'}</span>
+      </div>
+      {b.pending_bundle && (
+        <div className="notice infonotice cardline">
+          <span>Changes to {BUNDLE[b.pending_bundle]?.name}, billed {b.pending_cycle}, on {longDate(b.pending_on)}.</span>
+          {canAct && <button className="btn ghost small" onClick={async () => {
+            try { await keepPlan(org.id); await after('Your plan stays as it is.'); } catch (e) { toast(e.message); }
+          }}>Keep my current plan</button>}
+        </div>
+      )}
+      <div className="termrow" role="group" aria-label="Billing term">
+        <button className={cycle === 'monthly' ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === 'monthly'} onClick={() => setCycle('monthly')}>Monthly</button>
+        <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === 'yearly'} onClick={() => setCycle('yearly')}>Yearly, 2 months free</button>
+      </div>
+      <p className="meta">Every yearly plan also includes {ANNUAL_EXTRAS}.</p>
+      <div className="plangrid bundlegrid">
+        {BUNDLES.map((x) => {
+          const mine = b.bundle === x.id && billing.cycle === cycle;
+          return (
+            <div key={x.id} className={mine ? 'plancard chosenplan' : 'plancard'}>
+              <h4>{x.name}</h4>
+              <div className="planprices">
+                <div><span className="pp">{money(priceAt(b.offer, x.id, cycle, b.people))}</span><span className="pl">per {per}, plus tax</span></div>
+              </div>
+              <p className="meta">Up to 9 people {money(b.offer[x.id][`small_${cycle}`])}; up to {b.offer.included} {money(b.offer[x.id][`large_${cycle}`])}.</p>
+              <ul className="feat">
+                {x.rank > 1 && <li>Everything in {BUNDLES[x.rank - 2].name}</li>}
+                {x.adds.map((a) => <li key={a}>{a}</li>)}
+              </ul>
+              <div className="btnrow">
+                {canAct && <button className={mine ? 'btn small chosen' : 'btn small'} disabled={mine || busy} onClick={() => pick(x.id)}>{mine ? 'Your bundle' : `Choose ${x.name}`}</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="meta">Each person after {b.offer.included} is {money(b.offer[`extra_${cycle}`])} a {per}. You are asked before anyone raises the bill.</p>
+    </section>
+  );
+}
+
+export function MilesCredit({ ctx, billing, canAct, toast }) {
+  const b = billing.bundles;
+  const full = billing.state.full;
+  return (
+    <section>
+      <div className="sectionhead"><h2>Miles</h2><span className="note">The allowance resets on the 1st</span></div>
+      <p>
+        {!full ? 'No allowance while the plan isn’t current.' : b.month_left_pct > 0 ? `About ${b.month_left_pct}% of this month’s allowance is left.` : 'This month’s allowance is used up.'}
+        {Number(b.credit_left) > 0 && ` Extra credit: ${money(b.credit_left)} of what you bought is left${full ? '' : ', kept until your plan is current'}.`}
+      </p>
+      {canAct && full && (
+        <>
+          <p className="meta">Extra Miles are used after the month’s allowance, and carry over month to month.</p>
+          <div className="btnrow">
+            {MILES_PACKS.map((n) => (
+              <button key={n} className="btn ghost small" onClick={() => buyMiles(ctx.org.id, n).catch((e) => toast(e.message))}>Buy {money(n)}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {!canAct && <p className="meta">Ask your culture champion to buy more.</p>}
+    </section>
+  );
+}
+
+/** One number, saved when you leave the box; empty goes back to the bundle's. */
+function Own({ label, value, hint, onSave }) {
+  return (
+    <div>
+      <label className="fl">{label}
+        <input type="text" inputMode="decimal" defaultValue={value ?? ''} key={String(value)} placeholder={String(hint ?? '')}
+          onBlur={(e) => {
+            const v = e.target.value.trim();
+            const n = v === '' ? null : Number(v);
+            if (n !== null && !(Number.isFinite(n) && n >= 0)) return;
+            if (n !== (value ?? null)) onSave(n);
+          }} />
+      </label>
+    </div>
+  );
+}
+
+export function SuperBundle({ ctx, billing, after, toast }) {
+  const b = billing.bundles;
+  const [packages, setPackages] = useState([]);
+  useEffect(() => { listPackages().then(setPackages).catch(() => {}); }, []);
+  if (!b) return null;
+  const save = async (fields, msg = 'Saved.') => {
+    try { await superSetBundle(ctx.org.id, fields); await after(msg); } catch (e) { toast(e.message); }
+  };
+  const prices = b.org_prices ?? {};
+  const without = (obj, k) => Object.fromEntries(Object.entries(obj).filter(([x]) => x !== k));
+  const setTop = (k) => (n) => save({ prices: n === null ? without(prices, k) : { ...prices, [k]: n } });
+  const setOne = (id, k) => (n) => save({ prices: { ...prices, [id]: n === null ? without(prices[id] ?? {}, k) : { ...(prices[id] ?? {}), [k]: n } } });
+  const features = [...packages.filter((p) => p.systems?.length).map((p) => [p.key, p.name]), ['three_year_context', 'Three-year context']];
+
+  return (
+    <section>
+      <div className="sectionhead"><h2>Bundle</h2><span className="note">Wins over the bundle they pay for, and over Stripe</span></div>
+      <div className="panel">
+        <p className="meta">Pays for: {BUNDLE[b.bundle]?.name ?? (b.legacy ? 'an older plan' : 'nothing yet')}.</p>
+        <label className="fl">Features of
+          <select className="field" value={b.override ?? ''} onChange={(e) => save({ bundle: e.target.value || null })}>
+            <option value="">What they pay for</option>
+            {BUNDLES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <div className="settinggrid">
+          {features.map(([key, name]) => (
+            <label key={key} className="fl">{name}
+              <select className="field" value={b.features?.[key] === undefined ? '' : String(b.features[key])}
+                onChange={(e) => save({ features: e.target.value === '' ? without(b.features ?? {}, key) : { ...b.features, [key]: e.target.value === 'true' } })}>
+                <option value="">As the bundle</option>
+                <option value="true">On</option>
+                <option value="false">Off</option>
+              </select>
+            </label>
+          ))}
+        </div>
+        <Own label="Miles a month, $ at cost" value={b.miles_allowance} hint="As the bundle" onSave={(n) => save({ miles_allowance: n })} />
+      </div>
+      <p className="meta">Their own bundle prices. Empty boxes follow the price for everyone. Stripe takes a new price from the next charge.</p>
+      <div className="settinggrid">
+        {BUNDLES.map((x) => (
+          <div key={x.id} className="panel">
+            <h4 className="paneltitle">{x.name}</h4>
+            {[['monthly', 'a month'], ['yearly', 'a year']].map(([c, per]) => (
+              <div key={c} className="tworow">
+                <Own label={`Up to 9, ${per}`} value={prices[x.id]?.[`small_${c}`]} hint={b.offer[x.id][`small_${c}`]} onSave={setOne(x.id, `small_${c}`)} />
+                <Own label={`Larger, ${per}`} value={prices[x.id]?.[`large_${c}`]} hint={b.offer[x.id][`large_${c}`]} onSave={setOne(x.id, `large_${c}`)} />
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="panel">
+          <h4 className="paneltitle">People</h4>
+          <Own label="Covered by the larger price" value={prices.included} hint={b.offer.included} onSave={setTop('included')} />
+          <Own label="Each added person, a month" value={prices.extra_monthly} hint={b.offer.extra_monthly} onSave={setTop('extra_monthly')} />
+          <Own label="Each added person, a year" value={prices.extra_yearly} hint={b.offer.extra_yearly} onSave={setTop('extra_yearly')} />
+        </div>
+      </div>
+    </section>
+  );
+}

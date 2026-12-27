@@ -36,7 +36,7 @@ export default function TrialGuide({ ctx }) {
       { done: g.practice, text: `Practice one of your ${term.many} in a meeting you already have`,
         act: go('Practice', () => (g.behavior ? openBehavior(g.behavior) : goto('cadence'))) }] },
     { title: 'Decide, and plan the launch', steps: [
-      { done: g.plan, text: 'Decide whether to keep going, and pick a plan. Launch your culture is included when you subscribe',
+      { done: g.plan, text: 'Decide whether to keep going, and pick a plan. Launch your culture is included with any annual plan, or with Complete',
         act: go('Plan and billing', () => goto('admin', { tab: 'billing' })) }] }
   ];
   return (

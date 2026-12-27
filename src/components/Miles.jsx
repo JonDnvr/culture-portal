@@ -532,7 +532,10 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
         <button className="btn" disabled={busy || !text.trim()}>Ask</button>
       </form>
       {left !== null && left < 0.2 && (
-        <p className="milesmeter">{left === 0 ? "This month's allowance is used up." : "Your organization has used most of this month's allowance."}</p>
+        <p className="milesmeter">{left === 0 ? "This month's allowance is used up." : "Your organization has used most of this month's allowance."}{' '}
+          {usage.can_buy
+            ? <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Buy more</button>
+            : 'Ask your culture champion to buy more.'}</p>
       )}
       <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </aside>

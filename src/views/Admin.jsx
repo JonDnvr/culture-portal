@@ -11,8 +11,11 @@ import {
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
   createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts,
-  getPulseStatus, setPulseClosePct, closePulseRound
+  getPulseStatus, setPulseClosePct, closePulseRound, syncPeople, getAllBundlePricing, setBundlePricing, getMilesAllowances, setMilesAllowance
 } from '../lib/api.js';
+import { agreeToSeats } from '../lib/seats.js';
+import { BUNDLES } from '../../supabase/functions/_shared/bundles.js';
+import { planName } from './Bundles.jsx';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { ClearExamplesButton } from '../components/examples.jsx';
 import { isDraftText } from '../lib/drafts.js';
@@ -256,7 +259,7 @@ export default function Admin({ ctx }) {
 
   async function drop(userId, who) {
     if (!(await confirmAction({ title: `Remove ${who}?`, body: 'They lose access to this portal. Their stories and recognition stay in the record, and open work they owned has no owner. They keep their sign-in, which also works for the surveys.', action: 'Remove' }))) return;
-    try { await removeUser(userId); toast('Person removed.'); loadMembers(); }
+    try { await removeUser(userId, ctx.org.id); toast('Person removed.'); loadMembers(); }
     catch (e) { toast(e.message); }
   }
 
@@ -474,7 +477,9 @@ export default function Admin({ ctx }) {
                   <button className="btn small" onClick={async () => {
                     const role = document.getElementById(`role-${r.id}`)?.value ?? 'member';
                     try {
+                      if (!(await agreeToSeats(ctx.org.id, 1))) return;
                       const res = await approveRequest(r.id, role);
+                      syncPeople(ctx.org.id);
                       const w = res?.welcome;
                       toast(!w || w.sent
                         ? `${r.name} is active, and the welcome email is on its way.`
@@ -514,7 +519,7 @@ export default function Admin({ ctx }) {
               <div className="rowactions">
                 {m.inactive && (
                   <button className="btn small" onClick={async () => {
-                    try { await setMemberActive(m.user_id, true); toast(`${m.display_name} is active again.`); loadMembers(); loadBilling(); }
+                    try { if (!(await agreeToSeats(ctx.org.id, 1))) return; await setMemberActive(m.user_id, true, org.id); toast(`${m.display_name} is active again.`); loadMembers(); loadBilling(); }
                     catch (e) { toast(e.message); }
                   }}>Reactivate</button>
                 )}
@@ -774,6 +779,8 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
       </div>
       <SuperBilling ctx={ctx} billing={billing} events={billingEvents} reload={reloadBilling} toast={toast} />
 
+      <DefaultBundles toast={toast} />
+
       <DefaultPrices toast={toast} />
 
       <section>
@@ -862,6 +869,53 @@ function staleWeek(org) {
   return days > 7 ? days : null;
 }
 
+/** Super user: the four bundles for everyone who has no price or allowance of their own. */
+export function DefaultBundles({ toast }) {
+  const [p, setP] = useState(null);
+  const [miles, setMiles] = useState(null);
+  useEffect(() => {
+    getAllBundlePricing().then(setP).catch(() => setP(null));
+    getMilesAllowances().then(setMiles).catch(() => setMiles(null));
+  }, []);
+  if (!p || !miles) return null;
+  const save = async (next) => { setP(next); try { await setBundlePricing(next); toast('Price saved.'); } catch (e) { toast(e.message); } };
+  const field = (label, value, onSave) => (
+    <div><label className="fl">{label}<input type="text" inputMode="decimal" defaultValue={value}
+      onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0 && n !== Number(value)) onSave(n); }} /></label></div>
+  );
+  const allow = (plan) => (n) => setMilesAllowance(plan, n).then(() => { setMiles({ ...miles, [plan]: n }); toast('Allowance saved.'); }).catch((e) => toast(e.message));
+  return (
+    <section>
+      <div className="sectionhead"><h2>Bundles</h2><span className="note">Everyone without their own price</span></div>
+      <div className="settinggrid">
+        {BUNDLES.map((b) => (
+          <div key={b.id} className="panel">
+            <h4 className="paneltitle">{b.name}</h4>
+            {[['monthly', 'a month'], ['yearly', 'a year']].map(([c, per]) => (
+              <div key={c} className="tworow">
+                {[['small', 'Up to 9'], ['large', `10 to ${p.included}`]].map(([size, who]) => (
+                  <React.Fragment key={size}>{field(`${who}, ${per}`, p[b.id][`${size}_${c}`],
+                    (n) => save({ ...p, [b.id]: { ...p[b.id], [`${size}_${c}`]: n } }))}</React.Fragment>
+                ))}
+              </div>
+            ))}
+            {field('Miles a month, $ at cost', miles[b.id], allow(b.id))}
+          </div>
+        ))}
+        <div className="panel">
+          <h4 className="paneltitle">All bundles</h4>
+          {field('People covered by the larger price', p.included, (n) => save({ ...p, included: n }))}
+          {field('Each added person, a month', p.extra_monthly, (n) => save({ ...p, extra_monthly: n }))}
+          {field('Each added person, a year', p.extra_yearly, (n) => save({ ...p, extra_yearly: n }))}
+          {field('Extra Miles: price ÷ our cost', p.credit_multiplier, (n) => n > 0 && save({ ...p, credit_multiplier: n }))}
+          {field('Miles in a trial, $ at cost', miles.trial, allow('trial'))}
+        </div>
+      </div>
+      <p className="meta">A new price reaches a subscriber only when they next change their plan.</p>
+    </section>
+  );
+}
+
 /**
  * Super user: the prices quoted on the sign-in page and copied onto each new
  * organization. Each organization's own prices are set separately, above.
@@ -877,7 +931,7 @@ function DefaultPrices({ toast }) {
   };
   return (
     <section>
-      <div className="sectionhead"><h2>Default prices</h2><span className="note">Sign-in page and new organizations</span></div>
+      <div className="sectionhead"><h2>Older plans’ prices</h2><span className="note">Copied onto new organizations</span></div>
       <div className="settinggrid">
         {[['small', 'Up to 9 people'], ['unlimited', 'Unlimited people']].map(([p, name]) => (
           <div key={p} className="panel">
@@ -936,7 +990,7 @@ function BotwCadence({ org, toast, refreshOrgs, reload }) {
 function PlanSummary({ ctx, billing, onOpen }) {
   if (!billing) return null;
   const st = billing.state;
-  const plan = PLAN_LABEL[st.full ? st.plan : 'free'] ?? st.plan;
+  const plan = planName(billing) ?? PLAN_LABEL[st.full ? st.plan : 'free'] ?? st.plan;
   return (
     <section>
       <div className="sectionhead"><h2>Plan</h2><span className="note">Sets how many people fit</span></div>
@@ -1077,6 +1131,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
     setBusy(true);
     try {
       const { teamId } = f;
+      if (!(await agreeToSeats(ctx.org.id, 1))) return;
       const res = await createUser(ctx.org.id, f);
       // They already have an account, so they get an invitation and join when they accept it.
       if (res?.invited) {

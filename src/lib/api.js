@@ -360,3 +360,19 @@ export const boardHelp = (...a) => impl.boardHelp(...a);
 export const subscribeSg = (...a) => impl.subscribeSg(...a);
 export const suggestSituations = (...a) => impl.suggestSituations(...a);
 export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);
+
+/* Bundles (R11.18). */
+export const syncPeople = (...a) => impl.syncPeople(...a);
+export const seatQuote = (...a) => impl.seatQuote(...a);
+export const peopleQuote = (...a) => impl.peopleQuote(...a);
+export const approvePeople = (...a) => impl.approvePeople(...a);
+export const quoteBundle = (...a) => impl.quoteBundle(...a);
+export const chooseBundle = (...a) => impl.chooseBundle(...a);
+export const keepPlan = (...a) => impl.keepPlan(...a);
+export const buyMiles = (...a) => impl.buyMiles(...a);
+export const superSetBundle = (...a) => impl.superSetBundle(...a);
+export const getBundlePricing = (...a) => impl.getBundlePricing(...a);
+export const setBundlePricing = (...a) => impl.setBundlePricing(...a);
+export const getAllBundlePricing = (...a) => impl.getAllBundlePricing(...a);
+export const getMilesAllowances = (...a) => impl.getMilesAllowances(...a);
+export const setMilesAllowance = (...a) => impl.setMilesAllowance(...a);
