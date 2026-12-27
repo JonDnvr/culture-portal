@@ -1775,6 +1775,10 @@ nav.crumbs .itemmarker{font-size:11.5px}
 .rv-compact .alwayssocial .rowcounts,.rv-compact .alwayssocial .rowquick,.alwayssocial .rowquick{display:inline-flex}
 .rv-compact .alwayssocial .rowmore{display:flex}
 
+/* Home's value cards are a list: compact shows their social parts on pointing, like any other. */
+.rv-compact .vcard:hover :is(.rowcounts,.rowquick),.rv-compact .vcard:focus-within :is(.rowcounts,.rowquick){display:inline-flex}
+@media (hover:none){.rv-compact .vcard .rowquick{display:inline-flex}}
+
 /* Full screen: the side menu folds to its icons. */
 .railtoggle{display:flex;align-items:center;gap:8px;margin:10px 8px 0;background:none;border:0;color:var(--rail-ink);opacity:.7;cursor:pointer;font:inherit;font-size:12.5px;padding:6px 10px;border-radius:8px}
 .railtoggle:hover{opacity:1;background:rgba(255,255,255,.08)}
@@ -1878,7 +1882,7 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 /* It sits right under the title: keep the title in view when it is scrolled to. */
 .shellpart.threadprops{margin:14px 0 16px;scroll-margin-top:170px}
 .threadprops>.capadd{margin:0 14px 14px}
-/* Your commitments: the icons keep their place while hidden, so pointing at or tapping a row never moves its buttons. */
+/* Your commitments: the counts and icons keep their place while hidden, so pointing at or tapping a row never moves its buttons. */
 .itemrow.actrow{display:block}
 .actmain{min-width:0}
 .acttitle{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px}
@@ -1889,9 +1893,9 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .actfoot .rowactions{margin-left:auto;width:auto}
 .actsocial{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .rv-compact .itemrow.actrow .rowcounts,.rv-compact .itemrow.actrow .rowquick,.itemrow.actrow .rowquick{display:inline-flex}
-.rv-compact .itemrow.actrow:not(:hover):not(:focus-within) .rowquick{visibility:hidden}
+.rv-compact .itemrow.actrow:not(:hover):not(:focus-within) :is(.rowcounts,.rowquick){visibility:hidden}
 .rv-compact .itemrow.actrow .rowmore{display:none}
-@media (hover:none){.rv-compact .itemrow.actrow .rowquick{visibility:visible!important}}
+@media (hover:none){.rv-compact .itemrow.actrow :is(.rowcounts,.rowquick){visibility:visible!important}}
 @media (max-width:540px){.actfoot .rowactions{margin-left:0}}
 /* =============================================================== R11.3 next steps */
 .waitacts{display:inline-flex;align-items:center;gap:2px}

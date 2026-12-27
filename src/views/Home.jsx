@@ -81,7 +81,7 @@ export default function Home({ ctx }) {
                 <h3><button type="button" className="xlink themetitle" onClick={() => ctx.openRecord('value', v.id)}>{v.name}</button></h3>
                 {v.is_example && <div className="tagrow"><Tag type="warn">{tagWord(org)}</Tag></div>}
                 <p>{v.description}</p>
-                <div className="fcardsocial hasquick showquick alwayssocial"><ListSocial ctx={ctx} kind="value" id={v.id} title={v.name} /></div>
+                <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="value" id={v.id} title={v.name} /></div>
                 <button className="cnt linkbtn" aria-expanded={open}
                   onClick={() => setOpenValue(open ? null : v.id)}>
                   {term.Many} ({carried.length}) {open ? '▴' : '▾'}
