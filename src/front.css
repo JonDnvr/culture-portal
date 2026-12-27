@@ -86,6 +86,8 @@
 .hlg-try strong{display:block;font-size:15px;color:var(--hlg-navy)}
 .hlg-try a:hover strong{text-decoration:underline}
 .hlg-try .go{font-size:13px;white-space:nowrap}
+.hlg-try .hlg-morechecks{margin:10px 0 0;font-size:14px}
+.hlg-try .hlg-morechecks a{display:inline;padding:0;border:0;color:var(--hlg-navy);text-decoration:underline}
 .hlg-foot{max-width:1120px;margin:0 auto;padding:6px 24px 28px;font-size:12px;line-height:1.55;color:var(--hlg-soft)}
 .hlg-foot a{color:var(--hlg-navy)}
 .hlg-top a:focus-visible,.hlg-try a:focus-visible,.hlg-foot a:focus-visible{outline:2px solid var(--hlg-navy);outline-offset:2px}

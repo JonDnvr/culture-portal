@@ -155,7 +155,7 @@ export default function SignIn({ invite = null }) {
                 </a></li>
               ))}
             </ul>
-            <p className="hlg-members"><a href={ALL_CHECKS} target="_top">More leadership checks</a></p>
+            <p className="hlg-morechecks"><a href={ALL_CHECKS} target="_top">More leadership checks</a></p>
           </div>
         </section>
       </div>

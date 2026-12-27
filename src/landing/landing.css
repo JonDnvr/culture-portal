@@ -1,4 +1,6 @@
 /* The landing pages. Colors, header and logo come from front.css. */
+/* Always light: each page sets data-theme="light", so front.css keeps its light colors. */
+:root{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--hlg-card);color:var(--hlg-ink);font-family:"Archivo",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;font-size:17px;line-height:1.5}
 a{color:var(--hlg-navy)}
@@ -37,6 +39,9 @@ table{width:100%;border-collapse:collapse;font-size:16px}
 th,td{text-align:left;padding:13px 12px 13px 0;border-bottom:1px solid var(--hlg-line);vertical-align:top}
 thead th{font-size:14px;color:var(--hlg-soft)}
 td:last-child{min-width:220px}
+thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){white-space:nowrap}
+.lp-in > h2 + .lp-lede{margin:0}
+.lp-six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp-hex svg{display:block;width:100%;max-width:480px;height:auto;margin:0 auto;background:#fff;border-radius:10px}
 .lp-quiet{padding:28px 0;font-size:15px;color:var(--hlg-soft)}
 
@@ -61,7 +66,11 @@ td:last-child{min-width:220px}
 .lp-key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#0E3A52;margin-right:8px;vertical-align:-1px}
 .lp-key span + span::before{background:#8A5F1A}
 
+@media (max-width:800px){
+  .lp-six{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (max-width:600px){
+  .lp-six{grid-template-columns:minmax(0,1fr)}
   .lp-in{padding:0 16px}
   .lp-hero{padding:40px 0}
   .lp-band{padding:40px 0}
@@ -71,7 +80,12 @@ td:last-child{min-width:220px}
   .lp-lede{font-size:18px}
   .lp-q{padding:6px;font-size:11px}
   .lp-q b{font-size:13px}
-  table{font-size:14px}
-  td:last-child{min-width:160px}
+  /* each plan stacks: name, both prices, then what it adds */
+  table,tbody,tr,tbody th,td{display:block}
+  thead{display:none}
+  tbody tr{padding:14px 0;border-bottom:1px solid var(--hlg-line)}
+  tbody th,td{border:0;padding:0}
+  td[data-label]::after{content:" " attr(data-label)}
+  td:last-child{min-width:0;margin-top:6px;color:var(--hlg-soft)}
   .lp-fig figcaption{margin-left:0}
 }
