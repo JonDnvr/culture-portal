@@ -1,3 +1,4 @@
+import { invitedBy } from './invited.js';
 import { getSource } from './campaign.js';
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
@@ -306,8 +307,15 @@ async function manageUsers(action, payload) {
   return invokeFunction('manage-users', { action, ...payload });
 }
 
-export const createUser = (orgId, { email, name, role, password, sendWelcome = true, teamId = null }) =>
-  manageUsers('create', { orgId, email, name, role, password, sendWelcome, teamId });
+export const createUser = (orgId, { email, name, role, sendWelcome = true, teamId = null }) =>
+  manageUsers('create', { orgId, email, name, role, sendWelcome, teamId });
+
+/** Who was invited and hasn't confirmed their address. */
+export async function unconfirmedMembers(orgId) {
+  const { data, error } = await supabase.rpc('unconfirmed_members', { p_org: orgId });
+  if (error) throw error;
+  return data ?? [];
+}
 
 /** Sends, or re-sends, the welcome note to someone already in the organization. */
 export const sendWelcomeEmail = (userId) => manageUsers('send-welcome', { userId });
@@ -1353,8 +1361,16 @@ export async function reorderBehaviors(orgId, orderedIds) {
  * it runs in the signup function, which also seeds the example content.
  */
 export async function createPortal(fields) {
-  const data = await invokeFunction('signup', { action: 'create-portal', ...fields, source: getSource() });
+  const data = await invokeFunction('signup', { action: 'create-portal', ...fields, source: getSource(), invite: invitedBy() });
   // The function returns a session the browser can adopt.
+  if (data?.session) await supabase.auth.setSession(data.session);
+  return data;
+}
+
+/** What the page behind a trial's emailed link shows, and its button. */
+export const trialInfo = (token) => invokeFunction('signup', { action: 'trial-info', token });
+export async function openTrial(token, password) {
+  const data = await invokeFunction('signup', { action: 'open-trial', token, password });
   if (data?.session) await supabase.auth.setSession(data.session);
   return data;
 }

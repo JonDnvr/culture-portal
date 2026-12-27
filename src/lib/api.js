@@ -24,6 +24,9 @@ export const listAllOrganizations = (...a) => impl.listAllOrganizations(...a);
 
 /* three ways in: sign up, ask to join, reset a password */
 export const createPortal = (...a) => impl.createPortal(...a);
+export const trialInfo = (...a) => impl.trialInfo(...a);
+export const openTrial = (...a) => impl.openTrial(...a);
+export const unconfirmedMembers = (...a) => impl.unconfirmedMembers(...a);
 export const getMyRequest = (...a) => impl.getMyRequest(...a);
 export const cancelMyRequest = (...a) => impl.cancelMyRequest(...a);
 export const orgInviteInfo = (...a) => impl.orgInviteInfo(...a);

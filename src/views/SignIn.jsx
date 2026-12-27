@@ -5,7 +5,7 @@ import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import {
-  signIn, signOut, createPortal, requestAccess, requestPasswordReset, resetPassword,
+  signIn, signOut, createPortal, trialInfo, openTrial, requestAccess, requestPasswordReset, resetPassword,
   listOrganizationNames, getPlatformPricing
 } from '../lib/api.js';
 
@@ -212,7 +212,9 @@ function SignInForm({ onForgot }) {
 }
 
 function CreatePortal() {
-  const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '', password: '' });
+  const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '' });
+  const [sentTo, setSentTo] = useState('');
+  const [again, setAgain] = useState(false);
   const [rates, setRates] = useState(DEFAULT_RATES);
   useEffect(() => { getPlatformPricing().then((r) => r && setRates(r)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
@@ -220,11 +222,31 @@ function CreatePortal() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function submit() {
-    setBusy(true); setErr(null);
-    try { await createPortal(f); }   // signs the champion straight in
-    catch (e) { setErr(e.message); setBusy(false); }
+    setBusy(true); setErr(null); setAgain(false);
+    try {
+      const res = await createPortal(f);
+      // Already shown to be theirs: straight to choosing a password. Otherwise the email comes first.
+      if (res?.status === 'confirm') { window.location.assign(`/?trial=${res.token}`); return; }
+      if (res?.status === 'check-email') { setAgain(!!sentTo); setSentTo(res.email); }
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
   }
 
+  if (sentTo) {
+    return (
+      <div className="panel">
+        <h2 className="hlg-panelh">Check your email</h2>
+        <p>We sent a link to <strong style={{ overflowWrap: 'anywhere' }}>{sentTo}</strong>. Open it and press the button to open your portal. Your {TRIAL_DAYS} days start then.</p>
+        <p className="meta">The link works once, for 3 days. It can take a few minutes; look in junk mail too.</p>
+        <div className="btnrow">
+          <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send it again'}</button>
+          <button className="btn ghost" onClick={() => { setSentTo(''); setErr(null); setAgain(false); }}>Change the address</button>
+        </div>
+        {again && <p className="meta" role="status">Sent again. Use the newest email: earlier links no longer work.</p>}
+        {err && <p className="err" role="alert">{err}</p>}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -253,12 +275,10 @@ function CreatePortal() {
         <Field label="Organization name" value={f.orgName} onChange={set('orgName')} />
         <Field label="Your name" value={f.championName} onChange={set('championName')} />
         <Field label="Your email" autoComplete="username" value={f.championEmail} onChange={set('championEmail')} />
-        <label className="fl">Choose a password</label>
-        <PasswordInput autoComplete="new-password" value={f.password} onChange={set('password')} />
-        <p className="meta">At least eight characters.</p>
+        <p className="meta">We email you a link to confirm the address. You choose your password there.</p>
         <div className="btnrow">
           <button className="btn hlg-gold" onClick={submit} disabled={busy}>
-            {busy ? 'Setting it up…' : 'Start the free trial'}
+            {busy ? 'One moment…' : 'Start the free trial'}
           </button>
         </div>
         {err && <p className="err">{err}</p>}
@@ -268,6 +288,45 @@ function CreatePortal() {
         marked as examples until you edit them or clear them out.
       </p>
     </>
+  );
+}
+
+/** The page behind a trial's emailed link. Nothing happens until the button is pressed. */
+export function OpenTrial({ token }) {
+  const [info, setInfo] = useState(null);
+  const [gone, setGone] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  useEffect(() => { trialInfo(token).then(setInfo).catch((e) => setGone(e.message)); }, [token]);
+
+  async function submit() {
+    setBusy(true); setErr(null);
+    try { await openTrial(token, password); window.location.replace('/'); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  }
+
+  return (
+    <div className="pad noorg">
+      <h1 className="pagetitle" style={{ marginBottom: 16 }}>{gone ? 'This link can’t be used' : 'Open your portal'}</h1>
+      <div className="panel">
+        {gone ? <>
+          <p>{gone}</p>
+          <div className="btnrow">
+            <a className="btn" href="/?mode=signin">Sign in</a>
+            <a className="btn ghost" href="/?mode=create">Start again</a>
+          </div>
+        </> : !info ? <p className="meta">Checking the link…</p> : <>
+          <p style={{ overflowWrap: 'anywhere' }}>{info.championName}, choose a password to open the portal for <strong>{info.orgName}</strong>. You’ll sign in with {info.email}.</p>
+          <label className="fl">Choose a password</label>
+          <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && !busy && submit()} />
+          <p className="meta">At least eight characters. Your {TRIAL_DAYS}-day free trial starts when you press the button.</p>
+          <div className="btnrow"><button className="btn" onClick={submit} disabled={busy}>{busy ? 'Setting it up…' : 'Confirm and open my portal'}</button></div>
+          {err && <p className="err" role="alert">{err}</p>}
+        </>}
+      </div>
+    </div>
   );
 }
 

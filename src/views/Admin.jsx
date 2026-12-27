@@ -7,7 +7,7 @@ import {
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount,
   createValue, updateValue, deleteValue,
   getBilling,
-  sendWelcomeEmail,
+  sendWelcomeEmail, unconfirmedMembers,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
   createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts,
@@ -191,8 +191,10 @@ export default function Admin({ ctx }) {
 
   const [requests, setRequests] = useState([]);
 
+  const [unconfirmed, setUnconfirmed] = useState(() => new Set());
   const loadMembers = () => {
     listMembers(org.id).then(setMembers).catch((e) => toast(e.message));
+    unconfirmedMembers(org.id).then((ids) => setUnconfirmed(new Set(ids))).catch(() => setUnconfirmed(new Set()));
     listAccessRequests(org.id).then(setRequests).catch(() => setRequests([]));
   };
   useEffect(() => { loadMembers(); }, [org.id]);
@@ -505,7 +507,7 @@ export default function Admin({ ctx }) {
               <div className="who2">
                 <Avatar person={m} name={m.display_name} size={30} />
                 <div>
-                  <div className="t">{m.display_name}{m.inactive && <> <Tag type="warn">Inactive</Tag></>}</div>
+                  <div className="t">{m.display_name}{m.inactive && <> <Tag type="warn">Inactive</Tag></>}{unconfirmed.has(m.user_id) && <> <Tag type="warn">Invited, not confirmed yet</Tag></>}</div>
                   <div className="s">{m.email}{m.inactive ? ' / over the plan\'s seat limit' : ''}</div>
                 </div>
               </div>
@@ -541,17 +543,18 @@ export default function Admin({ ctx }) {
                   {m.role === 'owner' && <option value="owner">Super user</option>}
                 </select>
                 <button className="btn ghost small" onClick={async () => {
-                  if (!(await confirmAction({ title: `Send ${m.display_name} the welcome email now?`, body: 'It includes a link to set their password.', action: 'Send', danger: false }))) return;
+                  const invite = unconfirmed.has(m.user_id);
+                  if (!(await confirmAction({ title: `Send ${m.display_name} the ${invite ? 'invitation' : 'welcome email'} now?`, body: invite ? 'It has a link to confirm their email and choose a password.' : 'It has a link to the portal.', action: 'Send', danger: false }))) return;
                   try {
                     const res = await sendWelcomeEmail(m.user_id);
                     const w = res?.welcome;
                     toast(w?.sent
-                      ? `Welcome email sent to ${m.email}.`
-                      : `The welcome email did not go out: ${w?.reason ?? 'unknown reason'}`, w?.sent ? 3500 : 9000);
+                      ? `${invite ? 'Invitation' : 'Welcome email'} sent to ${m.email}.`
+                      : `The ${invite ? 'invitation' : 'welcome email'} did not go out: ${w?.reason ?? 'unknown reason'}`, w?.sent ? 3500 : 9000);
                     loadMembers();
                   } catch (e) { toast(e.message, 9000); }
-                }}>Send welcome</button>
-                <button className="btn ghost small" onClick={() => setModal({ kind: 'password', m })}>Password</button>
+                }}>{unconfirmed.has(m.user_id) ? 'Resend invitation' : 'Send welcome'}</button>
+                {!unconfirmed.has(m.user_id) && <button className="btn ghost small" onClick={() => setModal({ kind: 'password', m })}>Password</button>}
                 <button className="btn ghost small" onClick={() => drop(m.user_id, m.display_name)}>Remove</button>
               </div>
             </div>
@@ -1060,13 +1063,13 @@ function PurposeForm({ org, onClose, onDone, toast }) {
 /** Turns what the server reported into one plain sentence for the admin. */
 function welcomeMessage(who, welcome) {
   if (!welcome) return `${who} was added.`;
-  if (welcome.sent) return `${who} was added, and the welcome email is on its way.`;
-  if (welcome.reason === 'not requested') return `${who} was added. No welcome email was sent.`;
-  return `${who} was added, but the welcome email did not go out: ${welcome.reason}`;
+  if (welcome.sent) return `${who} was added, and the invitation is on its way.`;
+  if (welcome.reason === 'not requested') return `${who} was added. No invitation was sent, so they can’t sign in yet.`;
+  return `${who} was added, but the invitation did not go out: ${welcome.reason}`;
 }
 
 function AddPerson({ ctx, onClose, onDone, toast }) {
-  const [f, setF] = useState({ email: '', name: '', role: 'member', password: '', sendWelcome: true, teamId: '' });
+  const [f, setF] = useState({ email: '', name: '', role: 'member', sendWelcome: true, teamId: '' });
   const [teams, setTeams] = useState(ctx.teams);
   const [busy, setBusy] = useState(false);
 
@@ -1096,7 +1099,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Adding…' : 'Add person'}</button>
       </>}>
-      <p className="quiet">They join {ctx.org.name} and see only this organization's data. Someone who already has an account gets an invitation instead, and needs no password from you.</p>
+      <p className="quiet">They join {ctx.org.name} and see only this organization's data. They confirm their email and choose their own password from a link we send. Someone who already has an account gets an invitation to accept instead.</p>
       <label className="fl">Email</label>
       <input type="text" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
       <label className="fl">Name</label>
@@ -1116,14 +1119,11 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
             setF({ ...f, teamId: t.id });
           } catch (e) { toast(e.message); }
         }} />
-      <label className="fl">Starting password</label>
-      <PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })}
-        placeholder="At least eight characters" />
-      <CheckOption on={f.sendWelcome} set={(v) => setF({ ...f, sendWelcome: v })}>Send a welcome email when I save</CheckOption>
+      <CheckOption on={f.sendWelcome} set={(v) => setF({ ...f, sendWelcome: v })}>Send the invitation email when I save</CheckOption>
       <p className="meta" style={{ marginTop: 4 }}>
         {f.sendWelcome
-          ? 'It includes their email, this starting password, a link to the portal, and a short tour of each section.'
-          : 'They will not be told. Send the starting password to them yourself.'}
+          ? 'It has a link to confirm their email and choose a password. They show as “Invited, not confirmed yet” until they do.'
+          : 'They are added but can’t sign in until you send the invitation.'}
       </p>
     </Modal>
   );

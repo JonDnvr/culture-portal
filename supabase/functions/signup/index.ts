@@ -8,7 +8,8 @@
 //   supabase functions deploy signup --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { plain, sendPasswordLink } from '../_shared/send.ts';
+import { APP_URL, plain, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { HAVE_ONE, openTrial, startTrial, trialEndsOn, trialInfo, type TrialDeps } from '../_shared/accounts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -155,7 +156,6 @@ async function sendWelcome(orgName: string, to: string, name: string, role: stri
     <strong>Signing in</strong><br>
     Email: ${to}<br>
     ${appUrl ? `<a href="${appUrl}" style="display:inline-block;margin:8px 0;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
-    Change your password after the first sign-in.
   </p>
   <p><strong>What you will find</strong></p>
   <ul style="font-size:15px;color:#3E4A46">
@@ -196,7 +196,6 @@ Deno.serve(async (req) => {
     const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
     const within = async (e: string) => (await admin.rpc('within_limit', { p_key: `link:${e}`, p_max: 5, p_window: '1 hour' })).data === true
       && (await admin.rpc('within_limit', { p_key: `linkip:${ip}`, p_max: 30, p_window: '1 hour' })).data === true;
-    const HAVE_ONE = 'That email already has an account. Sign in with it first, or choose Forgot password.';
 
     /* ------------------------------------------------- a free account */
     // The answer is the same whether or not the email has an account; only its inbox learns which.
@@ -227,26 +226,16 @@ Deno.serve(async (req) => {
     }
 
     /* ---------------------------------------------- a brand new portal */
-    if (action === 'create-portal') {
-      const { orgName, subtitle, championName, championEmail, password } = body;
+    // Signed in, the account is already theirs and the portal opens at once. Otherwise nothing is created until the
+    // emailed link is used (accounts.ts).
+    const openPortal = async ({ orgName, subtitle, championName, email, password, source, account }: { orgName: string; subtitle?: string; championName: string; email: string; password?: string; source?: unknown; account?: NonNullable<typeof caller> }) => {
       // R4: every new portal starts a 30-day trial of the unlimited plan, with
       // no card and no plan to pick. Its prices come from the platform defaults.
       const plan = 'unlimited';
       const cycle = null;
-      const trialEnds = new Date(Date.now() + 29 * 86400000).toISOString().slice(0, 10);
+      const trialEnds = trialEndsOn(Date.now());   // the portal opens now, so the 30 days start now
       const { data: platform } = await admin.from('platform_settings').select('rates').eq('id', 1).maybeSingle();
       const r = platform?.rates;
-      const email = caller ? caller.email!.toLowerCase() : String(championEmail ?? '').trim().toLowerCase();
-
-      if (!orgName?.trim()) return json({ error: 'Name the organization' }, 400);
-      if (!championName?.trim()) return json({ error: 'Give the culture champion a name' }, 400);
-      if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
-      if (caller) {
-        if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
-      } else {
-        if (!password || String(password).length < 8) return json({ error: 'Choose a password of at least eight characters' }, 400);
-        if (await lookup(email)) return json({ error: HAVE_ONE }, 400);
-      }
 
       const { data: org, error: orgErr } = await admin.from('organizations').insert({
         slug: `${orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID().slice(0, 6)}`,
@@ -263,16 +252,15 @@ Deno.serve(async (req) => {
         } : {}),
         has_example_content: true, weekly_set_at: new Date().toISOString()
       }).select().single();
-      if (orgErr) return json({ error: orgErr.message }, 400);
+      if (orgErr) return { error: orgErr.message as string };
 
-      // email_unproven: they land in their portal at once, so nobody has shown the address is theirs yet.
-      const { data: created, error: userErr } = caller ? { data: { user: caller }, error: null } : await admin.auth.admin.createUser({
-        email, password, email_confirm: true,
-        user_metadata: { display_name: championName.trim() }, app_metadata: { email_unproven: true }
+      // A new account here has used the link we emailed, or came through one, so the address is confirmed.
+      const { data: created, error: userErr } = account ? { data: { user: account }, error: null } : await admin.auth.admin.createUser({
+        email, password, email_confirm: true, user_metadata: { display_name: championName.trim() }
       });
       if (userErr) {
         await admin.from('organizations').delete().eq('id', org.id);
-        return json({ error: userErr.message }, 400);
+        return { error: userErr.message as string };
       }
 
       const { error: memErr } = await admin.from('memberships').insert({
@@ -281,8 +269,8 @@ Deno.serve(async (req) => {
       });
       if (memErr) {
         await admin.from('organizations').delete().eq('id', org.id);
-        if (!caller) await admin.auth.admin.deleteUser(created.user.id);
-        return json({ error: memErr.message }, 400);
+        if (!account) await admin.auth.admin.deleteUser(created.user.id);
+        return { error: memErr.message as string };
       }
       await admin.from('access_requests').update({ status: 'cancelled' }).eq('user_id', created.user.id).eq('status', 'pending');
 
@@ -386,7 +374,7 @@ Deno.serve(async (req) => {
       }
 
       // Which campaign brought this trial. A failure here never holds up the new portal.
-      await admin.rpc('campaign_trial', { p_source: body.source ?? {} });
+      await admin.rpc('campaign_trial', { p_source: source ?? {} });
 
       await sendWelcome(org.name, email, championName.trim(), 'culture champion');
       {
@@ -396,10 +384,29 @@ Deno.serve(async (req) => {
         });
       }
 
-      // Hand the browser a session so the champion lands inside their portal.
-      if (caller) return json({ org, session: null });
-      const { data: session } = await admin.auth.signInWithPassword({ email, password });
-      return json({ org, session: session?.session ?? null });
+      return { org };
+    };
+
+    const trial: TrialDeps = {
+      admin, appUrl: APP_URL, ip, send: sendNote, open: openPortal,
+      // Its own client: signing in on the service client would leave it acting as this person.
+      signIn: async (email, password) => (await createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
+        .auth.signInWithPassword({ email, password })).data?.session ?? null
+    };
+    const out = (r: { status: number; body: unknown }) => json(r.body, r.status);
+    if (action === 'trial-info') return out(await trialInfo(trial, String(body.token ?? '')));
+    if (action === 'open-trial') return out(await openTrial(trial, String(body.token ?? ''), String(body.password ?? '')));
+
+    if (action === 'create-portal') {
+      const orgName = String(body.orgName ?? '').trim(), championName = String(body.championName ?? '').trim(), subtitle = String(body.subtitle ?? '').trim();
+      const email = caller ? caller.email!.toLowerCase() : String(body.championEmail ?? '').trim().toLowerCase();
+      if (!orgName) return json({ error: 'Name the organization' }, 400);
+      if (!championName) return json({ error: 'Give the culture champion a name' }, 400);
+      if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
+      if (!caller) return out(await startTrial(trial, { email, orgName, subtitle, championName, source: body.source, invite: body.invite }));
+      if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
+      const made = await openPortal({ orgName, subtitle, championName, email, source: body.source, account: caller });
+      return made.error ? json({ error: made.error }, 400) : json({ org: made.org, session: null });
     }
 
     /* ------------------------------------------- asking to join one */

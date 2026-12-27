@@ -1,11 +1,11 @@
 // One short email with a button, through Resend, for account links and invitations.
+import { plain } from './plain.js';
+
 export const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? 'https://culture-portal.horizonlinegroup.com').replace(/\/+$/, '');
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-/** Words someone typed, safe to put in an email to a stranger: one line, no links. */
-export const plain = (t: unknown, max = 80) => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S*/gi, '')
-  .replace(/\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|ru|cn|info|biz|xyz|top|link|site|online|app|dev)\b\S*/gi, '').replace(/\s+/g, ' ').trim().slice(0, max);
+export { plain };
 
 export async function sendNote(to: string, subject: string, lines: string[], button: { label: string; url: string }, foot = ''): Promise<{ sent: boolean; reason?: string }> {
   const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
