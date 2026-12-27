@@ -262,7 +262,7 @@ export function start(root) {
     var started = S.answers.some(function(v){return v>0;});
     more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
     more.appendChild(el(matrixFigure()));
-    more.appendChild(el('<p class="lede">Most teams trade between heart and head. PACT creates both. <strong>Heart</strong> is how it feels to be on this team: People First = Connecting, Belonging, and Coaching Care. <strong>Head</strong> is how the team gets things done: Coaching Challenge, Accountability, and Transparency.</p>'));
+    more.appendChild(el('<p class="lede">Most teams trade between heart and head. Strong teams build both. <strong>Heart</strong> is how it feels to be on this team: People First = Connecting, Belonging, and Coaching Care. <strong>Head</strong> is how the team gets things done: Coaching Challenge, Accountability, and Transparency.</p>'));
     var row=el('<div class="startrow"><button class="btn hlg-gold" id="go">'+(started?'Continue your check':'Start your check')+'</button><p>24 questions · about 8 minutes · no sign-in needed</p></div>');
     row.querySelector('#go').onclick=function(){ var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
     if(S.codeError){ body.appendChild(el('<div class="callout"><b>That survey code was not found.</b> Check the link or code with your team leader. You can still take the check on your own.</div>')); }
