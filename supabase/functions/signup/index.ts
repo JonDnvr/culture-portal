@@ -385,6 +385,9 @@ Deno.serve(async (req) => {
         });
       }
 
+      // Which campaign brought this trial. A failure here never holds up the new portal.
+      await admin.rpc('campaign_trial', { p_source: body.source ?? {} });
+
       await sendWelcome(org.name, email, championName.trim(), 'culture champion');
       {
         await admin.from('billing_events').insert({

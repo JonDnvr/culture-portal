@@ -2,6 +2,7 @@
 // Ported from the Horizon Line Group website's survey plugin; Supabase does the work WordPress did.
 import { supabase, rpc, call } from './client.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
+import { DEBRIEF_URL, OPTIN_WORDING, getSource } from '../lib/campaign.js';
 import stone from '../assets/horizon-stone.webp';
 import logo from '../assets/hlg-logo.webp';
 
@@ -22,12 +23,15 @@ async function load(session) {
   if (!u) return null;
   // Website results waiting for this address are handed over before anything lists them.
   try { await supabase.rpc('claim_site_results'); } catch { /* the next visit tries again */ }
-  let org = null; let name = u.user_metadata?.display_name || '';
+  let org = null; let name = u.user_metadata?.display_name || ''; let hasOrg = false;
   try {
-    const { data } = await supabase.from('memberships').select('role, display_name, organizations(id, name)').eq('user_id', u.id).maybeSingle();
+    const { data: rows } = await supabase.from('memberships').select('role, display_name, organizations(id, name)').eq('user_id', u.id);
+    // A platform admin can hold several; the header names a portal only when there is one.
+    hasOrg = !!rows?.length;
+    const data = rows?.length === 1 ? rows[0] : null;
     if (data?.organizations) { org = { ...data.organizations, role: data.role }; name = data.display_name || name; }
   } catch { /* an account with no organization works the same here */ }
-  return { id: u.id, email: u.email, name, org };
+  return { id: u.id, email: u.email, name, org, hasOrg };
 }
 async function take(session) {
   const next = await load(session);
@@ -236,6 +240,65 @@ export function frame(root, { here, title, sub, keep, landing }) {
   root.innerHTML = '';
   root.append(header(here, keep), page, el(FOOT));
   return { body: page.querySelector('.body'), panel: page.querySelector('.panel'), more: page.querySelector('.hlg-more') };
+}
+
+/* ------------------------------------------------------------ the campaign: an offer, an opt-in, a count */
+
+/** The trial and the debrief, beside a result. Null when there is nothing to offer. */
+export function offerBox() {
+  const trial = !auth.current()?.hasOrg;
+  if (!trial && !DEBRIEF_URL) return null;
+  return el(`<div class="save-box noprint hlg-offer"><h3>Put this to work with your team</h3>
+    <p>${trial ? 'The Culture Portal turns your values into behaviors your team names, practices and recognizes every week. Free for 30 days.' : 'Talk through what your result means and where to start.'}</p>
+    <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${DEBRIEF_URL ? `<a class="btn ${trial ? 'btn-ghost' : 'btn-p'}" href="${esc(DEBRIEF_URL)}" target="_blank" rel="noopener">Book a 20-minute debrief</a>` : ''}</div></div>`);
+}
+
+let joined = '';
+/**
+ * The optional email opt-in. It sends the address, the words agreed to and which check, never a score.
+ * respondent: they also answered someone's survey, so no source is sent that could be tied to those answers.
+ */
+export function optinBox(check, { respondent = false } = {}) {
+  const box = el('<div class="save-box noprint hlg-optin"></div>');
+  const done = () => { box.innerHTML = '<p role="status"><b>Thanks, noted.</b> If you unsubscribed before, sign in with that email to join again.</p>'; };
+  if (joined) { done(); return box; }
+  box.innerHTML = `<h3>Stay in touch</h3><form novalidate><label class="hlg-consent"><input type="checkbox" id="ho_ok" /><span>${esc(OPTIN_WORDING)}</span></label>
+    <div class="hlg-optin-row"><label for="ho_email">Email</label><input type="email" id="ho_email" autocomplete="email" placeholder="you@company.com" value="${esc(auth.current()?.email ?? '')}" /><button class="btn btn-ghost">Sign me up</button></div>
+    <div class="hlg-msg"></div></form><p>Optional. Your scores are not stored with your email. <a href="/checks?unsubscribe">Unsubscribe</a></p>`;
+  const form = box.querySelector('form');
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const email = form.querySelector('#ho_email').value.trim();
+    work(form.querySelector('button'), 'Sending…', form.querySelector('.hlg-msg'), async () => {
+      if (!form.querySelector('#ho_ok').checked) throw new Error('Tick the box first, so we know you agree.');
+      if (!validEmail(email)) throw new Error('Enter a valid email.');
+      await rpc('campaign_optin', { p_email: email, p_wording: OPTIN_WORDING, p_check: check, p_source: respondent ? {} : getSource() });
+      joined = email; done();
+    });
+  };
+  return box;
+}
+
+/** Counts a check someone finished for themselves. It never holds anyone up. */
+export function countCompletion(check) {
+  rpc('campaign_completed', { p_check: check, p_source: getSource() }).catch(() => {});
+}
+
+/** /checks?unsubscribe, with the token from an email's link or an address typed here. */
+export function startUnsubscribe(root) {
+  const { body } = frame(root, { here: 'all', title: 'Unsubscribe', sub: 'Stop emails from Horizon Line Group about culture tips.' });
+  const token = new URLSearchParams(window.location.search).get('unsubscribe') ?? '';
+  const form = el(`<form class="hlg-form hlg-unsub" novalidate>${token ? '<p class="res-para">Press the button to stop these emails.</p>' : field('hu_email', 'Email', 'email', 'you@company.com', 'email')}<button class="btn btn-p">Unsubscribe</button><div class="hlg-msg"></div></form>`);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const email = token ? null : form.querySelector('#hu_email').value.trim();
+    work(form.querySelector('button'), 'Sending…', form.querySelector('.hlg-msg'), async () => {
+      if (!token && !validEmail(email)) throw new Error('Enter a valid email.');
+      await rpc('campaign_unsubscribe', { p_token: token || null, p_email: email });
+      body.innerHTML = '<p class="res-para" role="status"><b>Done.</b> If that address was on the list, it won’t get these emails any more.</p>';
+    });
+  };
+  body.appendChild(form);
 }
 
 /* ------------------------------------------------------------ inviting people */

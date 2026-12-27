@@ -2,7 +2,7 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. What differs is where
 // answers are kept (see the 2027-01-06 migration) and that one account works here and in the portal.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, PORTAL, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { comparePanel } from './compare.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
 
@@ -400,6 +400,7 @@ export function start(root) {
   function submit(){
     var acc=API.current(), r=score(S.answers);
     var entry={ ts:Date.now(), r:r, comment:(S.comment||'').trim(), code:S.code||'', label:S.label||'', leader:!!S.asLeader, checkin:S.asLeader?'':(S.code?S.checkin||'':'') };
+    entry.respondent=!!entry.code&&!entry.leader;   // answered someone else's survey
     S.entry=entry; S.submitError=''; S.screen='loading'; render();
     var team=entry.leader?API.submitLeader(entry.code,entry):entry.code?API.submit(entry.code,entry,S.inviteToken):Promise.resolve();
     team.then(function(){
@@ -407,7 +408,7 @@ export function start(root) {
       return acc&&!entry.leader?API.saveResult(entry).then(function(){ entry.saved=true; },function(){}):null;
     }).then(function(){
       try{ sessionStorage.removeItem(DRAFT_KEY); }catch(e){}
-      S.rows=null; S.adminFull=null; S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.inviteToken=''; go(entry.code&&!entry.leader?'done':'results');
+      S.rows=null; S.adminFull=null; S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.inviteToken=''; if(!entry.respondent) countCompletion('team'); go(entry.code&&!entry.leader?'done':'results');
     }).catch(function(e){ S.submitError=e.message; go('failed'); });
   }
   /* nothing was lost: the answers are still here to send again */
@@ -609,7 +610,9 @@ export function start(root) {
     else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. Your team leader sees results once 3 people have answered.</div>')); }
     renderReport(body,en.r);
     body.appendChild(printBtn());
+    var offer=en.respondent?null:offerBox(); if(offer) body.appendChild(offer);
     if(!en.leader) renderSaveBox(body,en);
+    body.appendChild(optinBox('team',{respondent:en.respondent}));
     renderShare(body);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSurvey(false); go('intro'); };
@@ -812,6 +815,7 @@ export function start(root) {
     renderReport(body,agg,{team:{n:agg.n,points:agg.points,range:agg.range,qstats:agg.qstats,earlier:F.earlier,hhRange:agg.hhRange,blockRange:agg.blockRange},you:mine,leader:true,myLabel:'My result',leaderMissing:!mine});
     renderTeamExtras(body,agg,entries,leader);
     var cmp=el('<div></div>'); body.appendChild(cmp); comparePanel(cmp,S.adminCode);
+    var offer=offerBox(); if(offer) body.appendChild(offer);
     body.appendChild(el('<div class="section-h">Individual responses</div>'));
     entries.forEach(function(e){
       var r=e.r;

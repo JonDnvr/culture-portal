@@ -1,3 +1,4 @@
+import { getSource } from './campaign.js';
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
 import { forgetDismissed } from './dismiss.js';
@@ -1351,7 +1352,7 @@ export async function reorderBehaviors(orgId, orderedIds) {
  * it runs in the signup function, which also seeds the example content.
  */
 export async function createPortal(fields) {
-  const data = await invokeFunction('signup', { action: 'create-portal', ...fields });
+  const data = await invokeFunction('signup', { action: 'create-portal', ...fields, source: getSource() });
   // The function returns a session the browser can adopt.
   if (data?.session) await supabase.auth.setSession(data.session);
   return data;
@@ -2691,3 +2692,10 @@ export function subscribeSg(orgId, onChange) {
 export const suggestSituations = (orgId, ritualId, list = null) => invokeFunction('ai-coach', { draft: 'situations', ritual_id: ritualId, list, org_id: orgId });
 export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
 export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });
+
+/* Platform admins: check completions, opt-ins and trials by source. */
+export async function getCampaignCounts() {
+  const { data, error } = await supabase.rpc('campaign_counts');
+  if (error) throw error;
+  return data ?? [];
+}

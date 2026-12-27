@@ -10,7 +10,7 @@ import {
   sendWelcomeEmail,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
-  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing,
+  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts,
   getPulseStatus, setPulseClosePct, closePulseRound
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
@@ -279,6 +279,7 @@ export default function Admin({ ctx }) {
         <SuperAdmin ctx={ctx} billing={billing} billingEvents={billingEvents} allOrgs={allOrgs}
           reloadBilling={loadBilling} toast={toast} />
       )}
+      {isSuper && tab === 'super' && <CampaignSources />}
 
       {tab === 'billing' && (billing
         ? <ChampionBilling ctx={ctx} billing={billing} events={billingEvents} reload={loadBilling} toast={toast} />
@@ -815,6 +816,33 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
           onDone={async () => { setNewOrg(false); await refreshOrgs(); reloadBilling(); }} />
       )}
     </>
+  );
+}
+
+/** Free checks finished, email opt-ins and trials started, by the source on the link that brought them. */
+function CampaignSources() {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { getCampaignCounts().then(setRows).catch(() => setFailed(true)); }, []);
+  const label = (r) => [r.utm_source, r.utm_medium, r.utm_campaign, r.ref && `partner ${r.ref}`].filter(Boolean).join(' / ') || 'No source';
+  const n = (k, one) => `${k} ${k === 1 ? one : `${one}s`}`;
+  return (
+    <section>
+      <div className="sectionhead"><h2>Free checks by source</h2></div>
+      {failed && <p className="meta">These counts didn’t load. Reload to try again.</p>}
+      {!failed && !rows && <p className="meta">Loading…</p>}
+      {rows && !rows.length && <p className="meta">Nothing counted yet.</p>}
+      <div className="rowlist">
+        {(rows ?? []).map((r) => (
+          <div key={label(r)} className="row">
+            <div>
+              <div className="t">{label(r)}</div>
+              <div className="s">{n(r.completions, 'completion')}, {n(r.optins, 'opt-in')}, {n(r.trials, 'trial')}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

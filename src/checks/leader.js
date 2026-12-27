@@ -2,7 +2,7 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. Everything here is
 // private to the leader. The only thing that can leave is one focus, when they add it to their action items.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, PORTAL, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
 
@@ -524,6 +524,7 @@ export function start(root, kind) {
     if(!skipMixed && mixOf().length){ go('mixed'); return; }
     S.result=score(S.answers,mixOf()); S.saved=false; S.lastResultId=null;
     try{ sessionStorage.removeItem(DRAFT); }catch(e){}
+    countCompletion(kind);
     go('results');
     if(S.email) persistResult().then(render);
   }
@@ -627,8 +628,10 @@ export function start(root, kind) {
     renderReport(body,r,{saved:false});
     renderFocus(body,r);
     body.appendChild(printBtn());
+    var offer=offerBox(); if(offer) body.appendChild(offer);
     renderCompare(body);
     renderSaveBox(body);
+    body.appendChild(optinBox(kind));
     renderShare(body);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSelf(); go('intro'); };

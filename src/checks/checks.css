@@ -260,6 +260,15 @@ body{padding:0!important}
 @media (max-width:760px){
 #hlg-pact-root .offers{grid-template-columns:1fr}
 }
+#hlg-pact-root .hlg-offer-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#hlg-pact-root .hlg-offer-btns a{text-decoration:none;text-align:center}
+#hlg-pact-root .hlg-consent{display:flex;gap:10px;align-items:flex-start;margin:8px 0 10px;font-size:13.5px;line-height:1.45;cursor:pointer}
+#hlg-pact-root .hlg-consent input{width:18px;height:18px;flex:none;margin:1px 0 0}
+#hlg-pact-root .hlg-optin-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#hlg-pact-root .hlg-optin-row label{font-size:13px;font-weight:700}
+#hlg-pact-root .hlg-optin-row input{flex:1;min-width:200px;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:7px}
+#hlg-pact-root .hlg-optin .hlg-msg{margin:6px 0}
+#hlg-pact-root .hlg-unsub{max-width:380px}
 #hlg-pact-root .svcard-foot .btn{margin-left:8px}
 #hlg-pact-root .rrow .acct-actions .btn,#hlg-pact-root .svcard-foot .btn{padding:7px 13px;font-size:13px}
 #hlg-pact-root .heart-g,#hlg-pact-root .hearttag{color:#4E9055}
