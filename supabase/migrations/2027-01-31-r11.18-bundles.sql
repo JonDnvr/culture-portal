@@ -100,7 +100,7 @@ update platform_settings set bundles = '{
 -- Miles, a month, in dollars of our provider cost. A trial keeps $5; 'free'
 -- (an ended trial or lapsed plan) has none.
 insert into ai_plan_limits (plan, monthly_allowance_usd) values
-  ('practice', 1.50), ('rhythm', 3), ('execute', 6), ('complete', 10), ('trial', 5)
+  ('practice', 1.50), ('rhythm', 3), ('execute', 6), ('complete', 9), ('trial', 5)
 on conflict (plan) do nothing;
 update ai_plan_limits set monthly_allowance_usd = 0 where plan = 'free' and monthly_allowance_usd = 3;
 

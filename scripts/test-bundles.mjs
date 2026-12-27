@@ -92,6 +92,7 @@ test('each bundle has its own features, and the annual extras', { skip }, async 
     await choose(db, w, bundle);
     await paid(db, w);
     assert.deepEqual(await off(db, w), without(...have), bundle);
+    assert.equal(Number(await val(db, 'select miles_monthly($1)', [w.org])), { practice: 1.5, rhythm: 3, execute: 6, complete: 9 }[bundle], bundle);
     assert.equal(await val(db, 'select execute_enabled from organizations where id = $1', [w.org]), ['execute', 'complete'].includes(bundle), bundle);
     assert.equal(await val(db, 'select context_off($1)', [w.org]), bundle !== 'complete', bundle);
     await paid(db, w, { billing_cycle: 'yearly' });
