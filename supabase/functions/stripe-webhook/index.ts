@@ -87,6 +87,9 @@ async function applySubscription(given: Stripe.Subscription, extra: Record<strin
   });
 }
 
+/** Read again: events come in the endpoint's own API version, where an invoice no longer has `subscription` or `tax`. */
+const readInvoice = (event: Stripe.Event) => stripe.invoices.retrieve((event.data.object as Stripe.Invoice).id);
+
 Deno.serve(async (req) => {
   const signature = req.headers.get('stripe-signature');
   if (!signature) return new Response('Missing signature', { status: 400 });
@@ -144,7 +147,7 @@ Deno.serve(async (req) => {
         break;
 
       case 'invoice.paid': {
-        const invoice = event.data.object as Stripe.Invoice;
+        const invoice = await readInvoice(event);
         if (!invoice.subscription || !invoice.amount_paid) break;   // the $0 invoice that opens a trial
         const sub = await stripe.subscriptions.retrieve(invoice.subscription as string);
         await applySubscription(sub);
@@ -170,7 +173,7 @@ Deno.serve(async (req) => {
       }
 
       case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
+        const invoice = await readInvoice(event);
         if (!invoice.subscription) break;
         const sub = await stripe.subscriptions.retrieve(invoice.subscription as string);
         await applySubscription(sub);
