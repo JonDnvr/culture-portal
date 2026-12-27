@@ -1,7 +1,9 @@
 // The PACT matrix drawing: Heart runs left to right, Head bottom to top. Kept apart from team.js so it can be tested.
 
 function wrap(text,max){ var words=text.split(' '),lines=[],cur=''; words.forEach(function(w){ if((cur+' '+w).trim().length>max&&cur){ lines.push(cur); cur=w; } else cur=(cur+' '+w).trim(); }); if(cur) lines.push(cur); return lines; }
-export function matrixSVG(QUAD, esc, points, avgPt, activeQuad, zoneOn, youPt, earlier){
+export function matrixSVG(QUAD, esc, points, avgPt, activeQuad, zoneOn, youPt, earlier, labels){
+  var cap=labels||{ aria:'PACT matrix: Heart (Connecting, Belonging, Coaching Care) horizontal, Head (Coaching Challenge, Accountability, Transparency) vertical',
+    x:'HEART: PEOPLE-FIRST · CARE →', y:['HEAD: CHALLENGE · ACCOUNTABILITY','· TRANSPARENCY →'] };
   var W=420,H=330,L=64,R=14,T=14,B=64, pw=W-L-R, ph=H-T-B;
   function X(v){ return L+((Math.max(1,v)-1)/4)*pw; }
   function Y(v){ return T+(1-(Math.max(1,v)-1)/4)*ph; }
@@ -11,7 +13,7 @@ export function matrixSVG(QUAD, esc, points, avgPt, activeQuad, zoneOn, youPt, e
     {x:tx,y:T,w:W-R-tx,h:ty-T,name:'Elite',sub:'High performance for the right reasons'},
     {x:L,y:ty,w:tx-L,h:H-B-ty,name:'Decline',sub:'Losing people and results'},
     {x:tx,y:ty,w:W-R-tx,h:H-B-ty,name:'Soulful',sub:'Great intention, poor follow-through',low:true}];
-  var s='<svg class="matrix" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="PACT matrix: Heart (Connecting, Belonging, Coaching Care) horizontal, Head (Coaching Challenge, Accountability, Transparency) vertical">';
+  var s='<svg class="matrix" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+cap.aria+'">';
   cells.forEach(function(c){
     var q=QUAD[c.name], on=(c.name===activeQuad);
     s+='<rect x="'+c.x+'" y="'+c.y+'" width="'+c.w+'" height="'+c.h+'" rx="8" fill="'+(on?q.fill:q.light)+'" stroke="'+(q.pale?'#EBD3D3':'#fff')+'" stroke-width="'+(q.pale?1.5:3)+'"/>';
@@ -23,10 +25,10 @@ export function matrixSVG(QUAD, esc, points, avgPt, activeQuad, zoneOn, youPt, e
   });
   s+='<rect x="'+X(2)+'" y="'+ty+'" width="'+(tx-X(2))+'" height="'+(Y(2)-ty)+'" rx="5" fill="rgba(180,150,60,'+(zoneOn?'.22':'.07')+')" stroke="rgba(160,120,30,'+(zoneOn?'.6':'.3')+')" stroke-width="1.2" stroke-dasharray="4,3"/>';
   s+='<text x="'+((X(2)+tx)/2)+'" y="'+(Y(2)-8)+'" text-anchor="middle" font-size="10" font-style="italic" font-weight="700" fill="'+(zoneOn?'#785514':'#B4AA8C')+'">Stalled</text>';
-  s+='<text x="'+(L+pw/2)+'" y="'+(H-30)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#4E9055">HEART: PEOPLE-FIRST · CARE →</text>';
+  s+='<text x="'+(L+pw/2)+'" y="'+(H-30)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#4E9055">'+cap.x+'</text>';
   // Two lines: on one, this caption is longer than the plot is tall.
-  [['HEAD: CHALLENGE · ACCOUNTABILITY',15],['· TRANSPARENCY →',28]].forEach(function(cap){
-    s+='<text transform="rotate(-90,'+cap[1]+','+(T+ph/2)+')" x="'+cap[1]+'" y="'+(T+ph/2)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#3E99D2">'+cap[0]+'</text>';
+  [[cap.y[0],15],[cap.y[1],28]].forEach(function(line){
+    s+='<text transform="rotate(-90,'+line[1]+','+(T+ph/2)+')" x="'+line[1]+'" y="'+(T+ph/2)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#3E99D2">'+line[0]+'</text>';
   });
   [1,3.5,5].forEach(function(v){ s+='<text x="'+X(v)+'" y="'+(H-B+14)+'" text-anchor="middle" font-size="9" fill="#9AA3AB">'+v+'</text><text x="'+(L-6)+'" y="'+(Y(v)+3)+'" text-anchor="end" font-size="9" fill="#9AA3AB">'+v+'</text>'; });
   (earlier||[]).forEach(function(pt){ s+='<circle cx="'+X(pt.heart)+'" cy="'+Y(pt.head)+'" r="6.5" fill="#fff" fill-opacity=".9" stroke="#A1742C" stroke-width="2"><title>'+esc(pt.label||'Earlier average')+'</title></circle>'; });

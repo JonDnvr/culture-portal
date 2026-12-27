@@ -1,0 +1,233 @@
+// R11.20: the Team Culture Check that joins the six Cs with PACT, beside the original team check, which must not
+// change. The database tests need PGlite, like test-packages.mjs:
+//   PGLITE=<path to its dist/index.js> npm run test:practice
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { replay, applyFile } from './db-chain.mjs';
+import { QS as ORIGINAL, qIndex as originalIndex } from '../src/checks/questions.js';
+import { TEAM_SURVEY } from '../src/checks/teamSurvey.js';
+import { QS, CS, HEART_BLOCKS, qIndex } from '../src/checks/cultureQuestions.js';
+import { CULTURE_SURVEY, score, aggregate } from '../src/checks/cultureSurvey.js';
+import { matrixSVG } from '../src/checks/matrix.js';
+import { CHECK_PAGES } from '../src/lib/checkPages.js';
+import { beforeOf, lowestCs, ritualsFor, PACT_RITUALS } from '../src/lib/teamChecks.js';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const NAME = '2027-02-02-r11.20-culture-check.sql';
+const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
+  .then((m) => m.PGlite, () => null);
+const skip = PGlite ? false : 'PGlite is not installed';
+const source = (f) => readFileSync(join(repo, f), 'utf8');
+const pinned = JSON.parse(source('scripts/fixtures/team-check-pinned.json'));
+
+/* ---------------------------------------------------------- the original */
+
+test('the original team check scores and sums up as it did before this survey was added', () => {
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  pinned.sets.forEach((answers, i) => {
+    const r = TEAM_SURVEY.score(answers);
+    assert.deepEqual(plain(r), pinned.one[i].r);
+    assert.deepEqual(plain(TEAM_SURVEY.summary(r)), pinned.one[i].s);
+  });
+  const agg = TEAM_SURVEY.aggregate([5, 6, 7].map((i) => ({ r: TEAM_SURVEY.score(pinned.sets[i]) })));
+  assert.deepEqual(plain(agg), pinned.team.r);
+  assert.deepEqual(plain(TEAM_SURVEY.withTeamNote(TEAM_SURVEY.summary(agg), agg, { spread: ['Energy', 'Trust'] })), pinned.team.s);
+});
+
+test('the original matrix is drawn as before; the new one names its Cs', () => {
+  const draw = (labels) => matrixSVG(TEAM_SURVEY.QUAD, String, [], { heart: 3, head: 4 }, 'Mercenary', false, null, null, labels);
+  assert.match(draw(), /aria-label="PACT matrix: Heart \(Connecting, Belonging, Coaching Care\) horizontal, Head \(Coaching Challenge, Accountability, Transparency\) vertical"/);
+  assert.match(draw(), /HEART: PEOPLE-FIRST · CARE →<\/text>/);
+  assert.match(draw(), /HEAD: CHALLENGE · ACCOUNTABILITY<\/text>/);
+  const mine = draw(CULTURE_SURVEY.matrixLabels);
+  assert.match(mine, /Heart \(Character, Connection, Cheer\) horizontal, Head \(Cause, Craft, Change\) vertical/);
+  assert.doesNotMatch(mine, /PACT|PEOPLE-FIRST/);
+  for (const name of ['Elite', 'Soulful', 'Mercenary', 'Decline', 'Stalled']) assert.ok(mine.includes(`>${name}</text>`), name);
+});
+
+/* ------------------------------------------------------------- the survey */
+
+test('24 questions: 12 Heart and 12 Head, four for each C, and P 9, A 4, C 6, T 5', () => {
+  assert.equal(QS.length, 24);
+  assert.equal(new Set(QS.map((q) => q.code)).size, 24);
+  assert.equal(QS.filter((q) => HEART_BLOCKS.includes(q.blk)).length, 12);
+  assert.ok(QS.slice(0, 12).every((q) => HEART_BLOCKS.includes(q.blk)));
+  assert.deepEqual(CS.map((c) => c.name), ['Character', 'Connection', 'Cheer', 'Cause', 'Craft', 'Change']);
+  for (const c of CS) assert.equal(QS.filter((q) => q.c === c.key).length, 4, c.name);
+  const by = (k) => QS.filter((q) => q.pact === k).length;
+  assert.deepEqual([by('p'), by('a'), by('c'), by('t')], [9, 4, 6, 5]);
+  assert.deepEqual(QS.map((q) => q.code), ['P8', 'P6', 'OWN', 'C3', 'P1', 'P3', 'SAFE', 'C4', 'P4', 'JOY', 'P7', 'C1',
+    'A1', 'A2', 'SIGHT', 'C7', 'A3', 'A4', 'T1', 'C6', 'T2', 'T3', 'TRY', 'C5']);
+});
+
+test('kept questions carry the original wording; only learning and improving has a new 5', () => {
+  for (const q of QS.filter((x) => originalIndex(x.code) >= 0)) {
+    const o = ORIGINAL[originalIndex(q.code)];
+    assert.deepEqual([q.title, q.t, q.a1, q.a3], [o.title, o.t, o.a1, o.a3], q.code);
+    assert.equal(q.blk, o.blk, q.code);
+    if (q.code !== 'T3') assert.equal(q.a5, o.a5, q.code);
+  }
+  assert.equal(QS[qIndex('T3')].a5, 'We review wins and misses without blame, and change how we work because of it.');
+  assert.match(ORIGINAL[originalIndex('T3')].a5, /anyone can propose/);
+});
+
+test('scoring: Heart and Head are 12 answers each, the lowest areas are the two lowest Cs', () => {
+  const answers = QS.map((q) => (q.c === 'craft' ? 1 : q.c === 'cheer' ? 2 : HEART_BLOCKS.includes(q.blk) ? 5 : 4));
+  const r = score(answers);
+  assert.deepEqual([r.heart, r.head, r.cheer, r.craft, r.character], [4, 3, 2, 1, 5]);
+  assert.equal(r.quadrant, 'Soulful');
+  assert.equal(r.focus, 'Execute');
+  assert.deepEqual(r.lowest, [{ k: 'craft', v: 1 }, { k: 'cheer', v: 2 }]);
+  const s = CULTURE_SURVEY.summary(r);
+  assert.match(s.pact_analysis, /Craft at 1\.0 and Cheer at 2\.0/);
+  assert.equal(score(Array(24).fill(5)).quadrant, 'Elite');
+  assert.equal(score(Array(24).fill(3)).zone, 'Stalled');
+  const team = aggregate([{ r }, { r: score(Array(24).fill(3)) }, { r }]);
+  assert.equal(team.n, 3);
+  assert.equal(team.points.length, 3);
+});
+
+test('nothing the new survey says before its results mentions PACT, and its texts name no old score', () => {
+  assert.doesNotMatch(`${CULTURE_SURVEY.sub} ${CULTURE_SURVEY.lede}`, /PACT/);
+  assert.doesNotMatch(JSON.stringify([CULTURE_SURVEY.FOCUS, CULTURE_SURVEY.ADVICE]), /PACT|People-First/);
+  assert.deepEqual(Object.keys(CULTURE_SURVEY.ADVICE).sort(), CS.map((c) => c.key).sort());
+  for (const c of CS) assert.ok(CULTURE_SURVEY.ADVICE[c.key].startsWith(c.ask), c.name);
+});
+
+test('the new check is the front door, and the original stays listed last', () => {
+  assert.equal(CHECK_PAGES[0].kind, 'culture');
+  assert.equal(CHECK_PAGES[0].run, '/checks?check=culture');
+  const original = CHECK_PAGES.at(-1);
+  assert.deepEqual([original.kind, original.title, original.href], ['team', 'Team Culture Check (original)', '/checks?check=team']);
+  assert.match(source('team-culture.html'), /href="\/checks\?check=culture"/);
+  assert.doesNotMatch(source('team-culture.html'), /href="\/checks"/);
+});
+
+test('in the portal: the two lowest Cs, rituals for the lowest of the four, and a change only against its own kind', () => {
+  const result = { kind: 'culture', character: 4, connection: 2, cheer: 3, cause: 4, craft: 2.5, change: 4, p: 4, a: 2, c: 3, t: 3 };
+  assert.deepEqual(lowestCs(result).map((c) => c.name), ['Connection', 'Craft']);
+  assert.deepEqual(lowestCs({ heart: 3 }), []);
+  const rituals = [{ id: 1, seeded_from: 'todos' }, { id: 2, seeded_from: 'accountability' }, { id: 3, seeded_from: 'scorecard_review', archived: true }];
+  assert.deepEqual(ritualsFor(result, rituals), { name: 'Accountability', rituals: [rituals[1], rituals[0]] });
+  assert.equal(ritualsFor({ heart: 3 }, rituals), null);
+  // Every ritual named is one the library has.
+  const sql = ['2027-01-16-r12.0-ritual-library.sql', '2027-01-22-r11.11.1-one-to-one-rituals.sql'].map((f) => source(`supabase/migrations/${f}`)).join();
+  for (const key of Object.values(PACT_RITUALS).flat()) assert.ok(sql.includes(`('${key}',`), key);
+  const rows = [{ team: 1, result: { kind: 'culture' } }, { team: 1, result: {} }, { team: 1, result: { kind: 'culture', n: 3 } }];
+  assert.equal(beforeOf(rows, 0), rows[2]);
+});
+
+/* ----------------------------------------------------------- the database */
+
+const all = async (db, sql, args) => (await db.query(sql, args)).rows;
+const val = async (db, sql, args) => Object.values((await all(db, sql, args))[0] ?? { v: null })[0];
+/** Runs signed in as a user, under RLS. */
+async function as(db, user, fn) {
+  await db.query(`select set_config('test.uid', $1, false)`, [user]);
+  await db.exec('set role authenticated');
+  try { return await fn(); } finally {
+    await db.exec('reset role');
+    await db.query(`select set_config('test.uid', '', false)`);
+  }
+}
+const call = (db, user, fn, ...args) => as(db, user, () => val(db, `select ${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) v`, args));
+const account = (db, name) => val(db, 'insert into auth.users (email) values ($1) returning id', [`${name}@x.test`]);
+async function organization(db, name, members = []) {
+  const org = await val(db, 'insert into organizations (slug, name) values ($1, $1) returning id', [name]);
+  for (const [user, role] of members) {
+    await db.query('insert into memberships (org_id, user_id, role, display_name, email) values ($1, $2, $3::member_role, $3::text, $3::text || $4)', [org, user, role, `.${name}@x.test`]);
+  }
+  return org;
+}
+const create = (db, owner, code, kind, base = null, team = null) => call(db, owner, 'check_create', 'Our survey', code, base, team, kind);
+const submit = (db, code, answers) => db.query('select check_submit($1, $2)', [code, answers]);
+const fill = (n) => Array.from({ length: 3 }, (_, p) => QS.map((_, i) => 1 + ((i * 7 + p * 3 + n) % 5)));
+
+test('the database takes culture surveys and results, keeps the old codes, and may be run twice', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < NAME);
+  const owner = await account(db, 'owner');
+  await call(db, owner, 'check_create', 'Before', 'old-team', null, null, 'team');
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+
+  assert.equal((await call(db, owner, 'check_info', 'old-team')).kind, 'team');
+  for (let i = 0; i < 3; i++) await submit(db, 'old-team', Array(24).fill(4));
+  const full = await call(db, owner, 'check_full', 'old-team');
+  assert.equal(full.answers.length, 3);
+
+  await create(db, owner, 'new-one', 'culture', Array(24).fill(3));
+  assert.equal((await call(db, owner, 'check_info', 'new-one')).kind, 'culture');
+  await call(db, owner, 'check_lead_answers', 'new-one', Array(24).fill(5));
+  await assert.rejects(submit(db, 'new-one', Array(23).fill(3)), /every question/);
+  await as(db, owner, () => db.query(`insert into check_results (kind, answers) values ('culture', $1)`, [Array(24).fill(3)]));
+  assert.equal((await call(db, owner, 'my_checks', 'culture')).length, 1);
+  assert.equal((await call(db, owner, 'my_checks', 'team')).length, 1);
+  await db.query('select campaign_completed($1)', ['culture']);
+  assert.equal(await val(db, `select count(*)::int from campaign_events where check_kind = 'culture'`), 1);
+});
+
+test('the database’s scores equal the page’s for the same answers, and the original’s are as they were', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const owner = await account(db, 'owner');
+  for (const n of [0, 1, 2, 3, 4]) {
+    const code = `same-${n}`;
+    await create(db, owner, code, 'culture');
+    const sets = fill(n);
+    for (const a of sets) await submit(db, code, a);
+    const got = await val(db, 'select check_combined(id) from check_surveys where code = $1', [code]);
+    const want = aggregate(sets.map((a) => ({ r: score(a) })));
+    assert.equal(got.kind, 'culture');
+    for (const k of ['heart', 'head', 'p', 'a', 'c', 't', ...CS.map((c) => c.key)]) assert.equal(Number(got[k]), want[k], `${code} ${k}`);
+    assert.equal(got.items.length, 24);
+  }
+  await create(db, owner, 'first-kind', 'team');
+  for (const a of fill(0)) await submit(db, 'first-kind', a);
+  const old = await val(db, 'select check_combined(id) from check_surveys where code = $1', ['first-kind']);
+  assert.equal(old.kind, undefined);
+  assert.equal(old.character, undefined);
+  assert.equal(old.items.length, 24);
+  // Earlier averages come from surveys of the same kind only.
+  await db.query(`update check_surveys set created_at = now() - interval '1 day' where code <> 'same-4'`);
+  assert.equal((await call(db, owner, 'check_full', 'same-4')).earlier.length, 4);
+});
+
+test('a culture survey is shared, carried and claimed like a team survey, and counts in the trial guide', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const owner = await account(db, 'owner');
+  await create(db, owner, 'mine-1', 'culture');
+  for (const a of fill(1)) await submit(db, 'mine-1', a);
+  await call(db, owner, 'check_carry', 'mine-1');
+  const org = await organization(db, 'fresh', [[owner, 'champion']]);
+  assert.equal(await call(db, owner, 'check_claim', org), 1);
+  const shown = await call(db, owner, 'team_checks', org);
+  assert.equal(shown[0].result.kind, 'culture');
+  const team = shown[0].team;
+  await call(db, owner, 'check_share', 'mine-1', null);
+  assert.equal((await call(db, owner, 'team_checks', org)).length, 0);
+  await call(db, owner, 'check_share', 'mine-1', team);
+  await create(db, owner, 'direct-1', 'culture', null, team);
+  assert.equal((await call(db, owner, 'team_checks', org)).length, 2);
+  await db.query(`update organizations set plan = 'unlimited', trial_ends_at = portal_today() + 29, trial_used = true where id = $1`, [org]);
+  await db.query('insert into rollouts (org_id, trial_path) values ($1, true) on conflict (org_id) do update set trial_path = true', [org]);
+  assert.equal((await call(db, owner, 'trial_state', org)).guide.check, true);
+  // A leader check is still never shared.
+  await create(db, owner, 'lead-1', 'inspire', Array(18).fill(3));
+  await assert.rejects(call(db, owner, 'check_share', 'lead-1', team), /stays private/);
+  await assert.rejects(call(db, owner, 'check_carry', 'lead-1'), /stays private/);
+  for (const f of ['check_carry(text)', 'check_claim(uuid)', 'check_share(text, uuid)', 'team_checks(uuid)', 'check_combined(uuid)']) {
+    assert.equal(await val(db, `select has_function_privilege('anon', '${f}', 'execute')`), false, f);
+  }
+  assert.equal(await val(db, `select has_function_privilege('authenticated', 'check_combined(uuid)', 'execute')`), false);
+});
+
+test('new organizations show the 6C tags; existing ones are not changed', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < NAME);
+  const old = await organization(db, 'old');
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+  const tags = (id) => val(db, 'select show_categories from organizations where id = $1', [id]);
+  assert.equal(await tags(old), false);
+  assert.equal(await tags(await organization(db, 'fresh')), true);
+});

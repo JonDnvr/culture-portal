@@ -3,8 +3,9 @@
  * what has been done; this only shows it. × closes it for good.
  */
 import React, { useEffect, useState } from 'react';
-import { trialState, dismissNotice, claimTeamChecks, listTeamChecks } from '../lib/api.js';
-import { latestResults } from '../lib/teamChecks.js';
+import { trialState, dismissNotice, isDismissed, claimTeamChecks, listTeamChecks } from '../lib/api.js';
+import { latestResults, newestResult, lowestCs, ritualsFor } from '../lib/teamChecks.js';
+import { CS } from '../checks/cultureQuestions.js';
 import { lowestOf } from './teamCheckParts.jsx';
 import { longDate } from '../lib/billing.js';
 import { useToast } from './ui.jsx';
@@ -13,6 +14,7 @@ export default function TrialGuide({ ctx }) {
   const { org, goto, openRecord, openBehavior, term } = ctx;
   const [g, setG] = useState(null);
   const [survey, setSurvey] = useState(null);   // the newest shared team result
+  const [model, setModel] = useState(false);    // "Meet the model", until they close it
   const toast = useToast();
   useEffect(() => {
     let live = true;
@@ -20,9 +22,10 @@ export default function TrialGuide({ ctx }) {
       if (!live) return;
       setG(x?.guide ?? null);
       if (!x?.guide) return;
+      isDismissed(`model:${org.id}`).then((seen) => live && setModel(!seen)).catch(() => {});
       // A survey run before this portal existed joins it here.
       await claimTeamChecks(org.id).catch(() => {});
-      const latest = latestResults(await listTeamChecks(org.id)).map((t) => t.r).sort((a, b) => String(b.on).localeCompare(String(a.on)))[0];
+      const latest = newestResult(latestResults(await listTeamChecks(org.id)).map((t) => t.r));
       if (live) setSurvey(latest ?? null);
     }).catch(() => {});
     return () => { live = false; };
@@ -34,10 +37,15 @@ export default function TrialGuide({ ctx }) {
   };
   const close = () => { setG(null); dismissNotice(`trialguide:${org.id}`).catch((e) => toast(e.message)); };
   const go = (label, onClick) => <button type="button" className="btn ghost small" onClick={onClick}>{label}</button>;
+  const closeModel = () => { setModel(false); dismissNotice(`model:${org.id}`).catch((e) => toast(e.message)); };
+  const low = lowestCs(survey?.result);
+  const help = ritualsFor(survey?.result, ctx.rituals);
   const weeks = [
     { title: 'Team check and Gather', steps: [
-      { done: g.check || !!survey, text: 'Take the Team Culture Check, and invite your team to take it', act: <a className="btn ghost small" href="/checks">Open the check</a> },
-      { done: g.gather, text: survey
+      { done: g.check || !!survey, text: 'Take the Team Culture Check, and invite your team to take it', act: <a className="btn ghost small" href="/checks?check=culture">Open the check</a> },
+      { done: g.gather, text: low.length
+        ? `Run Gather with your team. Talk about the two they rated lowest: ${low.map((c) => c.name).join(' and ')}`
+        : survey
         ? `Run Gather with your team. Talk about what they rated lowest: ${lowestOf(survey.result).map((x) => x.t).join(', ')}`
         : 'Run Gather with your team: what people see and want', act: go('Open Gather', () => system('culture_gather', 'cadence')) }] },
     { title: `Refine into values and ${term.many}`, steps: [
@@ -47,7 +55,12 @@ export default function TrialGuide({ ctx }) {
       act: g.drafts ? go('See the drafts', () => goto('clarity')) : go('Open Refine', () => system('culture_refine', 'cadence')) }] },
     { title: 'First weekly practice', steps: [
       { done: g.practice, text: `Practice one of your ${term.many} in a meeting you already have`,
-        act: go('Practice', () => (g.behavior ? openBehavior(g.behavior) : goto('cadence'))) }] },
+        act: go('Practice', () => (g.behavior ? openBehavior(g.behavior) : goto('cadence'))),
+        more: help && (
+          <p className="meta trialmore">Your team rated {help.name} lowest in how you live it. Rituals that help:{' '}
+            {help.rituals.map((r, i) => <React.Fragment key={r.id}>{i > 0 && ', '}<button type="button" className="xlink" onClick={() => openRecord('ritual', r.id)}>{r.name}</button></React.Fragment>)}
+          </p>
+        ) }] },
     { title: 'Decide, and plan the launch', steps: [
       { done: g.plan, text: 'Decide whether to keep going, and pick a plan. Launch your culture is included with any annual plan, or with Complete',
         act: go('Plan and billing', () => goto('admin', { tab: 'billing' })) }] }
@@ -61,15 +74,37 @@ export default function TrialGuide({ ctx }) {
         </div>
         <button type="button" className="dismissx" aria-label="Close the 30-day guide, and don't show it again" title="Don't show this again" onClick={close}>×</button>
       </div>
+      {model && !g.check && !survey && (
+        <div className="trialmodel" role="group" aria-label="Meet the model">
+          <h3>Meet the model</h3>
+          <p>An inspirational culture combines heart and head.</p>
+          <div className="trialmodelcols">
+            {[['Heart: how it feels to be on this team', true], ['Head: how the team gets things done', false]].map(([title, heart]) => (
+              <div key={title}>
+                <h4>{title}</h4>
+                <ul>{CS.filter((c) => c.heart === heart).map((c) => <li key={c.key}><b>{c.name}</b> {c.ask}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+          <p>PACT (People first, Accountability, Coaching, Transparency) is how you keep it going day to day.</p>
+          <div className="btnrow">
+            <a className="btn small" href="/checks?check=culture">Next: take the check</a>
+            <button type="button" className="btn ghost small" onClick={closeModel}>Close</button>
+          </div>
+        </div>
+      )}
       <ol>
         {weeks.map((w, i) => (
           <li key={w.title} aria-current={g.week === i + 1 ? 'step' : undefined}>
             <h3>Week {i + 1}: {w.title}</h3>
             {w.steps.map((s) => (
-              <div key={s.text} className="trialstep">
-                <span className={s.done ? 'done' : undefined}><span aria-hidden="true">{s.done ? '✓' : '○'}</span><span className="srword">{s.done ? 'Done:' : 'To do:'}</span> {s.text}</span>
-                {!s.done && s.act}
-              </div>
+              <React.Fragment key={s.text}>
+                <div className="trialstep">
+                  <span className={s.done ? 'done' : undefined}><span aria-hidden="true">{s.done ? '✓' : '○'}</span><span className="srword">{s.done ? 'Done:' : 'To do:'}</span> {s.text}</span>
+                  {!s.done && s.act}
+                </div>
+                {!s.done && s.more}
+              </React.Fragment>
             ))}
           </li>
         ))}

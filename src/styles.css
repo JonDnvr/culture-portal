@@ -2142,6 +2142,11 @@ td .rowlink + .pickit{margin-left:8px}
 /* --- the first 30 days (R11.16) --- */
 .trialguide{margin:14px 0;border-color:var(--accent)}
 .trialguide h2{margin:0 0 4px}
+.trialmodel{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.trialmodel h4{margin:6px 0 4px}
+.trialmodel ul{margin:0;padding-left:18px}
+.trialmodelcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 18px}
+.trialmore{margin:2px 0 6px}
 .trialguide h3{font-size:16px;margin:0 0 4px}
 .trialhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .trialguide ol{list-style:none;margin:10px 0;padding:0}

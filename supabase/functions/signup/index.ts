@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
       if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
       if (!(await within(email))) return json({ error: 'Too many tries. Wait an hour, then ask again.' }, 429);
       const next = body.next === 'portal' ? 'portal' as const : 'checks' as const;
-      const check = ['inspire', 'maturity'].includes(body.check) ? String(body.check) : 'team';
+      const check = ['culture', 'inspire', 'maturity'].includes(body.check) ? String(body.check) : 'team';
       const has = await lookup(email);
       let id: string | null = null;
       let mail: { sent: boolean };
@@ -220,8 +220,8 @@ Deno.serve(async (req) => {
       if (!mail.sent) return json({ error: 'We could not send the email. Try again in a few minutes.' }, 502);
       // A result taken before the account existed waits there for whoever proves the email is theirs.
       const a = body.answers;
-      const kind = ['inspire', 'maturity'].includes(body.kind) ? String(body.kind) : 'team';
-      if (id && !has?.confirmed && Array.isArray(a) && a.length === { team: 24, inspire: 18, maturity: 10 }[kind] && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
+      const kind = ['culture', 'inspire', 'maturity'].includes(body.kind) ? String(body.kind) : 'team';
+      if (id && !has?.confirmed && Array.isArray(a) && a.length === { team: 24, culture: 24, inspire: 18, maturity: 10 }[kind] && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
         // deno-lint-ignore no-explicit-any
         const mix = (Array.isArray(body.mix) ? body.mix : []).slice(0, 18).filter((m: any) => Number.isInteger(m?.i) && m.i >= 0 && m.i < 18).map((m: any) => ({ i: m.i, note: String(m.note ?? '').slice(0, 500) }));
         await admin.from('check_results').delete().eq('user_id', id).eq('kind', kind);

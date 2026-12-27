@@ -1,173 +1,24 @@
-// The Team Culture Check (PACT): take it yourself, or run it for a team.
-// Ported from the website's plugin; the questions, scoring and result pages are unchanged. What differs is where
-// answers are kept (see the 2027-01-06 migration) and that one account works here and in the portal.
+// The screens of the Team Culture Check: take it yourself, or run it for a team. The same screens draw the current
+// survey (cultureSurvey.js: the six Cs and PACT) and the original one (teamSurvey.js: PACT), which /checks?check=team
+// still opens. A survey says its kind, questions, scoring and texts. Where answers are kept: the 2027-01-06 migration.
 import { supabase, rpc } from './client.js';
 import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, debriefLink, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { CHECK_PAGES } from '../lib/checkPages.js';
 import { comparePanel } from './compare.js';
 import { matrixSVG as drawMatrix } from './matrix.js';
-import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
+import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER } from './questions.js';
+import { TEAM_SURVEY, avg, band, mean, BAND_COLOR } from './teamSurvey.js';
+import { CS } from './cultureQuestions.js';
+import { PACT_ORDER } from './cultureSurvey.js';
 
-export function start(root) {
-  /* ─── QUADRANTS (Heart horizontal, Head vertical) ─────────────── */
-  var QUAD = {
-    'Elite':{ tag:'High performance for the right reasons',
-      fill:'#278ED1', light:'#DCEBF6', ink:'#175A87',
-      bullets:['You are in a strong position; the primary risk now is drift and complacency.',
-        'Growth is creating new complexity the current system was not fully built for.',
-        'Key-person dependency is quietly re-emerging as you scale.',
-        'Succession and leadership development are not as systematic as they should be.',
-        'The culture and discipline that work today may not survive the next stage of growth.'],
-      bulletsSustain:['You have built something genuinely strong; the work now is compounding and protecting it.',
-        'Drift and complacency are the primary risks at this stage.',
-        'The culture and systems that work today need deliberate architecture to survive the next scale.',
-        'Succession is unclear; the business may be more dependent on you than it appears from the outside.',
-        'Your best people are ready for more responsibility; the structure to support that needs constant reinforcement.'] },
-    'Soulful':{ tag:'Great intention, poor follow-through',
-      fill:'#4E9055', light:'#E2F0E3', ink:'#5E4E38',
-      bullets:['Your team is loyal and genuinely committed to the mission; but results are inconsistent.',
-        'Things fall through the cracks even though everyone cares and tries hard.',
-        'Ambitious plans seem to reset every quarter; execution is the persistent gap.',
-        'Meetings happen but accountability is fuzzy; it\'s not certain who owns the outcome.',
-        'Heroic individual effort is producing results; the system is not scaling them.',
-        'You are still the person everyone comes to when something important needs deciding.'] },
-    'Mercenary':{ tag:'Efficient, but brittle',
-      fill:'#8A7355', light:'#ECE2D6', ink:'#5E4E38',
-      bullets:['Things get done and the numbers are solid; but the energy is quietly draining.',
-        'Your best people perform well but do not seem deeply committed; they stay for the compensation.',
-        'Culture feels transactional; you sense people might leave for a better offer.',
-        'Decisions are made by whoever is loudest; not by shared values or principles.',
-        'Something is missing from the mission; even you are not fully sure what it is beyond profit.',
-        'When you slow down the pace, so does everyone else.'] },
-    'Decline':{ tag:'Losing people and results',
-      fill:'#FFF7F7', light:'#FFF7F7', ink:'#5E4E38', pale:true,   // light red
-      bullets:['You are working hard but the business does not gain real traction quarter over quarter.',
-        'Priorities shift week to week; what was urgent last week is forgotten this week.',
-        'Good people leave and you are not always sure why; the culture is not holding them.',
-        'You are the answer to most important questions; the business slows when you step back.',
-        'The strategy is clear to you but is not consistently understood or lived by the team.',
-        'The same problems keep coming back; nothing stays fixed at the root.'] }
-  };
-  var STALL = { tag:'Partly working, not compounding',
-    bullets:['Things are partially working but not scaling; effort is high and results are inconsistent.',
-      'It is hard to know whether culture or operations is the bigger priority; both feel like they need attention.',
-      'Initiatives start strong and lose momentum; it is not always clear what stopped them.',
-      'The team is capable but not fully aligned on what winning looks like.',
-      'You have tried several approaches to improving results; gains have been real but not sustained.',
-      'The business feels like it is always one or two decisions away from breaking through; but the breakthrough keeps not happening.'] };
-
-  /* ─── FOCUS AREAS (was "tracks"): all six kept ─────────────────────── */
-  var FOCUS = {
-    Rebuild:{ color:'#8C8472', tagline:'Build the people foundation before building execution.',
-      why:'Your scores show gaps in both cultural foundation and operating discipline. Installing execution tools without a values foundation first creates a team that executes in the wrong direction. Build the foundation so every tool that follows compounds toward something worth building.',
-      first90:['Establish shared language and buy-in with key leaders','Run a values/behaviors and mission working session','Evaluate every leadership seat for Clarity, Commitment, and Capacity','Set the first quarterly priorities with single owners','Launch the first Leadership Team Meeting with a scorecard and issues list'] },
-    Execute:{ color:'#4E9055', tagline:'Your culture is the strength. Build execution to match it.',
-      why:'Your People-First score shows a strong cultural foundation. Your team believes in the mission and each other. What is missing is the operating structure that turns that belief into consistent, compounding results. Good intentions without a system produce heroic effort without predictable outcomes.',
-      first90:['Define one owner for priority leadership outcomes','Build an initial scorecard','Open an issues list and run the first root-cause session','Set the first quarterly priorities; refresh them at day 90','Launch the weekly Leadership Team Meeting'] },
-    Culture:{ color:'#8A7355', tagline:'Strengthen the people foundation before adding execution.',
-      why:'Your execution discipline is strong; things get done. The gap is foundation. Without a genuine values and reinforced behaviors underneath the execution, the best people eventually leave and performance depends on control rather than commitment.',
-      first90:['Run a values workshop with the leadership team; settle on two to six lived values with supporting high-performance behaviors','Re-evaluate every leadership seat against the new values','Add the people-first values check-in ritual as a standing item in Leadership Team Meetings','Start weekly one-to-ones that pair care with challenge covering all PACT elements'] },
-    Balance:{ color:'#6B5B95', tagline:'Build clarity in both dimensions together.',
-      why:'Your scores sit in the middle on both heart and head; neither clearly strong nor clearly weak. This is often the most complex starting position because everything is partially working. Build both in parallel, starting with the accountability structure that reveals what is actually happening.',
-      first90:['Install single-owner accountability for priority leadership outcomes','Tune your scorecard to see what is actually working','Prioritize your two or three lowest-scoring PACT items on your issues list','Renew weekly Leadership Team Meetings and one-to-ones'] },
-    Accelerate:{ color:'#278ED1', tagline:'Heart and Head are solid. Build on the strength.',
-      why:'Your scores show healthy performance in both heart and head. The focus is on compounding what is working and addressing the specific gaps your lowest items reveal, before growth outruns the system.',
-      first90:['Run a full quarterly strategy refresh with the leadership team','Review every leadership seat for Clarity, Commitment, and Capacity aligned with Themes','Prioritize your two or three lowest-scoring PACT items on your issues list to solve root-causes','Build a strong COO to manage day-to-day operations without you','Delegate outcomes to others to build their capabilities and your capacity using RACI decision rights models'] },
-    Sustain:{ color:'#175A87', tagline:'Scale what is working and architect the next phase.',
-      why:'Your scores show strength in both dimensions. The risk at your stage is drift and key-person dependency as you grow. The work is making sure the culture and systems that work at your current size survive the next phase of growth and your eventual transition.',
-      first90:['Audit your calendar; separate what only you can do from what should be delegated','Delegate outcomes to others to build their capabilities and your capacity using RACI decision rights models','Run a full quarterly strategy refresh with the leadership team','Identify your likely second-in-command and begin a development/transition plan','Design how culture and discipline will survive the next stage of growth'] }
-  };
-
-  var ADVICE = {
-    p:'Your lowest area is People-First. The heart of the organization is not yet carrying the weight. Name two to six values you actually want lived and the behaviors that demonstrate them, tell the story of why the mission matters, and make both visible in how you hire, recognize, and correct.',
-    a:'Your lowest area is Accountability. Intent is not yet turning into results. Give every priority one named owner, install a weekly scorecard and a leadership team meeting, and keep a shared issues list until root causes are resolved.',
-    c:'Your lowest area is Coaching, the place where heart meets head. Start a consistent weekly one-to-one with each direct report that pairs care with challenge: listen first, understand what works and what needs attention, agree to the right resources, training, support and tools to reach the next step. Check that every seat has the right person with a growth plan.',
-    t:'Your lowest area is Transparency. Make feedback normal in every direction. Share what you like and don\'t like personally using specific examples. Decide on corrective actions with their reasoning. Review mistakes for root cause rather than blame, and let people see what is happening across the business.'
-  };
-
-  /* ─── SCORING ──────────────────────────────────────────────────── */
-  function r1(x){ return +(+x).toFixed(1); }
-  function avg(arr){ return arr.length ? r1(arr.reduce(function(a,b){return a+b;},0)/arr.length) : 0; }
-  function band(v){ return v<2.6?'thin':v<3.9?'building':'strong'; }
-  var BAND_COLOR = { thin:'#B3702B', building:'#A1742C', strong:'#4E9055' };
-
-  /* derive(): quadrant, focus area, lowest sections.
-     Heart = People-First items + the Coaching Care items flagged h (C1 to C4); Head = the rest.
-     p/a/c/t are the four section means (still reported and charted). */
-  function blocksOf(answers){
-    var by={}; BLOCK_ORDER.forEach(function(k){ by[k]=[]; });
-    QS.forEach(function(q,i){ var v=answers[i]; if(v>0) by[q.blk].push(v); });
-    var o={}; BLOCK_ORDER.forEach(function(k){ o[k]=by[k].length?r1(mean(by[k])):0; });
-    return o;
-  }
-  function derive(heart,head,p,a,c,t,answers,n){
-    heart=r1(heart); head=r1(head);
-    var vals=answers.filter(function(v){return v>0;}), overall=vals.length?r1(vals.reduce(function(x,y){return x+y;},0)/vals.length):0, quadrant;
-    if(heart>=3.5 && head>=3.5) quadrant='Elite';
-    else if(heart>=3.5) quadrant='Soulful';
-    else if(head>=3.5) quadrant='Mercenary';
-    else quadrant='Decline';
-    var zone = (quadrant==='Decline' && heart>=2.0 && head>=2.0) ? 'Stalled' : null;   // Decline with both scores 2.0 to 3.49 is shown as 'Stalled'
-    var focus = zone ? 'Balance' : quadrant==='Decline' ? 'Rebuild' : quadrant==='Soulful' ? 'Execute'
-              : quadrant==='Mercenary' ? 'Culture' : (overall>=4.2 ? 'Sustain' : 'Accelerate');
-    var sv={p:p,a:a,c:c,t:t};
-    var lowest = SEC_ORDER.map(function(k){ return {k:k,v:r1(sv[k])}; }).sort(function(x,y){return x.v-y.v;}).slice(0,2);
-    return { p:r1(p), a:r1(a), c:r1(c), t:r1(t), heart:heart, head:head, overall:overall, blocks:blocksOf(answers),
-             quadrant:quadrant, zone:zone, focus:focus, lowest:lowest, answers:answers, n:n||1 };
-  }
-  function mean(list){ return list.length ? list.reduce(function(x,y){return x+y;},0)/list.length : 0; }
-  function score(answers){
-    var by={p:[],a:[],c:[],t:[]}, hh=[], hd=[];
-    QS.forEach(function(q,i){ var v=answers[i]; if(!v) return; by[q.s].push(v); (q.s==='p'||q.h?hh:hd).push(v); });
-    return derive(mean(hh),mean(hd),mean(by.p),mean(by.a),mean(by.c),mean(by.t),answers.slice(),1);
-  }
-  /* aggregate(): team result from an array of stored entries */
-  function aggregate(entries){
-    var n=entries.length; if(!n) return null;
-    var em=function(f){ return entries.reduce(function(s,e){return s+f(e);},0)/n; };
-    var avgAns=QS.map(function(_,i){ return em(function(e){return e.r.answers[i]||0;}); });
-    var agg=derive(em(function(e){return e.r.heart;}),em(function(e){return e.r.head;}),em(function(e){return e.r.p;}),em(function(e){return e.r.a;}),em(function(e){return e.r.c;}),em(function(e){return e.r.t;}),avgAns.map(r1),n);
-    var sd=function(vals){ var m=vals.reduce(function(a,b){return a+b;},0)/vals.length; return Math.sqrt(vals.reduce(function(s,v){return s+(v-m)*(v-m);},0)/vals.length); };
-    agg.range={}; SEC_ORDER.forEach(function(k){ var v=entries.map(function(e){return e.r[k];}); agg.range[k]=[Math.min.apply(null,v),Math.max.apply(null,v)]; });
-    agg.qstats=QS.map(function(_,i){ var v=entries.map(function(e){return e.r.answers[i]||0;}).filter(Boolean); return {avg:v.length?r1(v.reduce(function(a,b){return a+b;},0)/v.length):0, sd:v.length?sd(v):0, min:Math.min.apply(null,v), max:Math.max.apply(null,v)}; });
-    agg.points=entries.map(function(e){ return {heart:e.r.heart,head:e.r.head}; });
-    var mm=function(v){ return [Math.min.apply(null,v),Math.max.apply(null,v)]; };
-    agg.hhRange={heart:mm(entries.map(function(e){return e.r.heart;})),head:mm(entries.map(function(e){return e.r.head;}))};
-    agg.blockRange={}; BLOCK_ORDER.forEach(function(k){ agg.blockRange[k]=mm(entries.map(function(e){return (e.r.blocks||{})[k]||0;})); });
-    return agg;
-  }
-
-  /* ─── SUMMARY ──────────────────────────────────────────────────── */
-  function localSummary(r){
-    var q=QUAD[r.quadrant], team=r.n>1;
-    var who = team ? 'Across '+r.n+' responses, your team' : 'Your team';
-    var label = r.zone ? 'the Stalled zone of Decline' : r.quadrant;
-    var low=r.lowest;
-    var gapTxt = r.heart-r.head>0.4 ? 'The heart is ahead of the head: people care, and the discipline to turn that into results is the gap.'
-      : r.head-r.heart>0.4 ? 'The head is ahead of the heart: results are being delivered, but the foundation under them is thin.'
-      : (r.heart>=3.5 ? 'Heart and head are both strong, so the work is to protect and compound that.' : 'Neither heart nor head is yet strong, so the opportunity is to build both together.');
-    var s={
-      opening: who+' sits in '+label+': '+(r.zone?STALL.tag:q.tag).toLowerCase()+'. Heart scores '+r.heart.toFixed(1)+' and Head scores '+r.head.toFixed(1)+' out of 5. '+gapTxt,
-      pact_analysis: 'Your two lowest sections are '+SECS[low[0].k].letter+' ('+SECS[low[0].k].name+') at '+low[0].v.toFixed(1)+' and '+SECS[low[1].k].letter+' ('+SECS[low[1].k].name+') at '+low[1].v.toFixed(1)+'. '+
-        ({p:'A lower People-First score means values and purpose are not yet intrinsic enough to steer real decisions, so effort and loyalty are harder to sustain. ',
-          a:'A lower Accountability score means priorities and ownership are not yet turning good intent into results you can rely on. ',
-          c:'A lower Coaching score means care and challenge are not yet showing up in regular one-to-one conversations, which is where heart meets head. ',
-          t:'A lower Transparency score means feedback and information are not moving freely, so problems surface late or not at all. '})[low[0].k]+
-        'Overall PACT is '+r.overall.toFixed(1)+'.',
-      symptoms:(r.zone?STALL.bullets:(r.quadrant==='Elite'&&r.focus==='Sustain'?q.bulletsSustain:q.bullets)).slice(),
-      focus:'Your focus area is '+r.focus+': '+FOCUS[r.focus].tagline+' '+'In the first 14 days, '+FOCUS[r.focus].first90[0].charAt(0).toLowerCase()+FOCUS[r.focus].first90[0].slice(1)+', and talk through your lowest-rated items together.'
-    };
-    return s;
-  }
-  function withTeamNote(s,r,extra){
-    if(r.n>1){ var g=extra&&extra.spread||[]; s.team_note = g.length ? 'Your team sees '+g.slice(0,3).join(', ')+' most differently. The spread between responses is worth a conversation before you act on the averages.' : 'Responses are fairly consistent across your team, so the averages are a reliable read of where you stand.'; }
-    return s;
-  }
-  function getSummary(r, extra){ return Promise.resolve(withTeamNote(localSummary(r),r,extra)); }
+export function start(root, def = TEAM_SURVEY) {
+  var QS=def.QS, qIndex=def.qIndex, QUAD=def.QUAD, STALL=def.STALL, FOCUS=def.FOCUS, ADVICE=def.ADVICE, score=def.score, aggregate=def.aggregate;
+  var culture=def.kind==='culture';
+  function getSummary(r, extra){ return Promise.resolve(def.withTeamNote(def.summary(r),r,extra)); }
 
   /* ─── HELPERS ──────────────────────────────────────────────────── */
   function nc(c){ return String(c||'').trim().toLowerCase().replace(/[^a-z0-9_]+/g,'-').replace(/^-+|-+$/g,''); }
-  function pageUrl(){ return window.location.origin+'/checks'; }
+  function pageUrl(){ return window.location.origin+CHECK_URL[def.kind]; }
   function fmtDate(ts){ try{ return new Date(ts).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}); }catch(e){ return ''; } }
   function qsParam(k){ try{ return new URLSearchParams(window.location.search).get(k)||''; }catch(e){ return ''; } }
 
@@ -178,18 +29,18 @@ export function start(root) {
   var codeRow=function(s){ return Object.assign({},s,{count:s.responses}); };
   var API = {
     current:function(){ return auth.current(); },
-    saveResult:function(en){ return supabase.from('check_results').insert({answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); }); },
+    saveResult:function(en){ return supabase.from('check_results').insert({kind:def.kind,answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); }); },
     deleteResult:function(id){ return supabase.from('check_results').delete().eq('id',id).then(function(x){ if(x.error) throw new Error(x.error.message); }); },
-    loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').eq('kind','team').order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
-    listCodes:function(){ return rpc('my_checks').then(function(l){ return l.map(codeRow); }); },
-    addCode:function(label,code,base,team){ return rpc('check_create',{p_label:label,p_code:code,p_base:base?base.r.answers:null,p_team:team||null}).then(function(s){ return s.code; }); },
+    loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').eq('kind',def.kind).order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
+    listCodes:function(){ return rpc('my_checks',{p_kind:def.kind}).then(function(l){ return l.map(codeRow); }); },
+    addCode:function(label,code,base,team){ return rpc('check_create',{p_label:label,p_code:code,p_base:base?base.r.answers:null,p_team:team||null,p_kind:def.kind}).then(function(s){ return s.code; }); },
     removeCode:function(code){ return rpc('check_remove',{p_code:code}); },
     share:function(code,team){ return rpc('check_share',{p_code:code,p_team:team||null}); },
     carry:function(code){ return rpc('check_carry',{p_code:code}); },
     addTeam:function(org){ return supabase.from('teams').insert({org_id:org,name:'Our team',created_by:auth.current().id}).select('id').single().then(function(x){ if(x.error) throw new Error('Your team couldn\u2019t be made. Add one in the portal, then try again.'); return x.data; }); },
     full:function(code){ return rpc('check_full',{p_code:code}); },
     codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with your team leader.');
-      if(i.kind!=='team'){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
+      if(i.kind!==def.kind){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
       return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
@@ -197,7 +48,7 @@ export function start(root) {
   };
 
   /* ─── STATE ────────────────────────────────────────────────────── */
-  var DRAFT_KEY='hlg_tc_draft_v4';
+  var DRAFT_KEY=def.draftKey;
   function blank(){ return new Array(QS.length).fill(0); }
   function loadDraft(){ try{ var d=JSON.parse(sessionStorage.getItem(DRAFT_KEY)); if(d&&d.answers&&d.answers.length===QS.length) return d; }catch(e){} return {answers:blank(),comment:'',code:'',label:'',checkin:'',asLeader:false,leaderFirst:''}; }
   function saveDraft(){ try{ sessionStorage.setItem(DRAFT_KEY,JSON.stringify({answers:S.answers,comment:S.comment,code:S.code,label:S.label,checkin:S.checkin,asLeader:S.asLeader,leaderFirst:S.leaderFirst})); }catch(e){} }
@@ -215,7 +66,7 @@ export function start(root) {
   }
 
   /* ─── MATRIX (Heart horizontal, Head vertical) ─────────────────── */
-  var matrixSVG=drawMatrix.bind(null,QUAD,esc);
+  function matrixSVG(points,avgPt,activeQuad,zoneOn,youPt,earlier){ return drawMatrix(QUAD,esc,points,avgPt,activeQuad,zoneOn,youPt,earlier,def.matrixLabels); }
 
   /* Legend under a plot: items are [color, label]; color 'small' draws the small individual dot. */
   function legendHtml(items){ return '<div class="radar-legend">'+items.map(function(x){ return '<span><i class="lg-dot'+(x[0]==='small'?' sm':x[0]==='hollow'?' hollow':'')+'"'+((x[0]==='small'||x[0]==='hollow')?'':' style="background:'+x[0]+'"')+'></i>'+esc(x[1])+'</span>'; }).join('')+'</div>'; }
@@ -224,8 +75,8 @@ export function start(root) {
   /* ─── SHELL / ROUTER ───────────────────────────────────────────── */
   function shell(){
     var landing=S.screen==='intro';
-    return frame(root,{ here:'team', title:'Team Culture Check', landing:landing, keep:S.screen==='results'?keepEntry:null,
-      sub:landing?'Find out where your team stands on heart and head, and where to focus next so you get high performance for the right reasons.':'' });
+    return frame(root,{ here:def.kind, title:'Team Culture Check', landing:landing, keep:S.screen==='results'?keepEntry:null,
+      sub:landing?def.sub:'' });
   }
   function go(screen){ S.screen=screen; render(); }
   function render(){
@@ -246,7 +97,7 @@ export function start(root) {
   }
   function afterSignIn(){ S.rows=null; S.adminCodes=null; go('account'); }
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:'team',answers:en.r.answers,comment:en.comment}:null; }
+  function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:def.kind,answers:en.r.answers,comment:en.comment}:null; }
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
   /* ─── INTRO ────────────────────────────────────────────────────── */
@@ -262,7 +113,7 @@ export function start(root) {
     var started = S.answers.some(function(v){return v>0;});
     more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
     more.appendChild(el(matrixFigure()));
-    more.appendChild(el('<p class="lede">Most teams trade between heart and head. Strong teams build both. <strong>Heart</strong> is how it feels to be on this team: People First = Connecting, Belonging, and Coaching Care. <strong>Head</strong> is how the team gets things done: Coaching Challenge, Accountability, and Transparency.</p>'));
+    more.appendChild(el('<p class="lede">'+def.lede+'</p>'));
     var row=el('<div class="startrow"><button class="btn hlg-gold" id="go">'+(started?'Continue your check':'Start your check')+'</button><p>24 questions · about 8 minutes · no sign-in needed</p></div>');
     row.querySelector('#go').onclick=function(){ var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
     if(S.codeError){ body.appendChild(el('<div class="callout"><b>That survey code was not found.</b> Check the link or code with your team leader. You can still take the check on your own.</div>')); }
@@ -287,7 +138,7 @@ export function start(root) {
       body.appendChild(m2);
       if(S.showSignIn){
         var box=el('<div class="save-box authbox"></div>'), host=el('<div></div>'); box.appendChild(host);
-        authPanel(host,{ modes:['signin','reset'], mode:'signin', onDone:function(){ afterSignIn(); } });
+        authPanel(host,{ check:def.kind, modes:['signin','reset'], mode:'signin', onDone:function(){ afterSignIn(); } });
         body.appendChild(box);
       }
     }
@@ -314,19 +165,19 @@ export function start(root) {
 
   /* ─── SURVEY ───────────────────────────────────────────────────── */
   function renderSurvey(body){
-    var q=QS[S.idx], sec=SECS[q.s], total=QS.length;
+    var q=QS[S.idx], sec=def.dim(def.groupOf(q)), total=QS.length;
     var done=S.answers.filter(function(v){return v>0;}).length;
     var bar='';
-    var seq=[]; QS.forEach(function(x){ if(seq.indexOf(x.s)<0) seq.push(x.s); });
-    seq.forEach(function(k){ var idxs=[]; QS.forEach(function(x,i){ if(x.s===k) idxs.push(i); });
+    var seq=[]; QS.forEach(function(x){ if(seq.indexOf(def.groupOf(x))<0) seq.push(def.groupOf(x)); });
+    seq.forEach(function(k){ var idxs=[]; QS.forEach(function(x,i){ if(def.groupOf(x)===k) idxs.push(i); });
       var n=idxs.filter(function(i){return S.answers[i]>0;}).length;
-      bar+='<div class="prog-seg" style="flex:'+idxs.length+' 1 0"><i style="width:'+Math.round(n/idxs.length*100)+'%;background:'+SECS[k].color+'"></i></div>'; });
+      bar+='<div class="prog-seg" style="flex:'+idxs.length+' 1 0"><i style="width:'+Math.round(n/idxs.length*100)+'%;background:'+def.dim(k).color+'"></i></div>'; });
     body.appendChild(el('<div class="prog-wrap"><div class="prog-top"><span>Question '+(S.idx+1)+' of '+total+(S.label?' · '+esc(S.label):'')+'</span><span>'+done+' answered</span></div><div class="prog-bar">'+bar+'</div></div>'));
     if(S.idx===0 && S.code && !S.asLeader) body.appendChild(el('<p class="hint" style="margin:10px 0 0">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</p>'));
     body.appendChild(el('<p class="hint" style="margin:10px 0 0">'+(S.asLeader?'You are answering as the leader. For the Heart questions, pick the answer you think most of your team would choose. For the Head questions, pick the answer closest to how you see the team working. Choose 2 or 4 if you are between answers. Your answers never count toward the team result.':'Thinking about the last three months, pick the answer closest to your experience of our team. Choose 2 or 4 if you are between answers.')+'</p>'));
     body.appendChild(el('<div class="q-num">Question '+(S.idx+1)+'</div>'));
     body.appendChild(el('<div class="q-text">'+esc(q.t)+'</div>'));
-    if(S.asLeader) body.appendChild(el('<p class="hint" style="margin:-4px 0 8px">'+((q.s==='p'||q.h)?'Pick the answer you think most of your team would choose.':'Pick the answer closest to how you see the team working.')+'</p>'));
+    if(S.asLeader) body.appendChild(el('<p class="hint" style="margin:-4px 0 8px">'+(def.isHeart(q)?'Pick the answer you think most of your team would choose.':'Pick the answer closest to how you see the team working.')+'</p>'));
     var row='<div class="scale-row" role="group" aria-label="Rating from 1 to 5">';
     for(var v=1;v<=5;v++){ var sel=S.answers[S.idx]===v;
       row+='<button class="sbtn'+(sel?' sel':'')+'" data-v="'+v+'" aria-pressed="'+sel+'" style="'+(sel?'background:'+sec.color+';border-color:'+sec.color:'')+'">'+v+'</button>'; }
@@ -381,7 +232,7 @@ export function start(root) {
       return acc&&!entry.leader?API.saveResult(entry).then(function(){ entry.saved=true; },function(){}):null;
     }).then(function(){
       try{ sessionStorage.removeItem(DRAFT_KEY); }catch(e){}
-      S.rows=null; S.adminFull=null; S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.inviteToken=''; if(!entry.respondent) countCompletion('team'); go(entry.code&&!entry.leader?'done':'results');
+      S.rows=null; S.adminFull=null; S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.inviteToken=''; if(!entry.respondent) countCompletion(def.kind); go(entry.code&&!entry.leader?'done':'results');
     }).catch(function(e){ S.submitError=e.message; go('failed'); });
   }
   /* nothing was lost: the answers are still here to send again */
@@ -423,34 +274,24 @@ export function start(root) {
       legendHtml(team?(you?[['#1B3A5C',opts.leader?YL:'You']]:[]).concat([['#A1742C',(opts.leader?'Latest average':OL)+' ('+r.n+')']]).concat(opts.team.earlier&&opts.team.earlier.length?[['hollow','Earlier average']]:[]).concat([['small',opts.leader?'All this survey':'Each separate response']]):[['#A1742C','You']])+'</div>'));
     body.appendChild(el('<p class="hint" style="margin:0 0 6px">'+(team&&opts.leaderMissing?'Choose a saved result when you create the code, or answer as the leader, and your result is plotted here next to the team. ':'')+(team&&opts.team.earlier&&opts.team.earlier.length?'Hollow dots are the averages of your earlier team surveys. ':'')+'The dividing lines sit at 3.5 on each axis; the dashed box is the Stalled zone (2.0 to 3.5 on both axes).</p>'));
 
-    renderHeartHead(body,r,opts);
-    body.appendChild(el('<div class="section-h">PACT scores'+(team?(you?' ('+YL.toLowerCase()+' and '+OL+')':' (team average and range)'):' and ranges')+'</div>'));
     var secStats=[];
-    SEC_ORDER.forEach(function(k){
-      var v=r[k], b=band(v), s=SECS[k];
-      var idxs=QS.map(function(_,i){return i;}).filter(function(i){return QS[i].s===k;});
-      var own=idxs.map(function(i){return r.answers[i]||0;}).filter(Boolean);
-      var rg = team ? opts.team.range[k] : (own.length?[Math.min.apply(null,own),Math.max.apply(null,own)]:null), rng='';
-      if(!team && own.length){ var m=mean(own); secStats.push({k:k,sd:Math.sqrt(mean(own.map(function(x){return (x-m)*(x-m);}))),rg:rg}); }
-      if(rg){ rng='<span class="rng" style="left:'+(((rg[0]-0.5)/5)*100)+'%;width:'+Math.max(1.5,((rg[1]-rg[0]+1)/5)*100)+'%"></span>'; }
-      var heartTag=function(qd){ return (qd.s==='p'||qd.s==='c')?' <span class="blktag" style="background:'+s.wash+';color:'+s.dark+'">'+(qd.s==='p'||qd.blk==='care'?'<span class="heart-g">\u2665</span> ':'')+esc(BLOCKS[qd.blk].name.replace('Coaching ',''))+'</span>':''; };
-      var qlink=function(i){ return '<button type="button" class="q-link" data-q="'+i+'">'+esc(QS[i].title)+'</button>'; };
-      var rows= team
-        ? '<tr><th>Question</th><th>'+YL+'</th><th>'+OL+'</th><th>Range</th><th>Variation</th></tr>'+idxs.map(function(i){ var qd=QS[i], st=opts.team.qstats[i], yv=you?(you.answers[i]||0):0, d=yv?st.avg-yv:0, col=Math.abs(d)<1?'':d<0?'#B3261E':'#2C6B3C';
-            return '<tr class="'+(opts.team.gapIdx.indexOf(i)>=0?'var-hi':'')+'"><td>'+qlink(i)+heartTag(qd)+'</td><td><b>'+(yv||'—')+'</b></td><td><b style="color:'+col+'">'+st.avg.toFixed(1)+'</b></td><td style="color:#9AA3AB">'+st.min+'\u2013'+st.max+'</td><td>'+spreadBar(st.sd)+'</td></tr>'; }).join('')
-        : idxs.map(function(i){ var qd=QS[i], sc=r.answers[i]||0;
-            return '<tr><td>'+qlink(i)+heartTag(qd)+'</td><td class="bar"><i style="width:'+(sc/5*100)+'%;background:'+s.color+'"></i></td><td><b>'+sc+'</b></td></tr>'; }).join('');
-      var row=el('<div class="rbar-row"><button type="button" class="rbar-head" aria-expanded="false"><span class="rbar-top"><span class="rbar-name"><span class="chev">\u25B8</span> <span style="color:'+s.color+'">'+s.letter+'</span> \u00B7 '+s.name+(s.axisLabel?' <span style="color:#9AA3AB;font-weight:500">('+s.axisLabel+')</span>':'')+'</span><span class="rbar-right"><span class="rbar-val" style="color:'+BAND_COLOR[b]+'">'+(you?YL+' '+you[k].toFixed(1)+' \u00B7 '+OL+' ':'')+v.toFixed(1)+' \u00B7 '+b+(rg?' <span style="color:#9AA3AB;font-weight:500;text-transform:none">'+(team?'range ':'item range ')+rg[0].toFixed(1)+'\u2013'+rg[1].toFixed(1)+'</span>':'')+'</span><span class="rbar-toggle">View questions</span></span></span><span class="rbar-track"><span class="rbar-fill" style="width:'+Math.round(v/5*100)+'%;background:'+s.color+'"></span>'+rng+'</span></button><div class="rbar-q" hidden><table class="qt-table'+(team?' cmp-table':'')+'">'+rows+'</table></div></div>');
-      var hd=row.querySelector('.rbar-head'), pn=row.querySelector('.rbar-q');
-      row.querySelectorAll('.q-link').forEach(function(bn){ bn.onclick=function(e){ e.stopPropagation(); qPopup(+bn.getAttribute('data-q')); }; });
-      hd.onclick=function(){ var open=pn.hasAttribute('hidden'); if(open) pn.removeAttribute('hidden'); else pn.setAttribute('hidden',''); hd.setAttribute('aria-expanded',open); row.classList.toggle('open',open); row.querySelector('.rbar-toggle').textContent=open?'Hide questions':'View questions'; };
-      body.appendChild(row);
-    });
-    body.appendChild(el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?'leader’s answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3 and 5 answers.</p>'));
-    renderBlocks(body,r,opts);
+    var ctx={body:body,r:r,opts:opts,team:team,you:you,YL:YL,OL:OL};
+    if(culture) renderCs(ctx,secStats);
+    else {
+      renderHeartHead(body,r,opts);
+      body.appendChild(el('<div class="section-h">PACT scores'+(team?(you?' ('+YL.toLowerCase()+' and '+OL+')':' (team average and range)'):' and ranges')+'</div>'));
+      SEC_ORDER.forEach(function(k){
+        var s=SECS[k], idxs=indexes(function(q){return q.s===k;});
+        if(!team) addStats(secStats,r,k,idxs);
+        var heartTag=function(qd){ return (qd.s==='p'||qd.s==='c')?' <span class="blktag" style="background:'+s.wash+';color:'+s.dark+'">'+(qd.s==='p'||qd.blk==='care'?'<span class="heart-g">\u2665</span> ':'')+esc(BLOCKS[qd.blk].name.replace('Coaching ',''))+'</span>':''; };
+        scoreRow(ctx,{k:k,idxs:idxs,color:s.color,tag:heartTag,name:'<span style="color:'+s.color+'">'+s.letter+'</span> \u00B7 '+s.name+(s.axisLabel?' <span style="color:#9AA3AB;font-weight:500">('+s.axisLabel+')</span>':'')});
+      });
+      body.appendChild(sectionHint(team,opts));
+      renderBlocks(body,r,opts);
+    }
     if(!team && secStats.length>1){
       var top2=secStats.slice().sort(function(a,b){return b.sd-a.sd;}).slice(0,2);
-      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Most variation in your answers:</b> '+top2.map(function(x){return SECS[x.k].letter+' \u00B7 '+SECS[x.k].name+' (items '+x.rg[0]+'\u2013'+x.rg[1]+')';}).join(' and ')+'. Strengths and gaps sit side by side there; open those sections to see which items pull the score up or down.</div>'));
+      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Most variation in your answers:</b> '+top2.map(function(x){return def.dimLabel(x.k)+' (items '+x.rg[0]+'\u2013'+x.rg[1]+')';}).join(' and ')+'. Strengths and gaps sit side by side there; open those sections to see which items pull the score up or down.</div>'));
     }
 
     body.appendChild(el('<div class="section-h">What this typically feels like</div>'));
@@ -458,8 +299,8 @@ export function start(root) {
     body.appendChild(el('<ul class="sym" data-sym>'+bl.map(function(b){return '<li>'+esc(b)+'</li>';}).join('')+'</ul>'));
 
     body.appendChild(el('<div class="section-h">Where to focus first</div>'));
-    r.lowest.forEach(function(l){ var s=SECS[l.k];
-      body.appendChild(el('<div class="focus-card" style="border-left-color:'+s.color+'"><h4>'+s.letter+' · '+s.name+': '+l.v.toFixed(1)+'</h4><p>'+esc(ADVICE[l.k])+'</p></div>')); });
+    r.lowest.forEach(function(l){
+      body.appendChild(el('<div class="focus-card" style="border-left-color:'+def.dim(l.k).color+'"><h4>'+def.dimLabel(l.k)+': '+l.v.toFixed(1)+'</h4><p>'+esc(ADVICE[l.k])+'</p></div>')); });
 
     if(team){
       var qs=opts.team.qstats, ids=QS.map(function(_,i){return i;});
@@ -479,6 +320,58 @@ export function start(root) {
     body.querySelectorAll('.q-link').forEach(function(bn){ bn.onclick=function(e){ e.stopPropagation(); qPopup(+bn.getAttribute('data-q')); }; });
     body.appendChild(el('<div class="section-h">Your recommended focus area</div>'));
     body.appendChild(el('<div class="track" style="border-left:5px solid '+fa.color+'"><h3>'+r.focus+'</h3><div class="tl">'+esc(fa.tagline)+'</div><p>'+esc(fa.why)+'</p><p style="margin-top:8px"><em data-focus style="font-style:normal;font-weight:600"></em></p><div class="group-h" style="color:#175A87">Your first 90 days</div><ol>'+fa.first90.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ol></div>'));
+  }
+
+  /* ─── SCORE BARS ───────────────────────────────────────────────── */
+  function indexes(pick){ return QS.map(function(_,i){return i;}).filter(function(i){return pick(QS[i]);}); }
+  /* how far one person's own answers spread inside a section */
+  function addStats(list,r,k,idxs){
+    var own=idxs.map(function(i){return r.answers[i]||0;}).filter(Boolean); if(!own.length) return;
+    var m=mean(own); list.push({k:k,sd:Math.sqrt(mean(own.map(function(x){return (x-m)*(x-m);}))),rg:[Math.min.apply(null,own),Math.max.apply(null,own)]});
+  }
+  /* one score with its range; it opens onto its questions. o: { k, idxs, name (html), color, tag(question) } */
+  function scoreRow(ctx,o){
+    var body=ctx.body, r=ctx.r, opts=ctx.opts, team=ctx.team, you=ctx.you, YL=ctx.YL, OL=ctx.OL, k=o.k, idxs=o.idxs;
+    var v=r[k], b=band(v);
+    var own=idxs.map(function(i){return r.answers[i]||0;}).filter(Boolean);
+    var rg = team ? opts.team.range[k] : (own.length?[Math.min.apply(null,own),Math.max.apply(null,own)]:null), rng='';
+    if(rg){ rng='<span class="rng" style="left:'+(((rg[0]-0.5)/5)*100)+'%;width:'+Math.max(1.5,((rg[1]-rg[0]+1)/5)*100)+'%"></span>'; }
+    var qlink=function(i){ return '<button type="button" class="q-link" data-q="'+i+'">'+esc(QS[i].title)+'</button>'; };
+    var rows= team
+      ? '<tr><th>Question</th><th>'+YL+'</th><th>'+OL+'</th><th>Range</th><th>Variation</th></tr>'+idxs.map(function(i){ var qd=QS[i], st=opts.team.qstats[i], yv=you?(you.answers[i]||0):0, d=yv?st.avg-yv:0, col=Math.abs(d)<1?'':d<0?'#B3261E':'#2C6B3C';
+          return '<tr class="'+(opts.team.gapIdx.indexOf(i)>=0?'var-hi':'')+'"><td>'+qlink(i)+o.tag(qd)+'</td><td><b>'+(yv||'—')+'</b></td><td><b style="color:'+col+'">'+st.avg.toFixed(1)+'</b></td><td style="color:#9AA3AB">'+st.min+'\u2013'+st.max+'</td><td>'+spreadBar(st.sd)+'</td></tr>'; }).join('')
+      : idxs.map(function(i){ var qd=QS[i], sc=r.answers[i]||0;
+          return '<tr><td>'+qlink(i)+o.tag(qd)+'</td><td class="bar"><i style="width:'+(sc/5*100)+'%;background:'+o.color+'"></i></td><td><b>'+sc+'</b></td></tr>'; }).join('');
+    var row=el('<div class="rbar-row"><button type="button" class="rbar-head" aria-expanded="false"><span class="rbar-top"><span class="rbar-name"><span class="chev">\u25B8</span> '+o.name+'</span><span class="rbar-right"><span class="rbar-val" style="color:'+BAND_COLOR[b]+'">'+(you?YL+' '+you[k].toFixed(1)+' \u00B7 '+OL+' ':'')+v.toFixed(1)+' \u00B7 '+b+(rg?' <span style="color:#9AA3AB;font-weight:500;text-transform:none">'+(team?'range ':'item range ')+rg[0].toFixed(1)+'\u2013'+rg[1].toFixed(1)+'</span>':'')+'</span><span class="rbar-toggle">View questions</span></span></span><span class="rbar-track"><span class="rbar-fill" style="width:'+Math.round(v/5*100)+'%;background:'+o.color+'"></span>'+rng+'</span></button><div class="rbar-q" hidden><table class="qt-table'+(team?' cmp-table':'')+'">'+rows+'</table></div></div>');
+    var hd=row.querySelector('.rbar-head'), pn=row.querySelector('.rbar-q');
+    row.querySelectorAll('.q-link').forEach(function(bn){ bn.onclick=function(e){ e.stopPropagation(); qPopup(+bn.getAttribute('data-q')); }; });
+    hd.onclick=function(){ var open=pn.hasAttribute('hidden'); if(open) pn.removeAttribute('hidden'); else pn.setAttribute('hidden',''); hd.setAttribute('aria-expanded',open); row.classList.toggle('open',open); row.querySelector('.rbar-toggle').textContent=open?'Hide questions':'View questions'; };
+    body.appendChild(row);
+  }
+  function sectionHint(team,opts){ return el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?'leader’s answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3 and 5 answers.</p>'); }
+
+  /* The six Cs, Heart then Head, and how the team lives them (PACT). */
+  function renderCs(ctx,stats){
+    var body=ctx.body, r=ctx.r, team=ctx.team;
+    var none=function(){ return ''; };
+    body.appendChild(el('<div class="section-h">The six Cs'+(team?(ctx.you?' ('+ctx.YL.toLowerCase()+' and '+ctx.OL+')':' (team average and range)'):' and ranges')+'</div>'));
+    [['Heart','How it feels to be on this team',true,'#3A7242'],['Head','How the team gets things done',false,'#175A87']].forEach(function(g){
+      var v=r[g[0].toLowerCase()], rg=team?ctx.opts.team.hhRange[g[0].toLowerCase()]:null;
+      body.appendChild(el('<h3 class="hlg-group"><span style="color:'+g[3]+'">'+g[0]+' '+v.toFixed(1)+'</span> <span>'+g[1]+(rg?' · range '+rg[0].toFixed(1)+'\u2013'+rg[1].toFixed(1):'')+'</span></h3>'));
+      CS.filter(function(c){return c.heart===g[2];}).forEach(function(c){
+        var idxs=indexes(function(q){return q.c===c.key;});
+        if(!team) addStats(stats,r,c.key,idxs);
+        scoreRow(ctx,{k:c.key,idxs:idxs,color:c.color,tag:none,name:'<span style="color:'+c.dark+'">'+c.name+'</span> <span style="color:#9AA3AB;font-weight:500">'+esc(c.ask)+'</span>'});
+      });
+    });
+    body.appendChild(sectionHint(team,ctx.opts));
+    var d=r.heart-r.head;
+    if(Math.abs(d)>=0.4) body.appendChild(el('<p class="res-para" style="margin:10px 0 4px">'+(d>0?'Heart is ahead of Head by '+d.toFixed(1)+'. Look at Cause, Craft and Change first.':'Head is ahead of Heart by '+(-d).toFixed(1)+'. Look at Character, Connection and Cheer first.')+'</p>'));
+    body.appendChild(el('<div class="section-h">PACT: how you live it</div>'));
+    PACT_ORDER.forEach(function(k){
+      var s=SECS[k];
+      scoreRow(ctx,{k:k,idxs:indexes(function(q){return q.pact===k;}),color:s.color,tag:none,name:'<span style="color:'+s.color+'">'+s.letter+'</span> \u00B7 '+s.name});
+    });
   }
 
   /* ─── BLOCKS AND READINGS (Team Culture) ───────────────────────── */
@@ -571,7 +464,7 @@ export function start(root) {
     mine.querySelector('#mr').onclick=function(){ go('results'); };
     body.appendChild(mine);
     body.appendChild(el('<div class="section-h">See where you stand</div>'));
-    var others=CHECK_PAGES.filter(function(c){ return c.kind!=='team'; }).map(function(c){ return '<a href="'+c.href+'">'+esc(c.name)+'</a>'; }).join(' · ');
+    var others=CHECK_PAGES.filter(function(c){ return c.kind!=='team'&&c.kind!=='culture'; }).map(function(c){ return '<a href="'+c.href+'">'+esc(c.name)+'</a>'; }).join(' · ');
     var offer=el('<div class="offers"><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
     offer.querySelector('#own1').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(offer);
@@ -590,7 +483,7 @@ export function start(root) {
     body.appendChild(printBtn());
     var offer=en.respondent?null:offerBox({debrief:!own}); if(offer) body.appendChild(offer);
     if(!en.leader) renderSaveBox(body,en);
-    body.appendChild(optinBox('team',{respondent:en.respondent}));
+    body.appendChild(optinBox(def.kind,{respondent:en.respondent}));
     renderShare(body);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSurvey(false); go('intro'); };
@@ -602,7 +495,7 @@ export function start(root) {
   function ownNext(en){
     var box=el('<div class="hlg-next noprint"><button class="btn btn-p">Ask my team</button>'+debriefLink('btn-ghost')+'<p class="hint">Asking your team takes a free account, so only you can see the results.</p><div class="msg"></div></div>');
     box.querySelector('button').onclick=function(){
-      if(!API.current()){ S.asking=true; modal('Create a free account to ask your team',function(b,close){ authPanel(b,{modes:['create','signin','reset'],mode:'create',createLabel:'Create account and keep my result',keep:keepEntry,onDone:close}); }); return; }
+      if(!API.current()){ S.asking=true; modal('Create a free account to ask your team',function(b,close){ authPanel(b,{check:def.kind,modes:['create','signin','reset'],mode:'create',createLabel:'Create account and keep my result',keep:keepEntry,onDone:close}); }); return; }
       if(en.saved){ toShare(); return; }
       API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); setTimeout(toShare,900); }).catch(function(e){ setMsg(box.querySelector('.msg'),'err-msg',e.message); });
     };
@@ -639,7 +532,7 @@ export function start(root) {
     var box=el('<div class="save-box noprint authbox"><h3>Save your result and track your progress</h3><p>Optional and free. An account keeps this result so you can compare it next time, and lets you run the check for your team. The same account works in the Culture Portal.</p></div>');
     var host=el('<div></div>'); box.appendChild(host);
     authPanel(host,{
-      modes:['create','signin','reset'], mode:S.authMode, onMode:function(m){ S.authMode=m; },
+      check:def.kind, modes:['create','signin','reset'], mode:S.authMode, onMode:function(m){ S.authMode=m; },
       createLabel:'Create account and save', signinLabel:'Sign in and save', keep:keepEntry,
       onDone:function(){ S.rows=null; render(); }   // the sign-in listener below saves the result
     });
@@ -664,7 +557,7 @@ export function start(root) {
     var acc=API.current();
     if(!acc){
       host.innerHTML='<button class="btn btn-p" id="sg">Sign in or create a free account</button>';
-      host.querySelector('#sg').onclick=function(){ modal('Sign in to run a team survey',function(b,close){ authPanel(b,{modes:['signin','create','reset'],mode:'signin',keep:keepEntry,onDone:close}); }); };
+      host.querySelector('#sg').onclick=function(){ modal('Sign in to run a team survey',function(b,close){ authPanel(b,{check:def.kind,modes:['signin','create','reset'],mode:'signin',keep:keepEntry,onDone:close}); }); };
       return;
     }
     host.innerHTML='<p class="hint">Loading\u2026</p>';
@@ -731,8 +624,8 @@ export function start(root) {
         var fr=S.rows[S.rows.length-1].r, lr=S.rows[0].r;
         var mkd=function(name,now,was){ var d=+(now-was).toFixed(1), col=d>0.1?'#2E7D4F':d<-0.1?'#B3261E':'#5B6570', arrow=d>0.1?'↑':d<-0.1?'↓':'→', sign=d>0?'+':'';
           return '<div class="delta-chip"><span class="dn">'+name+'</span><span class="dv" style="color:'+col+'">'+now.toFixed(1)+' <span style="font-size:10px">'+arrow+' '+sign+d.toFixed(1)+'</span></span></div>'; };
-        body.appendChild(el('<div class="delta-row">'+mkd('Heart',lr.heart,fr.heart)+mkd('Head',lr.head,fr.head)+SEC_ORDER.map(function(k){ return mkd(SECS[k].letter+' · '+SECS[k].name.split(' ')[0],lr[k],fr[k]); }).join('')+'</div>'));
-        body.appendChild(el('<p class="hint" style="margin:6px 0 0">Change in Heart, Head and each section since your first check.</p>'));
+        body.appendChild(el('<div class="delta-row">'+mkd('Heart',lr.heart,fr.heart)+mkd('Head',lr.head,fr.head)+def.order.map(function(k){ return mkd(def.deltaLabel(k),lr[k],fr[k]); }).join('')+'</div>'));
+        body.appendChild(el('<p class="hint" style="margin:6px 0 0">Change in Heart, Head and each '+(culture?'of the six Cs':'section')+' since your first check.</p>'));
       }
     }
 
@@ -758,9 +651,9 @@ export function start(root) {
       body.appendChild(el('<div class="section-h">Your saved surveys</div>'));
       var list=el('<div class="svlist"></div>');
       S.rows.forEach(function(row){ var r=row.r, q=QUAD[r.quadrant];
-        var minis=SEC_ORDER.map(function(k){ var v=r[k]||0, pct=Math.max(8,Math.round(v/5*100));
-          return '<div class="mini"><div class="mini-l">'+SECS[k].letter+'</div><div class="mini-track"><div class="mini-fill" style="width:'+pct+'%;background:'+SECS[k].color+'"></div></div><div class="mini-v">'+v.toFixed(1)+'</div></div>'; }).join('');
-        var card=el('<div class="svcard"><div class="svcard-top"><div><span class="sv-stage" style="background:'+q.fill+(q.pale?';color:'+q.ink+';border:1px solid #EBD3D3':'')+'">'+esc(r.zone?'Stalled':r.quadrant)+'</span> <span class="sv-total">Heart '+r.heart.toFixed(1)+' \u00B7 Head '+r.head.toFixed(1)+(row.label?' \u00B7 '+esc(row.label):'')+'</span></div><span class="sv-date">'+fmtDate(row.ts)+'</span></div><div class="minis">'+minis+'</div><div class="svcard-foot">'+(S.confirmDel==='r:'+row.id?'<span style="font-size:12px;color:#8A5A2B">Remove this survey?</span><button class="btn btn-ghost sv-yes" style="color:#8A5A2B;border-color:#8A5A2B">Yes, remove</button><button class="btn btn-ghost sv-no">Cancel</button>':'<button class="btn btn-ghost sv-del">Remove</button><button class="btn btn-p sv-open">View results</button>')+'</div></div>');
+        var minis=def.order.map(function(k){ var v=r[k]||0, pct=Math.max(8,Math.round(v/5*100));
+          return '<div class="mini"><div class="mini-l">'+def.chipLabel(k)+'</div><div class="mini-track"><div class="mini-fill" style="width:'+pct+'%;background:'+def.dim(k).color+'"></div></div><div class="mini-v">'+v.toFixed(1)+'</div></div>'; }).join('');
+        var card=el('<div class="svcard"><div class="svcard-top"><div><span class="sv-stage" style="background:'+q.fill+(q.pale?';color:'+q.ink+';border:1px solid #EBD3D3':'')+'">'+esc(r.zone?'Stalled':r.quadrant)+'</span> <span class="sv-total">Heart '+r.heart.toFixed(1)+' \u00B7 Head '+r.head.toFixed(1)+(row.label?' \u00B7 '+esc(row.label):'')+'</span></div><span class="sv-date">'+fmtDate(row.ts)+'</span></div><div class="minis'+(culture?' cs':'')+'">'+minis+'</div><div class="svcard-foot">'+(S.confirmDel==='r:'+row.id?'<span style="font-size:12px;color:#8A5A2B">Remove this survey?</span><button class="btn btn-ghost sv-yes" style="color:#8A5A2B;border-color:#8A5A2B">Yes, remove</button><button class="btn btn-ghost sv-no">Cancel</button>':'<button class="btn btn-ghost sv-del">Remove</button><button class="btn btn-p sv-open">View results</button>')+'</div></div>');
         var so=card.querySelector('.sv-open'); if(so) so.onclick=function(){ S.viewRow=row; go('report'); };
         var sd=card.querySelector('.sv-del'); if(sd) sd.onclick=function(){ S.confirmDel='r:'+row.id; render(); };
         var sy=card.querySelector('.sv-yes'); if(sy) sy.onclick=function(){ API.deleteResult(row.id).then(function(){ S.confirmDel=null; S.rows=null; render(); }); };
@@ -768,7 +661,16 @@ export function start(root) {
         list.appendChild(card); });
       body.appendChild(list);
     }
+    otherVersion(body);
     renderShare(body);
+  }
+  /* Results and surveys from the other version of the check, for whoever has some. */
+  function otherVersion(body){
+    var other=culture?'team':'culture', slot=el('<div></div>'); body.appendChild(slot);
+    Promise.all([supabase.from('check_results').select('id').eq('kind',other).limit(1), rpc('my_checks',{p_kind:other})]).then(function(a){
+      if(!(a[0].data&&a[0].data.length)&&!(a[1]&&a[1].length)) return;
+      slot.appendChild(el('<p class="res-para"><a href="'+CHECK_URL[other]+'&account=1">'+(culture?'Your results and surveys from the original Team Culture Check':'Your results and surveys from the current Team Culture Check')+'</a></p>'));
+    }).catch(function(){});
   }
   function openTeam(code){ S.adminCode=code; S.adminFull=null; go('teamResults'); }
   /* share the combined scores with a team in the portal, or stop */
@@ -792,18 +694,18 @@ export function start(root) {
     body.appendChild(el('<h2 style="font-size:22px;font-weight:800;margin-bottom:4px">Team surveys</h2>'));
     body.appendChild(el('<p class="res-para">Sign in, or create a free account, to run the check for your team and see its combined results. People answering don’t need an account.</p>'));
     var box=el('<div class="save-box authbox" style="margin-top:0"></div>'), host=el('<div></div>'); box.appendChild(host);
-    authPanel(host,{ modes:['signin','create','reset'], mode:'signin', onDone:afterSignIn });
+    authPanel(host,{ check:def.kind, modes:['signin','create','reset'], mode:'signin', onDone:afterSignIn });
     body.appendChild(box);
   }
 
   function exportTeam(entries,code){
     var rd=function(v){ return Math.round(v*10)/10; };
     var avg=function(f){ return entries.length?rd(entries.reduce(function(a,e){return a+f(e);},0)/entries.length):''; };
-    var sum=[['Measure','Team average']].concat([['Heart (P1-P8, C1-C4)',function(e){return e.r.heart;}],['Head (C5-C8, A, T)',function(e){return e.r.head;}]].concat(SEC_ORDER.map(function(k){ return [SECS[k].letter+' '+SECS[k].name,function(e){return e.r[k];}]; })).map(function(x){ return [x[0],avg(x[1])]; }));
+    var sum=[['Measure','Team average']].concat(def.exportSummary.map(function(x){ return [x[0],avg(x[1])]; }));
     sum.push(['Responses',entries.length]);
     var qs=[['Question','Team average','Lowest','Highest']].concat(QS.map(function(q,i){ var v=entries.map(function(e){return e.r.answers[i]||0;}); return [q.code+' '+q.title,avg(function(e){return e.r.answers[i]||0;}),Math.min.apply(null,v),Math.max.apply(null,v)]; }));
-    var h=['Survey code','Heart (P1-P8, C1-C4)','Head (C5-C8, A, T)','P','A','C','T'].concat(BLOCK_ORDER.map(function(k){return BLOCKS[k].name;})).concat(['Quadrant','Focus area','One-to-ones']).concat(QS.map(function(q){return q.code+' '+q.title;})).concat(['Comment']);
-    var rows=[h].concat(entries.map(function(e){ return [code,e.r.heart,e.r.head,e.r.p,e.r.a,e.r.c,e.r.t].concat(BLOCK_ORDER.map(function(k){return (e.r.blocks||{})[k]||'';})).concat([e.r.zone?'Stalled':e.r.quadrant,e.r.focus,e.checkin||'']).concat(e.r.answers).concat([e.comment||'']); }));
+    var h=['Survey code'].concat(def.exportColumns.map(function(x){return x[0];})).concat(['Quadrant','Focus area','One-to-ones']).concat(QS.map(function(q){return q.code+' '+q.title;})).concat(['Comment']);
+    var rows=[h].concat(entries.map(function(e){ return [code].concat(def.exportColumns.map(function(x){return x[1](e.r);})).concat([e.r.zone?'Stalled':e.r.quadrant,e.r.focus,e.checkin||'']).concat(e.r.answers).concat([e.comment||'']); }));
     sheet.download('team-culture-'+code+'.xlsx',[{name:'Team summary',rows:sum},{name:'Questions',rows:qs},{name:'Responses',rows:rows}]);
   }
 
@@ -829,10 +731,10 @@ export function start(root) {
     entries.forEach(function(e){
       var r=e.r;
       var card=el('<div class="rcard"><div class="rrow nohover" style="margin:0;border:none;padding:0;cursor:default"><div><div style="font-weight:700">Anonymous</div></div><div class="acct-actions" style="align-items:center">'+pillFor(r)+'<button class="btn btn-ghost" data-a="tog" style="padding:7px 12px;font-size:12px">View detail</button></div></div>'+
-        '<div class="chips">'+SEC_ORDER.map(function(k){return '<span style="color:'+SECS[k].dark+';background:'+SECS[k].wash+'">'+SECS[k].letter+' '+r[k].toFixed(1)+'</span>';}).join('')+'<span style="color:#5B6570;background:#F4F1EA">Heart '+r.heart.toFixed(1)+' · Head '+r.head.toFixed(1)+'</span></div>'+
+        '<div class="chips">'+def.order.map(function(k){ var s=def.dim(k); return '<span style="color:'+s.dark+';background:'+s.wash+'">'+def.chipLabel(k)+' '+r[k].toFixed(1)+'</span>';}).join('')+'<span style="color:#5B6570;background:#F4F1EA">Heart '+r.heart.toFixed(1)+' · Head '+r.head.toFixed(1)+'</span></div>'+
         (e.comment?'<div class="cm"><b>Comment</b><p>'+esc(e.comment)+'</p></div>':'')+'<div class="detail" style="display:none"></div></div>');
       card.querySelector('[data-a=tog]').onclick=function(){ var d=card.querySelector('.detail'), open=d.style.display==='none';
-        if(open&&!d.innerHTML){ d.innerHTML='<table class="qt-table">'+QS.map(function(q,i){ var v=r.answers[i]||0, s=SECS[q.s]; return '<tr><td style="color:'+s.dark+'">'+s.letter+'</td><td>'+esc(q.title)+'</td><td class="bar"><i style="width:'+(v/5*100)+'%;background:'+s.color+'"></i></td><td><b>'+v+'</b></td></tr>'; }).join('')+'</table>'; }
+        if(open&&!d.innerHTML){ d.innerHTML='<table class="qt-table">'+QS.map(function(q,i){ var v=r.answers[i]||0, k=def.groupOf(q), s=def.dim(k); return '<tr><td style="color:'+s.dark+'">'+def.chipLabel(k)+'</td><td>'+esc(q.title)+'</td><td class="bar"><i style="width:'+(v/5*100)+'%;background:'+s.color+'"></i></td><td><b>'+v+'</b></td></tr>'; }).join('')+'</table>'; }
         d.style.display=open?'':'none'; this.textContent=open?'Hide detail':'View detail'; };
       body.appendChild(card);
     });

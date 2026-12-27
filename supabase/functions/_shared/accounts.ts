@@ -105,7 +105,7 @@ export async function openLink(d: LinkDeps, token: string, password: string): Pr
   } catch (e) { done = { error: e instanceof Error ? e.message : String(e) }; }
   await d.admin.rpc('link_settle', { p_token: token, p_done: !done.error });
   if (done.error) return reply({ error: done.error }, 400);
-  const next = x.next === 'checks' ? (['inspire', 'maturity'].includes(x.check ?? '') ? `/checks?check=${x.check}&account=1` : '/checks?account=1') : '/';
+  const next = x.next === 'checks' ? (['team', 'culture', 'inspire', 'maturity'].includes(x.check ?? '') ? `/checks?check=${x.check}&account=1` : '/checks?account=1') : '/';
   return reply({ org: done.org, next, session: await d.signIn(l.email) });
 }
 

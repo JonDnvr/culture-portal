@@ -2,10 +2,16 @@
 // beside a plan use these.
 import React from 'react';
 import { QS, SECS, SEC_ORDER } from '../checks/questions.js';
+import { QS as CULTURE_QS, CS } from '../checks/cultureQuestions.js';
 
 export const one = (v) => (v == null ? '—' : Number(v).toFixed(1));
-const PARTS = [['heart', 'Heart'], ['head', 'Head'], ...SEC_ORDER.map((k) => [k, SECS[k].name])];
-export const itemsOf = (result) => (result?.items ?? []).map(([avg, spread], i) => ({ avg, spread, t: QS[i].title, i }));
+const HH = [['heart', 'Heart'], ['head', 'Head']];
+const PARTS = {
+  team: [...HH, ...SEC_ORDER.map((k) => [k, SECS[k].name])],
+  culture: [...HH, ...CS.map((c) => [c.key, c.name]), ...['p', 'a', 'c', 't'].map((k) => [k, `PACT: ${SECS[k].name}`])]
+};
+const isCulture = (result) => result?.kind === 'culture';
+export const itemsOf = (result) => (result?.items ?? []).map(([avg, spread], i) => ({ avg, spread, t: (isCulture(result) ? CULTURE_QS : QS)[i].title, i }));
 export const lowestOf = (result) => [...itemsOf(result)].sort((a, b) => a.avg - b.avg).slice(0, 3);
 
 /** The issue a low rating starts from. */
@@ -26,7 +32,7 @@ export function Areas({ result, before }) {
     <>
       <div className="tablewrap"><table>
         <thead><tr><th>Area</th><th>Average out of 5</th></tr></thead>
-        <tbody>{PARTS.map(([k, name]) => (
+        <tbody>{PARTS[isCulture(result) ? 'culture' : 'team'].map(([k, name]) => (
           <tr key={k}><td className="name">{name}</td><td>{one(result[k])}<Delta now={result[k]} before={before?.result?.[k]} /></td></tr>
         ))}</tbody>
       </table></div>

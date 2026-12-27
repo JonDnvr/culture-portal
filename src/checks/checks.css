@@ -237,6 +237,10 @@ body{padding:0!important}
 #hlg-pact-root .sv-date{font-size:12px;color:var(--muted)}
 #hlg-pact-root .minis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}
 #hlg-pact-root .mini-l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+/* the six Cs are words, so they sit three to a row */
+#hlg-pact-root .minis.cs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#hlg-pact-root .hlg-group{font-size:15px;font-weight:800;margin:14px 0 8px}
+#hlg-pact-root .hlg-group span+span{font-size:12px;font-weight:500;color:var(--muted)}
 #hlg-pact-root .mini-track{height:7px;background:#EEEEE9;border-radius:5px;overflow:hidden}
 #hlg-pact-root .mini-fill{height:100%;border-radius:5px}
 #hlg-pact-root .mini-v{font-size:11px;font-weight:700;margin-top:2px}

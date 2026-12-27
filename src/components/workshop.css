@@ -39,3 +39,5 @@ button.wb-note:disabled{cursor:default}
 .wb .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .wb-collect{margin-bottom:14px}
 .wb-pill{white-space:normal;text-align:left}
+
+.wb-low{display:inline-block;font-size:12px;font-weight:600;border:1px solid var(--accent);border-radius:999px;padding:0 8px}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, subscribeBoard } from '../lib/api.js';
+import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, listTeamChecks, subscribeBoard } from '../lib/api.js';
+import { lowestCs, newestResult } from '../lib/teamChecks.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { CheckOption, Loading } from './ui.jsx';
@@ -334,6 +335,14 @@ function Survey({ records, board }) {
 function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, lead }) {
   const miles = useMiles(ctx, board, setErr);
   const [open, setOpen] = useState({});
+  // On a Build your culture board, the two Cs the team rated lowest are marked. Only leaders and admins get results.
+  const [lowest, setLowest] = useState([]);
+  useEffect(() => {
+    let live = true;
+    if (board.culture) listTeamChecks(ctx.org.id).then((rows) => live && setLowest(lowestCs(newestResult(rows)?.result).map((c) => c.name))).catch(() => {});
+    return () => { live = false; };
+  }, [ctx.org.id, board.culture]);
+  const mark = (c) => lowest.includes(c) && <span className="wb-low">Rated lowest by your team</span>;
   const names = board.areas.map((a) => a.name);
   const cq = Object.fromEntries(board.areas.map((a) => [a.name, a.question]));
   useEffect(() => { if (!board.areas.length && !closed) act('board_use_areas', { p_ritual: ritual.id }); }, [board.id, board.areas.length, closed]);
@@ -370,7 +379,7 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
       {!closed && !board.thin && notes.length > un.length && <p><button type="button" className="btn ghost small" onClick={() => act('board_count')}>Show what looks thin</button></p>}
       {thin.map((c) => (
         <div key={c} className="wb-box">
-          <div className="wb-row"><b className="wb-grow">{c}</b><span className="meta">{pl(by[c].length, 'note')}</span></div>
+          <div className="wb-row"><b className="wb-grow">{c} {mark(c)}</b><span className="meta">{pl(by[c].length, 'note')}</span></div>
           <p className="wb-question">{cq[c]}</p>
           {board.fine.includes(c)
             ? <div className="wb-row"><span className="meta">Fine as it is</span>{!closed && <button type="button" className="xlink" onClick={() => act('board_fine', { p_category: c, p_on: false })}>Open it again</button>}</div>
@@ -383,7 +392,7 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
       <p className="partlabel">All areas</p>
       {names.map((c) => (
         <div key={c}>
-          <button type="button" className="xlink wb-fold" aria-expanded={!!open[c]} onClick={() => setOpen((o) => ({ ...o, [c]: !o[c] }))}>{open[c] ? '▾' : '▸'} {c} · {by[c].length}</button>
+          <button type="button" className="xlink wb-fold" aria-expanded={!!open[c]} onClick={() => setOpen((o) => ({ ...o, [c]: !o[c] }))}>{open[c] ? '▾' : '▸'} {c} · {by[c].length}</button> {mark(c)}
           {open[c] && <ul className="wb-plain">{by[c].map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>}
         </div>
       ))}

@@ -38,7 +38,7 @@ export default function TeamChecks({ ctx }) {
         {leads && (team
           ? <a className="btn" href={`${HOME}?team=${team}`}>Set up the survey</a>
           : <button className="btn" disabled>Set up the survey</button>)}
-        <a className="btn ghost" href={HOME}>Take it yourself</a>
+        <a className="btn ghost" href={`${HOME}?check=culture`}>Take it yourself</a>
       </div>
       <p className="meta">Your own results stay private to you.</p>
     </div>

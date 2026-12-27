@@ -2,13 +2,17 @@
 // they run. Ported from the website's plugin. Everything it reads belongs to the person signed in.
 import { supabase, rpc } from './client.js';
 import { auth, el, esc } from './core.js';
-import { QS } from './questions.js';
+import { QS as ORIGINAL } from './questions.js';
+import { QS as CULTURE, HEART_BLOCKS } from './cultureQuestions.js';
 import { CI, QS as MQ } from './leaderQuestions.js';
 
 const LEADER = [...CI.map((c) => c.code), ...MQ.map((_, i) => String(i + 8))];
-const TEAM = QS.map((q) => q.code);
+/* each team survey's questions, and which of them are Heart */
+const SURVEYS = {
+  team: { QS: ORIGINAL, isHeart: (q) => q.s === 'p' || q.h },
+  culture: { QS: CULTURE, isHeart: (q) => HEART_BLOCKS.includes(q.blk) }
+};
 const leaderName = (k) => { const i = LEADER.indexOf(k); return i < CI.length ? CI[i].short : MQ[i - CI.length].title; };
-const teamName = (k) => QS[TEAM.indexOf(k)].title;
 /* leader items, and the team items that show whether the behavior reaches the culture */
 const MAP = [
   [['1a', '1b', '15'], ['P6', 'P8']], [['2a'], ['P1', 'P2', 'P3']], [['2b'], ['T2', 'T3', 'T4']], [['3a', '14'], ['A1', 'A4', 'P5']], [['3b'], ['T1']],
@@ -36,13 +40,13 @@ export async function comparePanel(host, only) {
   if (!auth.current()) return;
   try {
     const [surveys, { data: results }] = await Promise.all([rpc('my_checks', { p_kind: null }), supabase.from('check_results').select('kind, answers').in('kind', ['inspire', 'maturity']).order('taken_at', { ascending: false })]);
-    const teams = surveys.filter((s) => s.kind === 'team' && s.shown >= MIN && (!only || s.code === only));
+    const teams = surveys.filter((s) => SURVEYS[s.kind] && s.shown >= MIN && (!only || s.code === only));
     if (!teams.length) return;
     const [cen, mat] = await Promise.all([side('inspire', results ?? [], surveys), side('maturity', results ?? [], surveys)]);
     if (!cen && !mat) return;
     const L = [...(cen?.vals ?? CI.map(() => 0)), ...(mat?.vals ?? MQ.map(() => 0))];
     const inner = el('<div class="compare-panel"></div>');
-    const draw = async (t) => { const rows = (await rpc('check_full', { p_code: t.code })).answers.map((a) => a.answers); inner.innerHTML = ''; paint(inner, L, cen, mat, t.label, rows); };
+    const draw = async (t) => { const rows = (await rpc('check_full', { p_code: t.code })).answers.map((a) => a.answers); inner.innerHTML = ''; paint(inner, L, cen, mat, t.label, rows, SURVEYS[t.kind]); };
     if (teams.length > 1) {
       const pick = el(`<div class="fg" style="margin-top:20px"><label for="cmp_pick">Compare with team survey</label><select id="cmp_pick">${teams.map((t, i) => `<option value="${i}">${esc(t.label)} (${t.shown} responses)</option>`).join('')}</select></div>`);
       pick.querySelector('select').onchange = (e) => draw(teams[+e.target.value]);
@@ -53,9 +57,10 @@ export async function comparePanel(host, only) {
   } catch { host.innerHTML = ''; }
 }
 
-function paint(host, L, cen, mat, label, rows) {
+function paint(host, L, cen, mat, label, rows, { QS, isHeart }) {
+  const TEAM = QS.map((q) => q.code); const teamName = (k) => QS[TEAM.indexOf(k)].title;
   const T = columns(rows); const lv = (k) => L[LEADER.indexOf(k)]; const tv = (k) => T[TEAM.indexOf(k)];
-  const heartQ = QS.map((q) => q.s === 'p' || q.h);
+  const heartQ = QS.map(isHeart);
   const heart = mean(T.filter((_, i) => heartQ[i])); const head = mean(T.filter((_, i) => !heartQ[i]));
   const lh = mean(['2a', '2b', '2c', '6a', '6b', '6c'].map(lv)); const ld = mean(['4a', '4b', '4c', '5a', '5b', '5c'].map(lv));
   const type = cen ? typeOf(lh, ld) : null; const quad = quadOf(heart, head);
@@ -67,7 +72,8 @@ function paint(host, L, cen, mat, label, rows) {
   add('<div class="section-h">Leader and team side by side</div>');
   add(`<p class="hint" style="margin:0 0 10px">Your leadership (${who}) next to the team result for <b>${esc(label)}</b> (${rows.length} responses). Heart is Connection and Cheer; Head is Cause and Change. Only you see this.</p>`);
   add(`<div class="two">${type ? `<div class="callout" style="${blue}"><b>You lead as: ${type}</b><br>Heart ${lh.toFixed(1)} · Head ${ld.toFixed(1)}</div>` : `<div class="callout" style="${blue}"><b>Leader type</b><br>Take the Inspirational Leadership Check to see how you lead.</div>`}<div class="callout"><b>Your team sits in: ${quad}</b><br>Heart ${heart.toFixed(1)} · Head ${head.toFixed(1)}</div></div>`);
-  const pairs = MAP.map(([li, ti]) => ({ li: li.filter((k) => lv(k) > 0), ti, l: mean(li.map(lv)), t: mean(ti.map(tv)) }));
+  // A survey asks only some of the questions a behavior is matched with; one with none of them is left out.
+  const pairs = MAP.map(([li, all]) => { const ti = all.filter((k) => TEAM.includes(k)); return { li: li.filter((k) => lv(k) > 0), ti, l: mean(li.map(lv)), t: mean(ti.map(tv)) }; }).filter((x) => x.ti.length);
   const flagged = pairs.filter((x) => x.l >= STRONG_LEADER && x.t < LOW_TEAM);
   add('<div class="section-h">Is it reaching the culture?</div>');
   if (type) add(`<div class="callout" style="margin:0 0 12px;${match ? green : ''}">${match ? `Your leadership and your team’s culture point the same way: ${type} leadership, ${quad} team.` : `You lead as ${type}, but your team sits in ${quad}. Your leadership is not yet reaching the culture.`}</div>`);

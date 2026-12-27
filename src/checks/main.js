@@ -1,7 +1,10 @@
-// The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a leader check, or all of them on one page.
+// The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a check, or all of them on
+// one page. With none, a survey code picks its own kind, someone whose saved work is all in the original team check
+// gets that one, and everyone else gets the current one.
 import '../front.css';
 import './checks.css';
 import { auth, startAll, startUnsubscribe } from './core.js';
+import { supabase, rpc } from './client.js';
 import { captureSource } from '../lib/campaign.js';
 import { isChunkError, mayRecover, recover, UPDATING } from '../lib/reload.js';
 
@@ -24,9 +27,40 @@ const page = params.has('unsubscribe') ? Promise.resolve(() => { document.title 
   : kind === 'all' ? Promise.resolve(() => { document.title = 'Free culture and leadership checks'; startAll(root); })
   : ['inspire', 'maturity'].includes(kind)
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })
-  : import('./team.js').then((m) => () => m.start(root));
-Promise.all([page, auth.start()]).then(([start]) => { movedNote(); return start(); })
+  : null;
+const signedIn = auth.start();
+Promise.all([page ?? teamPage(), signedIn]).then(([start]) => { movedNote(); return start(); })
   .catch(failed);
+
+/** The team check's two versions share their screens (team.js). */
+async function teamPage() {
+  const which = await teamKind();
+  const [screens, survey] = await Promise.all([import('./team.js'), which === 'team' ? import('./teamSurvey.js').then((m) => m.TEAM_SURVEY) : import('./cultureSurvey.js').then((m) => m.CULTURE_SURVEY)]);
+  return () => screens.start(root, survey);
+}
+
+/** Which version this address is for. A lookup that fails means the current one; its screens say what went wrong. */
+async function teamKind() {
+  try {
+    await signedIn;
+    const code = (params.get('code') || params.get('results') || '').trim().toLowerCase();
+    // The code's own kind wins, so every link already sent opens its survey.
+    if (code) {
+      const info = await rpc('check_info', { p_code: code });
+      if (info?.kind === 'team' || info?.kind === 'culture') return info.kind;
+    }
+    if (kind === 'team' || kind === 'culture') return kind;
+    // A sign-in return or an account link: whoever has only original results or surveys lands on them.
+    if (auth.current() && !params.has('team')) {
+      const has = async (k) => {
+        const [results, surveys] = await Promise.all([supabase.from('check_results').select('id').eq('kind', k).limit(1), rpc('my_checks', { p_kind: k })]);
+        return !!(results.data?.length || surveys?.length);
+      };
+      if (!(await has('culture')) && await has('team')) return 'team';
+    }
+  } catch { /* the current one */ }
+  return 'culture';
+}
 
 /** A file that didn't arrive, often mid-release, is fetched afresh and the page reloaded. */
 function failed(error) {
