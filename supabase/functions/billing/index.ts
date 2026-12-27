@@ -13,6 +13,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@14?target=deno';
 import { TRIAL_DAYS, PLAN_INFO, accessState, addDays, isoDay } from '../_shared/billing.js';
+import { mergePrices } from '../_shared/bundles.js';
+import { supabaseStore } from '../_shared/store.js';
+import * as subs from '../_shared/subscriptions.js';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!, { apiVersion: '2023-10-16' });
 
@@ -77,7 +80,16 @@ Deno.serve(async (req) => {
     const { data: { user } } = await asUser.auth.getUser();
     if (!user) return json({ error: 'Not signed in' }, 401);
 
-    const { action, orgId, plan, cycle, returnUrl } = await req.json();
+    const { action, orgId, plan, cycle, returnUrl, bundle, pack, adding, proration_date } = await req.json();
+    const cfg = { stripe, store: supabaseStore(admin), taxCode: TAX_CODE, today: isoDay(Date.now()), now: () => Date.now() };
+
+    // Anyone in the organization can have Stripe's head count brought up to
+    // date: it only ever bills what was already agreed to.
+    if (action === 'sync-people') {
+      const { data: mine } = await asUser.rpc('bundle_status', { o: orgId });
+      if (!mine) return json({ error: 'Not a member of this organization.' }, 403);
+      return json(await subs.syncPeople(cfg, orgId));
+    }
 
     // Only the culture champion of that organization, or the super user.
     const { data: superRow } = await admin.from('platform_admins').select('user_id').eq('user_id', user.id).maybeSingle();
@@ -90,8 +102,19 @@ Deno.serve(async (req) => {
     if (!org) return json({ error: 'No such organization' }, 404);
     const today = isoDay(Date.now());
 
+    /* ------------------------------------------------------ bundles (R11.18) */
+    if (action === 'quote') return json(await subs.quote(cfg, orgId, { bundle, cycle }));
+    if (action === 'choose-bundle') return json(await subs.change(cfg, orgId, { bundle, cycle, proration_date, by }));
+    if (action === 'keep-plan') return json(await subs.keepPlan(cfg, orgId, { by }));
+    if (action === 'people-quote') return json(await subs.peopleQuote(cfg, orgId, Number(adding) || 1));
+    if (action === 'buy-miles') return json(await subs.milesCheckout(cfg, orgId, { pack, email: user.email, returnUrl }));
+
+    const { data: orgBilling } = await admin.from('org_billing').select('*').eq('org_id', orgId).maybeSingle();
+
     /* ------------------------------------------------ choose a plan and term */
     if (action === 'choose-plan') {
+      // The two older plans stay only for organizations that already had them.
+      if (!orgBilling?.legacy || orgBilling.bundle) return json({ error: 'Pick one of the four bundles.' }, 400);
       if (!['small', 'unlimited'].includes(plan)) return json({ error: 'Pick one of the two plans.' }, 400);
       if (!['monthly', 'yearly'].includes(cycle)) return json({ error: 'Pick monthly or yearly.' }, 400);
       // Picking a smaller plan is allowed with too many people; the newest go
@@ -132,7 +155,8 @@ Deno.serve(async (req) => {
 
     /* --------------------------------- add a card: Stripe Checkout, with tax */
     if (action === 'checkout') {
-      if (!org.plan || org.plan === 'free' || !org.billing_cycle) return json({ error: 'Choose a plan first.' }, 400);
+      const chosen = orgBilling?.bundle;
+      if (!org.plan || org.plan === 'free' || !org.billing_cycle || (!chosen && !orgBilling?.legacy)) return json({ error: 'Choose a plan first.' }, 400);
 
       // A running subscription already has a card; change it on Stripe's page.
       if (org.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(org.subscription_status ?? '')) {
@@ -147,7 +171,17 @@ Deno.serve(async (req) => {
         await admin.from('organizations').update({ stripe_customer_id: customerId }).eq('id', orgId);
       }
 
-      const price = await priceFor(org, org.plan, org.billing_cycle);
+      let lineItems;
+      let metadata: Record<string, string> = { org_id: orgId, plan: org.plan, cycle: org.billing_cycle };
+      if (chosen) {
+        const prices = mergePrices(await cfg.store.globalPrices(), orgBilling.locked_prices, orgBilling.prices);
+        const people = await cfg.store.people(orgId);
+        lineItems = await subs.linesFor(cfg, orgId, prices, chosen, org.billing_cycle, people);
+        metadata = { org_id: orgId, bundle: chosen, cycle: org.billing_cycle };
+        await cfg.store.updateBilling(orgId, { approved_people: people, billed_people: people });
+      } else {
+        lineItems = [{ price: (await priceFor(org, org.plan, org.billing_cycle)).id, quantity: 1 }];
+      }
       const state = accessState(org, today);
       // Billing waits for the trial to end. Stripe needs the trial end at
       // least two days out; closer than that, billing starts today.
@@ -164,12 +198,12 @@ Deno.serve(async (req) => {
         tax_id_collection: { enabled: true },
         automatic_tax: { enabled: true },
         payment_method_collection: 'always',
-        line_items: [{ price: price.id, quantity: 1 }],
+        line_items: lineItems,
         subscription_data: {
-          metadata: { org_id: orgId, plan: org.plan, cycle: org.billing_cycle },
+          metadata,
           ...(useTrial ? { trial_end: trialEnd } : {})
         },
-        metadata: { org_id: orgId, plan: org.plan, cycle: org.billing_cycle },
+        metadata,
         success_url: `${returnUrl}?billing=success`,
         cancel_url: `${returnUrl}?billing=cancelled`
       });
@@ -185,6 +219,9 @@ Deno.serve(async (req) => {
 
     if (action === 'cancel') {
       if (!org.stripe_subscription_id) return json({ error: 'No active subscription' }, 400);
+      // A scheduled change goes first, so the cancellation is what happens.
+      const sub = await stripe.subscriptions.retrieve(org.stripe_subscription_id);
+      if (sub.schedule) await subs.keepPlan(cfg, orgId, { by });
       // At period end (or trial end), so the organization keeps what it paid for.
       await stripe.subscriptions.update(org.stripe_subscription_id, { cancel_at_period_end: true });
       await admin.from('organizations').update({ cancel_at_period_end: true }).eq('id', orgId);

@@ -6,7 +6,8 @@
 //   supabase functions deploy manage-users
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { APP_URL, plain, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { APP_URL, plain, sendConfirm, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -26,7 +27,7 @@ type Delivery = { sent: boolean; reason?: string };
  * rather than failing silently, so the admin who added the person is told
  * when an email did not go out and why.
  */
-async function sendWelcome(orgName: string, to: string, name: string, role: string, password?: string): Promise<Delivery> {
+async function sendWelcome(orgName: string, to: string, name: string, role: string): Promise<Delivery> {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { sent: false, reason: 'RESEND_API_KEY is not set in Supabase secrets' };
   const from = Deno.env.get('STORY_FROM_EMAIL');
@@ -39,11 +40,8 @@ async function sendWelcome(orgName: string, to: string, name: string, role: stri
   <p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">
     <strong>Signing in</strong><br>
     Email: ${to}<br>
-    ${password
-      ? `Starting password: ${password}<br>`
-      : 'Use your existing password. If you do not have one, choose Forgot password on the sign-in page to set it.<br>'}
+    Use your existing password. If you do not have one, choose Forgot password on the sign-in page to set it.<br>
     ${appUrl ? `<a href="${appUrl}" style="display:inline-block;margin:8px 0;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
-    Change your password after the first sign-in.
   </p>
   <p><strong>What you will find</strong></p>
   <ul style="font-size:15px;color:#3E4A46">
@@ -115,9 +113,10 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const { action } = body;
+    const invites: MailDeps = { admin, appUrl: APP_URL, sendConfirm };
 
     if (action === 'create') {
-      const { orgId, email, name, role, password } = body;
+      const { orgId, email, name, role } = body;
       const wantWelcome = body.sendWelcome !== false;   // defaults to yes
       assertCanManage(orgId);
       if (!isEmail(String(email ?? ''))) return json({ error: 'That email address does not look right' }, 400);
@@ -127,7 +126,8 @@ Deno.serve(async (req) => {
       // One account works in the portal and the surveys app. Someone who has one is invited, and says yes themselves.
       const has = ((await admin.rpc('account_by_email', { p_email: clean })).data ?? [])[0];
       if (has?.org_id === orgId) return json({ error: 'That person is already in this organization.' }, 400);
-      if (has) {
+      // An account nobody has confirmed, and in no organization, is as good as new: they get the link below.
+      if (has && (has.confirmed || has.org_id)) {
         const { data: to } = await admin.from('organizations').select('name').eq('id', orgId).single();
         await admin.from('org_invites').delete().eq('org_id', orgId).eq('email', clean);
         const { data: inv, error: invErr } = await admin.from('org_invites')
@@ -138,31 +138,12 @@ Deno.serve(async (req) => {
           { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.');
         return json({ invited: true, email: clean, welcome: mail });
       }
-      if (!password || String(password).length < 8) return json({ error: 'Set a starting password of at least eight characters' }, 400);
-
-      const { data: created, error: createErr } = await admin.auth.admin.createUser({
-        email: clean,
-        password,
-        email_confirm: true,
-        user_metadata: { display_name: name ?? clean.split('@')[0] }
-      });
-      if (createErr) return json({ error: createErr.message }, 400);
-
-      // One membership per person; the unique constraint on user_id is the
-      // backstop if two admins act at once.
-      const { error: memErr } = await admin.from('memberships').insert({
-        org_id: orgId, user_id: created.user.id, role: role ?? 'member',
-        display_name: name ?? clean.split('@')[0], email: clean
-      });
-      if (memErr) {
-        await admin.auth.admin.deleteUser(created.user.id);
-        return json({ error: memErr.message }, 400);
-      }
       const { data: org } = await admin.from('organizations').select('name').eq('id', orgId).single();
-      const welcome = wantWelcome
-        ? await sendWelcome(org?.name ?? 'the', clean, name ?? clean.split('@')[0], role ?? 'member', password)
-        : { sent: false, reason: 'not requested' };
-      return json({ id: created.user.id, email: clean, role, welcome });
+      // No password is set or sent: the emailed link proves the address and they choose their own.
+      const r = await addPerson(invites, { orgId, orgName: org?.name ?? 'your organization', email: clean, name: plain(name) || clean.split('@')[0],
+        role: role ?? 'member', send: wantWelcome, userId: has?.id ?? null });
+      if (r.status === 200) await admin.from('access_requests').update({ status: 'cancelled' }).eq('user_id', r.body.id as string).eq('status', 'pending');
+      return json(r.body, r.status);
     }
 
     if (action === 'approve-request') {
@@ -191,7 +172,10 @@ Deno.serve(async (req) => {
       await admin.from('access_requests').update({ status: 'approved' }).eq('id', requestId);
 
       const { data: org } = await admin.from('organizations').select('name').eq('id', reqRow.org_id).single();
-      const welcome = await sendWelcome(org?.name ?? 'the', reqRow.email, reqRow.name, role ?? 'member');
+      // Approved before they opened the link from their request: send one that confirms them.
+      const welcome = await isConfirmed(invites, userId)
+        ? await sendWelcome(org?.name ?? 'the', reqRow.email, reqRow.name, role ?? 'member')
+        : await sendInvite(invites, { userId, orgId: reqRow.org_id, email: reqRow.email, name: reqRow.name, orgName: org?.name ?? 'your organization', role: role ?? 'member' });
       return json({ ok: true, id: userId, welcome });
     }
 
@@ -202,8 +186,11 @@ Deno.serve(async (req) => {
       if (!target) return json({ error: 'No such person' }, 404);
       assertCanManage(target.org_id);
       const { data: org } = await admin.from('organizations').select('name').eq('id', target.org_id).single();
-      const welcome = await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role);
-      return json({ ok: true, welcome });
+      const unconfirmed = !(await isConfirmed(invites, userId));
+      const welcome = unconfirmed
+        ? await sendInvite(invites, { userId, orgId: target.org_id, email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role })
+        : await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role);
+      return json({ ok: true, welcome, unconfirmed });
     }
 
     if (action === 'set-role') {
@@ -224,6 +211,8 @@ Deno.serve(async (req) => {
       const { data: target } = await admin.from('memberships').select('org_id, email').eq('user_id', userId).maybeSingle();
       if (!target) return json({ error: 'No such person' }, 404);
       assertCanManage(target.org_id);
+      // A password set for them would be a way in for an address nobody has shown is theirs.
+      if (!(await isConfirmed(invites, userId))) return json({ error: NOT_CONFIRMED }, 400);
       // Whoever sets a password can sign in with it. Survey results are private, so their owner resets it themselves.
       const { data: priv, error: privErr } = await admin.rpc('has_private_checks', { p_user: userId });
       if (privErr) return json({ error: privErr.message }, 400);

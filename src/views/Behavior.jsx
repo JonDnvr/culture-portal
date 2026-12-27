@@ -21,7 +21,8 @@ import { makeFinal } from '../lib/api.js';
 import { PracticeList } from '../components/Ideas.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { RecordIteration, PlacementForm, RitualForm } from '../components/lazy.jsx';
-import { systemsHolding, canStart } from '../lib/agenda.js';
+import { systemsHolding, canStart, launchHeld } from '../lib/agenda.js';
+import LaunchNote from '../components/LaunchNote.jsx';
 import { byCulture, CULTURE } from '../lib/filters.js';
 
 const DEFAULT_TERM = termFor(null);
@@ -164,6 +165,7 @@ export default function Behavior({ ctx, id }) {
             </p>
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => ctx.openRecord('system', s.id)}>Open</button>
+              {launchHeld(ctx, { system: s }) && <LaunchNote ctx={ctx} />}
               {canStart(ctx, { system: s }) && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
@@ -232,6 +234,7 @@ export default function Behavior({ ctx, id }) {
               </div>
               <div className="btnrow">
                 <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
+                {launchHeld(ctx, { ritual: r }) && <LaunchNote ctx={ctx} />}
                 {canStart(ctx, { ritual: r }) && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null }).catch((e) => toast(e.message))} here={() => goLive(ctx, { ritual: r, here: true, behaviorIds: r.applies_to_all ? [b.id] : null })} async={() => setModal({ kind: 'async', ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null })} />}
                 {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>

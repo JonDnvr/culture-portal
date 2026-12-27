@@ -9,12 +9,17 @@
 //     https://scypggscxntpaakdjelr.supabase.co/functions/v1/stripe-webhook
 //   Events: checkout.session.completed, customer.subscription.created,
 //     customer.subscription.updated, customer.subscription.deleted,
-//     invoice.paid, invoice.payment_failed
+//     invoice.paid, invoice.payment_failed,
+//     checkout.session.async_payment_succeeded, charge.refunded,
+//     charge.dispute.created, charge.dispute.closed
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@14?target=deno';
 import { isoDay, addDays, receiptEmail } from '../_shared/billing.js';
 import { sendBillingEmail, championEmail } from '../_shared/email.ts';
+import { BUNDLE } from '../_shared/bundles.js';
+import { supabaseStore } from '../_shared/store.js';
+import * as subs from '../_shared/subscriptions.js';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!, { apiVersion: '2023-10-16' });
 const WEBHOOK_SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET')!;
@@ -23,6 +28,9 @@ const admin = createClient(
   Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false } }
 );
+
+const store = supabaseStore(admin);
+const cfg = () => ({ stripe, store, taxCode: Deno.env.get('STRIPE_TAX_CODE') ?? 'txcd_10103001', today: isoDay(Date.now()), now: () => Date.now() });
 
 const day = (unix: number) => isoDay(unix * 1000);
 /** Stripe's period end is the moment the next period starts; the day before is the last day paid for. */
@@ -43,7 +51,10 @@ async function cardLast4(sub: Stripe.Subscription): Promise<string | null> {
   } catch { return null; }
 }
 
-async function applySubscription(sub: Stripe.Subscription, extra: Record<string, unknown> = {}) {
+async function applySubscription(given: Stripe.Subscription, extra: Record<string, unknown> = {}) {
+  // Read again: events arrive out of order, and the prices say which bundle.
+  const sub = await stripe.subscriptions.retrieve(given.id, { expand: ['items.data.price'] });
+  sub.metadata = { ...sub.metadata, ...given.metadata };
   const orgId = await orgIdFor(sub);
   if (!orgId) return;
   const live = ['active', 'trialing', 'past_due'].includes(sub.status);
@@ -57,16 +68,22 @@ async function applySubscription(sub: Stripe.Subscription, extra: Record<string,
   };
   const last4 = await cardLast4(sub);
   if (last4) update.card_last4 = last4;
-  if (sub.metadata?.plan) update.plan = sub.metadata.plan;
-  if (sub.metadata?.cycle) update.billing_cycle = sub.metadata.cycle;
+  const bundled = subs.bundleOfSubscription(sub);
+  if (!bundled) {
+    if (sub.metadata?.plan) update.plan = sub.metadata.plan;
+    if (sub.metadata?.cycle) update.billing_cycle = sub.metadata.cycle;
+  }
   if (sub.status === 'trialing' && sub.trial_end) update.trial_ends_at = lastDay(sub.trial_end);
   // An active period that Stripe has been paid for moves paid-through on.
   if (sub.status === 'active' && sub.current_period_end) update.paid_through = lastDay(sub.current_period_end);
 
   await admin.from('organizations').update(update).eq('id', orgId);
+  // Only what Stripe reports as paid for sets the bundle.
+  if (bundled) await subs.applyBundleSubscription(cfg(), orgId, sub);
+  if (sub.status === 'canceled') await store.updateBilling(orgId, { pending_bundle: null, pending_cycle: null, pending_on: null, pending_prices: null });
   await admin.from('billing_events').insert({
     org_id: orgId, kind: sub.status, stripe_id: sub.id,
-    detail: { plan: sub.metadata?.plan, cycle: sub.metadata?.cycle, period_end: sub.current_period_end }
+    detail: { plan: sub.metadata?.plan || undefined, bundle: bundled?.bundle, cycle: bundled?.cycle ?? sub.metadata?.cycle, period_end: sub.current_period_end }
   });
 }
 
@@ -81,10 +98,35 @@ Deno.serve(async (req) => {
     return new Response(`Signature check failed: ${e instanceof Error ? e.message : e}`, { status: 400 });
   }
 
+  // Stripe delivers more than once; a repeat is answered and ignored.
+  try {
+    if (!(await store.claimEvent(event.id))) return new Response(JSON.stringify({ received: true, repeat: true }), { status: 200 });
+  } catch (e) {
+    return new Response(`Handler failed: ${e instanceof Error ? e.message : e}`, { status: 500 });
+  }
+
   try {
     switch (event.type) {
+      case 'checkout.session.async_payment_succeeded':
+        await subs.addCredit(cfg(), event.data.object);
+        break;
+
+      case 'charge.refunded':
+        await subs.reverseCredit(cfg(), event.data.object);
+        break;
+
+      case 'charge.dispute.created':
+      case 'charge.dispute.closed': {
+        const dispute = event.data.object as Stripe.Dispute;
+        const charge = await stripe.charges.retrieve(dispute.charge as string);
+        const won = event.type === 'charge.dispute.closed' && ['won', 'warning_closed'].includes(dispute.status);
+        await subs.reverseCredit(cfg(), charge, { disputed: !won });
+        break;
+      }
+
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (session.metadata?.kind === 'miles') { await subs.addCredit(cfg(), session); break; }
         if (session.subscription) {
           const sub = await stripe.subscriptions.retrieve(session.subscription as string);
           await stripe.subscriptions.update(sub.id, { metadata: { ...sub.metadata, ...(session.metadata ?? {}) } });
@@ -114,12 +156,13 @@ Deno.serve(async (req) => {
         await admin.rpc('enforce_seats', { p_org: orgId });
         await admin.from('billing_events').insert({
           org_id: orgId, kind: 'payment', stripe_id: invoice.id,
-          detail: { amount, tax: (invoice.tax ?? 0) / 100, paid_through: paidThrough, plan: sub.metadata?.plan, cycle: sub.metadata?.cycle }
+          detail: { amount, tax: (invoice.tax ?? 0) / 100, paid_through: paidThrough, plan: sub.metadata?.plan || undefined, cycle: sub.metadata?.cycle }
         });
         const { data: org } = await admin.from('organizations').select('*').eq('id', orgId).single();
         const to = await championEmail(admin, orgId);
         if (org && to) {
-          const r = receiptEmail(org, { amount: amount - (invoice.tax ?? 0) / 100, paidThrough });
+          const paid = await store.billing(orgId);
+          const r = receiptEmail({ ...org, bundle_name: paid?.bundle ? BUNDLE[paid.bundle]?.name : null }, { amount: amount - (invoice.tax ?? 0) / 100, paidThrough });
           await sendBillingEmail([to], r.subject, r.body,
             invoice.hosted_invoice_url ? { label: 'View receipt', url: invoice.hosted_invoice_url } : null);
         }
@@ -145,6 +188,7 @@ Deno.serve(async (req) => {
     }
     return new Response(JSON.stringify({ received: true }), { status: 200 });
   } catch (e) {
+    await store.releaseEvent(event.id).catch(() => {});   // so the retry is handled
     return new Response(`Handler failed: ${e instanceof Error ? e.message : e}`, { status: 500 });
   }
 });

@@ -16,6 +16,7 @@ import { personName } from '../lib/itemCore.js';
 import { ReadyHome } from '../components/lazy.jsx';
 import { anyHeld } from '../lib/filters.js';
 import { thankSeed } from '../components/NextStep.jsx';
+import TrialGuide from '../components/TrialGuide.jsx';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -41,6 +42,8 @@ export default function Home({ ctx }) {
         </div>
       )}
 
+      <KeepCopy onOpen={() => openHandout(org, values, behaviors, false, term, showCats)} />
+      {ctx.role === 'champion' && <TrialGuide ctx={ctx} />}
       <WaitingStack ctx={ctx} />
       {ctx.canLead && heldFor.current === org.id && <ReadyHome ctx={ctx} />}
 
@@ -171,6 +174,23 @@ export default function Home({ ctx }) {
   );
 }
 
+/** Arrived from "Print or save your culture": the handout, one click away. */
+function KeepCopy({ onOpen }) {
+  const [asked, setAsked] = useState(() => !!window.__cpHandout);
+  useEffect(() => { window.__cpHandout = false; }, []);
+  if (!asked) return null;
+  return (
+    <section className="panel readycard" aria-label="Keep a copy of your culture">
+      <h3>Keep a copy of your culture</h3>
+      <p>Open the handout with your purpose, vision, values and behaviors, then choose Print or save as PDF.</p>
+      <div className="btnrow">
+        <button type="button" className="btn small" onClick={onOpen}>Open the handout</button>
+        <button type="button" className="btn ghost small" onClick={() => setAsked(false)}>Close</button>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Builds the handout as its own page rather than printing the app. Two
  * depths: the short one for the room, the full one for whoever is leading.
@@ -185,6 +205,9 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
   const line = (text, title) => (text
     ? `<div class="detail"><span class="dlabel">${title}</span><p>${esc(text)}</p></div>`
     : '');
+
+  // Ours, not theirs: said beside each one so a printed page isn't mistaken for their own.
+  const mark = (r) => (r.is_example ? ` <span class="ex">(${tagWord(org)})</span>` : '');
 
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -213,6 +236,7 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
     padding-bottom:12px;margin-bottom:14px}
   .behavior h3{font-size:16px;margin:0 0 5px}
   .bnum{color:var(--accent);font-weight:700}
+  .ex{font-family:system-ui,sans-serif;font-size:11px;font-weight:400;color:var(--value)}
   .tags{font-family:system-ui,sans-serif;font-size:10px;letter-spacing:.04em;
     text-transform:uppercase;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:5px}
   .tag{border:1px solid currentColor;border-radius:3px;padding:1px 5px}
@@ -249,13 +273,13 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
 
   <h2>Values</h2>
   <ul class="values">
-    ${values.map((v) => `<li><strong>${esc(v.name)}.</strong> ${esc(v.description)}</li>`).join('')}
+    ${values.map((v) => `<li><strong>${esc(v.name)}.</strong> ${esc(v.description)}${mark(v)}</li>`).join('')}
   </ul>
 
   <h2>${esc(term.Many)}</h2>
   ${behaviors.map((b) => `
     <div class="behavior">
-      <h3><span class="bnum">${num(b.number)}.</span> ${esc(b.title)}</h3>
+      <h3><span class="bnum">${num(b.number)}.</span> ${esc(b.title)}${mark(b)}</h3>
       <div class="tags">
         ${b.values.map((v) => `<span class="tag v">${esc(v.name)}</span>`).join('')}
         ${showCats ? categoriesOf(b).map((c) => `<span class="tag c">${esc(c)}</span>`).join('') : ''}

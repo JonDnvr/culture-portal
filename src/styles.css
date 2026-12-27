@@ -2138,3 +2138,17 @@ td .rowlink + .pickit{margin-left:8px}
 .heldnote{display:block}
 /* Build your culture's rituals, together (R11.13). */
 .culturehead{margin:18px 0 6px;font-size:17px}
+
+/* --- the first 30 days (R11.16) --- */
+.trialguide{margin:14px 0;border-color:var(--accent)}
+.trialguide h2{margin:0 0 4px}
+.trialguide h3{font-size:16px;margin:0 0 4px}
+.trialhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.trialguide ol{list-style:none;margin:10px 0;padding:0}
+.trialguide li{border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:0 0 10px}
+.trialguide li[aria-current]{border-left-color:var(--accent)}
+.trialstep{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;font-family:"Archivo";font-size:14px;padding:3px 0}
+.trialstep .done{color:var(--muted)}
+
+/* Four bundles side by side, fewer as the screen narrows. */
+.plangrid.bundlegrid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }

@@ -185,11 +185,11 @@ export default function Packages({ ctx }) {
         {levels.filter((p) => shown.includes(p)).map((p) => (
           <div key={p.key} className="row">
             <div>
-              <div className="t">{p.level}. {p.name} <Tag type={p.on ? 'live' : 'plain'}>{p.on ? 'On' : p.level === stage + 1 ? 'Next' : 'Later'}</Tag>{p.needs_execute && <> <Tag type="warn">Needs Execute</Tag></>}</div>
+              <div className="t">{p.level}. {p.name} <Tag type={p.on ? 'live' : 'plain'}>{p.on ? 'On' : p.level === stage + 1 ? 'Next' : 'Later'}</Tag>{p.needs_execute && <> <Tag type="warn">Needs Execute</Tag></>}{p.bundle && <> <Tag type="plain">{p.bundle} bundle</Tag></>}</div>
               <div className="s">{p.about}</div>
               {offeredBox(p)}
             </div>
-            {p.level > stage && <button type="button" className="btn small" disabled={blocked(p)} onClick={() => turnOn({ name: p.name, stage: p.level })}>Move to this stage</button>}
+            {p.level > stage && <button type="button" className="btn small" disabled={blocked(p) || !!p.bundle} onClick={() => turnOn({ name: p.name, stage: p.level })}>Move to this stage</button>}
             {p.level < stage && <button type="button" className="btn ghost small" onClick={() => takeOff({ stage: p.level, title: `Go back to stage ${p.level}, ${p.name}?`, action: 'Go back' })}>Go back to this stage</button>}
           </div>
         ))}
@@ -200,11 +200,12 @@ export default function Packages({ ctx }) {
         {addons.map((p) => (
           <div key={p.key} className="row addon">
             <div>
-              <Switch on={p.on} disabled={!p.on && (p.needs_execute || !p.offered)} title={p.name}
+              <Switch on={p.on} disabled={!p.on && (p.needs_execute || !p.offered || !!p.bundle)} title={p.name}
                 set={(v) => (v ? turnOn({ name: p.name, addons: [...status.addons, p.key] })
                   : turnOff(p))}>
-                {p.about}{p.needs_execute ? ' Needs Execute.' : ''}
+                {p.about}{p.needs_execute ? ' Needs Execute.' : ''}{p.bundle ? ` Comes with the ${p.bundle} bundle.` : ''}
               </Switch>
+              {p.key === 'define_culture' && status.launch_held && <p className="meta">Launch your culture is included with any annual plan, or with Complete.</p>}
               {offeredBox(p)}
             </div>
           </div>

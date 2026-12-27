@@ -24,6 +24,10 @@ export const listAllOrganizations = (...a) => impl.listAllOrganizations(...a);
 
 /* three ways in: sign up, ask to join, reset a password */
 export const createPortal = (...a) => impl.createPortal(...a);
+export const linkInfo = (...a) => impl.linkInfo(...a);
+export const openLink = (...a) => impl.openLink(...a);
+export const renewLink = (...a) => impl.renewLink(...a);
+export const unconfirmedMembers = (...a) => impl.unconfirmedMembers(...a);
 export const getMyRequest = (...a) => impl.getMyRequest(...a);
 export const cancelMyRequest = (...a) => impl.cancelMyRequest(...a);
 export const orgInviteInfo = (...a) => impl.orgInviteInfo(...a);
@@ -106,6 +110,7 @@ export const setRsvp = (...a) => impl.setRsvp(...a);
 export const seedSystem = (...a) => impl.seedSystem(...a);
 export const archiveSystem = (...a) => impl.archiveSystem(...a);
 export const getRollout = (...a) => impl.getRollout(...a);
+export const trialState = (...a) => impl.trialState(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);
 export const setRollout = (...a) => impl.setRollout(...a);
 export const snoozeRollout = (...a) => impl.snoozeRollout(...a);
@@ -356,3 +361,19 @@ export const boardHelp = (...a) => impl.boardHelp(...a);
 export const subscribeSg = (...a) => impl.subscribeSg(...a);
 export const suggestSituations = (...a) => impl.suggestSituations(...a);
 export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);
+
+/* Bundles (R11.18). */
+export const syncPeople = (...a) => impl.syncPeople(...a);
+export const seatQuote = (...a) => impl.seatQuote(...a);
+export const peopleQuote = (...a) => impl.peopleQuote(...a);
+export const approvePeople = (...a) => impl.approvePeople(...a);
+export const quoteBundle = (...a) => impl.quoteBundle(...a);
+export const chooseBundle = (...a) => impl.chooseBundle(...a);
+export const keepPlan = (...a) => impl.keepPlan(...a);
+export const buyMiles = (...a) => impl.buyMiles(...a);
+export const superSetBundle = (...a) => impl.superSetBundle(...a);
+export const getBundlePricing = (...a) => impl.getBundlePricing(...a);
+export const setBundlePricing = (...a) => impl.setBundlePricing(...a);
+export const getAllBundlePricing = (...a) => impl.getAllBundlePricing(...a);
+export const getMilesAllowances = (...a) => impl.getMilesAllowances(...a);
+export const setMilesAllowance = (...a) => impl.setMilesAllowance(...a);

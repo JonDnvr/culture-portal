@@ -20,7 +20,8 @@ import { RichTextArea } from '../components/RichText.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { ItemList, labelsFor, personName } from '../components/items.jsx';
 import { isOpen, keepsKind } from '../lib/itemCore.js';
-import { agendaOf, isOneToOne, isOwnTime, canStart, PART_NAME } from '../lib/agenda.js';
+import { agendaOf, isOneToOne, isOwnTime, canStart, launchHeld, PART_NAME } from '../lib/agenda.js';
+import LaunchNote from '../components/LaunchNote.jsx';
 import { keptBetween } from '../../supabase/functions/_shared/oneToOne.js';
 import { filterOf } from '../components/FilterView.jsx';
 import { useRecent, ListBar } from '../components/listTools.jsx';
@@ -245,6 +246,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
           {r.archived && <Tag type="warn">Archived</Tag>}
         </>}
         actions={<>
+          {sys && launchHeld(ctx, { system: sys }) && <LaunchNote ctx={ctx} />}
           {sys && canStart(ctx, { system: sys }) && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
           <AskButton ctx={ctx} rec={rec} reload={rel} />
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}

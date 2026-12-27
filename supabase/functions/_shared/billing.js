@@ -16,6 +16,8 @@
  */
 
 export const TRIAL_DAYS = 30;
+/** What a trial that isn't kept leaves behind: said on sign-up, in the notices and in the emails. */
+export const KEEP_PROMISE = 'Nothing is deleted: the culture champion can still sign in and print or save the purpose, values and behaviors as a PDF. Teammates lose access.';
 export const GRACE_DAYS = 7;
 const TRIAL_WARN_DAYS = 7;
 
@@ -45,12 +47,13 @@ const daysBetween = (fromIso, toIso) =>
   Math.round((new Date(toIso + 'T12:00:00Z') - new Date(fromIso + 'T12:00:00Z')) / DAY);
 
 export function rateFor(org, plan = org?.plan, cycle = org?.billing_cycle) {
+  if (org?.bundle_price != null) return Number(org.bundle_price);
   if (!plan || plan === 'free' || !cycle) return 0;
   return Number(org?.[`rate_${plan}_${cycle}`] ?? 0);
 }
 
 export const money = (n) =>
-  `$${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  `$${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(Number(n ?? 0)) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 export const longDate = (iso) => (iso
   ? new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -128,11 +131,11 @@ export function billingNotices(org, today) {
   if (s.status === 'trial') {
     if (!org.billing_cycle) {
       out.push({ level: s.daysLeft <= TRIAL_WARN_DAYS ? 'warn' : 'info', kind: 'trial-pick', text:
-        `Free trial of the unlimited plan through ${longDate(s.until)}. Pick the plan you want to keep and add a payment method before then, or access returns to the culture champion only. Nothing is deleted.` });
+        `Free trial through ${longDate(s.until)}. Pick the plan you want to keep and add a payment method before then, or access returns to the culture champion only. ${KEEP_PROMISE}` });
     } else if (!s.card && s.daysLeft <= TRIAL_WARN_DAYS) {
       out.push({ level: 'warn', kind: 'trial-ending', text:
         `Your free trial ends ${longDate(s.until)} (${s.daysLeft === 0 ? 'today' : `in ${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'}`}). ` +
-        'Add a payment method before then, or access returns to the culture champion only. Nothing is deleted.' });
+        `Add a payment method before then, or access returns to the culture champion only. ${KEEP_PROMISE}` });
     } else if (!s.card) {
       out.push({ level: 'info', kind: 'trial', text:
         `Free trial through ${longDate(s.until)}. Add a payment method any time before then; you are not charged until the trial ends.` });
@@ -143,7 +146,7 @@ export function billingNotices(org, today) {
   }
   if (s.status === 'trial_ended') {
     out.push({ level: 'warn', kind: 'trial-ended', text:
-      `The free trial ended ${longDate(s.since)}. Only the culture champion has access now. Add a payment method to bring everyone back; nothing was deleted.` });
+      `The free trial ended ${longDate(s.since)}. Only the culture champion has access now. Add a payment method to bring everyone back. Nothing was deleted: the champion can still print or save the purpose, values and behaviors as a PDF.` });
   }
   if (s.status === 'active') {
     const left = daysBetween(today, s.until);
@@ -209,11 +212,11 @@ export function noticeEmail(kind, org, today) {
   };
   const map = {
     trial: [`${org.name}: your free trial ends ${longDate(s.until)}`,
-      `Your 30-day trial of the culture portal ends ${longDate(s.until)}.\n\nAdd a payment method before then so everyone keeps access. You are not charged until the trial ends: ${price} a ${cycleWord}, plus any tax.\n\nIf you do not, access returns to you, the culture champion, alone. Nothing is deleted.`],
+      `Your 30-day trial of the culture portal ends ${longDate(s.until)}.\n\nAdd a payment method before then so everyone keeps access. ${org.bundles && !org.billing_cycle ? 'Pick one of the four bundles when you do; Launch your culture comes with any annual plan, or with Complete. You are not charged until the trial ends.' : `You are not charged until the trial ends: ${price} a ${cycleWord}, plus any tax.`}\n\nIf you do not, nothing is deleted. You, the culture champion, can still sign in and print or save your purpose, values and behaviors as a PDF. Your teammates lose access.`],
     'trial-ended': [`${org.name}: your free trial has ended`,
-      `The trial ended ${longDate(s.since)}. Only the culture champion can sign in now.\n\nAdd a payment method to bring everyone back. Your content is all still there.`],
+      `The trial ended ${longDate(s.since)}. Only you, the culture champion, can sign in now; your teammates have lost access.\n\nNothing is deleted. You can still sign in and print or save your purpose, values and behaviors as a PDF.\n\nAdd a payment method to bring everyone back.`],
     renewal: [`${org.name}: your plan renews ${longDate(addDays(s.until ?? today, 1))}`,
-      `Your ${PLAN_INFO[s.plan]?.name ?? ''} plan renews ${longDate(addDays(s.until ?? today, 1))} for ${price} a ${cycleWord}, plus any tax, charged to the card on file.\n\nTo change the plan or the card, or to cancel, use Plan and billing.`],
+      `Your ${org.bundle_name ?? PLAN_INFO[s.plan]?.name ?? ''} plan renews ${longDate(addDays(s.until ?? today, 1))} for ${price} a ${cycleWord}, plus any tax, charged to the card on file.\n\nTo change the plan or the card, or to cancel, use Plan and billing.`],
     expiring: [`${org.name}: access ends ${longDate(s.until)}`,
       `Your subscription was cancelled and runs through ${longDate(s.until)}. After that only the culture champion can sign in.\n\nResume any time before then to keep everyone's access.`],
     grace: [`${org.name}: payment did not go through`,
@@ -222,13 +225,15 @@ export function noticeEmail(kind, org, today) {
       `The subscription is no longer current, so only the culture champion can sign in. Nothing was deleted.\n\nChoose a plan and add a payment method to bring everyone back.`]
   };
   const [subject, body] = map[base] ?? [`${org.name}: billing notice`, 'There is a change to your plan.'];
-  return { subject, body: body + sign, action: { label: ACTION[base] ?? 'Open Plan and billing', path: '?open=billing' } };
+  // A trial that is ending also gets the way to keep a copy.
+  const also = base === 'trial' || base === 'trial-ended' ? { label: 'Print or save your culture', path: '?open=handout' } : null;
+  return { subject, body: body + sign, action: { label: ACTION[base] ?? 'Open Plan and billing', path: '?open=billing' }, also };
 }
 
 export function receiptEmail(org, { amount, paidThrough }) {
   return {
     subject: `${org.name}: payment received`,
-    body: `Thank you. We received ${money(amount)} for the ${PLAN_INFO[org.plan]?.name ?? ''} plan, plus any tax on the Stripe receipt.\n\n` +
+    body: `Thank you. We received ${money(amount)} for the ${org.bundle_name ?? PLAN_INFO[org.plan]?.name ?? ''} plan, plus any tax on the Stripe receipt.\n\n` +
       `Your organization is paid through ${longDate(paidThrough)}. It renews automatically; you will get a reminder before it does.` +
       '\n\nHorizon Line Group'
   };

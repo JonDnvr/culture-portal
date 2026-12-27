@@ -1,11 +1,12 @@
 // One short email with a button, through Resend, for account links and invitations.
+import { plain } from './plain.js';
+import { renderConfirm } from './confirm-mail.js';
+
 export const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? 'https://culture-portal.horizonlinegroup.com').replace(/\/+$/, '');
 
 const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-/** Words someone typed, safe to put in an email to a stranger: one line, no links. */
-export const plain = (t: unknown, max = 80) => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S*/gi, '')
-  .replace(/\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|ru|cn|info|biz|xyz|top|link|site|online|app|dev)\b\S*/gi, '').replace(/\s+/g, ' ').trim().slice(0, max);
+export { plain };
 
 export async function sendNote(to: string, subject: string, lines: string[], button: { label: string; url: string }, foot = ''): Promise<{ sent: boolean; reason?: string }> {
   const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
@@ -38,4 +39,20 @@ export async function sendPasswordLink(admin: any, o: { email: string; name?: st
   const url = `${APP_URL}/checks?k=${encodeURIComponent(data.properties.hashed_token)}&kt=${type}${o.next === 'portal' ? '&next=portal' : ''}${['inspire', 'maturity'].includes(o.check ?? '') ? `&check=${o.check}` : ''}`;
   const mail = await sendNote(o.email, o.subject, o.lines, { label: o.button, url }, o.foot ?? 'The link works once, for about an hour. If you didn’t ask for this, ignore it.');
   return { id: data.user?.id ?? null, mail };
+}
+
+/** A link that confirms a new account: see confirm-mail.js for how it looks. */
+export async function sendConfirm(to: string, mail: { subject: string; heading: string; button: string; lines: string[]; foot: string }, url: string): Promise<{ sent: boolean; reason?: string }> {
+  const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
+  if (!key || !from) return { sent: false, reason: 'Email is not set up' };
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], ...renderConfirm(mail, url) })
+    });
+    if (res.ok) return { sent: true };
+    let reason = `The email service refused it (${res.status})`;
+    try { reason = (await res.json())?.message ?? reason; } catch { /* keep the status */ }
+    return { sent: false, reason };
+  } catch (e) { return { sent: false, reason: e instanceof Error ? e.message : String(e) }; }
 }

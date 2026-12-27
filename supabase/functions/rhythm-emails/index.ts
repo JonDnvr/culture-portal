@@ -21,6 +21,7 @@
 //   { rhythmId, ritualId, part: 'before' | 'after', onDate: 'YYYY-MM-DD', test?: true }
 // A test goes only to the caller and is not logged.
 
+import { confirmedOnly } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
 import { renderRich } from '../_shared/format.js';
@@ -261,8 +262,10 @@ function icsFor(r: Row, date: string, org: Row) {
 type Due = { slot: Row; date: string };
 
 /** Sends through Resend: up to 100 at a time; an email with an attachment goes on its own. */
-async function deliver(mails: Row[]) {
-  if (mails.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
+async function deliver(all: Row[]) {
+  if (all.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
+  // Nothing goes to someone who was invited and hasn't confirmed their address yet.
+  const mails = all.length ? confirmedOnly(all, (await admin.rpc('unconfirmed_emails')).data) : all;
   const plain = mails.filter((m: Row) => !m.attachments);
   const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
   for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));

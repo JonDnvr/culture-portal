@@ -31,7 +31,8 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, RecordIteration, PlacementForm, RhythmEmail, HeldNote } from '../components/lazy.jsx';
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
-import { isOneToOne, isOwnTime, agendaOf, canStart } from '../lib/agenda.js';
+import { isOneToOne, isOwnTime, agendaOf, canStart, launchHeld } from '../lib/agenda.js';
+import LaunchNote from '../components/LaunchNote.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 
@@ -594,6 +595,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
         {ritual.held_by_package && <HeldNote ctx={ctx} ritual={ritual} />}
       </>}
       actions={<>
+        {launchHeld(ctx, { ritual }) && <LaunchNote ctx={ctx} />}
         {canStart(ctx, { ritual }) && !ritual.archived && <RunMenu live={() => goLive(ctx, { ritual: full }).catch((e) => toast(e.message))}
           here={() => setPracticing(true)} async={() => setAsyncing(true)} />}
         <AskButton ctx={ctx} rec={rec} reload={rel} />

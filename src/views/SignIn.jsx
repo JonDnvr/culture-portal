@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import stone from '../assets/horizon-stone.webp';
 import hlgLogo from '../assets/hlg-logo.webp';
 import { PasswordInput } from '../components/ui.jsx';
-import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
+import { TRIAL_DAYS, money } from '../lib/billing.js';
+import { BUNDLES, DEFAULT_BUNDLE_PRICES } from '../../supabase/functions/_shared/bundles.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import {
-  signIn, signOut, createPortal, requestAccess, requestPasswordReset, resetPassword,
-  listOrganizationNames, getPlatformPricing
+  signIn, signOut, createPortal, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
+  listOrganizationNames, getBundlePricing
 } from '../lib/api.js';
 
 /**
@@ -79,8 +80,13 @@ export default function SignIn({ invite = null }) {
             <div>
               <h2>Try it free for 30 days</h2>
               <p>
-                No card to start. Set up your organization in two minutes with example behaviors to
-                edit, invite your team, and add a payment method only if you keep it.
+                <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> No card
+                to start. Gather what your team sees, turn it into values and behaviors, and practice them.
+                Launch your culture is included with any annual plan, or with Complete.
+              </p>
+              <p>
+                If you don't subscribe, nothing is deleted. The culture champion can still sign in and
+                print or save your purpose, values and behaviors as a PDF. Teammates lose access.
               </p>
             </div>
             {FRAMED
@@ -207,19 +213,41 @@ function SignInForm({ onForgot }) {
 }
 
 function CreatePortal() {
-  const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '', password: '' });
-  const [rates, setRates] = useState(DEFAULT_RATES);
-  useEffect(() => { getPlatformPricing().then((r) => r && setRates(r)).catch(() => {}); }, []);
+  const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '' });
+  const [sentTo, setSentTo] = useState('');
+  const [again, setAgain] = useState(false);
+  const [bundlePrices, setBundlePrices] = useState(DEFAULT_BUNDLE_PRICES);
+  useEffect(() => { getBundlePricing().then((r) => r && setBundlePrices(r)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function submit() {
-    setBusy(true); setErr(null);
-    try { await createPortal(f); }   // signs the champion straight in
-    catch (e) { setErr(e.message); setBusy(false); }
+    setBusy(true); setErr(null); setAgain(false);
+    try {
+      const res = await createPortal(f);
+      // Already shown to be theirs: straight to choosing a password. Otherwise the email comes first.
+      if (res?.status === 'confirm') { window.location.assign(`/?verify=${res.token}`); return; }
+      if (res?.status === 'check-email') { setAgain(!!sentTo); setSentTo(res.email); }
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
   }
 
+  if (sentTo) {
+    return (
+      <div className="panel">
+        <h2 className="hlg-panelh">Check your email</h2>
+        <p>We sent a link to <strong style={{ overflowWrap: 'anywhere' }}>{sentTo}</strong>. Open it and press the button to open your portal. Your {TRIAL_DAYS} days start then.</p>
+        <p className="meta">The link lasts 4 days and works once. It can take a few minutes; look in junk mail too.</p>
+        <div className="btnrow">
+          <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send it again'}</button>
+          <button className="btn ghost" onClick={() => { setSentTo(''); setErr(null); setAgain(false); }}>Change the address</button>
+        </div>
+        {again && <p className="meta" role="status">Sent again. Use the newest email: earlier links no longer work.</p>}
+        {err && <p className="err" role="alert">{err}</p>}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -231,23 +259,28 @@ function CreatePortal() {
         </p>
 
         <div className="pricebox">
-          <div><strong>Up to 9 people</strong><span>{money(rates.small.monthly)} a month or {money(rates.small.yearly)} a year</span></div>
-          <div><strong>Unlimited people</strong><span>{money(rates.unlimited.monthly)} a month or {money(rates.unlimited.yearly)} a year</span></div>
+          {BUNDLES.map((b) => (
+            <div key={b.id}><strong>{b.name}</strong><span>{money(bundlePrices[b.id].small_monthly)} a month for up to 9 people, {money(bundlePrices[b.id].large_monthly)} up to {bundlePrices.included}</span></div>
+          ))}
         </div>
         <p className="meta">
-          Both plans include everything, pick a plan and set up payment only if you keep it. The
-          trial gives you unlimited people for {TRIAL_DAYS} days, with no card.
+          A year costs ten months. Pick a bundle and set up payment only if you keep it. The trial
+          runs {TRIAL_DAYS} days, with no card, and has everything except Launch your culture, which is
+          included with any annual plan, or with Complete.
+        </p>
+        <p className="meta">
+          <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> Nothing
+          is deleted. You can still sign in and print or save your purpose, values and behaviors as a
+          PDF. Your teammates lose access.
         </p>
 
         <Field label="Organization name" value={f.orgName} onChange={set('orgName')} />
         <Field label="Your name" value={f.championName} onChange={set('championName')} />
         <Field label="Your email" autoComplete="username" value={f.championEmail} onChange={set('championEmail')} />
-        <label className="fl">Choose a password</label>
-        <PasswordInput autoComplete="new-password" value={f.password} onChange={set('password')} />
-        <p className="meta">At least eight characters.</p>
+        <p className="meta">We email you a link to confirm the address. You choose your password there.</p>
         <div className="btnrow">
           <button className="btn hlg-gold" onClick={submit} disabled={busy}>
-            {busy ? 'Setting it up…' : 'Start the free trial'}
+            {busy ? 'One moment…' : 'Start the free trial'}
           </button>
         </div>
         {err && <p className="err">{err}</p>}
@@ -257,6 +290,58 @@ function CreatePortal() {
         marked as examples until you edit them or clear them out.
       </p>
     </>
+  );
+}
+
+/** The page behind an emailed confirmation link. Nothing happens until a button is pressed. */
+export function EmailLink({ token }) {
+  const [info, setInfo] = useState(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState(null);
+  useEffect(() => { linkInfo(token).then(setInfo).catch((e) => setInfo({ state: 'unknown', message: e.message })); }, [token]);
+
+  async function submit() {
+    setBusy(true); setErr(null);
+    try { const res = await openLink(token, password); window.location.replace(res.session ? res.next : '/?mode=signin'); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  }
+  async function again() {
+    setBusy(true); setErr(null);
+    try { await renewLink(token); setSent(true); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+
+  const live = info?.state === 'live';
+  const title = !info ? 'One moment' : sent ? 'Check your email' : live ? 'Confirm your email'
+    : info.state === 'used' ? 'You’re already confirmed' : info.state === 'expired' ? 'This link has expired' : 'This link can’t be used';
+  return (
+    <div className="pad noorg">
+      <h1 className="pagetitle" style={{ marginBottom: 16 }}>{title}</h1>
+      <div className="panel">
+        {!info ? <p className="meta">Checking the link…</p> : sent ? <p role="status">We sent a new link to the address this one went to. It lasts 4 days; older links no longer work.</p>
+          : !live ? <>
+            <p>{info.message}</p>
+            <div className="btnrow">
+              {info.state === 'expired' && <button className="btn" onClick={again} disabled={busy}>{busy ? 'Sending…' : 'Send me a new link'}</button>}
+              <a className={info.state === 'expired' ? 'btn ghost' : 'btn'} href="/?mode=signin">Sign in</a>
+            </div>
+            {err && <p className="err" role="alert">{err}</p>}
+          </> : <>
+            <p style={{ overflowWrap: 'anywhere' }}>
+              {info.name ? `${info.name}, choose` : 'Choose'} a password{info.orgName ? <> for <strong>{info.orgName}</strong></> : ''}. You’ll sign in with {info.email}.
+            </p>
+            <label className="fl">Choose a password</label>
+            <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !busy && submit()} />
+            <p className="meta">At least eight characters.{info.kind === 'trial' ? ` Your ${TRIAL_DAYS}-day free trial starts when you press the button.` : info.kind === 'join' ? ' An admin still has to approve your request.' : ''}</p>
+            <div className="btnrow"><button className="btn" onClick={submit} disabled={busy}>{busy ? 'One moment…' : 'Confirm my email'}</button></div>
+            {err && <p className="err" role="alert">{err}</p>}
+          </>}
+      </div>
+    </div>
   );
 }
 
