@@ -4,7 +4,7 @@ import { cleanSource, SOURCE_KEYS, unsubscribeLinks } from '../../supabase/funct
 
 export { OPTIN_WORDING } from '../../supabase/functions/_shared/campaign.js';
 
-/** The booking page for a 20-minute debrief. While it is empty, no debrief button shows. */
+/** The booking page for a debrief. While it is empty, no debrief button shows. */
 export const DEBRIEF_URL = 'https://calendly.com/jon_strickler/meet';
 
 const KEY = 'cp.source';
