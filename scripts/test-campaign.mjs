@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay } from './db-chain.mjs';
 import { cleanSource, OPTIN_WORDING, unsubscribeLinks } from '../supabase/functions/_shared/campaign.js';
-import { captureSource, getSource, mailingCsv } from '../src/lib/campaign.js';
+import { captureSource, DEBRIEF_URL, getSource, mailingCsv } from '../src/lib/campaign.js';
+import { matrixSVG } from '../src/checks/matrix.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
@@ -33,6 +34,31 @@ test('source: kept across plain visits, replaced by a new link, forgotten after 
   assert.deepEqual(getSource(s, 40), { utm_source: 'news' });
   assert.deepEqual(getSource(s, 91 * 86400000), {});
   assert.deepEqual(getSource(null), {});
+});
+
+test('matrix: Heart runs across and Head up, so each kind of team lands in its own quadrant', () => {
+  const names = ['Elite', 'Soulful', 'Mercenary', 'Decline'];
+  const quad = Object.fromEntries(names.map((n) => [n, { light: n, fill: n, ink: '#000' }]));
+  const attr = (tag, k) => Number(tag.match(new RegExp(' ' + k + '="([^"]+)"'))[1]);
+  for (const [heart, head, name, right, bottom] of [[4.5, 1.5, 'Soulful', true, true], [1.5, 4.5, 'Mercenary', false, false]]) {
+    const pt = { heart, head };
+    const svg = matrixSVG(quad, String, [pt], pt, name, false, pt, [pt]);
+    const cells = [...svg.matchAll(/<rect [^>]*rx="8"[^>]*>/g)].map((m) => m[0]);
+    const cell = cells.find((r) => r.includes(`fill="${name}"`));
+    assert.equal(attr(cell, 'x') > Math.min(...cells.map((r) => attr(r, 'x'))), right, name);
+    assert.equal(attr(cell, 'y') > Math.min(...cells.map((r) => attr(r, 'y'))), bottom, name);
+    const dots = [...svg.matchAll(/<circle [^>]*>/g)].map((m) => m[0]);
+    assert.equal(dots.length, 6); // earlier, each response, the average and you (each with a halo)
+    for (const d of dots) {
+      const dx = attr(d, 'cx') - attr(cell, 'x');
+      const dy = attr(d, 'cy') - attr(cell, 'y');
+      assert.ok(dx > 0 && dx < attr(cell, 'width') && dy > 0 && dy < attr(cell, 'height'), `${name}: ${d}`);
+    }
+  }
+});
+
+test('the debrief button has somewhere to go', () => {
+  assert.equal(DEBRIEF_URL, 'https://calendly.com/jon_strickler/meet');
 });
 
 /** Runs fn as a user (or anonymous), under RLS. */

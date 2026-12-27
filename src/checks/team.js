@@ -4,10 +4,11 @@
 import { supabase, rpc } from './client.js';
 import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { comparePanel } from './compare.js';
+import { matrixSVG as drawMatrix } from './matrix.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER, QS, qIndex } from './questions.js';
 
 export function start(root) {
-  /* ─── QUADRANTS (PDF: Heart vertical, Head horizontal) ─────────────── */
+  /* ─── QUADRANTS (Heart horizontal, Head vertical) ─────────────── */
   var QUAD = {
     'Elite':{ tag:'High performance for the right reasons',
       fill:'#278ED1', light:'#DCEBF6', ink:'#175A87',
@@ -210,39 +211,8 @@ export function start(root) {
     saveDraft();
   }
 
-  /* ─── MATRIX (Heart vertical, Head horizontal) ─────────────────── */
-  function wrap(text,max){ var words=text.split(' '),lines=[],cur=''; words.forEach(function(w){ if((cur+' '+w).trim().length>max&&cur){ lines.push(cur); cur=w; } else cur=(cur+' '+w).trim(); }); if(cur) lines.push(cur); return lines; }
-  function matrixSVG(points, avgPt, activeQuad, zoneOn, youPt, earlier){
-    var W=420,H=330,L=64,R=14,T=14,B=64, pw=W-L-R, ph=H-T-B;
-    function X(v){ return L+((Math.max(1,v)-1)/4)*pw; }
-    function Y(v){ return T+(1-(Math.max(1,v)-1)/4)*ph; }
-    var tx=X(3.5), ty=Y(3.5);
-    var cells=[
-      {x:L,y:T,w:tx-L,h:ty-T,name:'Soulful',sub:'Great intention, poor follow-through'},
-      {x:tx,y:T,w:W-R-tx,h:ty-T,name:'Elite',sub:'High performance for the right reasons'},
-      {x:L,y:ty,w:tx-L,h:H-B-ty,name:'Decline',sub:'Losing people and results'},
-      {x:tx,y:ty,w:W-R-tx,h:H-B-ty,name:'Mercenary',sub:'Efficient, but brittle'}];
-    var s='<svg class="matrix" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="PACT matrix: Heart (Connecting, Belonging, Coaching Care) vertical, Head (Coaching Challenge, Accountability, Transparency) horizontal">';
-    cells.forEach(function(c){
-      var q=QUAD[c.name], on=(c.name===activeQuad);
-      s+='<rect x="'+c.x+'" y="'+c.y+'" width="'+c.w+'" height="'+c.h+'" rx="8" fill="'+(on?q.fill:q.light)+'" stroke="'+(q.pale?'#EBD3D3':'#fff')+'" stroke-width="'+(q.pale?1.5:3)+'"/>';
-      var cx=c.x+14, cy=c.y+26;
-      s+='<text x="'+cx+'" y="'+cy+'" font-size="14" font-weight="800" fill="'+(on&&!q.pale?'#fff':q.ink)+'">'+(c.label||c.name)+'</text>';
-      wrap(c.sub,Math.floor((c.w-24)/5.1)).forEach(function(line,li){ s+='<text x="'+cx+'" y="'+(cy+16+li*12)+'" font-size="9.5" fill="'+(on&&!q.pale?'#fff':'#5B6570')+'">'+line+'</text>'; });
-    });
-    s+='<rect x="'+X(2)+'" y="'+ty+'" width="'+(tx-X(2))+'" height="'+(Y(2)-ty)+'" rx="5" fill="rgba(180,150,60,'+(zoneOn?'.22':'.07')+')" stroke="rgba(160,120,30,'+(zoneOn?'.6':'.3')+')" stroke-width="1.2" stroke-dasharray="4,3"/>';
-    s+='<text x="'+((X(2)+tx)/2)+'" y="'+(Y(2)-8)+'" text-anchor="middle" font-size="10" font-style="italic" font-weight="700" fill="'+(zoneOn?'#785514':'#B4AA8C')+'">Stalled</text>';
-    s+='<text x="'+(L+pw/2)+'" y="'+(H-30)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#3E99D2">HEAD: CHALLENGE · ACCOUNTABILITY · TRANSPARENCY →</text>';
-    s+='<text transform="rotate(-90,16,'+(T+ph/2)+')" x="16" y="'+(T+ph/2)+'" text-anchor="middle" font-size="9.5" font-weight="700" letter-spacing=".08em" fill="#4E9055">HEART: PEOPLE-FIRST · CARE →</text>';
-    [1,3.5,5].forEach(function(v){ s+='<text x="'+X(v)+'" y="'+(H-B+14)+'" text-anchor="middle" font-size="9" fill="#9AA3AB">'+v+'</text><text x="'+(L-6)+'" y="'+(Y(v)+3)+'" text-anchor="end" font-size="9" fill="#9AA3AB">'+v+'</text>'; });
-    (earlier||[]).forEach(function(pt){ s+='<circle cx="'+X(pt.head)+'" cy="'+Y(pt.heart)+'" r="6.5" fill="#fff" fill-opacity=".9" stroke="#A1742C" stroke-width="2"><title>'+esc(pt.label||'Earlier average')+'</title></circle>'; });
-    points.forEach(function(pt){ s+='<circle cx="'+X(pt.head)+'" cy="'+Y(pt.heart)+'" r="4.5" fill="#A1742C" fill-opacity=".5" stroke="#fff" stroke-width="1.5"/>'; });
-    if(avgPt){ var cx=X(avgPt.head), cy=Y(avgPt.heart);
-      s+='<circle cx="'+cx+'" cy="'+cy+'" r="13" fill="#D5AF66" fill-opacity=".35"/><circle cx="'+cx+'" cy="'+cy+'" r="7" fill="#A1742C" stroke="#fff" stroke-width="2.5"/>'; }
-    if(youPt){ var yx=X(youPt.head), yy=Y(youPt.heart);
-      s+='<circle cx="'+yx+'" cy="'+yy+'" r="13" fill="#1B3A5C" fill-opacity=".18"/><circle cx="'+yx+'" cy="'+yy+'" r="7" fill="#1B3A5C" stroke="#fff" stroke-width="2.5"/>'; }
-    return s+'</svg>';
-  }
+  /* ─── MATRIX (Heart horizontal, Head vertical) ─────────────────── */
+  var matrixSVG=drawMatrix.bind(null,QUAD,esc);
 
   /* Legend under a plot: items are [color, label]; color 'small' draws the small individual dot. */
   function legendHtml(items){ return '<div class="radar-legend">'+items.map(function(x){ return '<span><i class="lg-dot'+(x[0]==='small'?' sm':x[0]==='hollow'?' hollow':'')+'"'+((x[0]==='small'||x[0]==='hollow')?'':' style="background:'+x[0]+'"')+'></i>'+esc(x[1])+'</span>'; }).join('')+'</div>'; }
@@ -277,12 +247,12 @@ export function start(root) {
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
   /* ─── INTRO ────────────────────────────────────────────────────── */
-  /* The four kinds of team where they sit: Heart up, Head across. */
+  /* The four kinds of team where they sit: Heart across, Head up. */
   function matrixFigure(){
     var four='<div class="four">';
-    ['Soulful','Elite','Decline','Mercenary'].forEach(function(n){ var q=QUAD[n], hi=n==='Elite';
+    ['Mercenary','Elite','Decline','Soulful'].forEach(function(n){ var q=QUAD[n], hi=n==='Elite';
       four+='<div class="qcell" style="background:'+(hi?q.fill:q.light)+';color:'+(hi?'#fff':q.ink)+(q.pale?';border:1px solid #EBD3D3':'')+'"><h3>'+n+'</h3><p style="'+(hi?'':'color:#5B6570')+'">'+q.tag+'</p></div>'; });
-    return '<div class="quad"><span class="quad-y">Heart →</span>'+four+'</div><span class="quad-x">Head →</span></div>';
+    return '<div class="quad"><span class="quad-y">Head →</span>'+four+'</div><span class="quad-x">Heart →</span></div>';
   }
   /* body is the panel that starts the check; more is what the check is about */
   function renderIntro(body,more){
