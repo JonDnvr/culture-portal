@@ -79,8 +79,13 @@ export default function SignIn({ invite = null }) {
             <div>
               <h2>Try it free for 30 days</h2>
               <p>
-                No card to start. Set up your organization in two minutes with example behaviors to
-                edit, invite your team, and add a payment method only if you keep it.
+                <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> No card
+                to start. Gather what your team sees, turn it into values and behaviors, and practice them.
+                Launch your culture is included when you subscribe.
+              </p>
+              <p>
+                If you don't subscribe, nothing is deleted. The culture champion can still sign in and
+                print or save your purpose, values and behaviors as a PDF. Teammates lose access.
               </p>
             </div>
             {FRAMED
@@ -236,7 +241,13 @@ function CreatePortal() {
         </div>
         <p className="meta">
           Both plans include everything, pick a plan and set up payment only if you keep it. The
-          trial gives you unlimited people for {TRIAL_DAYS} days, with no card.
+          trial gives you unlimited people for {TRIAL_DAYS} days, with no card, and everything except
+          Launch your culture, which is included when you subscribe.
+        </p>
+        <p className="meta">
+          <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> Nothing
+          is deleted. You can still sign in and print or save your purpose, values and behaviors as a
+          PDF. Your teammates lose access.
         </p>
 
         <Field label="Organization name" value={f.orgName} onChange={set('orgName')} />

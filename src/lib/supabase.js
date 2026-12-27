@@ -432,6 +432,7 @@ const rpc = async (name, args) => {
   return data;
 };
 export const getRollout = (orgId) => rpc('rollout_status', { o: orgId });
+export const trialState = (orgId) => rpc('trial_state', { o: orgId });
 export const previewRollout = (orgId, { stage = null, addons = null }) => rpc('rollout_preview', { o: orgId, p_stage: stage, p_addons: addons });
 export const setRollout = (orgId, { stage = null, addons = null, pace = null }) => rpc('set_rollout', { o: orgId, p_stage: stage, p_addons: addons, p_pace: pace });
 export const snoozeRollout = (orgId) => rpc('snooze_rollout', { o: orgId });

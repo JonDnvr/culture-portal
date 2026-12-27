@@ -22,12 +22,13 @@ function actionButton(a?: EmailAction | null) {
   };
 }
 
-export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null) {
+export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null, also?: EmailAction | null) {
   if (!RESEND_API_KEY || !to.length) return { skipped: true };
   // The button goes after the message, above the sign-off.
   const parts = body.split('\n\n');
   const signoff = parts.length > 1 && parts[parts.length - 1] === 'Horizon Line Group' ? parts.pop()! : null;
-  const btn = actionButton(action);
+  const [first, second] = [actionButton(action), actionButton(also)];
+  const btn = { html: first.html + second.html, text: first.text + second.text };
   const html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#13262F;max-width:560px">` +
     parts.map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') + btn.html +
     (signoff ? `<p>${esc(signoff)}</p>` : '') + '</div>';

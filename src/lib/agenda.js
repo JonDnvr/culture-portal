@@ -52,7 +52,13 @@ export function agendaOf(ctx, systemId) {
  * Idea board ritual, or a system whose agenda uses them.
  */
 export function canStart(ctx, { ritual = null, system = null }) {
+  if (launchHeld(ctx, { ritual, system })) return false;
   return !!ctx.canLead || (ritual ? isBoard(ctx, ritual) : !!system && agendaOf(ctx, system.id).some((x) => !x.ritual.archived && isBoard(ctx, x.ritual)));
+}
+
+/** Launch your culture, and its own rituals, for a trial that hasn't subscribed. The database refuses them too. */
+export function launchHeld(ctx, { ritual = null, system = null } = {}) {
+  return !!ctx.launchHeld && (system?.seeded_from === 'culture_launch' || (ritual?.seeded_from === 'culture_launch' && !['invite', 'wrap_up'].includes(ritual.filter)));
 }
 
 /**

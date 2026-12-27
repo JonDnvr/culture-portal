@@ -21,7 +21,7 @@ import {
   listBehaviors, listRituals, listCategories,
   listPeople, listTeams, listTeamMembers, listMyNoticeReads, listTeamUnread, listAwardTypes, listAwardGrants,
   listIterations, getActivityHistory, shapeHistory, listRecognitions, listStories, listMyFluencyMarks, listAdoptedProposals, listRecordCounts, shapeLibrary,
-  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms,
+  getPulseStatus, getPulseSpreadByRound, listItems, listStrategy, listMeasures, listRitualFilters, listRhythms, trialState,
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
@@ -397,6 +397,8 @@ async function openTarget(ctx, target) {
     else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
+    // From a trial's last emails: Home, with the handout ready to open (a new window needs a click).
+    else if (kind === 'handout') { window.__cpHandout = true; ctx.goto('home'); }
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'name') ctx.goto('clarity');
     else if (kind === 'mine') ctx.goto('mine');
@@ -611,13 +613,13 @@ function App() {
       const rp = listRituals(org.id);
       const lib = Promise.all([bp, sp, rp]).then(([behaviors, systems, rituals]) => ({ behaviors, systems, rituals }));
       lib.catch(() => { /* reported by the load below */ });
-      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads, , teamUnread] = await Promise.all([
+      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads, , teamUnread, trial] = await Promise.all([
         listValues(org.id), sp, bp,
         rp, listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
         soft(listItems(org.id), []),
         soft(listIterations(org.id, { ...WITH_DRAFTS, since: historyRef.current.since, behaviors: bp.catch(() => null) }), []),
-        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib), soft(listTeamUnread(org.id), [])
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib), soft(listTeamUnread(org.id), []), soft(trialState(org.id), null)
       ]);
       libraryRef.current = { behaviors: rawBehaviors, systems, rituals: rawRituals };
       const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
@@ -627,6 +629,7 @@ function App() {
           // The later groups start empty on a first load, and keep what they held on a reload.
           counts: keep?.counts ?? {}, awardTypes: keep?.awardTypes ?? [], strategy: keep?.strategy ?? EMPTY_STRATEGY, measures: keep?.measures ?? [],
           ritualFilters: keep?.ritualFilters ?? [], rhythms: keep?.rhythms ?? [],
+          launchHeld: !!trial?.launch_held,
           values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, teamUnread, items,
           // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
           teams: teams.filter((t) => !t.archived), allTeams: teams,
@@ -1270,6 +1273,7 @@ function BillingBanner({ ctx }) {
   return (
     <div className="billbanner" role="status">
       <span>{urgent[0].text}</span>
+      {urgent[0].kind.startsWith('trial') && <button className="btn ghost small" onClick={() => { window.__cpHandout = true; goto('home'); }}>Print or save your culture</button>}
       <button className="btn small" onClick={() => goto('admin', { tab: 'billing' })}>Plan and billing</button>
     </div>
   );

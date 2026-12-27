@@ -205,6 +205,7 @@ export default function Packages({ ctx }) {
                   : turnOff(p))}>
                 {p.about}{p.needs_execute ? ' Needs Execute.' : ''}
               </Switch>
+              {p.key === 'define_culture' && status.launch_held && <p className="meta">Launch your culture is included when you subscribe.</p>}
               {offeredBox(p)}
             </div>
           </div>
