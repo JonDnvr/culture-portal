@@ -47,6 +47,8 @@ test('matrix: Heart runs across and Head up, so each kind of team lands in its o
     const cell = cells.find((r) => r.includes(`fill="${name}"`));
     assert.equal(attr(cell, 'x') > Math.min(...cells.map((r) => attr(r, 'x'))), right, name);
     assert.equal(attr(cell, 'y') > Math.min(...cells.map((r) => attr(r, 'y'))), bottom, name);
+    const nameY = attr(svg.match(new RegExp(`<text [^>]*(?=>${name}</text>)`))[0], 'y');
+    assert.equal(nameY > attr(cell, 'y') + attr(cell, 'height') / 2, name === 'Soulful', `${name} label`);
     const dots = [...svg.matchAll(/<circle [^>]*>/g)].map((m) => m[0]);
     assert.equal(dots.length, 6); // earlier, each response, the average and you (each with a halo)
     for (const d of dots) {

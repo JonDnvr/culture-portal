@@ -10,14 +10,16 @@ export function matrixSVG(QUAD, esc, points, avgPt, activeQuad, zoneOn, youPt, e
     {x:L,y:T,w:tx-L,h:ty-T,name:'Mercenary',sub:'Efficient, but brittle'},
     {x:tx,y:T,w:W-R-tx,h:ty-T,name:'Elite',sub:'High performance for the right reasons'},
     {x:L,y:ty,w:tx-L,h:H-B-ty,name:'Decline',sub:'Losing people and results'},
-    {x:tx,y:ty,w:W-R-tx,h:H-B-ty,name:'Soulful',sub:'Great intention, poor follow-through'}];
+    {x:tx,y:ty,w:W-R-tx,h:H-B-ty,name:'Soulful',sub:'Great intention, poor follow-through',low:true}];
   var s='<svg class="matrix" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="PACT matrix: Heart (Connecting, Belonging, Coaching Care) horizontal, Head (Coaching Challenge, Accountability, Transparency) vertical">';
   cells.forEach(function(c){
     var q=QUAD[c.name], on=(c.name===activeQuad);
     s+='<rect x="'+c.x+'" y="'+c.y+'" width="'+c.w+'" height="'+c.h+'" rx="8" fill="'+(on?q.fill:q.light)+'" stroke="'+(q.pale?'#EBD3D3':'#fff')+'" stroke-width="'+(q.pale?1.5:3)+'"/>';
-    var cx=c.x+14, cy=c.y+26;
+    var lines=wrap(c.sub,Math.floor((c.w-24)/5.1));
+    // Soulful reads from the bottom of its cell: scores just short of 3.5 on Head are common, and their dots sit at its top.
+    var cx=c.x+14, cy=c.low?c.y+c.h-30-(lines.length-1)*12:c.y+26;
     s+='<text x="'+cx+'" y="'+cy+'" font-size="14" font-weight="800" fill="'+(on&&!q.pale?'#fff':q.ink)+'">'+(c.label||c.name)+'</text>';
-    wrap(c.sub,Math.floor((c.w-24)/5.1)).forEach(function(line,li){ s+='<text x="'+cx+'" y="'+(cy+16+li*12)+'" font-size="9.5" fill="'+(on&&!q.pale?'#fff':'#5B6570')+'">'+line+'</text>'; });
+    lines.forEach(function(line,li){ s+='<text x="'+cx+'" y="'+(cy+16+li*12)+'" font-size="9.5" fill="'+(on&&!q.pale?'#fff':'#5B6570')+'">'+line+'</text>'; });
   });
   s+='<rect x="'+X(2)+'" y="'+ty+'" width="'+(tx-X(2))+'" height="'+(Y(2)-ty)+'" rx="5" fill="rgba(180,150,60,'+(zoneOn?'.22':'.07')+')" stroke="rgba(160,120,30,'+(zoneOn?'.6':'.3')+')" stroke-width="1.2" stroke-dasharray="4,3"/>';
   s+='<text x="'+((X(2)+tx)/2)+'" y="'+(Y(2)-8)+'" text-anchor="middle" font-size="10" font-style="italic" font-weight="700" fill="'+(zoneOn?'#785514':'#B4AA8C')+'">Stalled</text>';
