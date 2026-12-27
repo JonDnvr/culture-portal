@@ -1367,10 +1367,11 @@ export async function createPortal(fields) {
   return data;
 }
 
-/** What the page behind a trial's emailed link shows, and its button. */
-export const trialInfo = (token) => invokeFunction('signup', { action: 'trial-info', token });
-export async function openTrial(token, password) {
-  const data = await invokeFunction('signup', { action: 'open-trial', token, password });
+/** The page behind an emailed confirmation link: what it is, its button, and a new one if it has expired. */
+export const linkInfo = (token) => invokeFunction('signup', { action: 'link-info', token });
+export const renewLink = (token) => invokeFunction('signup', { action: 'link-renew', token });
+export async function openLink(token, password) {
+  const data = await invokeFunction('signup', { action: 'link-open', token, password });
   if (data?.session) await supabase.auth.setSession(data.session);
   return data;
 }

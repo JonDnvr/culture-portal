@@ -1,5 +1,6 @@
 // One short email with a button, through Resend, for account links and invitations.
 import { plain } from './plain.js';
+import { renderConfirm } from './confirm-mail.js';
 
 export const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? 'https://culture-portal.horizonlinegroup.com').replace(/\/+$/, '');
 
@@ -38,4 +39,20 @@ export async function sendPasswordLink(admin: any, o: { email: string; name?: st
   const url = `${APP_URL}/checks?k=${encodeURIComponent(data.properties.hashed_token)}&kt=${type}${o.next === 'portal' ? '&next=portal' : ''}${['inspire', 'maturity'].includes(o.check ?? '') ? `&check=${o.check}` : ''}`;
   const mail = await sendNote(o.email, o.subject, o.lines, { label: o.button, url }, o.foot ?? 'The link works once, for about an hour. If you didn’t ask for this, ignore it.');
   return { id: data.user?.id ?? null, mail };
+}
+
+/** A link that confirms a new account: see confirm-mail.js for how it looks. */
+export async function sendConfirm(to: string, mail: { subject: string; heading: string; button: string; lines: string[]; foot: string }, url: string): Promise<{ sent: boolean; reason?: string }> {
+  const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
+  if (!key || !from) return { sent: false, reason: 'Email is not set up' };
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [to], ...renderConfirm(mail, url) })
+    });
+    if (res.ok) return { sent: true };
+    let reason = `The email service refused it (${res.status})`;
+    try { reason = (await res.json())?.message ?? reason; } catch { /* keep the status */ }
+    return { sent: false, reason };
+  } catch (e) { return { sent: false, reason: e instanceof Error ? e.message : String(e) }; }
 }

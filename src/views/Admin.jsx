@@ -1122,7 +1122,7 @@ function AddPerson({ ctx, onClose, onDone, toast }) {
       <CheckOption on={f.sendWelcome} set={(v) => setF({ ...f, sendWelcome: v })}>Send the invitation email when I save</CheckOption>
       <p className="meta" style={{ marginTop: 4 }}>
         {f.sendWelcome
-          ? 'It has a link to confirm their email and choose a password. They show as “Invited, not confirmed yet” until they do.'
+          ? 'It has a link, good for 4 days, to confirm their email and choose a password. They show as “Invited, not confirmed yet” until they do.'
           : 'They are added but can’t sign in until you send the invitation.'}
       </p>
     </Modal>

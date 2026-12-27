@@ -5,7 +5,7 @@ import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS, DEFAULT_RATES, money } from '../lib/billing.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import {
-  signIn, signOut, createPortal, trialInfo, openTrial, requestAccess, requestPasswordReset, resetPassword,
+  signIn, signOut, createPortal, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
   listOrganizationNames, getPlatformPricing
 } from '../lib/api.js';
 
@@ -226,7 +226,7 @@ function CreatePortal() {
     try {
       const res = await createPortal(f);
       // Already shown to be theirs: straight to choosing a password. Otherwise the email comes first.
-      if (res?.status === 'confirm') { window.location.assign(`/?trial=${res.token}`); return; }
+      if (res?.status === 'confirm') { window.location.assign(`/?verify=${res.token}`); return; }
       if (res?.status === 'check-email') { setAgain(!!sentTo); setSentTo(res.email); }
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -237,7 +237,7 @@ function CreatePortal() {
       <div className="panel">
         <h2 className="hlg-panelh">Check your email</h2>
         <p>We sent a link to <strong style={{ overflowWrap: 'anywhere' }}>{sentTo}</strong>. Open it and press the button to open your portal. Your {TRIAL_DAYS} days start then.</p>
-        <p className="meta">The link works once, for 3 days. It can take a few minutes; look in junk mail too.</p>
+        <p className="meta">The link lasts 4 days and works once. It can take a few minutes; look in junk mail too.</p>
         <div className="btnrow">
           <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send it again'}</button>
           <button className="btn ghost" onClick={() => { setSentTo(''); setErr(null); setAgain(false); }}>Change the address</button>
@@ -291,40 +291,53 @@ function CreatePortal() {
   );
 }
 
-/** The page behind a trial's emailed link. Nothing happens until the button is pressed. */
-export function OpenTrial({ token }) {
+/** The page behind an emailed confirmation link. Nothing happens until a button is pressed. */
+export function EmailLink({ token }) {
   const [info, setInfo] = useState(null);
-  const [gone, setGone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const [err, setErr] = useState(null);
-  useEffect(() => { trialInfo(token).then(setInfo).catch((e) => setGone(e.message)); }, [token]);
+  useEffect(() => { linkInfo(token).then(setInfo).catch((e) => setInfo({ state: 'unknown', message: e.message })); }, [token]);
 
   async function submit() {
     setBusy(true); setErr(null);
-    try { await openTrial(token, password); window.location.replace('/'); }
+    try { const res = await openLink(token, password); window.location.replace(res.session ? res.next : '/?mode=signin'); }
     catch (e) { setErr(e.message); setBusy(false); }
   }
+  async function again() {
+    setBusy(true); setErr(null);
+    try { await renewLink(token); setSent(true); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
 
+  const live = info?.state === 'live';
+  const title = !info ? 'One moment' : sent ? 'Check your email' : live ? 'Confirm your email'
+    : info.state === 'used' ? 'You’re already confirmed' : info.state === 'expired' ? 'This link has expired' : 'This link can’t be used';
   return (
     <div className="pad noorg">
-      <h1 className="pagetitle" style={{ marginBottom: 16 }}>{gone ? 'This link can’t be used' : 'Open your portal'}</h1>
+      <h1 className="pagetitle" style={{ marginBottom: 16 }}>{title}</h1>
       <div className="panel">
-        {gone ? <>
-          <p>{gone}</p>
-          <div className="btnrow">
-            <a className="btn" href="/?mode=signin">Sign in</a>
-            <a className="btn ghost" href="/?mode=create">Start again</a>
-          </div>
-        </> : !info ? <p className="meta">Checking the link…</p> : <>
-          <p style={{ overflowWrap: 'anywhere' }}>{info.championName}, choose a password to open the portal for <strong>{info.orgName}</strong>. You’ll sign in with {info.email}.</p>
-          <label className="fl">Choose a password</label>
-          <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !busy && submit()} />
-          <p className="meta">At least eight characters. Your {TRIAL_DAYS}-day free trial starts when you press the button.</p>
-          <div className="btnrow"><button className="btn" onClick={submit} disabled={busy}>{busy ? 'Setting it up…' : 'Confirm and open my portal'}</button></div>
-          {err && <p className="err" role="alert">{err}</p>}
-        </>}
+        {!info ? <p className="meta">Checking the link…</p> : sent ? <p role="status">We sent a new link to the address this one went to. It lasts 4 days; older links no longer work.</p>
+          : !live ? <>
+            <p>{info.message}</p>
+            <div className="btnrow">
+              {info.state === 'expired' && <button className="btn" onClick={again} disabled={busy}>{busy ? 'Sending…' : 'Send me a new link'}</button>}
+              <a className={info.state === 'expired' ? 'btn ghost' : 'btn'} href="/?mode=signin">Sign in</a>
+            </div>
+            {err && <p className="err" role="alert">{err}</p>}
+          </> : <>
+            <p style={{ overflowWrap: 'anywhere' }}>
+              {info.name ? `${info.name}, choose` : 'Choose'} a password{info.orgName ? <> for <strong>{info.orgName}</strong></> : ''}. You’ll sign in with {info.email}.
+            </p>
+            <label className="fl">Choose a password</label>
+            <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !busy && submit()} />
+            <p className="meta">At least eight characters.{info.kind === 'trial' ? ` Your ${TRIAL_DAYS}-day free trial starts when you press the button.` : info.kind === 'join' ? ' An admin still has to approve your request.' : ''}</p>
+            <div className="btnrow"><button className="btn" onClick={submit} disabled={busy}>{busy ? 'One moment…' : 'Confirm my email'}</button></div>
+            {err && <p className="err" role="alert">{err}</p>}
+          </>}
       </div>
     </div>
   );

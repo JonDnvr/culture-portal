@@ -90,9 +90,9 @@ const RecommendationsPage = lazy(() => import('./views/Recommendations.jsx'));
 const AsyncStart = lazy(() => import('./components/startSession.jsx').then((m) => ({ default: m.AsyncStart })));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
-const OpenTrial = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.OpenTrial })));
-// The emailed link that opens a new trial: ?trial=<token>. It stands on its own, whoever is signed in.
-const TRIAL_LINK = (() => { try { return new URLSearchParams(window.location.search).get('trial'); } catch { return null; } })();
+const EmailLink = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.EmailLink })));
+// A link we emailed to confirm a new account: ?verify=<token>. It stands on its own, whoever is signed in.
+const VERIFY = (() => { try { return new URLSearchParams(window.location.search).get('verify'); } catch { return null; } })();
 /**
  * Once Home has its data and has drawn, fetches the other screens one at a time,
  * most used first, so moving between them stays instant without competing with
@@ -728,7 +728,7 @@ function App() {
   }, [org, refreshHistory]);
 
   if (UNDO_ID) return <UndoPage id={UNDO_ID} />;
-  if (TRIAL_LINK) return <Suspense fallback={null}><OpenTrial token={TRIAL_LINK} /></Suspense>;
+  if (VERIFY) return <Suspense fallback={null}><EmailLink token={VERIFY} /></Suspense>;
   // Nothing until we know who this is, so the sign-in page only loads for someone signed out.
   if (session === undefined) { navRef.current = null; return null; }
   if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn invite={join?.info ?? null} /></Suspense><ConfirmHost /></>; }

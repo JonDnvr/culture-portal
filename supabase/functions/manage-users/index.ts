@@ -6,8 +6,8 @@
 //   supabase functions deploy manage-users
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { APP_URL, plain, sendNote, sendPasswordLink } from '../_shared/send.ts';
-import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type InviteDeps } from '../_shared/accounts.ts';
+import { APP_URL, plain, sendConfirm, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const { action } = body;
-    const invites: InviteDeps = { admin, passwordLink: (o) => sendPasswordLink(admin, o) };
+    const invites: MailDeps = { admin, appUrl: APP_URL, sendConfirm };
 
     if (action === 'create') {
       const { orgId, email, name, role } = body;
@@ -175,7 +175,7 @@ Deno.serve(async (req) => {
       // Approved before they opened the link from their request: send one that confirms them.
       const welcome = await isConfirmed(invites, userId)
         ? await sendWelcome(org?.name ?? 'the', reqRow.email, reqRow.name, role ?? 'member')
-        : await sendInvite(invites, { email: reqRow.email, name: reqRow.name, orgName: org?.name ?? 'your organization', role: role ?? 'member' });
+        : await sendInvite(invites, { userId, orgId: reqRow.org_id, email: reqRow.email, name: reqRow.name, orgName: org?.name ?? 'your organization', role: role ?? 'member' });
       return json({ ok: true, id: userId, welcome });
     }
 
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
       const { data: org } = await admin.from('organizations').select('name').eq('id', target.org_id).single();
       const unconfirmed = !(await isConfirmed(invites, userId));
       const welcome = unconfirmed
-        ? await sendInvite(invites, { email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role })
+        ? await sendInvite(invites, { userId, orgId: target.org_id, email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role })
         : await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role);
       return json({ ok: true, welcome, unconfirmed });
     }
