@@ -417,8 +417,9 @@ export function start(root, def = TEAM_SURVEY) {
     var a4i=qIndex('A4'), a4=r.answers[a4i]||0;
     if(a4&&care){
       var hi=care>=3.5, ah=a4>=3.5;
-      var row=hi&&ah?['Care high, A4 high','Commitments are made and carried','Keep the rhythm']:hi?['Care high, A4 low','Good conversations that don\’t stick','Track growth commitments in the weekly rhythm']:ah?['Care low, A4 high','Tasks get done; people don\’t grow','Run the Growing step in every one-to-one']:['Both low','No development loop yet','Start with a weekly one-to-one'];
-      body.appendChild(el('<div class="callout" style="margin-top:12px;background:#F4F1EA"><b>Handoff: Coaching Care and Commitments kept.</b> Coaching Care creates growth commitments; Accountability sustains them. Coaching Care '+care.toFixed(1)+', '+qLinkHtml(a4i)+' (A4) '+a4.toFixed(1)+': <b>'+esc(row[0])+'</b>. '+esc(row[1])+'. Where to look: '+esc(row[2])+'.</div>'));
+      var kept=culture?QS[a4i].title:'A4';   // the current survey shows no question codes
+      var row=hi&&ah?['Care high, '+kept+' high','Commitments are made and carried','Keep the rhythm']:hi?['Care high, '+kept+' low','Good conversations that don\’t stick','Track growth commitments in the weekly rhythm']:ah?['Care low, '+kept+' high','Tasks get done; people don\’t grow','Run the Growing step in every one-to-one']:['Both low','No development loop yet','Start with a weekly one-to-one'];
+      body.appendChild(el('<div class="callout" style="margin-top:12px;background:#F4F1EA"><b>Handoff: Coaching Care and Commitments kept.</b> Coaching Care creates growth commitments; Accountability sustains them. Coaching Care '+care.toFixed(1)+', '+qLinkHtml(a4i)+(culture?'':' (A4)')+' '+a4.toFixed(1)+': <b>'+esc(row[0])+'</b>. '+esc(row[1])+'. Where to look: '+esc(row[2])+'.</div>'));
     }
   }
   /* Team results only: how the leader's own answers compare, and Heart and Head by one-to-one frequency. */
@@ -429,7 +430,7 @@ export function start(root, def = TEAM_SURVEY) {
       var li=function(l){ return '<ul style="margin:6px 0 0 18px">'+l.map(function(x){return '<li>'+qLinkHtml(x.i)+' (leader '+x.lv+', team '+x.tv.toFixed(1)+')</li>';}).join('')+'</ul>'; };
       body.appendChild(el('<div class="section-h">Leader\’s view and the team</div>'));
       var dirI=qIndex('A1'), dir=rows[dirI];
-      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>The clearest test: '+qLinkHtml(dirI)+' (A1).</b> The leader answered '+dir.lv+'; the team averages '+dir.tv.toFixed(1)+'. '+(Math.abs(dir.lv-dir.tv)<1?'They see it the same way.':dir.lv>dir.tv?'The leader sees more clarity than the team does.':'The team sees more clarity than the leader does.')+'</div>'));
+      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>The clearest test: '+qLinkHtml(dirI)+(culture?'':' (A1)')+'.</b> The leader answered '+dir.lv+'; the team averages '+dir.tv.toFixed(1)+'. '+(Math.abs(dir.lv-dir.tv)<1?'They see it the same way.':dir.lv>dir.tv?'The leader sees more clarity than the team does.':'The team sees more clarity than the leader does.')+'</div>'));
       body.appendChild(el('<div class="two"><div class="callout"><b>Blind spots</b><br><span style="font-size:12px">The leader scores these a point or more above the team.</span>'+(blind.length?li(blind):'<p style="margin-top:6px">None.</p>')+'</div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Unseen strengths</b><br><span style="font-size:12px">The leader scores these a point or more below the team.</span>'+(unseen.length?li(unseen):'<p style="margin-top:6px">None.</p>')+'</div></div>'));
     }
     var groups=CHECKINS.map(function(c){ var es=entries.filter(function(e){return e.checkin===c[0];}); return {c:c,es:es}; });

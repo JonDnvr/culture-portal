@@ -76,13 +76,28 @@ export function aggregate(entries) {
   return agg;
 }
 
+/* What the two scores say together. Scores have one decimal, so the gap between them is rounded to one too. */
+function gapSentence(heart, head) {
+  const gap = r1(Math.abs(heart - head));
+  const h = heart >= 3.5;
+  const d = head >= 3.5;
+  if (gap > 0.4) {
+    const ahead = heart > head ? 'Heart' : 'Head';
+    if (h && d) return `Both are strong, with ${ahead} ahead.`;
+    return ahead === 'Heart' ? 'Heart is ahead of Head: people care, and the discipline to turn that into results is the gap.'
+      : 'Head is ahead of Heart: results are being delivered, but the foundation under them is thin.';
+  }
+  if (h && d) return 'Heart and head are both strong, so the work is to protect and compound that.';
+  if (h) return 'Heart is strong and Head is just short of it, so the work is follow-through.';
+  if (d) return 'Head is strong and Heart is just short of it, so the work is the foundation under the results.';
+  return 'Neither heart nor head is yet strong, so the opportunity is to build both together.';
+}
+
 export function summary(r) {
   const q = QUAD[r.quadrant];
   const who = r.n > 1 ? `Across ${r.n} responses, your team` : 'Your team';
   const label = r.zone ? 'the Stalled zone of Decline' : r.quadrant;
-  const gap = r.heart - r.head > 0.4 ? 'Heart is ahead of Head: people care, and the discipline to turn that into results is the gap.'
-    : r.head - r.heart > 0.4 ? 'Head is ahead of Heart: results are being delivered, but the foundation under them is thin.'
-      : r.heart >= 3.5 ? 'Heart and head are both strong, so the work is to protect and compound that.' : 'Neither heart nor head is yet strong, so the opportunity is to build both together.';
+  const gap = gapSentence(r.heart, r.head);
   const [a, b] = r.lowest;
   const first = FOCUS[r.focus].first90[0];
   return {

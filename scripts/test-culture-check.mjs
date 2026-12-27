@@ -120,6 +120,29 @@ test('in the portal: the two lowest Cs, rituals for the lowest of the four, and 
   assert.equal(beforeOf(rows, 0), rows[2]);
 });
 
+test('the summary reads Heart and Head together, whichever side of 3.5 each is on', () => {
+  const said = (heart, head) => CULTURE_SURVEY.summary({ ...score(Array(24).fill(3)), heart, head }).opening.split('out of 5. ')[1];
+  const cases = [
+    [3.7, 3.5, 'Heart and head are both strong, so the work is to protect and compound that.'],
+    [3.7, 3.4, 'Heart is strong and Head is just short of it, so the work is follow-through.'],
+    [3.7, 3.3, 'Heart is strong and Head is just short of it, so the work is follow-through.'],
+    [3.4, 3.7, 'Head is strong and Heart is just short of it, so the work is the foundation under the results.'],
+    [3.2, 3.0, 'Neither heart nor head is yet strong, so the opportunity is to build both together.'],
+    [4.0, 3.0, 'Heart is ahead of Head: people care, and the discipline to turn that into results is the gap.'],
+    [3.0, 4.0, 'Head is ahead of Heart: results are being delivered, but the foundation under them is thin.'],
+    [4.5, 3.6, 'Both are strong, with Heart ahead.'],
+    [3.6, 4.5, 'Both are strong, with Head ahead.']
+  ];
+  for (const [heart, head, want] of cases) assert.equal(said(heart, head), want, `${heart} ${head}`);
+});
+
+test('the current survey’s results name questions by title, never by code', () => {
+  const screens = source('src/checks/team.js');
+  assert.match(screens, /culture\?'':' \(A1\)'/);
+  assert.match(screens, /culture\?'':' \(A4\)'/);
+  assert.match(screens, /var kept=culture\?QS\[a4i\]\.title:'A4'/);
+});
+
 /* ----------------------------------------------------------- the database */
 
 const all = async (db, sql, args) => (await db.query(sql, args)).rows;
