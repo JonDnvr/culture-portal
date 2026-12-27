@@ -2693,7 +2693,13 @@ export const suggestSituations = (orgId, ritualId, list = null) => invokeFunctio
 export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
 export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });
 
-/* Platform admins: check completions, opt-ins and trials by source. */
+/* Platform admins: the tips list, and check completions, opt-ins and trials by source. */
+export async function getCampaignList() {
+  const { data, error } = await supabase.rpc('campaign_list');
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function getCampaignCounts() {
   const { data, error } = await supabase.rpc('campaign_counts');
   if (error) throw error;

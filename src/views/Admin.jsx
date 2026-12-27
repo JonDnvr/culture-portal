@@ -10,10 +10,11 @@ import {
   sendWelcomeEmail,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
-  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts,
+  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts, getCampaignList,
   getPulseStatus, setPulseClosePct, closePulseRound
 } from '../lib/api.js';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
+import { mailingCsv } from '../lib/campaign.js';
 import { ClearExamplesButton } from '../components/examples.jsx';
 import { isDraftText } from '../lib/drafts.js';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
@@ -280,6 +281,7 @@ export default function Admin({ ctx }) {
           reloadBilling={loadBilling} toast={toast} />
       )}
       {isSuper && tab === 'super' && <CampaignSources />}
+      {isSuper && tab === 'super' && <TipsList />}
 
       {tab === 'billing' && (billing
         ? <ChampionBilling ctx={ctx} billing={billing} events={billingEvents} reload={loadBilling} toast={toast} />
@@ -837,11 +839,37 @@ function CampaignSources() {
           <div key={label(r)} className="row">
             <div>
               <div className="t">{label(r)}</div>
-              <div className="s">{n(r.completions, 'completion')}, {n(r.optins, 'confirmed opt-in')}{r.pending ? ` (${r.pending} awaiting confirmation)` : ''}, {n(r.trials, 'trial')}</div>
+              <div className="s">{n(r.completions, 'completion')}, {n(r.optins, 'opt-in')}, {n(r.trials, 'trial')}</div>
             </div>
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** Who to mail: everyone still on the tips list, as a file with each person's unsubscribe links. */
+function TipsList() {
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { getCampaignList().then(setRows).catch(() => setFailed(true)); }, []);
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([mailingCsv(rows, window.location.origin, import.meta.env.VITE_SUPABASE_URL)], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'tips-list.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 800);
+  };
+  return (
+    <section>
+      <div className="sectionhead"><h2>Tips mailing list</h2></div>
+      {failed && <p className="meta">The list didn’t load. Reload to try again.</p>}
+      {!failed && !rows && <p className="meta">Loading…</p>}
+      {rows && (
+        <>
+          <p className="meta">{rows.length} {rows.length === 1 ? 'person' : 'people'} on the list. The file has each address, the date they joined and their unsubscribe links.</p>
+          {rows.length > 0 && <button type="button" className="btn ghost small" onClick={download}>Download list (CSV)</button>}
+        </>
+      )}
     </section>
   );
 }

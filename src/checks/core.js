@@ -253,63 +253,42 @@ export function offerBox() {
     <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${DEBRIEF_URL ? `<a class="btn ${trial ? 'btn-ghost' : 'btn-p'}" href="${esc(DEBRIEF_URL)}" target="_blank" rel="noopener">Book a 20-minute debrief</a>` : ''}</div></div>`);
 }
 
-// The token of a personal invitation link, kept only while this page is open. Sent with an opt-in so that the address
-// it was mailed to needn't confirm again.
-const INVITE = (() => { try { return new URLSearchParams(window.location.search).get('t') || null; } catch { return null; } })();
-let asked = '';   // 'joined' or 'check-email', once someone has asked on this page
+let joined = false;
 /**
- * The optional email opt-in. It sends the address, the words agreed to and which check, never a score.
+ * The optional email opt-in. It sends the address, the words agreed to and which check, never a score. The address is
+ * typed twice, except the signed-in one, which is filled in already.
  * respondent: they also answered someone's survey, so no source is sent that could be tied to those answers.
  */
 export function optinBox(check, { respondent = false } = {}) {
   const box = el('<div class="save-box noprint hlg-optin"></div>');
-  const done = () => {
-    box.innerHTML = asked === 'joined' ? '<p role="status"><b>You’re signed up.</b></p>'
-      : '<h3>Check your email</h3><p role="status">Open the link we sent and confirm. Until then you’re not on the list.</p><button type="button" class="btn-link">Send it again</button>';
-    const again = box.querySelector('button'); if (again) again.onclick = () => { asked = ''; paint(); };
-  };
-  const paint = () => {
+  const done = () => { box.innerHTML = '<p role="status"><b>You’re signed up.</b> Every email has a link to unsubscribe.</p>'; };
+  if (joined) { done(); return box; }
+  const mine = auth.current()?.email ?? '';
   box.innerHTML = `<h3>Stay in touch</h3><form novalidate><label class="hlg-consent"><input type="checkbox" id="ho_ok" /><span>${esc(OPTIN_WORDING)}</span></label>
-    <div class="hlg-optin-row"><label for="ho_email">Email</label><input type="email" id="ho_email" autocomplete="email" placeholder="you@company.com" value="${esc(auth.current()?.email ?? '')}" /><button class="btn btn-ghost">Sign me up</button></div>
-    <div class="hlg-msg"></div></form><p>Optional. Your scores are not stored with your email. <a href="/checks?unsubscribe">Unsubscribe</a></p>`;
+    <div class="hlg-optin-row"><label for="ho_email">Email</label><input type="email" id="ho_email" autocomplete="email" placeholder="you@company.com" value="${esc(mine)}" /></div>
+    <div class="hlg-optin-row" data-again><label for="ho_again">Email again</label><input type="email" id="ho_again" autocomplete="off" aria-describedby="ho_diff" /><span class="hlg-err-t" id="ho_diff" role="alert"></span></div>
+    <button class="btn btn-ghost">Sign me up</button><div class="hlg-msg"></div></form><p>Optional. Your scores are not stored with your email. <a href="/checks?unsubscribe">Unsubscribe</a></p>`;
   const form = box.querySelector('form');
+  const first = form.querySelector('#ho_email'); const again = form.querySelector('#ho_again'); const diff = form.querySelector('#ho_diff');
+  const norm = (v) => v.trim().toLowerCase();
+  const unchanged = () => !!mine && norm(first.value) === norm(mine);
+  const clear = () => { diff.textContent = ''; again.removeAttribute('aria-invalid'); };
+  const show = () => { form.querySelector('[data-again]').hidden = unchanged(); };
+  first.oninput = () => { clear(); show(); };
+  again.oninput = clear;
+  show();
   form.onsubmit = (e) => {
-    e.preventDefault();
-    const email = form.querySelector('#ho_email').value.trim();
+    e.preventDefault(); clear();
+    const email = first.value.trim(); const repeat = unchanged() ? email : again.value.trim();
     work(form.querySelector('button'), 'Sending…', form.querySelector('.hlg-msg'), async () => {
       if (!form.querySelector('#ho_ok').checked) throw new Error('Tick the box first, so we know you agree.');
       if (!validEmail(email)) throw new Error('Enter a valid email.');
-      asked = (await call('optin', { email, wording: OPTIN_WORDING, check, source: respondent ? {} : getSource(), invite: INVITE })).status; done();
+      if (norm(email) !== norm(repeat)) { diff.textContent = 'These two addresses don’t match.'; again.setAttribute('aria-invalid', 'true'); again.focus(); return; }
+      await rpc('campaign_optin', { p_email: email, p_again: repeat, p_wording: OPTIN_WORDING, p_check: check, p_source: respondent ? {} : getSource() });
+      joined = true; done();
     });
   };
-  };
-  if (asked) done(); else paint();
   return box;
-}
-
-/** /checks?confirm=<token>, from the confirmation email. Nothing changes until a button: mail scanners open links. */
-export function startConfirm(root) {
-  const { body } = frame(root, { here: 'all', title: 'Confirm your email', sub: 'Team culture tips from Horizon Line Group.' });
-  const token = new URLSearchParams(window.location.search).get('confirm') ?? '';
-  const say = (bold, rest) => { body.innerHTML = `<p class="res-para" role="status"><b>${bold}</b> ${rest}</p>`; };
-  const ask = (lead, label, busy, fn) => {
-    const form = el(`<form class="hlg-form hlg-unsub" novalidate><p class="res-para">${lead}</p><button class="btn btn-p">${label}</button><div class="hlg-msg"></div></form>`);
-    form.onsubmit = (e) => { e.preventDefault(); work(form.querySelector('button'), busy, form.querySelector('.hlg-msg'), fn); };
-    body.innerHTML = ''; body.appendChild(form);
-  };
-  const show = (state) => {
-    if (state === 'ready') ask('Press the button to get occasional tips on building team culture from Horizon Line Group.', 'Confirm my email', 'Confirming…',
-      async () => show(await rpc('campaign_confirm', { p_token: token })));
-    else if (state === 'confirmed') say('Confirmed.', 'You’re on the list.');
-    else if (state === 'used') say('Already confirmed.', 'You’re on the list, so there’s nothing else to do.');
-    else if (state === 'expired') ask('<b>This link has expired.</b> We can send a new one to the address it was sent to.', 'Send me a new link', 'Sending…', async () => {
-      const { status } = await call('optin', { renew: token });
-      if (status === 'gone') show('unknown'); else say('Check your email.', 'We sent a new link. It lasts 4 days.');
-    });
-    else say('This link no longer works.', 'A newer one may have replaced it. You can also ask again from your result.');
-  };
-  body.innerHTML = '<p class="hint">Loading…</p>';
-  rpc('campaign_link', { p_token: token }).then(show).catch((e) => { body.innerHTML = `<div class="hlg-err" role="alert">${esc(e.message)}</div>`; });
 }
 
 /** Counts a check someone finished for themselves. It never holds anyone up. */

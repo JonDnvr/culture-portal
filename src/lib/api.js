@@ -83,6 +83,7 @@ export const setOrgLogo = (...a) => impl.setOrgLogo(...a);
 export const getPlatformPricing = (...a) => impl.getPlatformPricing(...a);
 export const setPlatformPricing = (...a) => impl.setPlatformPricing(...a);
 export const getCampaignCounts = (...a) => impl.getCampaignCounts(...a);
+export const getCampaignList = (...a) => impl.getCampaignList(...a);
 export const setMemberActive = (...a) => impl.setMemberActive(...a);
 export const billingToday = () => new Date().toISOString().slice(0, 10);
 export const setRitualBehaviors = (...a) => impl.setRitualBehaviors(...a);
