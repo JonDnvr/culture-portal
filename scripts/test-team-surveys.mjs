@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
-import { checkLinks, PRIVATE_CHECK } from '../src/lib/teamChecks.js';
+import { checkLinks, menuCheckHref, PRIVATE_CHECK } from '../src/lib/teamChecks.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-03-r11.21-team-surveys.sql';
@@ -42,6 +42,14 @@ test('the link to take the check: one open survey, none, or one for each team', 
   const several = checkLinks([{ code: 'sales-new', team: 1, teamName: 'Sales' }, { code: 'ops', team: 2, teamName: 'Operations' }, { code: 'sales-old', team: 1, teamName: 'Sales' }]);
   assert.equal(several.href, null);
   assert.deepEqual(several.teams, [{ team: 'Operations', href: '/checks?code=ops' }, { team: 'Sales', href: '/checks?code=sales-new' }]);
+});
+
+test('the menu links to a survey only when one team has one open', () => {
+  const tab = '/survey?check=team';
+  const sales = { code: 'sales-q1', team: 1, teamName: 'Sales' };
+  assert.equal(menuCheckHref([sales]), '/checks?code=sales-q1');
+  assert.equal(menuCheckHref([sales, { ...sales, code: 'older' }]), '/checks?code=sales-q1');
+  for (const open of [[], null, undefined, [sales, { code: 'ops', team: 2, teamName: 'Operations' }]]) assert.equal(menuCheckHref(open), tab);
 });
 
 /* ----------------------------------------------------------- the database */

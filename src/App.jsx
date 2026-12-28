@@ -1123,7 +1123,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
     let on = true;
     setCheck(null);
     Promise.all([listMyTeamChecks(org.id), import('./lib/teamChecks.js')])
-      .then(([rows, m]) => on && setCheck(m.checkLinks(rows))).catch(() => {});
+      .then(([rows, m]) => on && setCheck(m.menuCheckHref(rows))).catch(() => {});
     return () => { on = false; };
   }, [open, org.id]);
   // Closed a moment after the click, so the link is still on the page when the browser follows it.
@@ -1165,7 +1165,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
               Your teams{newTeams ? ` (${newTeams} new)` : ''}
             </button>
           )}
-          <a className="mi" role="menuitem" href={check?.href ?? '/survey?check=team'} target="_blank" rel="noopener" onClick={followed}>Team Culture Check</a>
+          <a className="mi" role="menuitem" href={check ?? '/survey?check=team'} target="_blank" rel="noopener" onClick={followed}>Team Culture Check</a>
           <a className="mi" role="menuitem" href="/checks?check=maturity" target="_blank" rel="noopener" onClick={followed}>Leadership Maturity</a>
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
