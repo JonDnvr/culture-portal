@@ -2158,7 +2158,19 @@ td .rowlink + .pickit{margin-left:8px}
 
 /* Four bundles side by side, fewer as the screen narrows. */
 .plangrid.bundlegrid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.trialpeople{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.trialpeople{margin:14px 0}
 .trialpeople ul{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;max-width:460px}
 .trialpeople li{display:flex;gap:8px}
 .trialpeople input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);font:inherit}
+.trialpeople h3{margin:0 0 4px;font-size:16px}
+.reminder.tip{flex-wrap:wrap;border-left-color:var(--accent);margin-bottom:14px}
+.reminder.tip .remindertext{flex:1 1 220px}
+.reminder.tip .btn .milesmark{width:18px;height:18px;border-radius:50%;margin-right:6px}
+.remindertag{font-weight:600;color:var(--muted);margin-right:4px;white-space:nowrap}
+.reminderlink{margin-left:6px;font-size:13px}
+.trialcount{margin:6px 0 4px;font-family:"Archivo";font-size:13px}
+.trialbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.trialbar span{display:block;height:100%;background:var(--accent)}
+.trialnext{margin-left:8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.trialnote{display:block;margin:0 0 0 1.4em}
+.trialoff{font-size:13px}

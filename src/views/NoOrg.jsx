@@ -52,7 +52,7 @@ export default function NoOrg({ email, name, onJoined }) {
   const start = (
     <div className="panel">
       <h2>Start a portal</h2>
-      <p className="meta">Free for {TRIAL_DAYS} days, with no card. You run it for your organization. Keep what you build whether or not you subscribe: you can still sign in and print or save it as a PDF.</p>
+      <p className="meta">Free for {TRIAL_DAYS} days, with no card. You run it for your organization. Keep what you build whether or not you subscribe: you can still sign in and keep refining it.</p>
       <label className="fl" htmlFor="noOrgName">Organization name</label>
       <input id="noOrgName" type="text" value={f.orgName} onChange={(e) => setF({ ...f, orgName: e.target.value })} />
       <label className="fl" htmlFor="noOrgMe">Your name</label>

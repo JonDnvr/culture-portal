@@ -10,7 +10,8 @@
 //   Then schedule it daily (DEPLOY-R4.md, step 5).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { noticesDue, noticeEmail, isoDay } from '../_shared/billing.js';
+import { noticesDue, noticeEmail, isoDay, accessState } from '../_shared/billing.js';
+import { tipFor, planTip, nextStep, stepList, TIP_CAP } from '../_shared/trialTips.js';
 import { sendBillingEmail, championEmail } from '../_shared/email.ts';
 import Stripe from 'https://esm.sh/stripe@14?target=deno';
 import { BUNDLE, mergePrices, priceAt } from '../_shared/bundles.js';
@@ -21,6 +22,47 @@ const admin = createClient(
   Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false } }
 );
+
+async function forWarning(org: any, global: any) {
+  const { data: built } = await admin.rpc('trial_built', { o: org.id });
+  org.built = built ?? undefined;
+  const { data: champ } = await admin.from('memberships').select('user_id').eq('org_id', org.id).eq('role', 'champion').maybeSingle();
+  const { data: facts } = champ ? await admin.rpc('trial_facts', { o: org.id, u: champ.user_id }) : { data: null };
+  const next = facts ? nextStep(facts) : null;
+  org.next_step = stepList().find(([k]) => k === next)?.[1];
+  org.plans_from = org.bundles ? priceAt(mergePrices(global), 'practice', 'monthly', 1) : org.rate_small_monthly;
+}
+
+/** One person, one notice, at most: trialTips.js decides which and when. Never calls Miles. */
+async function sendTips(org: any) {
+  const out: string[] = [];
+  const { data: people } = await admin.from('memberships').select('user_id, email, role, inactive, email_opt_out')
+    .eq('org_id', org.id).in('role', ['champion', 'admin', 'leader']);
+  const to = (people ?? []).filter((p: any) => p.email && !p.inactive && !p.email_opt_out);
+  if (!to.length) return out;
+  const { data: left } = await admin.from('marketing_optins').select('email').not('unsubscribed_at', 'is', null)
+    .in('email', to.map((p: any) => p.email.toLowerCase()));
+  const gone = new Set((left ?? []).map((x: any) => x.email));
+  for (const p of to.filter((x: any) => !gone.has(x.email.toLowerCase()))) {
+    const { data: facts, error } = await admin.rpc('trial_facts', { o: org.id, u: p.user_id });
+    if (error) throw error;
+    const now = Date.now();
+    const tip = tipFor(facts, { now });
+    const mine = () => admin.from('trial_tip_sends');
+    const { data: rows } = await mine().select('key, seen_at, sent_at').eq('org_id', org.id).eq('user_id', p.user_id);
+    const plan = planTip({ rows: rows ?? [], id: tip?.id, now, cap: p.role === 'champion' ? TIP_CAP.champion : TIP_CAP.other });
+    if (plan.drop.length) await mine().delete().eq('org_id', org.id).eq('user_id', p.user_id).in('key', plan.drop);
+    if (plan.add) await mine().insert({ org_id: org.id, user_id: p.user_id, key: tip!.id });
+    if (!plan.send) continue;
+    // Marked first: a failure loses one tip rather than sending it twice.
+    await mine().update({ sent_at: new Date(now).toISOString() }).eq('org_id', org.id).eq('user_id', p.user_id).eq('key', tip!.id);
+    await sendBillingEmail([p.email], `${org.name}: ${tip!.title}`,
+      `${tip!.text}\n\nTo stop these emails, choose "Turn off trial tips" in the portal.\n\nHorizon Line Group`,
+      { label: tip!.plain.label, path: tip!.path }, null, false);
+    out.push(`${org.name}: tip ${tip!.id}`);
+  }
+  return out;
+}
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
@@ -60,6 +102,8 @@ Deno.serve(async (req) => {
         .eq('org_id', org.id).eq('notice_key', n.key).maybeSingle();
       if (already) continue;
       const to = await championEmail(admin, org.id);
+      // The trial warnings say what has been built, the next step, and the lowest price.
+      if (n.kind === 'trial-7' || n.kind === 'trial-2') await forWarning(org, global);
       const m = noticeEmail(n.kind, org, today);
       try {
         if (to) await sendBillingEmail([to], m.subject, m.body, m.action, m.also);
@@ -70,6 +114,12 @@ Deno.serve(async (req) => {
         console.error(org.name, n.kind, e);
       }
     }
+  }
+  // Trial tips: not in a trial's last 7 days, where the warnings speak.
+  for (const org of orgs ?? []) {
+    const s = accessState(org, today);
+    if (s.status !== 'trial' || s.daysLeft <= 7) continue;
+    try { sent.push(...await sendTips(org)); } catch (e) { console.error(org.name, 'tips', e); }
   }
   return new Response(JSON.stringify({ today, sent }), { headers: { 'Content-Type': 'application/json' } });
 });

@@ -17,6 +17,8 @@ import { ReadyHome } from '../components/lazy.jsx';
 import { anyHeld } from '../lib/filters.js';
 import { thankSeed } from '../components/NextStep.jsx';
 import TrialGuide from '../components/TrialGuide.jsx';
+import TipBar, { useTrialTips } from '../components/TrialTips.jsx';
+import SurveyPeople from '../components/SurveyPeople.jsx';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -26,13 +28,15 @@ export default function Home({ ctx }) {
   // Stays once shown: turning on the last stage holds nothing, and its schedule form is still to come.
   const heldFor = useRef(null);
   if (anyHeld(ctx)) heldFor.current = org.id;
+  const tips = useTrialTips(ctx);
 
   return (
     <>
+      <TipBar ctx={ctx} tips={tips} />
       <div className="dateline">Week of {new Date().toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>
       <h1 className="pagetitle">{org.name}</h1>
       <p className="lede">{org.creed}</p>
-      {org.has_example_content && (
+      {org.has_example_content && tips.tip?.id !== 'content' && (
         <div className="notice examplenotice">
           Some of this is example content, marked with an Example tag. Edit a value or
           a {term.one} to make it yours
@@ -43,7 +47,8 @@ export default function Home({ ctx }) {
       )}
 
       <KeepCopy onOpen={() => openHandout(org, values, behaviors, false, term, showCats)} />
-      {ctx.role === 'champion' && <TrialGuide ctx={ctx} />}
+      {tips.claimed && <SurveyPeople org={org} />}
+      {ctx.role === 'champion' && <TrialGuide ctx={ctx} tips={tips} />}
       <WaitingStack ctx={ctx} />
       {ctx.canLead && heldFor.current === org.id && <ReadyHome ctx={ctx} />}
 

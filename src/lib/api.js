@@ -114,6 +114,7 @@ export const seedSystem = (...a) => impl.seedSystem(...a);
 export const archiveSystem = (...a) => impl.archiveSystem(...a);
 export const getRollout = (...a) => impl.getRollout(...a);
 export const trialState = (...a) => impl.trialState(...a);
+export const trialTips = (...a) => impl.trialTips(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);
 export const setRollout = (...a) => impl.setRollout(...a);
 export const snoozeRollout = (...a) => impl.snoozeRollout(...a);

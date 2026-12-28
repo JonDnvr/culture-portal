@@ -4,7 +4,7 @@
  * answered is never known here. Each is added the usual way (createUser), so the usual limits apply.
  */
 import React, { useEffect, useState } from 'react';
-import { createUser, listInvitedPeople } from '../lib/api.js';
+import { createUser, listInvitedPeople, dismissNotice, isDismissed } from '../lib/api.js';
 
 export default function SurveyPeople({ org }) {
   const [rows, setRows] = useState([]);
@@ -12,7 +12,8 @@ export default function SurveyPeople({ org }) {
   const [note, setNote] = useState('');
   useEffect(() => {
     let live = true;
-    listInvitedPeople(org.id).then((list) => live && setRows((list ?? []).map((email, i) => ({ id: i, email })))).catch(() => {});
+    isDismissed(`invitelist:${org.id}`).then((closed) => (closed ? [] : listInvitedPeople(org.id)))
+      .then((list) => live && setRows((list ?? []).map((email, i) => ({ id: i, email })))).catch(() => {});
     return () => { live = false; };
   }, [org.id]);
   if (!rows.length && !note) return null;
@@ -35,11 +36,15 @@ export default function SurveyPeople({ org }) {
     setNote([sent ? `Invited ${sent} ${sent === 1 ? 'person' : 'people'}.` : '', problem].filter(Boolean).join(' '));
     setBusy(false);
   };
+  const close = () => { setRows([]); setNote(''); dismissNotice(`invitelist:${org.id}`).catch((e) => setNote(e.message)); };
   return (
-    <div className="trialpeople" role="group" aria-label="Invite the people from your survey">
+    <section className="panel trialpeople" aria-label="Invite the people from your survey">
       {rows.length > 0 && (
         <>
-          <h3>Invite the people from your survey</h3>
+          <div className="trialhead">
+            <h3>Invite the people from your survey</h3>
+            <button type="button" className="dismissx" aria-label="Close this list, and don't show it again" title="Don't show this again" disabled={busy} onClick={close}>×</button>
+          </div>
           <p className="meta">Everyone you invited is here, whether or not they answered. Change or remove any. No email goes until you press Send.</p>
           <ul>
             {rows.map((r) => (
@@ -54,6 +59,6 @@ export default function SurveyPeople({ org }) {
         </>
       )}
       {note && <p className="meta" role="status">{note}</p>}
-    </div>
+    </section>
   );
 }

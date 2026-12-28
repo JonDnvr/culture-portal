@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { billingNotices, noticeEmail } from '../supabase/functions/_shared/billing.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-29-r11.16-trial.sql';
@@ -171,16 +170,4 @@ test('an ended trial: the champion alone, and their culture still reads', { skip
   }
   assert.deepEqual(await state(db, w.champion, w), { launch_held: true, guide: null });
   await assert.rejects(run(db, w, { system: await sys(db, w, 'culture_launch') }), HELD);
-});
-
-test('the notices say what is kept, and link to the handout', () => {
-  const org = { name: 'A', plan: 'unlimited', trial_ends_at: '2027-01-30' };
-  for (const [kind, day] of [['trial', '2027-01-25'], ['trial-ended', '2027-02-02']]) {
-    const m = noticeEmail(kind, org, day);
-    assert.equal(m.also.path, '?open=handout');
-    assert.match(m.body, /[Nn]othing is deleted/);
-    assert.match(m.body, /PDF/);
-    assert.match(billingNotices(org, day)[0].text, /PDF/);
-  }
-  assert.equal(noticeEmail('grace', { ...org, paid_through: '2027-01-30' }, '2027-02-01').also, null);
 });

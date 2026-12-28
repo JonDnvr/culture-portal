@@ -22,7 +22,7 @@ function actionButton(a?: EmailAction | null) {
   };
 }
 
-export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null, also?: EmailAction | null) {
+export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null, also?: EmailAction | null, copy = true) {
   if (!RESEND_API_KEY || !to.length) return { skipped: true };
   // The button goes after the message, above the sign-off.
   const parts = body.split('\n\n');
@@ -36,7 +36,7 @@ export async function sendBillingEmail(to: string[], subject: string, body: stri
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: FROM, to, bcc: to.includes(COPY_TO) ? undefined : [COPY_TO], subject, text, html })
+    body: JSON.stringify({ from: FROM, to, bcc: !copy || to.includes(COPY_TO) ? undefined : [COPY_TO], subject, text, html })
   });
   if (!res.ok) throw new Error(`Resend refused the email: ${await res.text()}`);
   return { sent: true };

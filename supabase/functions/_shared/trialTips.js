@@ -1,0 +1,110 @@
+/**
+ * A trial's next step (R11.23): the one notice on Home, the guide's marked step and the tip emails all come from here,
+ * so they never disagree. `f` is what trial_facts says about one person.
+ */
+
+const DAY = 86400000;
+/** These come back 3 days after the ×. Every other one is gone for good. */
+export const COMES_BACK = ['gather', 'refine', 'drafts', 'practice', 'resume'];
+
+export function hidden(f, id, now) {
+  const at = f.dismissed?.[id];
+  if (!at) return false;
+  return COMES_BACK.includes(id) ? now - new Date(at).getTime() < 3 * DAY : true;
+}
+export const dismissLabel = (id) => (COMES_BACK.includes(id) ? 'Dismiss for 3 days' : "Don't show this again");
+
+/** The guide's six steps, in order. */
+export const stepList = (many = 'behaviors') => [
+  ['gather', 'Run Gather with your team'],
+  ['survey', 'Take the survey and invite your team'],
+  ['refine', `Turn it into values and ${many}`],
+  ['practice', 'Practice one in a meeting you already have'],
+  ['recognize', 'Recognize someone you saw living it'],
+  ['decide', 'Decide whether to keep going']
+];
+export const stepsDone = (f) => ({
+  gather: !!f.gather, survey: !!f.surveyed, refine: f.published > 0 && !f.old_drafts,
+  practice: !!f.practice, recognize: !!f.recognized, decide: !!f.plan
+});
+export function nextStep(f) {
+  const done = stepsDone(f);
+  return stepList().map(([k]) => k).find((k) => !done[k]) ?? null;
+}
+
+const TERM = { one: 'behavior', many: 'behaviors' };
+const count = (n, t) => `${n} ${n === 1 ? t.one : t.many}`;
+
+/**
+ * Each notice: a title, a line, a button that opens Miles with `ask` typed and not sent, a plain button (`go`), and
+ * sometimes a third link. `path` is where the email's one button goes.
+ */
+function words(id, f, t, low) {
+  const all = {
+    content: () => ({ title: `Your portal starts with ${f.example_word} content`, text: 'Edit it to make it yours, or clear it.',
+      second: { label: 'Clear it', go: 'clear' }, plain: { label: `See the ${f.example_word}s`, go: 'behaviors' }, path: '?open=name' }),
+    source: () => ({ title: 'Have a handbook or values document?', text: `Miles can turn it into draft ${t.many} for you to edit. It uses your Miles credit.`,
+      plain: { label: 'Load a document', go: 'source' }, path: '?open=home' }),
+    gather: () => ({ title: 'Start with Gather',
+      text: low?.length ? `Ask your team about the two they rated lowest: ${low.join(' and ')}.` : "Ask your team what they see and want. You don't need the survey first.",
+      miles: { label: 'Plan our Gather', ask: 'Help me plan our Gather session.' }, plain: { label: 'Open Gather', go: 'gather' },
+      ...(f.surveyed ? {} : { third: { label: 'Take the survey', go: 'survey' } }), path: '?open=culture' }),
+    survey: () => ({ title: 'See how your team rates its culture', text: 'Take it yourself, then invite your team. About 8 minutes.',
+      plain: { label: 'Take the survey', go: 'survey' }, path: 'checks?check=culture&result=latest' }),
+    refine: () => ({ title: `Turn what you heard into ${t.many}`, text: 'Group it, vote and write it down.',
+      miles: { label: 'Suggest wording', ask: `Suggest wording for our first ${t.many}, from what we heard in Gather.` }, plain: { label: 'Open Refine', go: 'refine' },
+      path: f.refine_system ? `?open=system:${f.refine_system}` : '?open=home' }),
+    drafts: () => ({ title: `You have ${count(f.drafts, { one: 'draft', many: 'drafts' })}`, text: 'Publish them so your team can see them.',
+      miles: { label: 'Tighten the wording', ask: `Tighten the wording of our draft ${t.many}.` }, plain: { label: 'See the drafts', go: 'behaviors' }, path: '?open=name' }),
+    practice: () => ({ title: 'Practice one this week', text: 'Use a meeting you already have. Five minutes is enough.',
+      miles: { label: 'Suggest a 5-minute practice', ask: `Suggest a 5-minute practice for one of our ${t.many}.` }, plain: { label: 'Open Practice', go: 'practice' },
+      path: f.behavior ? `?open=behavior:${f.behavior}` : '?open=home' }),
+    recognize: () => ({ title: 'Recognize someone', text: 'Who did you see living it this week?',
+      miles: { label: 'Help me write it', ask: 'Help me write a recognition for someone I saw living our culture this week.' },
+      plain: { label: 'Recognize someone', go: 'recognize' }, path: '?open=home' }),
+    'leader-recognize': () => ({ ...all.recognize(), title: 'Recognize someone on your team' }),
+    'leader-practice': () => ({ title: `Practice a ${t.one} in your next team meeting`, text: 'Five minutes is enough.',
+      miles: { label: 'Suggest a practice', ask: `Suggest a 5-minute practice of one of our ${t.many} for my next team meeting.` },
+      plain: { label: 'Open Practice', go: 'practice' }, path: f.behavior ? `?open=behavior:${f.behavior}` : '?open=home' }),
+    'leader-onetoone': () => ({ title: 'Hold a one-to-one that sticks', text: 'Agree one commitment each and follow it up next time.',
+      miles: { label: 'Help me prepare', ask: 'Help me prepare a one-to-one where we each agree one commitment.' },
+      plain: { label: 'Open Practice', go: 'cadence' }, path: '?open=home' })
+  };
+  return { id, ...all[id]() };
+}
+
+/** The one notice for this person today, or null. */
+export function tipFor(f, { now = Date.now(), term = TERM, low = null } = {}) {
+  if (!f || f.off) return null;
+  if (f.role !== 'champion') {
+    if (!(f.published > 0)) return null;
+    const next = [['leader-recognize', f.recognized], ['leader-practice', f.ran_one], ['leader-onetoone', f.one_to_one]]
+      .find(([id, done]) => !done && !hidden(f, id, now));
+    return next ? words(next[0], f, term, low) : null;
+  }
+  const open = [
+    ['content', f.example], ['source', !f.real], ['gather', !f.gather], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
+    ['drafts', f.old_drafts], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
+  ].filter(([id, applies]) => applies && !hidden(f, id, now)).map(([id]) => id);
+  if (!open.length) return null;
+  const idle = f.left > 7 && f.last_at && now - new Date(f.last_at).getTime() >= 5 * DAY;
+  if (!idle) return words(open[0], f, term, low);
+  if (hidden(f, 'resume', now)) return null;
+  const base = words(open.find((id) => id !== 'content' && id !== 'source') ?? open[0], f, term, low);
+  return { ...base, id: 'resume', title: 'Pick up where you left off', text: `Next: ${base.title}. ${base.text}`,
+    miles: { label: 'Give me a 10-minute start', ask: `I have 10 minutes. Help me make a start on this: ${base.title}.` } };
+}
+
+export const TIP_CAP = { champion: 2, other: 1 };
+/**
+ * Today's part for one person's tip emails. `rows` are theirs from trial_tip_sends. A notice is emailed once, and only
+ * after it has been showing for a day; `cap` is the most in any 7 days.
+ */
+export function planTip({ rows, id, now, cap }) {
+  const drop = rows.filter((r) => !r.sent_at && r.key !== id).map((r) => r.key);
+  const row = rows.find((r) => r.key === id);
+  if (!id || !row) return { drop, add: !!id && !row, send: false };
+  const week = rows.filter((r) => r.sent_at && now - new Date(r.sent_at).getTime() < 7 * DAY - DAY / 6).length;
+  // 20 hours, so a daily job that starts a little early still counts it as a day.
+  return { drop, add: false, send: !row.sent_at && week < cap && now - new Date(row.seen_at).getTime() >= (DAY * 5) / 6 };
+}

@@ -769,17 +769,19 @@ export function RunMenu({ live = null, here = null, async: own = null, small = t
  * sessions, unfinished runs and async runs carry a red label; the quick survey
  * (`survey`) is a plain line with a gold edge, so it doesn't read as a session.
  */
-export function Reminder({ tag, title, note, action, onAction, onDismiss, survey = false }) {
+export function Reminder({ tag, title, note, action, onAction, onDismiss, survey = false, plain = false, miles = false, second = [], links = [], dismissLabel }) {
   return (
-    <div className={survey ? 'reminder survey' : 'reminder'} role="region" aria-label={tag}>
+    <div className={survey ? 'reminder survey' : plain ? 'reminder tip' : 'reminder'} role="region" aria-label={tag}>
       <span className="remindertext">{survey ? <><b>{tag}</b> · {title}, {note}</>
-        : <><span className="livedot">{tag}</span> <b>{title}</b> <span className="meta">{note}</span></>}</span>
-      <button type="button" className="btn small" onClick={onAction}>{action}</button>
-      <DismissX onClick={onDismiss} />
+        : <><span className={plain ? 'remindertag' : 'livedot'}>{tag}</span> <b>{title}</b> <span className="meta">{note}</span></>}
+        {links.map((l) => <React.Fragment key={l.label}>{' '}<button type="button" className="linkbtn reminderlink" onClick={l.onAction}>{l.label}</button></React.Fragment>)}</span>
+      <button type="button" className="btn small" onClick={onAction}>{miles && <img className="milesmark" src="/miles.webp" alt="" aria-hidden="true" />}{action}</button>
+      {second.map((s) => <button key={s.label} type="button" className="btn ghost small" onClick={s.onAction}>{s.label}</button>)}
+      <DismissX onClick={onDismiss} label={dismissLabel} />
     </div>
   );
 }
 
-export const DismissX = ({ onClick }) => (
-  <button type="button" className="dismissx" aria-label="Dismiss until you next sign in" title="Dismiss until you next sign in" onClick={onClick}>×</button>
+export const DismissX = ({ onClick, label = 'Dismiss until you next sign in' }) => (
+  <button type="button" className="dismissx" aria-label={label} title={label} onClick={onClick}>×</button>
 );
