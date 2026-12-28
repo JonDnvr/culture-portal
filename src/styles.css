@@ -2143,16 +2143,21 @@ td .rowlink + .pickit{margin-left:8px}
 /* --- the first 30 days (R11.16) --- */
 .trialguide{margin:14px 0;border-color:var(--accent)}
 .trialguide h2{margin:0 0 4px}
-.trialmodel{border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
-.trialmodel h4{margin:6px 0 4px}
-.trialmodel ul{margin:0;padding-left:18px}
+.trialmodel{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.35}
+.trialmodel h4{margin:6px 0 2px}
+.trialmodel ul{list-style:none;margin:0;padding:0}
 .trialmodelcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 18px}
+.trialmodel h3{margin:0;font-size:14px}
+.trialmodel p,.trialmodel li,.trialmodel h4{font-family:"Archivo";font-size:12.5px;line-height:1.35;margin:0;padding:0}
+.trialmodel>p{margin:4px 0}
+.trialmodel h4{margin:4px 0 1px}
+.trialmodel .btnrow{margin:6px 0 0}
 .trialmore{margin:2px 0 6px}
 .trialguide h3{font-size:16px;margin:0 0 4px}
 .trialhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .trialguide ol{list-style:none;margin:10px 0;padding:0}
-.trialguide li{border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:0 0 10px}
-.trialguide li[aria-current]{border-left-color:var(--accent)}
+.trialguide ol>li{border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:0 0 10px}
+.trialguide ol>li[aria-current]{border-left-color:var(--accent)}
 .trialstep{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;font-family:"Archivo";font-size:14px;padding:3px 0}
 .trialstep .done{color:var(--muted)}
 

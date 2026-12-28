@@ -441,6 +441,8 @@ body{margin:0;background:var(--hlg-sand)}
 }
 
 /* The invite form (invite.js), under a result and in a window. */
+/* The window sits on the page body, outside the shells that set this. */
+.hlg-modal,.hlg-modal *{box-sizing:border-box}
 .hlg-invite{font-size:14px;text-align:left}
 .hlg-invite label{display:block;font-size:14px;font-weight:700;margin:10px 0 0}
 .hlg-invite textarea,.hlg-invite input,.hlg-invite select{display:block;width:100%;margin-top:4px;padding:9px 11px;font:inherit;font-weight:400;border:1px solid #A9B5B3;border-radius:6px;background:#fff;color:#1F2A37}
