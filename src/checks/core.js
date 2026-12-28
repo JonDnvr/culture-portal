@@ -255,7 +255,7 @@ export function offerBox({ debrief = true } = {}) {
   if (!trial && !(debrief && DEBRIEF_URL)) return null;
   return el(`<div class="save-box noprint hlg-offer"><h3>Put this to work with your team</h3>
     <p>${trial ? 'The Culture Portal turns your values into behaviors your team names, practices and recognizes every week. Free for 30 days.' : 'Talk through what your result means and where to start.'}</p>
-    <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}?mode=create">Start your free trial</a>` : ''}${debrief ? debriefLink(trial ? 'btn-ghost' : 'btn-p') : ''}</div></div>`);
+    <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}start">Start your free trial</a>` : ''}${debrief ? debriefLink(trial ? 'btn-ghost' : 'btn-p') : ''}</div></div>`);
 }
 
 let joined = false;

@@ -9,6 +9,7 @@ import { matrixSVG as drawMatrix } from './matrix.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER } from './questions.js';
 import { TEAM_SURVEY, avg, band, mean, BAND_COLOR } from './teamSurvey.js';
 import { CS } from './cultureQuestions.js';
+import { startsAtQuestions, RUNNER } from './direct.js';
 import { PACT_ORDER } from './cultureSurvey.js';
 
 export function start(root, def = TEAM_SURVEY) {
@@ -39,9 +40,9 @@ export function start(root, def = TEAM_SURVEY) {
     carry:function(code){ return rpc('check_carry',{p_code:code}); },
     addTeam:function(org){ return supabase.from('teams').insert({org_id:org,name:'Our team',created_by:auth.current().id}).select('id').single().then(function(x){ if(x.error) throw new Error('Your team couldn\u2019t be made. Add one in the portal, then try again.'); return x.data; }); },
     full:function(code){ return rpc('check_full',{p_code:code}); },
-    codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with your team leader.');
+    codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with '+RUNNER+'.');
       if(i.kind!==def.kind){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
-      return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
+      return {code:i.code,label:i.label,leaderFirst:i.leader,member:!!i.member,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
     // Leaders and admins may run one for any team they see, a member for the teams they are on.
@@ -51,13 +52,15 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── STATE ────────────────────────────────────────────────────── */
   var DRAFT_KEY=def.draftKey;
   function blank(){ return new Array(QS.length).fill(0); }
-  function loadDraft(){ try{ var d=JSON.parse(sessionStorage.getItem(DRAFT_KEY)); if(d&&d.answers&&d.answers.length===QS.length) return d; }catch(e){} return {answers:blank(),comment:'',code:'',label:'',checkin:'',asLeader:false,leaderFirst:''}; }
-  function saveDraft(){ try{ sessionStorage.setItem(DRAFT_KEY,JSON.stringify({answers:S.answers,comment:S.comment,code:S.code,label:S.label,checkin:S.checkin,asLeader:S.asLeader,leaderFirst:S.leaderFirst})); }catch(e){} }
+  function loadDraft(){ try{ var d=JSON.parse(sessionStorage.getItem(DRAFT_KEY)); if(d&&d.answers&&d.answers.length===QS.length) return d; }catch(e){} return {answers:blank(),comment:'',code:'',label:'',checkin:'',asLeader:false,leaderFirst:'',runnerMember:false}; }
+  function saveDraft(){ try{ sessionStorage.setItem(DRAFT_KEY,JSON.stringify({answers:S.answers,comment:S.comment,code:S.code,label:S.label,checkin:S.checkin,asLeader:S.asLeader,leaderFirst:S.leaderFirst,runnerMember:S.runnerMember})); }catch(e){} }
   var D=loadDraft();
-  var S = { screen:'intro', idx:0, answers:D.answers, comment:D.comment||'', code:D.code, label:D.label, checkin:D.checkin||'', asLeader:!!D.asLeader, leaderFirst:D.leaderFirst||'', codeClosed:false, codeError:'',
+  var S = { screen:'intro', idx:0, answers:D.answers, comment:D.comment||'', code:D.code, label:D.label, checkin:D.checkin||'', asLeader:!!D.asLeader, leaderFirst:D.leaderFirst||'', runnerMember:!!D.runnerMember, codeClosed:false, codeError:'',
             entry:null, submitError:'', inviteToken:'', shareCode:'', newTeam:'', orgName:'', authMode:'create', showSignIn:false, viewRow:null, rows:null,
             adminCode:null, adminCodes:null, adminFull:null, confirmDel:null };
   var MIN_TEAM = 3;     // a team result appears once this many team members have responded
+  /* A regular member can run a survey for their team. Their own screens then don't call them the leader. */
+  function memberRun(){ var a=API.current(); return !!(a&&a.org&&a.org.role==='member'); }
   var CHECKINS = [['none','None'],['1','1'],['2-3','2 to 3'],['4+','4 or more']];
   function startLeader(code,label,first){ S.code=code; S.label=label; S.leaderFirst=first||''; S.asLeader=true; S.answers=blank(); S.comment=''; S.checkin=''; S.idx=0; S.entry=null; saveDraft(); go('survey'); }
   function resetSurvey(keepCode){
@@ -117,9 +120,9 @@ export function start(root, def = TEAM_SURVEY) {
     more.appendChild(el('<p class="lede">'+def.lede+'</p>'));
     var row=el('<div class="startrow"><button class="btn hlg-gold" id="go">'+(started?'Continue your check':'Start your check')+'</button><p>24 questions · about 8 minutes · no sign-in needed</p></div>');
     row.querySelector('#go').onclick=function(){ var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
-    if(S.codeError){ body.appendChild(el('<div class="callout"><b>That survey code was not found.</b> Check the link or code with your team leader. You can still take the check on your own.</div>')); }
+    if(S.codeError){ body.appendChild(el('<div class="callout"><b>That survey code was not found.</b> Check the link or code with '+RUNNER+'. You can still take the check on your own.</div>')); }
     else if(S.code && S.codeClosed){
-      body.appendChild(el('<div class="callout"><b>This survey code is closed.</b> Your team leader has stopped collecting responses for <b>'+esc(S.label||S.code)+'</b>, so a team survey cannot be started from it. Check with your team leader if you think this is a mistake.</div>'));
+      body.appendChild(el('<div class="callout"><b>This survey code is closed.</b> '+(S.runnerMember?'The person running this survey':'Your team leader')+' has stopped collecting responses for <b>'+esc(S.label||S.code)+'</b>, so a team survey cannot be started from it. Check with '+(S.runnerMember?'them':'your team leader')+' if you think this is a mistake.</div>'));
       var cr=el('<div class="closed-opts"><div class="closed-opt"><button class="btn btn-p" disabled>Start Team Survey</button><span>Not available: this code is closed.</span></div><div class="closed-opt"><button class="btn btn-p" id="sp">Start Personal Survey</button><span>Take the check on your own. You see your own results; nothing is added to the team.</span></div></div>');
       cr.querySelector('#sp').onclick=function(){ S.code=''; S.label=''; S.codeClosed=false; S.codeError=''; S.inviteToken=''; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
       body.appendChild(cr);
@@ -152,10 +155,10 @@ export function start(root, def = TEAM_SURVEY) {
     var cb=el('<div class="lookup code-entry"><label for="k_code">Have a survey code for your team?</label><div class="lookup-row"><input type="text" id="k_code" placeholder="e.g. leadership-q1" autocomplete="off" value="'+esc(S.code)+'" /><button class="btn btn-p" id="k_go">Rate Team</button></div><div class="msg"></div></div>');
     var kin=cb.querySelector('#k_code'), kmsg=cb.querySelector('.msg');
     function useCode(){
-      var c=kin.value.trim(); if(!c){ kmsg.innerHTML='<div class="err-msg">Enter the survey code from your team leader.</div>'; return; }
+      var c=kin.value.trim(); if(!c){ kmsg.innerHTML='<div class="err-msg">Enter the survey code from the person running the survey.</div>'; return; }
       kmsg.textContent='Checking…';
       API.codeInfo(c).then(function(info){
-        S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.asLeader=false; S.codeClosed=!!info.closed; S.codeError=''; saveDraft();
+        S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.asLeader=false; S.runnerMember=!!info.member; S.codeClosed=!!info.closed; S.codeError=''; saveDraft();
         if(info.closed){ render(); return; }
         var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; go('survey');
       }).catch(function(e){ kmsg.innerHTML='<div class="err-msg">'+esc(e.message)+'</div>'; });
@@ -175,7 +178,7 @@ export function start(root, def = TEAM_SURVEY) {
       bar+='<div class="prog-seg" style="flex:'+idxs.length+' 1 0"><i style="width:'+Math.round(n/idxs.length*100)+'%;background:'+def.dim(k).color+'"></i></div>'; });
     body.appendChild(el('<div class="prog-wrap"><div class="prog-top"><span>Question '+(S.idx+1)+' of '+total+(S.label?' · '+esc(S.label):'')+'</span><span>'+done+' answered</span></div><div class="prog-bar">'+bar+'</div></div>'));
     if(S.idx===0 && S.code && !S.asLeader) body.appendChild(el('<p class="hint" style="margin:10px 0 0">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</p>'));
-    body.appendChild(el('<p class="hint" style="margin:10px 0 0">'+(S.asLeader?'You are answering as the leader. For the Heart questions, pick the answer you think most of your team would choose. For the Head questions, pick the answer closest to how you see the team working. Choose 2 or 4 if you are between answers. Your answers never count toward the team result.':'Thinking about the last three months, pick the answer closest to your experience of our team. Choose 2 or 4 if you are between answers.')+'</p>'));
+    body.appendChild(el('<p class="hint" style="margin:10px 0 0">'+(S.asLeader?'You are '+(memberRun()?'giving your own view, as '+RUNNER:'answering as the leader')+'. For the Heart questions, pick the answer you think most of your team would choose. For the Head questions, pick the answer closest to how you see the team working. Choose 2 or 4 if you are between answers. Your answers never count toward the team result.':'Thinking about the last three months, pick the answer closest to your experience of our team. Choose 2 or 4 if you are between answers.')+'</p>'));
     body.appendChild(el('<div class="q-num">Question '+(S.idx+1)+'</div>'));
     body.appendChild(el('<div class="q-text">'+esc(q.t)+'</div>'));
     if(S.asLeader) body.appendChild(el('<p class="hint" style="margin:-4px 0 8px">'+(def.isHeart(q)?'Pick the answer you think most of your team would choose.':'Pick the answer closest to how you see the team working.')+'</p>'));
@@ -187,19 +190,19 @@ export function start(root, def = TEAM_SURVEY) {
     body.appendChild(el('<div class="hint">2 and 4 are the in-between points. Tip: press 1–5 on your keyboard.</div>'));
 
     if(S.idx===total-1){
-      if(S.code && !S.asLeader){
+      if(S.code && !S.asLeader && !S.runnerMember){
         var ck=el('<div class="fg" style="margin-top:20px"><label>In the last month, how many one-to-ones did you have with '+esc(S.leaderFirst||'the team leader')+'? <span style="color:#9AA3AB;font-weight:400">(optional, not scored)</span></label><div class="checkin">'+CHECKINS.map(function(c){ return '<button type="button" class="chk'+(S.checkin===c[0]?' sel':'')+'" data-c="'+c[0]+'">'+c[1]+'</button>'; }).join('')+'</div></div>');
         ck.querySelectorAll('.chk').forEach(function(b){ b.onclick=function(){ S.checkin=(S.checkin===b.getAttribute('data-c'))?'':b.getAttribute('data-c'); saveDraft(); render(); }; });
         body.appendChild(ck);
       }
-      var cb=el('<div class="fg" style="margin-top:20px"><label for="cm">Any final comments? <span style="color:#9AA3AB;font-weight:400">(optional, '+COMMENT_MAX+' characters)</span></label><textarea id="cm" maxlength="'+COMMENT_MAX+'" rows="4" placeholder="Anything you want '+(S.code?'your team leader':'to remember')+' to know about where your team stands?"></textarea><div class="count"><span id="cc">0</span> / '+COMMENT_MAX+'</div></div>');
+      var cb=el('<div class="fg" style="margin-top:20px"><label for="cm">Any final comments? <span style="color:#9AA3AB;font-weight:400">(optional, '+COMMENT_MAX+' characters)</span></label><textarea id="cm" maxlength="'+COMMENT_MAX+'" rows="4" placeholder="Anything you want '+(S.code?(S.runnerMember?RUNNER:'your team leader'):'to remember')+' to know about where your team stands?"></textarea><div class="count"><span id="cc">0</span> / '+COMMENT_MAX+'</div></div>');
       var ta=cb.querySelector('textarea'); ta.value=S.comment||''; cb.querySelector('#cc').textContent=ta.value.length;
       ta.oninput=function(){ S.comment=ta.value; cb.querySelector('#cc').textContent=ta.value.length; saveDraft(); };
       body.appendChild(cb);
     }
 
     var last=S.idx===total-1, allDone=S.answers.every(function(v){return v>0;});
-    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||'Your team leader')+' sees answers only once 3 people respond, without names. Your comment is shown word for word. You can go back to change any answer.</p>'));
+    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader'))+' sees answers only once 3 people respond, without names. Your comment is shown word for word. You can go back to change any answer.</p>'));
     var nav=el('<div class="q-nav"><button class="btn btn-ghost" id="prev">'+(S.idx===0?'Back':'Previous')+'</button><button class="btn btn-p" id="next" '+(S.answers[S.idx]?'':'disabled')+'>'+(last?(S.code&&!S.asLeader?'Submit feedback':'See my results'):'Next')+'</button></div>');
     body.appendChild(nav);
     function choose(v){
@@ -224,7 +227,7 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── SUBMIT ───────────────────────────────────────────────────── */
   function submit(){
     var acc=API.current(), r=score(S.answers);
-    var entry={ ts:Date.now(), r:r, comment:(S.comment||'').trim(), code:S.code||'', label:S.label||'', leader:!!S.asLeader, checkin:S.asLeader?'':(S.code?S.checkin||'':'') };
+    var entry={ ts:Date.now(), r:r, comment:(S.comment||'').trim(), code:S.code||'', label:S.label||'', leader:!!S.asLeader, checkin:S.asLeader||S.runnerMember?'':(S.code?S.checkin||'':'') };
     entry.respondent=!!entry.code&&!entry.leader;   // answered someone else's survey
     S.entry=entry; S.submitError=''; S.screen='loading'; render();
     var team=entry.leader?API.submitLeader(entry.code,entry):entry.code?API.submit(entry.code,entry,S.inviteToken):Promise.resolve();
@@ -273,7 +276,7 @@ export function start(root, def = TEAM_SURVEY) {
     body.appendChild(el('<div class="section-h">'+(team?(you?(opts.leader?YL+' and the team':'You and others'):'Where your team stands'):'Where you stand')+'</div>'));
     body.appendChild(el('<div class="matrix-wrap">'+matrixSVG(team?opts.team.points:[],{heart:r.heart,head:r.head},r.quadrant,!!r.zone,you&&{heart:you.heart,head:you.head},team?opts.team.earlier:null)+
       legendHtml(team?(you?[['#1B3A5C',opts.leader?YL:'You']]:[]).concat([['#A1742C',(opts.leader?'Latest average':OL)+' ('+r.n+')']]).concat(opts.team.earlier&&opts.team.earlier.length?[['hollow','Earlier average']]:[]).concat([['small',opts.leader?'All this survey':'Each separate response']]):[['#A1742C','You']])+'</div>'));
-    body.appendChild(el('<p class="hint" style="margin:0 0 6px">'+(team&&opts.leaderMissing?'Choose a saved result when you create the code, or answer as the leader, and your result is plotted here next to the team. ':'')+(team&&opts.team.earlier&&opts.team.earlier.length?'Hollow dots are the averages of your earlier team surveys. ':'')+'The dividing lines sit at 3.5 on each axis; the dashed box is the Stalled zone (2.0 to 3.5 on both axes).</p>'));
+    body.appendChild(el('<p class="hint" style="margin:0 0 6px">'+(team&&opts.leaderMissing?'Choose a saved result when you create the code, or '+(memberRun()?'add your own view':'answer as the leader')+', and your result is plotted here next to the team. ':'')+(team&&opts.team.earlier&&opts.team.earlier.length?'Hollow dots are the averages of your earlier team surveys. ':'')+'The dividing lines sit at 3.5 on each axis; the dashed box is the Stalled zone (2.0 to 3.5 on both axes).</p>'));
 
     var secStats=[];
     var ctx={body:body,r:r,opts:opts,team:team,you:you,YL:YL,OL:OL};
@@ -349,7 +352,7 @@ export function start(root, def = TEAM_SURVEY) {
     hd.onclick=function(){ var open=pn.hasAttribute('hidden'); if(open) pn.removeAttribute('hidden'); else pn.setAttribute('hidden',''); hd.setAttribute('aria-expanded',open); row.classList.toggle('open',open); row.querySelector('.rbar-toggle').textContent=open?'Hide questions':'View questions'; };
     body.appendChild(row);
   }
-  function sectionHint(team,opts){ return el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?'leader’s answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3 and 5 answers.</p>'); }
+  function sectionHint(team,opts){ return el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?(memberRun()?'your':'leader’s')+' answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3 and 5 answers.</p>'); }
 
   /* The six Cs, Heart then Head, and how the team lives them (PACT). */
   function renderCs(ctx,stats){
@@ -425,17 +428,18 @@ export function start(root, def = TEAM_SURVEY) {
   }
   /* Team results only: how the leader's own answers compare, and Heart and Head by one-to-one frequency. */
   function renderTeamExtras(body,agg,entries,leader){
+    var mine=memberRun(), Who=mine?'You':'The leader', es_=mine?'':'s';
     if(leader){
       var lr=leader.r, rows=QS.map(function(q,i){ return {i:i,q:q,lv:lr.answers[i]||0,tv:agg.qstats[i].avg}; });
       var blind=rows.filter(function(x){return x.lv-x.tv>=1;}), unseen=rows.filter(function(x){return x.tv-x.lv>=1;});
-      var li=function(l){ return '<ul style="margin:6px 0 0 18px">'+l.map(function(x){return '<li>'+qLinkHtml(x.i)+' (leader '+x.lv+', team '+x.tv.toFixed(1)+')</li>';}).join('')+'</ul>'; };
-      body.appendChild(el('<div class="section-h">Leader\’s view and the team</div>'));
+      var li=function(l){ return '<ul style="margin:6px 0 0 18px">'+l.map(function(x){return '<li>'+qLinkHtml(x.i)+' ('+(mine?'you ':'leader ')+x.lv+', team '+x.tv.toFixed(1)+')</li>';}).join('')+'</ul>'; };
+      body.appendChild(el('<div class="section-h">'+(mine?'Your':'Leader\’s')+' view and the team</div>'));
       var dirI=qIndex('A1'), dir=rows[dirI];
-      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>The clearest test: '+qLinkHtml(dirI)+(culture?'':' (A1)')+'.</b> The leader answered '+dir.lv+'; the team averages '+dir.tv.toFixed(1)+'. '+(Math.abs(dir.lv-dir.tv)<1?'They see it the same way.':dir.lv>dir.tv?'The leader sees more clarity than the team does.':'The team sees more clarity than the leader does.')+'</div>'));
-      body.appendChild(el('<div class="two"><div class="callout"><b>Blind spots</b><br><span style="font-size:12px">The leader scores these a point or more above the team.</span>'+(blind.length?li(blind):'<p style="margin-top:6px">None.</p>')+'</div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Unseen strengths</b><br><span style="font-size:12px">The leader scores these a point or more below the team.</span>'+(unseen.length?li(unseen):'<p style="margin-top:6px">None.</p>')+'</div></div>'));
+      body.appendChild(el('<div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>The clearest test: '+qLinkHtml(dirI)+(culture?'':' (A1)')+'.</b> '+Who+' answered '+dir.lv+'; the team averages '+dir.tv.toFixed(1)+'. '+(Math.abs(dir.lv-dir.tv)<1?'They see it the same way.':dir.lv>dir.tv?Who+' see'+es_+' more clarity than the team does.':'The team sees more clarity than '+(mine?'you do':'the leader does')+'.')+'</div>'));
+      body.appendChild(el('<div class="two"><div class="callout"><b>Blind spots</b><br><span style="font-size:12px">'+Who+' score'+es_+' these a point or more above the team.</span>'+(blind.length?li(blind):'<p style="margin-top:6px">None.</p>')+'</div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Unseen strengths</b><br><span style="font-size:12px">'+Who+' score'+es_+' these a point or more below the team.</span>'+(unseen.length?li(unseen):'<p style="margin-top:6px">None.</p>')+'</div></div>'));
     }
     var groups=CHECKINS.map(function(c){ var es=entries.filter(function(e){return e.checkin===c[0];}); return {c:c,es:es}; });
-    if(groups.some(function(g){return g.es.length;})){
+    if(!mine && groups.some(function(g){return g.es.length;})){
       body.appendChild(el('<div class="section-h">One-to-ones with the leader</div>'));
       body.appendChild(el('<p class="hint" style="margin:0 0 8px">Heart and Head split by how many one-to-ones people had with the leader in the last month. It is the first lever to grow as a leader. Groups of one or two are small, so read them with care.</p>'));
       body.appendChild(el('<table class="qt-table cmp-table"><tr><th>One-to-ones</th><th>People</th><th>Heart</th><th>Head</th></tr>'+groups.map(function(g){ var n=g.es.length, ok=n>=MIN_TEAM;
@@ -459,7 +463,7 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── THANK YOU (someone who answered with a team code) ───────────── */
   function renderDone(body){
     var en=S.entry; if(!en){ go('intro'); return; }
-    var lead=S.leaderFirst||'Your team leader';
+    var lead=S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader');
     body.appendChild(el('<h2 style="font-size:24px;font-weight:800;margin-bottom:6px">Thank you</h2>'));
     body.appendChild(el('<p class="res-para">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+esc(lead)+' sees results once 3 people have answered.</p>'));
     var mine=el('<p style="margin:0 0 6px"><button class="btn btn-ghost" id="mr">See your own result</button></p>');
@@ -467,7 +471,7 @@ export function start(root, def = TEAM_SURVEY) {
     body.appendChild(mine);
     body.appendChild(el('<div class="section-h">See where you stand</div>'));
     var others=CHECK_PAGES.filter(function(c){ return c.kind!=='team'&&c.kind!=='culture'; }).map(function(c){ return '<a href="'+c.href+'">'+esc(c.name)+'</a>'; }).join(' · ');
-    var offer=el('<div class="offers"><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'?mode=create" style="text-decoration:none">Explore the portal</a></p></div></div>');
+    var offer=el('<div class="offers"><div class="callout" style="background:#DEE9F0;border-color:#B5CFE2;color:#175A87"><b>Team Culture Check</b><br><span style="font-size:13px">Twenty-four questions on heart and head. Run it for your whole team with a survey code.</span><p style="margin-top:8px"><button class="btn btn-p" id="own1">Start your own</button></p></div><div class="callout" style="background:#E2F0E3;border-color:#B9D8BC;color:#2C5A33"><b>Culture Portal</b><br><span style="font-size:13px">Turn your values into behaviors your team names, practices, and recognizes every week. Free for 30 days.</span><p style="margin-top:8px"><a class="btn btn-p" href="'+PORTAL+'start" style="text-decoration:none">Explore the portal</a></p></div></div>');
     offer.querySelector('#own1').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(offer);
     body.appendChild(el('<p class="hint">Leadership checks: '+others+'</p>'));
@@ -476,8 +480,8 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── RESULTS SCREEN ───────────────────────────────────────────── */
   function renderResults(body){
     var en=S.entry; if(!en){ go('intro'); return; }
-    if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as the <b>leader’s view</b> for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
-    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. Your team leader sees results once 3 people have answered.</div>')); }
+    if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as '+(memberRun()?'<b>your own view</b>':'the <b>leader’s view</b>')+' for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
+    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+' sees results once 3 people have answered.</div>')); }
     // Your own view, not an answer to someone's survey: asking the team comes first.
     var own=!en.leader&&!en.respondent;
     if(own) body.appendChild(ownNext(en));
@@ -512,7 +516,7 @@ export function start(root, def = TEAM_SURVEY) {
     var open=function(){ window.location.assign(PORTAL+'?open=culture'); };
     btn.onclick=function(){
       btn.disabled=true;
-      if(!lead){ API.carry(code).then(function(){ window.location.assign(PORTAL+'?mode=create'); }).catch(failed); return; }
+      if(!lead){ API.carry(code).then(function(){ window.location.assign(PORTAL+'start'); }).catch(failed); return; }
       API.teams().then(function(list){
         var teams=list.filter(function(t){ return !t.is_example; });
         if(teams.some(function(t){ return t.id===info.team; })) return open();
@@ -575,7 +579,7 @@ export function start(root, def = TEAM_SURVEY) {
       var panel=el('<div></div>');
       var d=new Date(), nm='Team survey '+d.toLocaleDateString(undefined,{month:'short',year:'numeric'});
       var bsel=form.querySelector('#sc_base');
-      bsel.appendChild(el('<option value="">No saved result yet (you can answer as the leader later)</option>'));
+      bsel.appendChild(el('<option value="">No saved result yet (you can '+(memberRun()?'add your own view':'answer as the leader')+' later)</option>'));
       saved.forEach(function(row,i){ var rr=row.r; bsel.appendChild(el('<option value="'+esc(row.id)+'"'+(i===0?' selected':'')+'>'+esc(fmtDate(row.ts)+' \u00B7 '+(rr.zone?'Stalled':rr.quadrant)+', Heart '+rr.heart.toFixed(1)+', Head '+rr.head.toFixed(1))+'</option>')); });
       var tsel=form.querySelector('#sc_team'), named=function(){ var o=tsel&&tsel.value&&tsel.selectedOptions[0]; return o?o.textContent+' '+d.toLocaleDateString(undefined,{month:'short',year:'numeric'}):nm; };
       form.querySelector('#sc_label').value=named(); form.querySelector('#sc_code').value=suggestCode(named());
@@ -636,7 +640,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(!codes.length){ body.appendChild(el('<p class="hint">No team surveys yet. Use \u201CInvite others\u201D below to create a survey code and invite your team.</p>')); }
     codes.forEach(function(c){
       var inv=c.invites||[], teams=S.teams||[];
-      var card=el('<div class="rrow code-card"><div style="flex:1;min-width:200px"><div style="font-weight:700">'+esc(c.label)+(c.closed?' <span class="pill" style="background:#8C8472;margin-left:6px">Closed</span>':'')+'</div><div class="s"><code>'+esc(c.code)+'</code> \u00B7 '+c.count+' response'+(c.count===1?'':'s')+(inv.length?' \u00B7 '+inv.length+' invited':'')+' \u00B7 created '+fmtDate(c.created)+(c.teamName?' \u00B7 combined scores shared with '+esc(c.orgName)+' for '+esc(c.teamName):'')+'</div></div><div class="acct-actions"><button class="btn btn-ghost" data-a="inv">Invite and track</button><button class="btn btn-ghost" data-a="lead">Answer as the leader</button>'+(teams.length||c.team?'<button class="btn btn-ghost" data-a="share">Portal sharing</button>':'')+(S.confirmDel===c.code?'<span style="font-size:12px;color:#8A5A2B">Remove it and every answer? This can’t be undone.</span><button class="btn btn-ghost" data-a="yes" style="color:#8A5A2B;border-color:#8A5A2B">Yes, remove</button><button class="btn btn-ghost" data-a="no">Cancel</button>':'<button class="btn btn-ghost" data-a="del">Remove</button>')+'<button class="btn btn-p" data-a="view" '+((c.count||inv.length)?'':'disabled')+'>View results</button></div><div class="inv-host" style="display:none;flex-basis:100%;margin-top:8px"></div></div>');
+      var card=el('<div class="rrow code-card"><div style="flex:1;min-width:200px"><div style="font-weight:700">'+esc(c.label)+(c.closed?' <span class="pill" style="background:#8C8472;margin-left:6px">Closed</span>':'')+'</div><div class="s"><code>'+esc(c.code)+'</code> \u00B7 '+c.count+' response'+(c.count===1?'':'s')+(inv.length?' \u00B7 '+inv.length+' invited':'')+' \u00B7 created '+fmtDate(c.created)+(c.teamName?' \u00B7 combined scores shared with '+esc(c.orgName)+' for '+esc(c.teamName):'')+'</div></div><div class="acct-actions"><button class="btn btn-ghost" data-a="inv">Invite and track</button><button class="btn btn-ghost" data-a="lead">'+(memberRun()?'Add your own view':'Answer as the leader')+'</button>'+(teams.length||c.team?'<button class="btn btn-ghost" data-a="share">Portal sharing</button>':'')+(S.confirmDel===c.code?'<span style="font-size:12px;color:#8A5A2B">Remove it and every answer? This can’t be undone.</span><button class="btn btn-ghost" data-a="yes" style="color:#8A5A2B;border-color:#8A5A2B">Yes, remove</button><button class="btn btn-ghost" data-a="no">Cancel</button>':'<button class="btn btn-ghost" data-a="del">Remove</button>')+'<button class="btn btn-p" data-a="view" '+((c.count||inv.length)?'':'disabled')+'>View results</button></div><div class="inv-host" style="display:none;flex-basis:100%;margin-top:8px"></div></div>');
       var ih=card.querySelector('.inv-host'), built=false;
       card.querySelector('[data-a=inv]').onclick=function(){
         var open=ih.style.display==='none'; ih.style.display=open?'':'none'; this.textContent=open?'Hide invitations':'Invite and track';
@@ -715,7 +719,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(!S.adminFull){ body.appendChild(el('<p class="hint">Loading answers…</p>')); API.full(S.adminCode).then(function(f){ S.adminFull=f; render(); }).catch(function(e){ body.innerHTML='<div class="callout" role="alert">'+esc(e.message)+'</div>'; }); return; }
     var F=S.adminFull, info=F.state, entries=F.answers.map(entryOf), got=info.responses, fromOwner=false;
     var leader=F.leader?{r:score(F.leader)}:null, base=F.base?score(F.base):null, held=got-entries.length;
-    var top=el('<div class="acct-head noprint" style="margin-bottom:6px"><div><button class="btn btn-ghost" id="bk">← Your account</button> <span class="hint" style="margin-left:8px">Survey code <strong>'+esc(S.adminCode)+'</strong> · '+got+' response'+(got===1?'':'s')+'</span></div><div class="acct-actions">'+'<button class="btn btn-ghost" id="ld">'+(leader?'Retake as the leader':'Answer as the leader')+'</button>'+(entries.length<MIN_TEAM?'':'<button class="btn btn-ghost" id="pr">Print or save as PDF</button><button class="btn btn-ghost" id="cv">Export spreadsheet</button>')+'</div></div>');
+    var top=el('<div class="acct-head noprint" style="margin-bottom:6px"><div><button class="btn btn-ghost" id="bk">← Your account</button> <span class="hint" style="margin-left:8px">Survey code <strong>'+esc(S.adminCode)+'</strong> · '+got+' response'+(got===1?'':'s')+'</span></div><div class="acct-actions">'+'<button class="btn btn-ghost" id="ld">'+(memberRun()?(leader?'Retake your own view':'Add your own view'):(leader?'Retake as the leader':'Answer as the leader'))+'</button>'+(entries.length<MIN_TEAM?'':'<button class="btn btn-ghost" id="pr">Print or save as PDF</button><button class="btn btn-ghost" id="cv">Export spreadsheet</button>')+'</div></div>');
     var ldb=top.querySelector('#ld'); if(ldb) ldb.onclick=function(){ API.codeInfo(S.adminCode).then(function(i){ startLeader(S.adminCode,i.label,i.leaderFirst); }); };
     top.querySelector('#bk').onclick=function(){ S.adminCodes=null; S.adminCode=null; go('account'); };
     if(entries.length>=MIN_TEAM){ top.querySelector('#pr').onclick=function(){ window.print(); }; top.querySelector('#cv').onclick=function(){ exportTeam(entries,S.adminCode); }; }
@@ -728,7 +732,7 @@ export function start(root, def = TEAM_SURVEY) {
     var mine=base||(leader?leader.r:null);   // "My result": the saved result chosen when the code was made, else the leader's own answers
     renderReport(body,agg,{team:{n:agg.n,points:agg.points,range:agg.range,qstats:agg.qstats,earlier:F.earlier,hhRange:agg.hhRange,blockRange:agg.blockRange},you:mine,leader:true,myLabel:'My result',leaderMissing:!mine});
     renderTeamExtras(body,agg,entries,leader);
-    var cmp=el('<div></div>'); body.appendChild(cmp); comparePanel(cmp,S.adminCode);
+    var cmp=el('<div></div>'); body.appendChild(cmp); if(!memberRun()) comparePanel(cmp,S.adminCode);   // it compares a leader's own checks
     body.appendChild(el('<div class="section-h">Individual responses</div>'));
     entries.forEach(function(e){
       var r=e.r;
@@ -753,7 +757,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; asked(); },asked); return; }
     asked();
   });
-  function useCodeInfo(info){ S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
+  function useCodeInfo(info){ S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.runnerMember=!!info.member; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
   var urlCode=nc(qsParam('code')), me=auth.current();
   S.inviteToken=qsParam('t'); S.newTeam=qsParam('team');
   if(qsParam('k')){
@@ -769,7 +773,10 @@ export function start(root, def = TEAM_SURVEY) {
         render(); })
       .catch(function(){ S.code=''; S.label=''; S.codeError='x'; S.screen='intro'; render(); });
   } else {
-    if(S.code) API.codeInfo(S.code).then(function(info){ useCodeInfo(info); render(); }).catch(function(){ S.code=''; S.label=''; render(); });
+    var direct=startsAtQuestions(window.location.search);
+    var toQuestions=function(){ var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; S.screen='survey'; };
+    if(direct&&!S.code) toQuestions();
+    if(S.code) API.codeInfo(S.code).then(function(info){ useCodeInfo(info); if(direct&&!info.closed&&S.screen==='intro') toQuestions(); render(); }).catch(function(){ S.code=''; S.label=''; if(direct&&S.screen==='intro') toQuestions(); render(); });
     if(qsParam('results')&&me){ S.adminCode=nc(qsParam('results')); S.screen='teamResults'; }
     else if(S.newTeam||qsParam('account')||qsParam('results')) S.screen=me?'account':'adminAuth';
   }

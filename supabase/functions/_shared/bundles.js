@@ -5,16 +5,16 @@
  */
 
 export const BUNDLES = [
-  { id: 'practice', rank: 1, name: 'Practice',
+  { id: 'practice', rank: 1, name: 'Essentials',
     adds: ['Behavior of the week, commitments and recognition', 'Stories, awards, highlights and tracking', 'Talk and culture rituals'] },
-  { id: 'rhythm', rank: 2, name: 'Rhythm', adds: ['Standup', 'One-to-ones', 'Thinking time'] },
+  { id: 'rhythm', rank: 2, name: 'Practice', adds: ['Running interactive meetings', 'Standup', 'One-to-ones', 'Thinking time'] },
   { id: 'execute', rank: 3, name: 'Execute',
     adds: ['Rocks, measures, issues and decisions', 'Leadership Team Meeting', 'Quarterly and Annual Strategy Refresh'] },
   { id: 'complete', rank: 4, name: 'Complete',
-    adds: ['Brainstorm and Councils', 'Three-year context', 'Same Page Meeting', 'Launch your culture and the yearly behavior review'] }
+    adds: ['Brainstorm and Councils', 'Three-year context', 'Same Page Meeting', 'Launch your culture and the annual culture review'] }
 ];
 export const BUNDLE = Object.fromEntries(BUNDLES.map((b) => [b.id, b]));
-export const ANNUAL_EXTRAS = 'Build your culture, Launch your culture and the yearly behavior review';
+export const ANNUAL_EXTRAS = 'Build your culture, Launch your culture and the annual culture review';
 
 export const MILES_PACKS = [5, 10, 25];
 export const SMALL_SIZE = 9;

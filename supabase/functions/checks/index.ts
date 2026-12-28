@@ -25,7 +25,8 @@ Deno.serve(async (req) => {
     if (s.closed) return json({ error: 'This survey is closed.' }, 400);
 
     const { data: name } = await admin.rpc('account_name', { p_user: user.id });
-    const who = plain(name, 60) || 'Your team leader'; const label = plain(s.label, 80) || 'the team';
+    const { data: runner } = await admin.from('memberships').select('role').eq('user_id', user.id).limit(1).maybeSingle();
+    const who = plain(name, 60) || (runner?.role === 'member' ? 'The person running this survey' : 'Your team leader'); const label = plain(s.label, 80) || 'the team';
     const { data: org } = s.org_id ? await admin.from('organizations').select('name').eq('id', s.org_id).maybeSingle() : { data: null };
     const lead = { inspire: { name: 'Inspirational Leadership Check', n: 18, min: 7 }, maturity: { name: 'Leadership Maturity Check', n: 10, min: 4 } }[s.kind as string];
     const first = who.split(' ')[0];
