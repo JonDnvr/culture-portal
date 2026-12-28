@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin" />
+    <title>Start your free trial</title>
+    <meta name="description" content="30 days with all features. No card, and no survey needed first." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Start your free trial" />
+    <meta property="og:description" content="30 days with all features. No card, and no survey needed first." />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script type="module" src="/src/landing/start.js"></script>
+  </head>
+  <body class="fp fp-begin">
+    <header class="fp-top"><div class="fp-in">
+      <a class="fp-mark" href="https://horizonlinegroup.com/"><img data-logo alt="" width="50" height="39" /><span>Horizon Line Group</span></a>
+      <nav class="fp-nav" aria-label="Main">
+        <a href="/team-culture">Free team survey</a>
+        <a href="/build-your-culture">Build your culture</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/">Sign in</a>
+      </nav>
+    </div></header>
+    <main>
+      <section class="fp-home"><div class="fp-in fp-home-grid">
+        <div>
+          <h1>Start your free trial</h1>
+          <p class="fp-lede" style="margin-bottom:0">30 days with all features. No card, and no survey needed first.</p>
+          <ol class="fp-nx">
+            <li><i>1</i><b>Confirm your email</b>We send you a link. You choose your password there.</li>
+            <li><i>2</i><b>Your portal opens</b>Your 30 days start then, with examples to edit or clear. If you took the survey, your results come in.</li>
+            <li><i>3</i><b>Keep what you build</b>After 30 days you still have access. Choose a plan when you want your team working in it too.</li>
+          </ol>
+        </div>
+        <div class="fp-card">
+          <form id="trial" novalidate>
+            <p class="fp-invite" id="chosen" hidden></p>
+            <label for="orgName">Organization name</label><input id="orgName" name="orgName" type="text" autocomplete="organization" required />
+            <label for="championName">Your name</label><input id="championName" name="championName" type="text" autocomplete="name" required />
+            <label for="championEmail">Work email</label><input id="championEmail" name="championEmail" type="email" autocomplete="email" required />
+            <div class="fp-actions"><button class="fp-btn gold" type="submit" disabled>Start the free trial</button></div>
+            <p class="fp-error" role="alert" hidden></p>
+            <p class="fp-ask">You’ll be the culture champion: you run the portal for your organization and always keep access to what you build.</p>
+            <p class="fp-note">Already have an account? <a class="fp-inline" href="/?mode=signin">Sign in</a></p>
+          </form>
+          <div id="sent" hidden tabindex="-1">
+            <h2>Check your email</h2>
+            <p>We sent a link to <b id="sent-to" style="overflow-wrap:anywhere"></b>. Open it and press the button to open your portal.</p>
+            <p class="fp-note">The link lasts 4 days. It can take a few minutes, so look in junk mail too.</p>
+            <div class="fp-actions"><button class="fp-btn navy" type="button" id="again">Send it again</button><button class="fp-link" type="button" id="change">Change the address</button></div>
+            <p class="fp-note" role="status" id="sent-again" hidden>Sent again. Use the newest email: earlier links no longer work.</p>
+            <p class="fp-error" role="alert" hidden></p>
+          </div>
+          <div id="framed" hidden>
+            <h2>Start your free trial</h2>
+            <p class="fp-note">It opens full size, so you can work in it comfortably.</p>
+            <div class="fp-actions"><a class="fp-btn gold" target="_top">Start your free trial</a></div>
+          </div>
+        </div>
+      </div></section>
+      <section class="fp-foot"><div class="fp-in fp-row"><span>Your trial has everything except Launch your culture.</span><span><a class="fp-inline" href="/build-your-culture">See how it works</a></span></div></section>
+    </main>
+  </body>
+</html>

@@ -3,7 +3,7 @@ import { getSource } from './campaign.js';
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
 import { BUNDLE, priceAt } from '../../supabase/functions/_shared/bundles.js';
-import { forgetDismissed } from './dismiss.js';
+import { forgetDismissed } from './dismissStore.js';
 import { todayISO } from './dates.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;

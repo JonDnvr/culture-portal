@@ -1,11 +1,9 @@
 import { useState } from 'react';
+import { KEY } from './dismissStore.js';
 
 // Reminders dismissed from the top of the page, by id. Signing in forgets
 // them (forgetDismissed), so each comes back at the next sign-in (R10.11).
-const KEY = 'cp.dismissed';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; } };
-
-export function forgetDismissed() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 /** [ids dismissed, set(id, on)]: on dismisses it, off brings it back. */
 export function useDismissed() {

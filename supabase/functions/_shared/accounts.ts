@@ -3,6 +3,7 @@
 // table). Everything outside is passed in, so the tests run these rules as they are.
 
 import { confirmMail } from './confirm-mail.js';
+import { planChoice, planScreen } from './planChoice.js';
 
 export type Reply = { status: number; body: Record<string, unknown> };
 type Mail = { sent: boolean; reason?: string };
@@ -40,7 +41,7 @@ export type LinkDeps = MailDeps & {
   signIn: (email: string) => Promise<unknown>;
 };
 
-type Details = { name?: string; role?: string; orgName?: string; subtitle?: string; source?: unknown; next?: string; check?: string };
+type Details = { name?: string; role?: string; orgName?: string; subtitle?: string; source?: unknown; next?: string; check?: string; choice?: unknown };
 
 const send = (d: MailDeps, kind: Kind, email: string, token: string, details: Details) =>
   d.sendConfirm(email, confirmMail(kind, details), `${d.appUrl}/?verify=${token}`);
@@ -62,11 +63,11 @@ export async function unconfirmedUser(d: { admin: Any }, email: string, name: st
 /* ------------------------------------------------------------ a new trial */
 
 /** The form, for someone not signed in. Also "send it again". */
-export async function startTrial(d: LinkDeps, f: { email: string; orgName: string; subtitle?: string; championName: string; source?: unknown; invite?: string }): Promise<Reply> {
+export async function startTrial(d: LinkDeps, f: { email: string; orgName: string; subtitle?: string; championName: string; source?: unknown; invite?: string; choice?: unknown }): Promise<Reply> {
   const has = ((await d.admin.rpc('account_by_email', { p_email: f.email })).data ?? [])[0];
   if (has) return reply({ error: HAVE_ONE }, 400);
   const source = f.source && typeof f.source === 'object' && JSON.stringify(f.source).length <= 1000 ? f.source : {};
-  const details = { name: f.championName.slice(0, 200), orgName: f.orgName.slice(0, 200), subtitle: String(f.subtitle ?? '').slice(0, 200), source };
+  const details = { name: f.championName.slice(0, 200), orgName: f.orgName.slice(0, 200), subtitle: String(f.subtitle ?? '').slice(0, 200), source, ...(planChoice(f.choice) ? { choice: planChoice(f.choice) } : {}) };
   const { data, error } = await d.admin.rpc('link_hold', { p_kind: 'trial', p_email: f.email, p_details: details, p_invite: f.invite ? String(f.invite) : null, p_ip: d.ip });
   if (error) return reply({ error: error.message }, /Too many/.test(error.message) ? 429 : 400);
   // They came through our own email to this address: nothing more to prove.
@@ -105,7 +106,7 @@ export async function openLink(d: LinkDeps, token: string, password: string): Pr
   } catch (e) { done = { error: e instanceof Error ? e.message : String(e) }; }
   await d.admin.rpc('link_settle', { p_token: token, p_done: !done.error });
   if (done.error) return reply({ error: done.error }, 400);
-  const next = x.next === 'checks' ? (['team', 'culture', 'inspire', 'maturity'].includes(x.check ?? '') ? `/checks?check=${x.check}&account=1` : '/checks?account=1') : '/';
+  const next = x.next === 'checks' ? (['team', 'culture', 'inspire', 'maturity'].includes(x.check ?? '') ? `/checks?check=${x.check}&account=1` : '/checks?account=1') : planScreen(x.choice);
   return reply({ org: done.org, next, session: await d.signIn(l.email) });
 }
 

@@ -20,7 +20,9 @@ export function planName(billing) {
 export function BundlePlans({ ctx, billing, canAct, after, toast }) {
   const { org } = ctx;
   const b = billing.bundles;
-  const [cycle, setCycle] = useState(billing.cycle ?? 'monthly');
+  const [want] = useState(() => window.__cpPlanPick);   // chosen on /pricing: picked out here, never bought by itself
+  useEffect(() => { window.__cpPlanPick = undefined; }, []);
+  const [cycle, setCycle] = useState(want?.billing ?? billing.cycle ?? 'monthly');
   const [busy, setBusy] = useState(false);
   const current = { bundle: b.bundle, cycle: billing.cycle };
   const per = cycle === 'yearly' ? 'year' : 'month';
@@ -79,7 +81,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
         {BUNDLES.map((x) => {
           const mine = b.bundle === x.id && billing.cycle === cycle;
           return (
-            <div key={x.id} className={mine ? 'plancard chosenplan' : 'plancard'}>
+            <div key={x.id} className={mine || want?.plan === x.id ? 'plancard chosenplan' : 'plancard'}>
               <h4>{x.name}</h4>
               <div className="planprices">
                 <div><span className="pp">{money(priceAt(b.offer, x.id, cycle, b.people))}</span><span className="pl">per {per}, plus tax</span></div>

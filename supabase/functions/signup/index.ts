@@ -413,7 +413,7 @@ Deno.serve(async (req) => {
       if (!orgName) return json({ error: 'Name the organization' }, 400);
       if (!championName) return json({ error: 'Give the culture champion a name' }, 400);
       if (!isEmail(email)) return json({ error: 'That email address does not look right' }, 400);
-      if (!caller) return out(await startTrial(links, { email, orgName, subtitle, championName, source: body.source, invite: body.invite }));
+      if (!caller) return out(await startTrial(links, { email, orgName, subtitle, championName, source: body.source, invite: body.invite, choice: body.choice }));
       if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
       const made = await openPortal({ orgName, subtitle, championName, email, source: body.source, account: caller });
       return made.error ? json({ error: made.error }, 400) : json({ org: made.org, session: null });

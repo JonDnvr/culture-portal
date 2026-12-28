@@ -9,49 +9,61 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Build your culture in 30 days" />
     <meta property="og:description" content="Turn what your team already sees into values and behaviors people can name, practice and recognize. Free for 30 days, no card." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script type="module" src="/src/landing/build.js"></script>
+    <script type="module" src="/src/landing/pages.js"></script>
   </head>
-  <body>
-    <header class="lp-top"><div class="lp-in">
-      <a class="hlg-mark" href="https://horizonlinegroup.com/"><img class="hlg-logo" data-logo alt="" /><span>Horizon Line Group</span></a>
-      <a href="/team-culture">Free team survey</a>
+  <body class="fp">
+    <header class="fp-top"><div class="fp-in">
+      <a class="fp-mark" href="https://horizonlinegroup.com/"><img data-logo alt="" width="50" height="39" /><span>Horizon Line Group</span></a>
+      <nav class="fp-nav" aria-label="Main">
+        <a href="/team-culture">Free team survey</a>
+        <a href="/build-your-culture" aria-current="page">Build your culture</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/">Sign in</a>
+      </nav>
     </div></header>
     <main>
-      <section class="lp-hero lp-navy"><div class="lp-in">
-        <h1>Build your culture in 30 days. Keep it, whether or not you subscribe.</h1>
-        <p class="lp-lede">Turn what your team already sees into values and behaviors people can name, practice and recognize.</p>
-        <div class="lp-btns"><a class="lp-btn gold" href="/?mode=create">Start your free trial</a><a class="lp-btn" data-debrief target="_blank" rel="noopener" href="#">Book a 20-minute debrief</a></div>
-        <p class="lp-small">No card. Everything except Launch your culture is included.</p>
+      <div class="fp-first">
+        <section class="fp-hero"><div class="fp-in fp-split">
+          <div>
+            <h1>Build your culture in 30 days. Keep it, whether or not you subscribe.</h1>
+            <p class="fp-lede">Turn what your team already sees into values and behaviors people can name, practice and recognize.</p>
+            <div class="fp-go"><a class="fp-btn gold" href="/start">Start your free trial</a><p class="fp-small">Not sure where to start? <a class="fp-inline" href="/team-culture">Take the free team survey</a></p></div>
+          </div>
+          <figure class="fp-peek">
+            <div class="fp-peek-frame"><img src="/portal-peek.webp" width="2080" height="1110" alt="The Culture Portal: a list of a team's behaviors, with Miles the culture coach open beside it" /></div>
+            <figcaption>An example team’s behaviors, with Miles, your AI culture coach</figcaption>
+          </figure>
+        </div></section>
+        <section class="fp-steps"><div class="fp-in"><ol>
+          <li><i>1</i><b>Gather</b>Your team adds what they see at its best.</li>
+          <li><i>2</i><b>Agree</b>Choose values. Write behaviors in plain words.</li>
+          <li><i>3</i><b>Practice</b>Work on one behavior and recognize people for it.</li>
+          <li><i>4</i><b>Review</b>See what changed and what to do next.</li>
+        </ol></div></section>
+        <section class="fp-keep"><div class="fp-in"><div class="fp-split">
+          <div><h3>Free for 30 days</h3><p>No card. Every feature except Launch your culture, for your whole team. Survey results come in if you have them.</p></div>
+          <div><h3>What you keep</h3><p>Your access, forever. Keep refining what you build. When you’re ready, choose a plan to invite others and work together, or add features that make culture part of how you work.</p></div>
+        </div></div></section>
+      </div>
+      <section class="fp-feat"><div class="fp-in">
+        <h2>What’s in the trial</h2>
+        <p class="fp-sub">Try all of it, then choose the plan that fits.</p>
+        <div class="fp-grid">
+          <div class="fp-box"><h3>Build your culture</h3>Gather what your team sees, choose together, and write your values and behaviors.</div>
+          <div class="fp-box"><h3>Live it every week</h3>Behavior of the week, commitments and recognition. Stories, awards, highlights and tracking. Talk and culture rituals.</div>
+          <div class="fp-box"><h3>Practice it in meetings</h3>Run interactive meetings: standup, one-to-ones and thinking time.</div>
+          <div class="fp-box"><h3>Get things done</h3>Rocks, measures, issues and decisions. Leadership Team Meeting. Quarterly and Annual Strategy Refresh.</div>
+          <div class="fp-box"><h3>Think ahead together</h3>Brainstorm and Councils. Three-year context. Same Page Meeting.</div>
+          <div class="fp-box off"><h3>When you’re ready: launch it</h3>Launch your culture comes with any annual plan, or with Complete.</div>
+        </div>
       </div></section>
-      <section class="lp-band"><div class="lp-in">
-        <h2>Your 30 days</h2>
-        <ol class="lp-cols">
-          <li><span class="lp-step">WEEK 1</span><h3>Gather</h3><p>Your team adds what they see at its best. Survey results come in if you have them.</p></li>
-          <li><span class="lp-step">WEEK 2</span><h3>Agree</h3><p>Choose the values and write behaviors in plain words.</p></li>
-          <li><span class="lp-step">WEEK 3</span><h3>Practice</h3><p>Work on one behavior, and recognize people for it.</p></li>
-          <li><span class="lp-step">WEEK 4</span><h3>Review</h3><p>See what changed and decide what to launch.</p></li>
-        </ol>
+      <section class="fp-miles"><div class="fp-in fp-split">
+        <div class="fp-who"><img src="/miles.webp" alt="" width="72" height="72" /><div><h2>Meet Miles, your AI culture coach</h2><p>Miles knows your behaviors, rituals and recognition, and helps you decide what to work on next. It reads only what you can see, and talks about teams and patterns, never about other people.</p></div></div>
+        <ul class="fp-says"><li>“Which of our behaviors does the record show we live least?”</li><li>“Suggest one change to a ritual that would help.”</li><li>“Help us write a new behavior.”</li></ul>
       </div></section>
-      <section class="lp-band lp-sand"><div class="lp-in">
-        <h2>What you keep</h2>
-        <p class="lp-lede">Your purpose, values and behaviors, to print or save as a PDF. Nothing is deleted. You can still sign in; your teammates lose access until you subscribe.</p>
-      </div></section>
-      <section class="lp-band"><div class="lp-in">
-        <h2>If you carry on</h2>
-        <div class="lp-table"><table>
-          <thead><tr><th scope="col">A month</th><th scope="col" id="small-head"></th><th scope="col" id="large-head"></th><th scope="col">Adds</th></tr></thead>
-          <tbody id="price-rows"></tbody>
-        </table></div>
-        <p class="lp-small" id="price-note"></p>
-      </div></section>
-      <section class="lp-band lp-sand"><div class="lp-in">
-        <div class="lp-end"><h2>Not sure where to start? Ask your team.</h2><a class="lp-btn" href="/team-culture">Take the free survey</a></div>
-      </div></section>
+      <section class="fp-foot fp-close"><div class="fp-in fp-row"><h2>Start with your team this week.</h2><div class="fp-go"><a class="fp-btn gold" href="/start">Start your free trial</a><a class="fp-inline" href="/pricing">See pricing</a></div></div></section>
     </main>
   </body>
 </html>

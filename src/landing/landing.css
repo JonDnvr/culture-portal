@@ -24,23 +24,14 @@ h3{font-size:20px;color:var(--hlg-navy);margin:2px 0 6px}
 .lp-navy .lp-lede{color:inherit}
 .lp-small{margin-top:14px;font-size:15px;color:var(--hlg-soft)}
 .lp-navy .lp-small{color:inherit}
-.lp-btns{display:flex;flex-wrap:wrap;gap:12px}
 .lp-btn{display:inline-block;border:2px solid var(--hlg-navy);border-radius:6px;padding:13px 24px;font-weight:700;text-decoration:none;background:var(--hlg-card);color:var(--hlg-navy)}
 .lp-btn.gold{background:var(--hlg-gold);border-color:var(--hlg-gold);color:var(--hlg-on-gold)}
 .lp-btn:hover{filter:brightness(1.05)}
 .lp-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:28px;list-style:none;margin:0;padding:0}
 .lp-cols > *{border-top:3px solid var(--hlg-navy);padding-top:14px}
 .lp-cols p{color:var(--hlg-soft)}
-.lp-step{display:block;font-size:14px;font-weight:700;color:var(--hlg-soft)}
 .lp-end{display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center}
 .lp-end h2{margin:0}
-.lp-table{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:16px}
-th,td{text-align:left;padding:13px 12px 13px 0;border-bottom:1px solid var(--hlg-line);vertical-align:top}
-thead th{font-size:14px;color:var(--hlg-soft)}
-td:last-child{min-width:220px}
-thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){white-space:nowrap}
-.lp-in > h2 + .lp-lede{margin:0}
 .lp-six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp-hex svg{display:block;width:100%;max-width:480px;height:auto;margin:0 auto;background:#fff;border-radius:10px}
 .lp-quiet{padding:28px 0;font-size:15px;color:var(--hlg-soft)}
@@ -80,12 +71,5 @@ thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){whit
   .lp-lede{font-size:18px}
   .lp-q{padding:6px;font-size:11px}
   .lp-q b{font-size:13px}
-  /* each plan stacks: name, both prices, then what it adds */
-  table,tbody,tr,tbody th,td{display:block}
-  thead{display:none}
-  tbody tr{padding:14px 0;border-bottom:1px solid var(--hlg-line)}
-  tbody th,td{border:0;padding:0}
-  td[data-label]::after{content:" " attr(data-label)}
-  td:last-child{min-width:0;margin-top:6px;color:var(--hlg-soft)}
   .lp-fig figcaption{margin-left:0}
 }

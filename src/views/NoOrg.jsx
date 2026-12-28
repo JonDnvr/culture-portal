@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getMyRequest, cancelMyRequest, requestAccess, createPortal, listOrganizationNames, signOut } from '../lib/api.js';
 import { TRIAL_DAYS } from '../lib/billing.js';
+import { choiceFrom, planScreen } from '../../supabase/functions/_shared/planChoice.js';
 
 /** For someone signed in who belongs to no organization: join one, start one, or carry on with the surveys. */
 export default function NoOrg({ email, name, onJoined }) {
@@ -57,7 +58,12 @@ export default function NoOrg({ email, name, onJoined }) {
       <label className="fl" htmlFor="noOrgMe">Your name</label>
       <input id="noOrgMe" type="text" value={f.championName} onChange={(e) => setF({ ...f, championName: e.target.value })} />
       <div className="btnrow"><button className="btn" disabled={!!busy || !f.orgName.trim() || !f.championName.trim()}
-        onClick={() => run('start', async () => { await createPortal(f); await onJoined(); })}>{busy === 'start' ? 'Setting it up…' : 'Start the free trial'}</button></div>
+        onClick={() => run('start', async () => {
+          await createPortal(f);
+          // With a plan chosen on /pricing, the new portal opens on its plan screen.
+          const choice = choiceFrom(window.location.search);
+          if (choice) window.location.assign(planScreen(choice)); else await onJoined();
+        })}>{busy === 'start' ? 'Setting it up…' : 'Start the free trial'}</button></div>
       {err.start && <p className="err" role="alert">{err.start}</p>}
     </div>
   );

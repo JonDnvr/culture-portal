@@ -7,6 +7,8 @@ import { useDismissed } from './lib/dismiss.js';
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
 import { isChunkError, mayRecover, recover, UPDATING } from './lib/reload.js';
+import { startAddress } from './lib/startLink.js';
+import { planChoice } from '../supabase/functions/_shared/planChoice.js';
 const Admin = lazy(() => import('./views/Admin.jsx'));
 const TrophyWall = lazy(() => import('./views/TrophyWall.jsx'));
 const Conviction = lazy(() => import('./views/Conviction.jsx'));
@@ -399,7 +401,12 @@ async function openTarget(ctx, target) {
     else if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
-    else if (kind === 'billing') ctx.goto('admin', { tab: 'billing' });
+    else if (kind === 'billing') {
+      // With a plan chosen on /pricing, the plan screen opens with it picked out. Nothing is charged by opening it.
+      const pick = planChoice({ plan: id, people: a, billing: b });
+      if (pick) window.__cpPlanPick = pick;
+      ctx.goto('admin', { tab: 'billing' });
+    }
     // From a trial's last emails: Home, with the handout ready to open (a new window needs a click).
     else if (kind === 'handout') { window.__cpHandout = true; ctx.goto('home'); }
     // From a team result in the surveys app: Build your culture, or Practice where it isn't on.
@@ -733,6 +740,8 @@ function App() {
   if (VERIFY) return <Suspense fallback={null}><EmailLink token={VERIFY} /></Suspense>;
   // Nothing until we know who this is, so the sign-in page only loads for someone signed out.
   if (session === undefined) { navRef.current = null; return null; }
+  // The old trial address. Framed in another site it stays here, where the button opens /start full size.
+  if (!session && window.self === window.top && startAddress(window.location.search)) { window.location.replace(startAddress(window.location.search)); return null; }
   if (!session) { navRef.current = null; return <><Suspense fallback={null}><SignIn invite={join?.info ?? null} /></Suspense><ConfirmHost /></>; }
   if (recovering) return (
     <Suspense fallback={null}><SetNewPassword onDone={() => {

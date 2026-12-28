@@ -17,7 +17,6 @@
   --hlg-card:#161F1C; --hlg-line:#26332E; --hlg-err:#F2A49C;
 }
 .hlg{min-height:100vh;background:linear-gradient(180deg,var(--hlg-wash) 0,var(--hlg-sand) 420px);color:var(--hlg-ink)}
-.hlg.framed{min-height:0;background:var(--hlg-sand)}
 /* The portal's own text is a serif; these pages are Horizon Line's sans throughout. */
 #root .hlg,#root .hlg *{font-family:"Archivo",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif !important}
 
@@ -54,43 +53,17 @@
 .hlg-h1{font-weight:700;font-size:40px;line-height:1.08;letter-spacing:-.02em;color:var(--hlg-navy)}
 .hlg-lede{font-size:17px;line-height:1.6;color:var(--hlg-soft);margin:12px 0 18px;max-width:58ch}
 .hlg-youget{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--hlg-sea);margin:0 0 10px}
-.hlg-four{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
-.hlg-four li{font-size:14px;line-height:1.5;color:var(--hlg-soft);border-top:2px solid var(--hlg-sky);padding-top:8px}
-.hlg-four li:last-child:nth-child(odd){grid-column:1 / -1}
-.hlg-four strong{display:block;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--hlg-navy);margin-bottom:2px}
-.hlg-trial{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:22px;
-  border:1px solid var(--hlg-gold);border-left-width:6px;border-radius:8px;background:var(--hlg-card);padding:14px 18px}
-.hlg-trial h2{font-weight:700;font-size:19px;color:var(--hlg-navy)}
-.hlg-trial p{margin:4px 0 0;font-size:14px;color:var(--hlg-soft);max-width:46ch}
-.btn.hlg-gold{background:var(--hlg-gold);border-color:var(--hlg-gold);color:var(--hlg-on-gold);font-weight:700;text-decoration:none}
-.btn.hlg-gold:hover{filter:brightness(1.05)}
-.hlg-members{font-size:14px;color:var(--hlg-soft);margin:16px 0 0}
-.hlg-members strong{color:var(--hlg-ink)}
 .hlg-panel .panel{width:100%;border-radius:8px;background:var(--hlg-card);border:1px solid var(--hlg-line);padding:19px 21px}
-.hlg-panelh{font-weight:700;font-size:20px;color:var(--hlg-navy);margin-bottom:6px}
 .hlg .hlg-tabs{margin:0 0 10px}
 .hlg .hlg-tabs .tab[aria-pressed="true"]{background:var(--hlg-navy);border-color:var(--hlg-navy);color:var(--hlg-on-navy)}
 .hlg .btn:not(.ghost):not(.hlg-gold){background:var(--hlg-navy);border-color:var(--hlg-navy);color:var(--hlg-on-navy)}
 .hlg a.btn{text-decoration:none;display:inline-flex;align-items:center}
-.hlg-invite{border:1px solid var(--hlg-sky);border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:15px}
 
 /* the free checks, under signing in */
-.hlg-try{margin-top:26px}
-.hlg-try ul{list-style:none;margin:0;padding:0}
 .hlg-ico{display:block;stroke-width:1.6}
-.hlg-try .ico{color:var(--hlg-navy)}
-.hlg-try .hlg-ico{width:40px;height:40px;stroke-width:2.2}
-.hlg-try a{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:0 14px;align-items:center;padding:10px 0;
-  border-top:1px solid var(--hlg-sky);color:var(--hlg-soft);font-size:14px;line-height:1.45;text-decoration:none}
-.hlg-try li:last-child a{border-bottom:1px solid var(--hlg-sky)}
-.hlg-try strong{display:block;font-size:15px;color:var(--hlg-navy)}
-.hlg-try a:hover strong{text-decoration:underline}
-.hlg-try .go{font-size:13px;white-space:nowrap}
-.hlg-try .hlg-morechecks{margin:10px 0 0;font-size:14px}
-.hlg-try .hlg-morechecks a{display:inline;padding:0;border:0;color:var(--hlg-navy);text-decoration:underline}
 .hlg-foot{max-width:1120px;margin:0 auto;padding:6px 24px 28px;font-size:12px;line-height:1.55;color:var(--hlg-soft)}
 .hlg-foot a{color:var(--hlg-navy)}
-.hlg-top a:focus-visible,.hlg-try a:focus-visible,.hlg-foot a:focus-visible{outline:2px solid var(--hlg-navy);outline-offset:2px}
+.hlg-top a:focus-visible,.hlg-foot a:focus-visible{outline:2px solid var(--hlg-navy);outline-offset:2px}
 
 @media (max-width:860px){
   .hlg-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"pitch" "panel" "more";grid-template-rows:auto;gap:22px}
@@ -114,7 +87,6 @@
   .hlg-hero{margin-bottom:14px}
   .hlg-h1{font-size:29px}
   .hlg-lede{font-size:15.5px;margin-top:8px}
-  .hlg-four{grid-template-columns:1fr}
   .hlg-foot{padding:4px 16px 22px}
 }
 @media (max-width:359px){.hlg-navk .w{display:none}}

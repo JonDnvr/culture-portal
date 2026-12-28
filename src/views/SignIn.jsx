@@ -1,298 +1,170 @@
-import React, { useEffect, useState } from 'react';
-import stone from '../assets/horizon-stone.webp';
+import React, { useEffect, useId, useState } from 'react';
 import hlgLogo from '../assets/hlg-logo.webp';
+import '../landing/front-pages.css';
 import { PasswordInput } from '../components/ui.jsx';
-import { TRIAL_DAYS, money } from '../lib/billing.js';
-import { BUNDLES, DEFAULT_BUNDLE_PRICES } from '../../supabase/functions/_shared/bundles.js';
-import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
+import { TRIAL_DAYS } from '../lib/billing.js';
+import { CHECK_PAGES } from '../lib/checkPages.js';
+import { SURVEY_START } from '../checks/direct.js';
+import { signInNext } from '../lib/startLink.js';
 import {
-  signIn, signOut, createPortal, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
-  listOrganizationNames, getBundlePricing
+  signIn, signOut, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
+  listOrganizationNames
 } from '../lib/api.js';
 
 /**
  * The front door, in Horizon Line Group's own look since nobody has picked an
- * organization yet. Written for a prospect first (what this is, why it works,
- * start a trial) and for members second (sign in).
+ * organization yet: the two ways to begin (the free survey, the free trial) and
+ * signing in. The trial's sign-up is its own page, /start.
  *
- * It can sit in an iframe on horizonlinegroup.com. Framed, the buttons open
+ * It can sit in an iframe on horizonlinegroup.com. Framed, the links open
  * the portal at full size instead of signing in inside the frame, because
  * Stripe and the portal itself need the whole window.
  */
-// The team check is the one front door; the leadership checks sit behind one link.
-const FRONT = CHECK_PAGES.filter((c) => c.kind === 'culture');
 const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const startMode = () => {
   const m = new URLSearchParams(window.location.search).get('mode');
-  return ['signin', 'create', 'request', 'forgot'].includes(m) ? m : 'signin';
+  return ['signin', 'request', 'forgot'].includes(m) ? m : 'signin';
 };
 const fullUrl = (mode) => `${window.location.origin}${window.location.pathname}?mode=${mode}`;
-
-/** The header the free checks also have, so moving between them feels like one site. */
-function FrontHeader({ onSignIn }) {
-  return (
-    <header className="hlg-top">
-      <div className="hlg-bar">
-        <a className="hlg-mark" href="https://horizonlinegroup.com" target="_top" rel="noopener">
-          <img className="hlg-logo" src={hlgLogo} alt="" />
-          <span>Horizon Line Group</span>
-        </a>
-        <div className="hlg-acct">
-          {FRAMED
-            ? <a className="btn small" href={fullUrl('signin')} target="_top">Sign in</a>
-            : <button className="btn small" onClick={onSignIn}>Sign in</button>}
-        </div>
-      </div>
-      <nav className="hlg-nav" aria-label="Culture Portal and free checks">
-        <a href="/" target="_top" aria-current="page"><span className="lg">Culture Portal</span><span className="sm">Portal</span></a>
-        <a className="hlg-navk" href={ALL_CHECKS} target="_top"><span className="w">Free&nbsp;</span>checks</a>
-        {FRONT.map((c) => (
-          <a key={c.kind} href={c.href} target="_top"><span className="lg">{c.name}</span><span className="sm">{c.short}</span></a>
-        ))}
-      </nav>
-    </header>
-  );
-}
+const leaderPage = (kind) => CHECK_PAGES.find((c) => c.kind === kind);
+const TOP = FRAMED ? '_top' : undefined;
 
 export default function SignIn({ invite = null }) {
   const [mode, setMode] = useState(startMode);
-  const go = (m) => {
-    setMode(m);
-    document.querySelector('.hlg-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const toCard = () => document.getElementById('signin')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // A link straight to signing in (or asking for access) brings the form into view on a phone.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('mode')) toCard(); }, []);
 
   return (
-    <div className={FRAMED ? 'hlg framed' : 'hlg'}>
-      <FrontHeader onSignIn={() => go('signin')} />
-
-      <div className="hlg-grid">
-        <section className="hlg-pitch" aria-labelledby="hlg-h1">
-          <img className="hlg-hero" src={stone} width="1400" height="283"
-            alt="A stone with a single white line across it, the sea behind." />
-          <h1 id="hlg-h1" className="hlg-h1">Your culture, practiced regularly.</h1>
-          <p className="hlg-lede">
-            Most culture lives on a wall. The Culture Portal defines behaviors people can name, and runs
-            the follow-through where those behaviors show up, with a coach that keeps the record. A few
-            minutes a week is enough.
-          </p>
-        </section>
-
-        <section className="hlg-more" aria-label="What you get">
-          <div className="hlg-trial">
-            <div>
-              <h2>Try it free for 30 days</h2>
-              <p>
-                <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> No card
-                to start. Gather what your team sees, turn it into values and behaviors, and practice them.
-                Launch your culture is included with any annual plan, or with Complete.
-              </p>
-              <p>
-                If you don't subscribe, nothing is deleted. The culture champion can still sign in and
-                print or save your purpose, values and behaviors as a PDF. Teammates lose access.
-              </p>
-            </div>
+    <div className="fp">
+      <header className="fp-top">
+        <div className="fp-in">
+          <a className="fp-mark" href="https://horizonlinegroup.com" target="_top" rel="noopener">
+            <img src={hlgLogo} alt="" width="50" height="39" />
+            <span>Horizon Line Group</span>
+          </a>
+          <nav className="fp-nav" aria-label="Main">
+            <a href="/team-culture" target={TOP}>Free team survey</a>
+            <a href="/build-your-culture" target={TOP}>Build your culture</a>
+            <a href="/pricing" target={TOP}>Pricing</a>
             {FRAMED
-              ? <a className="btn hlg-gold" href={fullUrl('create')} target="_top">Start your free trial</a>
-              : <button className="btn hlg-gold" onClick={() => go('create')}>Start your free trial</button>}
-          </div>
+              ? <a className="fp-phone" href={fullUrl('signin')} target="_top">Sign in</a>
+              : <a className="fp-phone" href="#signin" onClick={(e) => { e.preventDefault(); setMode('signin'); toCard(); }}>Sign in</a>}
+          </nav>
+        </div>
+      </header>
 
-          <h2 className="hlg-youget">You get</h2>
-          <ul className="hlg-four">
-            <li><strong>Name</strong> Values turned into behaviors, with tips and questions that bring
-              them to life.</li>
-            <li><strong>Practice</strong> Run team rhythms live, in the room, or on everyone's own time
-              outside the app.</li>
-            <li><strong>Execute</strong> Rocks, measures, issues, decisions and commitments, each with
-              an owner. Review shows what was delivered.</li>
-            <li><strong>Track</strong> Recognize someone in seconds and tell the stories. The awards
-              wall tracks streaks and promises kept.</li>
-            <li><strong>Miles, your AI coach</strong> Ask anything about your culture or your work.
-              Drafts behaviors, agendas, and recaps what the record says.</li>
-          </ul>
-
-          <p className="hlg-members">
-            <strong>Already part of a portal?</strong> Sign in with the account set up for you or
-            request access from your company.
-          </p>
-        </section>
-
-        <section className="hlg-panel" aria-label="Sign in, or take a free check">
-          {FRAMED ? (
-            <div className="panel hlg-framed">
-              <h2 className="hlg-panelh">Open the portal</h2>
-              <p className="meta">It opens full size, so you can work in it comfortably.</p>
-              <div className="btnrow">
-                <a className="btn" href={fullUrl('signin')} target="_top">Sign in</a>
-                <a className="btn ghost" href={fullUrl('create')} target="_top">Start a free trial</a>
-                <a className="btn ghost" href={fullUrl('request')} target="_top">Request access</a>
+      <main>
+        <section className="fp-home">
+          <div className="fp-in fp-home-grid">
+            <div>
+              <h1>Your culture, practiced regularly.</h1>
+              <p className="fp-lede">
+                Name the behaviors that matter, practice them in the meetings you already have, and recognize people for
+                living them.
+              </p>
+              <div className="fp-two">
+                <div className="fp-way">
+                  <h2>See where you stand</h2>
+                  <p>Score your team on heart and head. 24 questions, about 8 minutes, no account needed.</p>
+                  <div className="fp-acts">
+                    <a className="fp-btn gold" href={SURVEY_START} target={TOP}>Take the free survey</a>
+                    <a href="/team-culture" target={TOP}>What it measures</a>
+                  </div>
+                </div>
+                <div className="fp-way">
+                  <h2>Build your culture, <span className="fp-nowrap">free for {TRIAL_DAYS} days</span></h2>
+                  <p>No card, and no survey needed first. Keep what you build, whether or not you subscribe.</p>
+                  <div className="fp-acts">
+                    <a className="fp-btn gold" href="/start" target={TOP}>Start your free trial</a>
+                    <a href="/build-your-culture" target={TOP}>See how it works</a>
+                  </div>
+                </div>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="tabs hlg-tabs">
-                <button className="tab" aria-pressed={mode === 'signin' || mode === 'forgot'} onClick={() => setMode('signin')}>Sign in</button>
-                <button className="tab" aria-pressed={mode === 'create'} onClick={() => setMode('create')}>Start a free trial</button>
-                <button className="tab" aria-pressed={mode === 'request'} onClick={() => setMode('request')}>Request access</button>
-              </div>
 
+            <div className="fp-card" id="signin">
               {invite && !invite.used && !invite.expired && (
-                <p className="hlg-invite" role="status"><strong>You're invited to join {invite.orgName}.</strong> Sign in as {invite.email} to accept.</p>
+                <p className="fp-invite" role="status"><strong>You're invited to join {invite.orgName}.</strong> Sign in as {invite.email} to accept.</p>
               )}
-              {mode === 'signin' && <SignInForm onForgot={() => setMode('forgot')} />}
-              {mode === 'create' && <CreatePortal />}
-              {mode === 'request' && <RequestAccess onDone={() => setMode('signin')} />}
-              {mode === 'forgot' && <ForgotPassword onDone={() => setMode('signin')} />}
-            </>
-          )}
-
-          <div className="hlg-try">
-            <h2 className="hlg-youget">Free checks, no account needed</h2>
-            <ul>
-              {FRONT.map((c) => (
-                <li key={c.kind}><a href={c.href} target="_top">
-                  <span className="ico" dangerouslySetInnerHTML={{ __html: checkIcon(c.kind) }} />
-                  <span><strong>{c.name}</strong>{c.blurb}</span><span className="go">{c.minutes} min →</span>
-                </a></li>
-              ))}
-            </ul>
-            <p className="hlg-morechecks"><a href={ALL_CHECKS} target="_top">More leadership checks</a></p>
+              {FRAMED ? (
+                <>
+                  <h2>Sign in</h2>
+                  <p className="fp-note">It opens full size, so you can work in it comfortably.</p>
+                  <div className="fp-actions"><a className="fp-btn navy" href={fullUrl('signin')} target="_top">Sign in</a></div>
+                  <p className="fp-ask">Your company has a portal? <a className="fp-inline" href={fullUrl('request')} target="_top">Request access</a></p>
+                </>
+              ) : (
+                <>
+                  {mode === 'signin' && <SignInForm onForgot={() => setMode('forgot')} onRequest={() => setMode('request')} />}
+                  {mode === 'request' && <RequestAccess onDone={() => setMode('signin')} />}
+                  {mode === 'forgot' && <ForgotPassword onDone={() => setMode('signin')} />}
+                </>
+              )}
+            </div>
           </div>
         </section>
-      </div>
 
-      <footer className="hlg-foot">
-        Built to drive high performing culture: name the behaviors, practice them with rhythm, and
-        integrate them into how you already run.{' '}
-        <a href="https://horizonlinegroup.com" target="_top" rel="noopener">horizonlinegroup.com</a>
-      </footer>
+        <section className="fp-foot">
+          <div className="fp-in fp-row">
+            <span>Miles, your AI culture coach, is in every plan.</span>
+            <span>
+              For leaders: <a className="fp-inline" href={leaderPage('inspire').href} target={TOP}>Inspirational Leadership</a> and{' '}
+              <a className="fp-inline" href={leaderPage('maturity').href} target={TOP}>Leadership Maturity</a>
+            </span>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }
 
-function Field({ label, hint, ...rest }) {
+function Field({ label, ...rest }) {
+  const id = useId();
   return (
     <>
-      <label className="fl">{label}</label>
-      <input type="text" {...rest} />
-      {hint && <p className="meta">{hint}</p>}
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="text" {...rest} />
     </>
   );
 }
 
-function SignInForm({ onForgot }) {
+function PasswordField({ label, ...rest }) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <PasswordInput id={id} {...rest} />
+    </>
+  );
+}
+
+function SignInForm({ onForgot, onRequest }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
-  async function submit() {
+  async function submit(e) {
+    e.preventDefault();
     setBusy(true); setErr(null);
     try { await signIn(email, password); }
-    catch (e) { setErr(e.message); }
+    catch (x) { setErr(x.message); }
     finally { setBusy(false); }
   }
-  const onEnter = (e) => e.key === 'Enter' && submit();
 
   return (
-    <>
-      <div className="panel">
-        <Field label="Email" autoComplete="username" value={email}
-          onChange={(e) => setEmail(e.target.value)} onKeyDown={onEnter} />
-        <label className="fl">Password</label>
-        <PasswordInput autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} onKeyDown={onEnter} />
-        <div className="btnrow">
-          <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-          <button className="btn ghost" onClick={onForgot}>Forgot password</button>
-        </div>
-        {err && <p className="err">{err}</p>}
+    <form onSubmit={submit} noValidate>
+      <h2>Sign in</h2>
+      <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="fp-actions">
+        <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="fp-link" type="button" onClick={onForgot}>Forgot password</button>
       </div>
-      <p className="meta" style={{ marginTop: 12 }}>
-        Your organization and your role are assigned by your culture champion or administrator. The account you use
-        for the free checks works here too.
-      </p>
-    </>
-  );
-}
-
-function CreatePortal() {
-  const [f, setF] = useState({ orgName: '', subtitle: '', championName: '', championEmail: '' });
-  const [sentTo, setSentTo] = useState('');
-  const [again, setAgain] = useState(false);
-  const [bundlePrices, setBundlePrices] = useState(DEFAULT_BUNDLE_PRICES);
-  useEffect(() => { getBundlePricing().then((r) => r && setBundlePrices(r)).catch(() => {}); }, []);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-
-  async function submit() {
-    setBusy(true); setErr(null); setAgain(false);
-    try {
-      const res = await createPortal(f);
-      // Already shown to be theirs: straight to choosing a password. Otherwise the email comes first.
-      if (res?.status === 'confirm') { window.location.assign(`/?verify=${res.token}`); return; }
-      if (res?.status === 'check-email') { setAgain(!!sentTo); setSentTo(res.email); }
-    } catch (e) { setErr(e.message); }
-    setBusy(false);
-  }
-
-  if (sentTo) {
-    return (
-      <div className="panel">
-        <h2 className="hlg-panelh">Check your email</h2>
-        <p>We sent a link to <strong style={{ overflowWrap: 'anywhere' }}>{sentTo}</strong>. Open it and press the button to open your portal. Your {TRIAL_DAYS} days start then.</p>
-        <p className="meta">The link lasts 4 days and works once. It can take a few minutes; look in junk mail too.</p>
-        <div className="btnrow">
-          <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Send it again'}</button>
-          <button className="btn ghost" onClick={() => { setSentTo(''); setErr(null); setAgain(false); }}>Change the address</button>
-        </div>
-        {again && <p className="meta" role="status">Sent again. Use the newest email: earlier links no longer work.</p>}
-        {err && <p className="err" role="alert">{err}</p>}
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <div className="panel">
-        <h2 className="hlg-panelh">Start your {TRIAL_DAYS}-day free trial</h2>
-        <p className="meta" style={{ marginTop: 0 }}>
-          You become the culture champion: you run the portal for your organization and keep access
-          whatever happens to the plan.
-        </p>
-
-        <div className="pricebox">
-          {BUNDLES.map((b) => (
-            <div key={b.id}><strong>{b.name}</strong><span>{money(bundlePrices[b.id].small_monthly)} a month for up to 9 people, {money(bundlePrices[b.id].large_monthly)} up to {bundlePrices.included}</span></div>
-          ))}
-        </div>
-        <p className="meta">
-          A year costs ten months. Pick a bundle and set up payment only if you keep it. The trial
-          runs {TRIAL_DAYS} days, with no card, and has everything except Launch your culture, which is
-          included with any annual plan, or with Complete.
-        </p>
-        <p className="meta">
-          <strong>Build your culture in 30 days. Keep it, whether or not you subscribe.</strong> Nothing
-          is deleted. You can still sign in and print or save your purpose, values and behaviors as a
-          PDF. Your teammates lose access.
-        </p>
-
-        <Field label="Organization name" value={f.orgName} onChange={set('orgName')} />
-        <Field label="Your name" value={f.championName} onChange={set('championName')} />
-        <Field label="Your email" autoComplete="username" value={f.championEmail} onChange={set('championEmail')} />
-        <p className="meta">We email you a link to confirm the address. You choose your password there.</p>
-        <div className="btnrow">
-          <button className="btn hlg-gold" onClick={submit} disabled={busy}>
-            {busy ? 'One moment…' : 'Start the free trial'}
-          </button>
-        </div>
-        {err && <p className="err">{err}</p>}
-      </div>
-      <p className="meta" style={{ marginTop: 12 }}>
-        It starts with three example values, three example behaviors and a practice session, all
-        marked as examples until you edit them or clear them out.
-      </p>
-    </>
+      {err && <p className="fp-error" role="alert">{err}</p>}
+      <p className="fp-ask">Your company has a portal? <button className="fp-link" type="button" onClick={onRequest}>Request access</button></p>
+    </form>
   );
 }
 
@@ -307,7 +179,7 @@ export function EmailLink({ token }) {
 
   async function submit() {
     setBusy(true); setErr(null);
-    try { const res = await openLink(token, password); window.location.replace(res.session ? res.next : '/?mode=signin'); }
+    try { const res = await openLink(token, password); window.location.replace(res.session ? res.next : signInNext(res.next)); }
     catch (e) { setErr(e.message); setBusy(false); }
   }
   async function again() {
@@ -355,56 +227,56 @@ function RequestAccess({ onDone }) {
   const [err, setErr] = useState(null);
   const [sent, setSent] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const orgId = useId();
 
   useEffect(() => { listOrganizationNames().then(setOrgs).catch(() => setOrgs([])); }, []);
 
-  async function submit() {
+  async function submit(e) {
+    e.preventDefault();
     setBusy(true); setErr(null);
     try {
       const res = await requestAccess(f);
       setSent(res?.org ?? f.orgName);
-    } catch (e) { setErr(e.message); }
+    } catch (x) { setErr(x.message); }
     finally { setBusy(false); }
   }
 
   if (sent) {
     return (
       <>
-        <p className="lede">Your request has gone to {sent}.</p>
-        <div className="panel" style={{ maxWidth: 480 }}>
-          <p>
-            Check your inbox now for a link that confirms your email and lets you choose a password. An
-            admin there still has to approve you, and you get a welcome email when they do.
-          </p>
-          <div className="btnrow"><button className="btn ghost" onClick={onDone}>Back to sign in</button></div>
-        </div>
+        <h2>Your request has gone to {sent}.</h2>
+        <p>
+          Check your inbox now for a link that confirms your email and lets you choose a password. An
+          admin there still has to approve you, and you get a welcome email when they do.
+        </p>
+        <div className="fp-actions"><button className="fp-link" type="button" onClick={onDone}>Back to sign in</button></div>
       </>
     );
   }
 
   return (
-    <>
-      <div className="panel">
-        <p className="meta" style={{ marginTop: 0 }}>Ask to join an organization already using the portal.</p>
-        <Field label="Your name" value={f.name} onChange={set('name')} />
-        <Field label="Your email" autoComplete="username" value={f.email} onChange={set('email')} />
-        <label className="fl">Organization</label>
-        {orgs.length ? (
-          <select className="field" value={f.orgName} onChange={set('orgName')}>
-            <option value="">Choose one</option>
-            {orgs.map((o) => <option key={o.id ?? o.name} value={o.name}>{o.name}</option>)}
-          </select>
-        ) : (
-          <input type="text" value={f.orgName} onChange={set('orgName')}
-            placeholder="Type the name as your champion gave it to you" />
-        )}
-        <Field label="Anything they should know, optional" value={f.note} onChange={set('note')} />
-        <div className="btnrow">
-          <button className="btn" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Request access'}</button>
-        </div>
-        {err && <p className="err">{err}</p>}
+    <form onSubmit={submit} noValidate>
+      <h2>Request access</h2>
+      <p className="fp-note">Ask to join an organization already using the portal.</p>
+      <Field label="Your name" value={f.name} onChange={set('name')} />
+      <Field label="Your email" type="email" autoComplete="username" value={f.email} onChange={set('email')} />
+      <label htmlFor={orgId}>Organization</label>
+      {orgs.length ? (
+        <select id={orgId} value={f.orgName} onChange={set('orgName')}>
+          <option value="">Choose one</option>
+          {orgs.map((o) => <option key={o.id ?? o.name} value={o.name}>{o.name}</option>)}
+        </select>
+      ) : (
+        <input id={orgId} type="text" value={f.orgName} onChange={set('orgName')}
+          placeholder="Type the name as your champion gave it to you" />
+      )}
+      <Field label="Anything they should know, optional" value={f.note} onChange={set('note')} />
+      <div className="fp-actions">
+        <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Request access'}</button>
+        <button className="fp-link" type="button" onClick={onDone}>Back to sign in</button>
       </div>
-    </>
+      {err && <p className="fp-error" role="alert">{err}</p>}
+    </form>
   );
 }
 
@@ -434,59 +306,52 @@ function ForgotPassword({ onDone }) {
     finally { setBusy(false); }
   }
 
+  const back = <button className="fp-link" type="button" onClick={onDone}>Back to sign in</button>;
   return (
-    <>
-      <div className="panel">
-        <h2 className="hlg-panelh">Forgot password</h2>
-        <p className="meta" style={{ marginTop: 0 }}>Set a new password for your account.</p>
-        {step === 'email' && (
-          <>
-            <Field label="Your email" value={email} onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && ask()} />
-            <p className="meta">
-              We send a six digit code. It works once and expires in thirty minutes. If the address
-              has no account, nothing is sent, and this page says the same thing either way.
-            </p>
-            <div className="btnrow">
-              <button className="btn" onClick={ask} disabled={busy}>{busy ? 'Sending…' : 'Send the code'}</button>
-              <button className="btn ghost" onClick={onDone}>Back to sign in</button>
-            </div>
-          </>
-        )}
+    <form noValidate onSubmit={(e) => { e.preventDefault(); if (step === 'email') ask(); else if (step === 'code') finish(); }}>
+      <h2>Forgot password</h2>
+      <p className="fp-note">Set a new password for your account.</p>
+      {step === 'email' && (
+        <>
+          <Field label="Your email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="fp-note">
+            We send a six digit code. It works once and expires in thirty minutes. If the address
+            has no account, nothing is sent, and this page says the same thing either way.
+          </p>
+          <div className="fp-actions">
+            <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send the code'}</button>
+            {back}
+          </div>
+        </>
+      )}
 
-        {step === 'hosted' && (
-          <>
-            <p>Check your inbox. The link signs you in and lets you set a new password.</p>
-            <div className="btnrow"><button className="btn ghost" onClick={onDone}>Back to sign in</button></div>
-          </>
-        )}
+      {step === 'hosted' && (
+        <>
+          <p>Check your inbox. The link signs you in and lets you set a new password.</p>
+          <div className="fp-actions">{back}</div>
+        </>
+      )}
 
-        {step === 'code' && (
-          <>
-            <Field label="Code" value={code} onChange={(e) => setCode(e.target.value)} />
-            <label className="fl">New password</label>
-            <PasswordInput autoComplete="new-password" value={password}
-              onChange={(e) => setPassword(e.target.value)} />
-            <label className="fl">Type it again</label>
-            <PasswordInput autoComplete="new-password" value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && finish()} />
-            <div className="btnrow">
-              <button className="btn" onClick={finish} disabled={busy}>{busy ? 'Saving…' : 'Set the password'}</button>
-            </div>
-          </>
-        )}
+      {step === 'code' && (
+        <>
+          <Field label="Code" value={code} onChange={(e) => setCode(e.target.value)} />
+          <PasswordField label="New password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordField label="Type it again" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <div className="fp-actions">
+            <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set the password'}</button>
+          </div>
+        </>
+      )}
 
-        {step === 'done' && (
-          <>
-            <p>Done. Sign in with the new password.</p>
-            <div className="btnrow"><button className="btn" onClick={onDone}>Back to sign in</button></div>
-          </>
-        )}
+      {step === 'done' && (
+        <>
+          <p>Done. Sign in with the new password.</p>
+          <div className="fp-actions">{back}</div>
+        </>
+      )}
 
-        {err && <p className="err">{err}</p>}
-      </div>
-    </>
+      {err && <p className="fp-error" role="alert">{err}</p>}
+    </form>
   );
 }
 
