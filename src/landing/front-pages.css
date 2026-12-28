@@ -183,6 +183,8 @@
 .fp-amt small{font-size:15px;font-weight:400;color:var(--hlg-soft)}
 .fp-plan ul{flex:1;margin:8px 0 0;padding-left:18px}
 .fp-plan li{margin:3px 0}
+.fp-plan li.fp-past{font-weight:800;color:var(--hlg-navy)}
+.fp-plan li.fp-past::marker{color:var(--hlg-gold)}
 .fp .fp-plan .fp-btn{align-self:flex-start;margin-top:12px;font-size:14px;border-width:1.5px;padding:8px 14px}
 .fp .fp-price .fp-small{margin-top:10px}
 .fp .fp-band{padding:12px 0}

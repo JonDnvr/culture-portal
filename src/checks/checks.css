@@ -381,13 +381,14 @@ body{margin:0;background:var(--hlg-sand)}
 .chk-head .fp-nav{align-items:center}
 .chk-head .chk-who{display:inline-flex;align-items:center;min-height:44px;color:var(--hlg-soft);font-weight:700}
 .chk-head .fp-nav .fp-link{min-height:44px}
-.chk-bar{display:flex;align-items:center;gap:14px;min-height:56px;padding:0 16px;background:#2E403A;color:#DEE7E3}
+.chk-bar{display:flex;align-items:center;gap:14px;min-height:56px;padding:0 16px;background:#fff;color:#151A18;border-bottom:1px solid #D4DAD6}
 .chk-bar a{color:inherit;text-decoration:none}
 .chk-org{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;font-weight:700}
 .chk-org > span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chk-mark{width:30px;height:30px;border-radius:3px;flex:none;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
 .chk-logo{max-height:32px;max-width:120px;flex:none}
-.chk-bar a.chk-back{margin-left:auto;flex:none;display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid rgba(255,255,255,.35);border-radius:5px;font-size:14px}
+.chk-mark,.chk-logo{box-shadow:0 0 0 1px #D4DAD6}   /* a pale mark still shows on white */
+.chk-bar a.chk-back{margin-left:auto;flex:none;display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid #D4DAD6;border-radius:5px;font-size:14px}
 .chk-back .sm{display:none}
 .chk-me{position:relative;flex:none}
 .chk-mebtn{display:flex;align-items:center;gap:8px;min-height:44px;border:0;background:none;color:inherit;font:inherit;font-size:14px;cursor:pointer}
@@ -400,7 +401,7 @@ body{margin:0;background:var(--hlg-sand)}
 .chk-tabs > div{display:flex;gap:28px;max-width:1128px;margin:0 auto;padding:0 24px;overflow-x:auto;scrollbar-width:none}
 .chk-tabs a{flex:none;display:flex;align-items:center;min-height:48px;padding-top:3px;border-bottom:3px solid transparent;color:var(--hlg-soft);font-size:15px;text-decoration:none;white-space:nowrap}
 .chk-tabs a[aria-current]{color:var(--hlg-navy);font-weight:700;border-bottom-color:#E8A820}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .chk-bar{background:#0A100E;color:#DCE6E1} }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .chk-bar{background:#0A100E;color:#DCE6E1;border-bottom:0} :root:not([data-theme="light"]) .chk-bar a.chk-back{border-color:rgba(255,255,255,.35)} :root:not([data-theme="light"]) .chk-bar :is(.chk-mark,.chk-logo){box-shadow:none} }
 @media (max-width:700px){
   .chk-back .lg,.chk-mebtn > span:last-child:not(.chk-av){display:none}
   .chk-back .sm{display:inline}

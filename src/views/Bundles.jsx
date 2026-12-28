@@ -7,7 +7,7 @@ import { quoteBundle, chooseBundle, keepPlan, addPaymentMethod, buyMiles, superS
 import { money, longDate } from '../lib/billing.js';
 import { confirmAction } from '../components/ui.jsx';
 import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, turnsOff } from '../../supabase/functions/_shared/bundles.js';
-import { TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
+import { pastLine, TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
 
 /** What to call the plan, or null to keep the older plans' names. */
 export function planName(billing) {
@@ -106,14 +106,15 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
               <div className="planprices">
                 <div><span className="pp">{money(price.total)}</span><span className="pl">per {per}, plus tax</span></div>
               </div>
-              {size === 'over' && (
-                <p className="meta">{price.extraCount > 0
-                  ? `${money(price.base)} for up to ${included}, plus ${price.extraCount} more at ${money(price.extra)} each.`
-                  : `Plus ${money(price.extra)} a ${per} for each person past ${included}.`}</p>
-              )}
               <ul className="feat">
                 {x.rank > 1 && <li>Everything in {BUNDLES[x.rank - 2].name}</li>}
                 {x.adds.map((a) => <li key={a}>{a}</li>)}
+                {size === 'over' && (
+                  <li className="past">
+                    {pastLine({ included }, price.extra, cycle)}
+                    {price.extraCount > 0 && `, ${price.extraCount} more now: ${money(price.extraCount * price.extra)}`}
+                  </li>
+                )}
               </ul>
               <div className="btnrow">
                 {canAct && <button className={mine ? 'btn small chosen' : 'btn small'} disabled={mine || busy} onClick={() => pick(x.id)}>{mine ? 'Your bundle' : `Choose ${x.name}`}</button>}
