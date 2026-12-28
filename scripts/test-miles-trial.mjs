@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { outOfCredit, meterNote, TRIAL_USED, TRIAL_OVER } from '../supabase/functions/_shared/miles.js';
+import { outOfCredit, outForToday, meterNote, DAY_SHARE, TRIAL_USED, TRIAL_OVER } from '../supabase/functions/_shared/miles.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-06-r11.23-miles-trial.sql';
@@ -252,4 +252,60 @@ test('two asks that both passed the check never use more credit than there is', 
   assert.equal(await w.room(w.champion), true);
   await Promise.all([w.spend(2), w.spend(2)]);
   assert.deepEqual([await w.credit(), await w.drawn()], [0, 2.5]);
+});
+
+/** What Miles would refuse this person, as checkAllowance decides it. */
+const refusal = async (w, user) => { const u = await w.usage(user); return outOfCredit(u) ?? outForToday(u); };
+
+test('a daily share for everyone but the champion: 20% in a trial, 30% otherwise', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const others = [];
+  for (const role of ['leader', 'member']) {
+    const id = await val(db, 'insert into auth.users (email) values ($1) returning id', [`${role}${Math.random()}@x.test`]);
+    await db.query(`insert into memberships (org_id, user_id, role, display_name, email) select org_id, $1, $2::member_role, $2::text, $3 from memberships where user_id = $4`, [id, role, `${role}${Math.random()}@x.test`, w.champion]);
+    others.push(id);
+  }
+  const check = async (share, words) => {
+    const total = (await w.usage()).allowance;
+    // Past the share, well short of the total: only the champion goes on.
+    for (const user of [w.champion, ...others]) await w.spend(Number((total * (share + 0.01)).toFixed(4)), user);
+    for (const user of others) {
+      const u = await w.usage(user);
+      assert.equal(Number((u.daily_cap / u.allowance).toFixed(2)), share);
+      if (u.spent < u.allowance) assert.match(await refusal(w, user), words);
+    }
+    const c = await w.usage();
+    assert.equal(c.daily_cap, 0);
+    assert.equal(outForToday(c), null);
+    await db.query('delete from ai_runs where org_id = (select org_id from memberships where user_id = $1)', [w.champion]);
+    await w.spend(Number((total * 0.9).toFixed(4)));
+    assert.equal(await refusal(w, w.champion), null, 'the champion goes past the share');
+    await w.spend(Number((total * 0.11).toFixed(4)));
+    assert.ok(outOfCredit(await w.usage()), 'and stops at the total');
+    await db.query('delete from ai_runs where org_id = (select org_id from memberships where user_id = $1)', [w.champion]);
+  };
+  await check(DAY_SHARE.trial, /20% of your organization's trial credit a day/);
+  // Spent in the trial today, then subscribed: the new share, the same day.
+  await w.spend(0.6, others[0]);
+  await w.subscribe();
+  await w.billing({ bundle: 'practice' });
+  assert.equal((await w.usage(others[0])).mine_today, 0);
+  await check(DAY_SHARE.other, /30% of your organization's allowance a day/);
+});
+
+test('after a trial the champion has no daily limit, and the shares match the database', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const org = await val(db, 'select org_id from memberships where user_id = $1', [w.champion]);
+  assert.equal(Number(await val(db, 'select miles_day_share($1)', [org])), DAY_SHARE.trial);
+  await w.end();
+  assert.equal(Number(await val(db, 'select miles_day_share($1)', [org])), DAY_SHARE.other);
+  await w.buy();
+  await w.spend(4);
+  const u = await w.usage();
+  assert.equal(u.daily_cap, 0);
+  assert.equal(await refusal(w, w.champion), null);
+  await w.spend(2);
+  assert.ok(outOfCredit(await w.usage()));
 });

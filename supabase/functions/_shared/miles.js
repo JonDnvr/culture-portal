@@ -7,6 +7,17 @@ export const TRIAL_OVER = 'Your trial has ended, so there\u2019s no included Mil
 
 const buyMore = (u) => (u.can_buy ? 'You can buy more in Admin, Plan and billing.' : 'Ask your culture champion to buy more.');
 
+/** How much of the organization's credit one person may use in a day; miles_day_share in the database. */
+export const DAY_SHARE = { trial: 0.2, other: 0.3 };
+
+/** Why this person can use no more today, or null. The culture champion has no daily limit. */
+export function outForToday(u) {
+  if (!(u.daily_cap > 0) || u.mine_today < u.daily_cap) return null;
+  const trial = u.access === 'trial';
+  const pct = Math.round(100 * DAY_SHARE[trial ? 'trial' : 'other']);
+  return `You've reached today's limit for ${u.coach_name}: ${pct}% of your organization's ${trial ? 'trial credit' : 'allowance'} a day. It resets tomorrow.`;
+}
+
 /** Why there is no credit to use, or null when there is some. */
 export function outOfCredit(u) {
   const out = u.spent >= u.allowance;   // true too when there is no allowance at all

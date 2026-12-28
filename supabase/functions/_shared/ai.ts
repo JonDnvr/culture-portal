@@ -10,7 +10,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { outOfCredit } from './miles.js';
+import { outForToday, outOfCredit } from './miles.js';
 
 // A user turn can carry a PDF beside its text (R11.2); only Claude reads those.
 export type Msg = { role: 'system' | 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] };
@@ -32,9 +32,8 @@ export function checkAllowance(u: Usage) {
   if (!u.enabled) throw new AiError(`${u.coach_name} is turned off for your organization.`, 403);
   const out = outOfCredit(u);
   if (out) throw new AiError(out, 402);
-  if (u.daily_cap > 0 && u.mine_today >= u.daily_cap) {
-    throw new AiError(`You've reached today's limit for ${u.coach_name}. It resets tomorrow.`, 429);
-  }
+  const today = outForToday(u);
+  if (today) throw new AiError(today, 429);
 }
 
 /** Which model does this job, and what it costs per million tokens. */

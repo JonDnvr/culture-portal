@@ -67,6 +67,15 @@ begin
 end $$;
 revoke execute on function miles_draw() from public, anon, authenticated;
 
+-- How much of it one person may use in a day. The culture champion has no daily
+-- limit. The same two figures are DAY_SHARE in _shared/miles.js. This replaces
+-- ai_plan_limits.daily_person_share, which is no longer read.
+create or replace function miles_day_share(o uuid)
+returns numeric language sql stable security definer set search_path = public as $$
+  select case when access_status(o) = 'trial' then 0.20 else 0.30 end;
+$$;
+revoke execute on function miles_day_share(uuid) from public, anon, authenticated;
+
 -- "allowance" is what can be spent in all (this month, or in a trial the whole
 -- of it), so spent >= allowance still means out.
 create or replace function ai_usage(p_org uuid)
@@ -81,7 +90,9 @@ returns json language sql stable security definer set search_path = public as $$
                                    where r.org_id = p_org and r.user_id = auth.uid()
                                      and r.at >= date_trunc('day', now())
                                      and r.phase is not distinct from (case t.st when 'trial' then 'trial' when 'trial_ended' then 'ended' end)), 0), 4),
-    'daily_cap', round(t.a * coalesce((select daily_person_share from ai_plan_limits where plan = effective_plan(p_org)), 0.25), 4),
+    -- 0 is no daily limit: the culture champion's.
+    'daily_cap', case when exists (select 1 from memberships where org_id = p_org and user_id = auth.uid() and role = 'champion')
+                      then 0 else round(t.a * miles_day_share(p_org), 4) end,
     'month_left_pct', case when t.m > 0 then round(100 * greatest(0, t.m - t.s) / t.m) else 0 end,
     'has_credit', t.c > 0,
     'can_buy', can_buy(p_org) and miles_open(p_org),
