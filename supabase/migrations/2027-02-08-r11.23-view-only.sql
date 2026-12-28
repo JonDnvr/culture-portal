@@ -275,6 +275,13 @@ begin
       return session_view(o, (r ->> 'system_category_id')::uuid, null);
     when p_table in ('rhythm_answers', 'rhythm_rsvps') then
       return rhythm_view((r ->> 'rhythm_id')::uuid);
+    -- A system's own setup, while it is off.
+    when p_table = 'system_categories' then
+      return session_view(o, (r ->> 'id')::uuid, null);
+    when p_table = 'placements' then
+      return session_view(o, (r ->> 'system_category_id')::uuid, null);
+    when p_table in ('rhythm_people', 'rhythm_rituals') then
+      return rhythm_view((r ->> 'rhythm_id')::uuid);
     when p_table = 'boards' then
       return board_locked(o, (r ->> 'system_id')::uuid);
     when p_table = 'board_prework' then
@@ -293,7 +300,9 @@ language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is not null and pg_trigger_depth() = 1
      and coalesce(current_setting('cp.rollout', true), '') <> 'on' and coalesce(current_setting('cp.seeding', true), '') <> 'on'
-     and not (tg_op = 'DELETE' and coalesce((to_jsonb(old) ->> 'is_example')::boolean, false)) then
+     and not (tg_op = 'DELETE' and coalesce((to_jsonb(old) ->> 'is_example')::boolean, false))
+     -- A super user's clean-up.
+     and not (tg_op = 'DELETE' and tg_table_name in ('system_categories', 'placements', 'rhythm_people', 'rhythm_rituals') and is_platform_admin()) then
     if (tg_op <> 'INSERT' and view_only_row(tg_table_name, to_jsonb(old)))
        or (tg_op <> 'DELETE' and view_only_row(tg_table_name, to_jsonb(new))) then
       raise exception 'View only. This is off on your plan, and nothing was deleted. The culture champion can change it in Admin, Plan and billing.' using detail = tg_op || ' ' || tg_table_name;
@@ -312,7 +321,8 @@ begin
     'record_comments', 'proposals', 'proposal_votes', 'iterations', 'iteration_attachments', 'session_answers', 'session_people',
     'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
     'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
-    'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people'] loop
+    'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people',
+    'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals'] loop
     execute format('drop trigger if exists view_only on %I', t);
     execute format('create trigger view_only before insert or update or delete on %I for each row execute function view_only_guard()', t);
   end loop;
@@ -376,3 +386,38 @@ begin
   update teams set archived = true, archived_at = now() where id = p_team;
   return n;
 end $function$;
+
+/* ------------------------------------- deleting what has view-only history */
+
+-- A delete carries sessions, answers and rhythms with it, past the guard above.
+create or replace function keep_past() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare past boolean;
+begin
+  if auth.uid() is null or pg_trigger_depth() > 1 or is_platform_admin()
+     or coalesce(current_setting('cp.rollout', true), '') = 'on' or coalesce(current_setting('cp.seeding', true), '') = 'on' then
+    return old;
+  end if;
+  if tg_table_name = 'rituals' then
+    past := exists (select 1 from iterations i where i.ritual_id = old.id and view_only_row('iterations', to_jsonb(i)))
+         or exists (select 1 from session_answers a where a.ritual_id = old.id and iteration_view(a.iteration_id))
+         or exists (select 1 from rhythm_answers a where a.ritual_id = old.id and rhythm_view(a.rhythm_id));
+  else
+    past := exists (select 1 from iterations i where i.system_category_id = old.id and view_only_row('iterations', to_jsonb(i)))
+         or exists (select 1 from rhythms r where r.system_category_id = old.id and rhythm_view(r.id));
+  end if;
+  if past then
+    -- Archiving is offered only where it works: a ritual that isn't the weekly one or held with its system.
+    if tg_table_name = 'rituals' and not coalesce((to_jsonb(old) ->> 'applies_to_all')::boolean, false)
+       and not coalesce((to_jsonb(old) ->> 'held_by_package')::boolean, false) then
+      raise exception 'This has past sessions that are view only. Archive it instead.';
+    end if;
+    raise exception 'This has past sessions that are view only, so it can''t be deleted.';
+  end if;
+  return old;
+end $$;
+revoke execute on function keep_past() from public, anon, authenticated;
+drop trigger if exists keep_past on rituals;
+create trigger keep_past before delete on rituals for each row execute function keep_past();
+drop trigger if exists keep_past on system_categories;
+create trigger keep_past before delete on system_categories for each row execute function keep_past();

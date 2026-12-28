@@ -142,7 +142,8 @@ const COVERED = ['themes', 'initiatives', 'outcomes', 'items', 'item_attachments
   'record_comments', 'proposals', 'proposal_votes', 'iterations', 'iteration_attachments', 'session_answers', 'session_people',
   'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
   'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
-  'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people'];
+  'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people',
+  'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals'];
 
 /** A Complete organization with work in Execute, a system session and the culture. */
 async function built(db) {
@@ -298,4 +299,65 @@ test('Practice shows the Off group once, and a view-only item offers no Edit', (
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.equal(src('views/Cadence.jsx').match(/<OffGroup\b/g).length, 1);
   assert.match(src('components/items.jsx'), /!locked && \(ctx\.canEdit[^\n]*Choose Edit to add one/);
+});
+
+/** A Complete organization with a rhythm, a culture ritual on a system and past answers; `offIt` takes it to Practice. */
+async function setupWorld(db) {
+  const w = await built(db);
+  const add = (sql, args) => val(db, `${sql} returning id`, args);
+  w.rhythm = await add(`insert into rhythms (org_id, system_category_id, name, starts_at, ends_at) values ($1, $2, 'LT', '09:00', '10:00')`, [w.org, w.system]);
+  await db.query('insert into ritual_systems (ritual_id, system_category_id) values ($1, $2)', [w.ritual, w.system]);
+  w.held = await add(`insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Past', false, 'Weekly', 'Everyone')`, [w.org]);
+  w.past = await add(`insert into iterations (org_id, system_category_id, held_at) values ($1, $2, now())`, [w.org, w.system]);
+  await db.query('insert into session_answers (iteration_id, ritual_id, user_id, answer) values ($1, $2, $3, $4)', [w.past, w.held, w.leader, 'said']);
+  w.offIt = () => db.query(`update org_billing set bundle = 'rhythm' where org_id = $1`, [w.org]);
+  return w;
+}
+const drop = (db, user, table, id) => touched(db, user, `delete from ${table} where id = $1`, [id]);
+
+test('a delete that would take view-only history is refused, and works once on again', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await setupWorld(db);
+  await w.offIt();
+  await assert.rejects(drop(db, w.champion, 'rituals', w.held), /past sessions that are view only\. Archive it instead/);
+  assert.equal(await touched(db, w.champion, 'update rituals set archived = true where id = $1', [w.held]), 1, 'archiving does work');
+  await assert.rejects(drop(db, w.champion, 'system_categories', w.system), /past sessions that are view only, so it can't be deleted/);
+  await assert.rejects(call(db, w.champion, 'delete_system', w.system), /view only|recorded sessions/);
+  assert.equal(await val(db, 'select count(*)::int from session_answers where iteration_id = $1', [w.past]), 1);
+  // Nothing view only under it: deletes as before.
+  const spare = await val(db, `insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Spare', false, 'Weekly', 'Everyone') returning id`, [w.org]);
+  assert.equal(await drop(db, w.champion, 'rituals', spare), 1);
+
+  await db.query(`update org_billing set bundle = 'complete' where org_id = $1`, [w.org]);
+  assert.equal(await drop(db, w.champion, 'rituals', w.held), 1);
+});
+
+test('an off system’s setup is view only; culture rituals are not', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await setupWorld(db);
+  await w.offIt();
+  await assert.rejects(q(db, w.champion, `update system_categories set name = 'x' where id = $1`, [w.system]), /View only/);
+  await assert.rejects(q(db, w.champion, 'insert into rhythm_people (rhythm_id, user_id, position) values ($1, $2, 0)', [w.rhythm, w.champion]), /View only/);
+  await assert.rejects(q(db, w.champion, 'insert into rhythm_rituals (rhythm_id, ritual_id, part, lead_user_id) values ($1, $2, \'meeting\', $3)', [w.rhythm, w.ritual, w.champion]), /View only/);
+  // The culture ritual on that agenda: edited, and its links saved as the app saves them.
+  assert.equal(await touched(db, w.champion, `update rituals set name = 'Ours still' where id = $1`, [w.ritual]), 1);
+  await q(db, w.champion, 'delete from ritual_systems where ritual_id = $1', [w.ritual]);
+  await q(db, w.champion, 'insert into ritual_systems (ritual_id, system_category_id) values ($1, $2)', [w.ritual, w.system]);
+});
+
+test('leaving, deleting an organization and super-user clean-up still work while off', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await setupWorld(db);
+  await db.query('update items set owner_id = $2 where id = $1', [w.issue, w.leader]);
+  await w.offIt();
+  // The service calls this, with no signed-in user.
+  await db.query('select leave_org($1, $2)', [w.org, w.leader]);
+  assert.equal(await val(db, 'select owner_id from items where id = $1', [w.issue]), null);
+  const root = await val(db, `insert into auth.users (email) values ('root@x.test') returning id`);
+  await db.query('insert into platform_admins (user_id) values ($1)', [root]);
+  await db.query(`select set_config('test.uid', $1, false)`, [root]);
+  await db.query('delete from rituals where id = $1', [w.held]);
+  await db.query('delete from organizations where id = $1', [w.org]);
+  await db.query(`select set_config('test.uid', '', false)`);
+  assert.equal(await val(db, 'select count(*)::int from system_categories where org_id = $1', [w.org]), 0);
 });

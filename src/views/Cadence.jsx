@@ -855,7 +855,8 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
   const sessionsOf = (sid) => (ctx.activity?.iterations ?? [])
     .filter((it) => it.system_category_id === sid && !it.parent_id && !it.archived && it.status !== 'live')
     .sort((a, b) => String(b.held_at).localeCompare(String(a.held_at)));
-  const canEditSys = (s) => ctx.canEdit || (ctx.canLead && s.created_by === ctx.userId);
+  // An off system's setup is view only (R11.23).
+  const canEditSys = (s) => !ctx.viewOnly?.('system', s.id) && (ctx.canEdit || (ctx.canLead && s.created_by === ctx.userId));
   const [openPl, setOpenPl] = useState({});
 
   async function archiveSys(s) {
