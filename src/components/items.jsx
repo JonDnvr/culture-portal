@@ -618,7 +618,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
         {!editing && (
           <div className="recorddesc">
             {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
-              : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
+              : <p className="quiet">{!locked && (ctx.canEdit || f.owner_id === ctx.userId) ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
             {f.done_means && <p className="donemeans"><b>{f.decision_right ? 'What good looks like' : 'Done means'}:</b> {f.done_means}</p>}
           </div>
         )}

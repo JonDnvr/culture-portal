@@ -2,6 +2,7 @@
 // champion. The database tests need PGlite, like test-bundles.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { offFeatures, wayOn, change, priceLine } from '../src/lib/off.js';
@@ -291,4 +292,10 @@ test('the screens mark the same records view only', async () => {
   assert.equal(featureFor(data, 'iteration', 'a'), featureOfSystem('leadership_team'));
   assert.equal(hasExecuteWork({ items: [{ kind: 'commitment' }, { kind: 'rock', is_example: true }] }), false);
   assert.equal(hasExecuteWork(data), true);
+});
+
+test('Practice shows the Off group once, and a view-only item offers no Edit', () => {
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.equal(src('views/Cadence.jsx').match(/<OffGroup\b/g).length, 1);
+  assert.match(src('components/items.jsx'), /!locked && \(ctx\.canEdit[^\n]*Choose Edit to add one/);
 });

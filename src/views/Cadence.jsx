@@ -119,7 +119,6 @@ export default function Cadence({ ctx }) {
           mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
       )}
       {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
-      {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
     </>
   );
 }
@@ -1036,7 +1035,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         return (
           <PracticeFrame key={s.id} ctx={ctx} kind="system" id={s.id} head={head}
             banner={(rec, rel) => <PracticeChanges rec={rec} reload={rel} onMake={(made) => setModal({ kind: 'agenda', s, made })} />}
-            desc={s.description ? <p>{s.description}</p> : <p className="quiet">No description yet.{canEditSys(s) ? ' Choose Edit to add one.' : ''}</p>}
+            desc={s.description ? <p>{s.description}</p> : <p className="quiet">{ctx.viewOnly?.('system', s.id) ? 'No description.' : `No description yet.${canEditSys(s) ? ' Choose Edit to add one.' : ''}`}</p>}
             details={<>
               <SideBox title="Details" rows={[
                 ['Owner', personName(ctx, s.owner_id) || 'Nobody'],
