@@ -448,6 +448,13 @@ const rpc = async (name, args) => {
   return data;
 };
 export const getRollout = (orgId) => rpc('rollout_status', { o: orgId });
+/** What is off here and why (R11.23). Null until the database has it. */
+export async function getOffState(orgId) {
+  const { data, error } = await supabase.rpc('off_state', { o: orgId });
+  return error ? null : data;
+}
+/** One item in the champion's Inbox. Returns when it was asked. */
+export const askFeature = (orgId, feature) => rpc('ask_feature', { o: orgId, p_feature: feature });
 export const trialState = (orgId) => rpc('trial_state', { o: orgId });
 export const previewRollout = (orgId, { stage = null, addons = null }) => rpc('rollout_preview', { o: orgId, p_stage: stage, p_addons: addons });
 export const setRollout = (orgId, { stage = null, addons = null, pace = null }) => rpc('set_rollout', { o: orgId, p_stage: stage, p_addons: addons, p_pace: pace });

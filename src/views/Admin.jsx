@@ -916,7 +916,7 @@ export function DefaultBundles({ toast }) {
   const allow = (plan) => (n) => setMilesAllowance(plan, n).then(() => { setMiles({ ...miles, [plan]: n }); toast('Allowance saved.'); }).catch((e) => toast(e.message));
   return (
     <section>
-      <div className="sectionhead"><h2>Bundles</h2><span className="note">Everyone without their own price</span></div>
+      <div className="sectionhead"><h2>Plans</h2><span className="note">Everyone without their own price</span></div>
       <div className="settinggrid">
         {BUNDLES.map((b) => (
           <div key={b.id} className="panel">

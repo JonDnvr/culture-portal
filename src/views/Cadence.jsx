@@ -44,6 +44,7 @@ import { Attachments } from '../components/Attachments.jsx';
 import { CaptureBar } from '../components/CaptureBar.jsx';
 import { dropPlacement } from '../components/dropThings.js';
 import LaunchNote from '../components/LaunchNote.jsx';
+import { OffGroup } from './Off.jsx';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -117,6 +118,8 @@ export default function Cadence({ ctx }) {
         <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
           mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
       )}
+      {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
+      {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
     </>
   );
 }

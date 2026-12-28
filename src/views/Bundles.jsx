@@ -70,7 +70,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
   return (
     <section>
       <div className="sectionhead">
-        <h2>Bundles</h2>
+        <h2>Plans</h2>
         <span className="note">Each includes the one before. You have {b.people} {b.people === 1 ? 'person' : 'people'}</span>
       </div>
       {b.pending_bundle && (
@@ -117,7 +117,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
                 {x.adds.map((a) => <li key={a}>{a}</li>)}
               </ul>
               <div className="btnrow">
-                {canAct && <button className={mine ? 'btn small chosen' : 'btn small'} disabled={mine || busy} onClick={() => pick(x.id)}>{mine ? 'Your bundle' : `Choose ${x.name}`}</button>}
+                {canAct && <button className={mine ? 'btn small chosen' : 'btn small'} disabled={mine || busy} onClick={() => pick(x.id)}>{mine ? 'Your plan' : `Choose ${x.name}`}</button>}
               </div>
             </div>
           );
@@ -198,7 +198,7 @@ export function SuperBundle({ ctx, billing, after, toast }) {
 
   return (
     <section>
-      <div className="sectionhead"><h2>Bundle</h2><span className="note">Wins over the bundle they pay for, and over Stripe</span></div>
+      <div className="sectionhead"><h2>Plan</h2><span className="note">Wins over the plan they pay for, and over Stripe</span></div>
       <div className="panel">
         <p className="meta">Pays for: {BUNDLE[b.bundle]?.name ?? (b.legacy ? 'an older plan' : 'nothing yet')}.</p>
         <label className="fl">Features of
@@ -212,7 +212,7 @@ export function SuperBundle({ ctx, billing, after, toast }) {
             <label key={key} className="fl">{name}
               <select className="field" value={b.features?.[key] === undefined ? '' : String(b.features[key])}
                 onChange={(e) => save({ features: e.target.value === '' ? without(b.features ?? {}, key) : { ...b.features, [key]: e.target.value === 'true' } })}>
-                <option value="">As the bundle</option>
+                <option value="">As the plan</option>
                 <option value="true">On</option>
                 <option value="false">Off</option>
               </select>
@@ -220,9 +220,9 @@ export function SuperBundle({ ctx, billing, after, toast }) {
           ))}
         </div>
         <Own label={billing.state.status === 'trial' ? 'Miles for the whole trial, $ at cost' : 'Miles a month, $ at cost'} value={b.miles_allowance}
-          hint={billing.state.status === 'trial' ? 'As the trial' : 'As the bundle'} onSave={(n) => save({ miles_allowance: n })} />
+          hint={billing.state.status === 'trial' ? 'As the trial' : 'As the plan'} onSave={(n) => save({ miles_allowance: n })} />
       </div>
-      <p className="meta">Their own bundle prices. Empty boxes follow the price for everyone. Stripe takes a new price from the next charge.</p>
+      <p className="meta">Their own plan prices. Empty boxes follow the price for everyone. Stripe takes a new price from the next charge.</p>
       <div className="settinggrid">
         {BUNDLES.map((x) => (
           <div key={x.id} className="panel">
