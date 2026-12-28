@@ -338,7 +338,7 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
     admin.from('behaviors').select('id, number, title').eq('org_id', tok.org_id).eq('archived', false).eq('is_draft', false).order('number')
   ]);
   const others = (everyone ?? []).filter((p: Row) => !p.inactive && p.display_name && p.user_id !== tok.user_id);
-  const { data: room } = await admin.rpc('ai_org_room', { p_org: tok.org_id });
+  const { data: room } = await admin.rpc('ai_room_for', { p_org: tok.org_id, p_user: tok.user_id });
   if (!room) return null;
   const m = await modelFor(admin, 'reply');
   const t = today();
@@ -756,7 +756,7 @@ async function draftFrom(org: Row, text: string, o: { r?: Row | null; it?: Row |
   const people = (members ?? []).filter((m: Row) => !m.inactive && m.display_name);
   const agenda = await agendaFor(o.it ?? null, o.r ?? null);
   const empty = { summary: null, recap: null, proposals: [] as Row[], attendance: [] as Row[], rituals: [] as Row[], recognitions: [] as Row[] };
-  const { data: room } = await admin.rpc('ai_org_room', { p_org: org.id });
+  const { data: room } = await admin.rpc('ai_room_for', { p_org: org.id, p_user: o.userId ?? null });
   if (!room) return empty;
   const m = await modelFor(admin, 'notes');
   const day = o.it?.held_at ? new Date(o.it.held_at).toLocaleDateString('en-CA', { timeZone: TZ }) : today();
@@ -1037,7 +1037,7 @@ type Keep = (c: { kind: string; label: string; before: unknown; after: Row }) =>
 
 /** Miles sorts a plain reply on a thread (R10.9): a proposal, support or a concern on one, or a comment. Null without Miles. */
 async function milesSort(orgId: string, userId: string, title: string, body: string, open: Row[]): Promise<Row | null> {
-  const { data: room } = await admin.rpc('ai_org_room', { p_org: orgId });
+  const { data: room } = await admin.rpc('ai_room_for', { p_org: orgId, p_user: userId });
   if (!room) return null;
   const m = await modelFor(admin, 'reply').catch(() => null);
   if (!m) return null;

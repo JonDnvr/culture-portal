@@ -7,6 +7,7 @@ import { quoteBundle, chooseBundle, keepPlan, addPaymentMethod, buyMiles, superS
 import { money, longDate } from '../lib/billing.js';
 import { confirmAction } from '../components/ui.jsx';
 import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, turnsOff } from '../../supabase/functions/_shared/bundles.js';
+import { TRIAL_USED, TRIAL_OVER } from '../../supabase/functions/_shared/miles.js';
 import { TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
 
 /** What to call the plan, or null to keep the older plans' names. */
@@ -130,16 +131,28 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
 export function MilesCredit({ ctx, billing, canAct, toast }) {
   const b = billing.bundles;
   const full = billing.state.full;
+  const trial = billing.state.status === 'trial';
+  const over = billing.state.status === 'trial_ended';
+  const left = b.month_left_pct;
+  let now;
+  if (over) now = `${TRIAL_OVER} You can buy more, or choose a plan.`;
+  else if (!full) now = 'No allowance while the plan isn’t current.';
+  else if (trial) now = left > 0 ? `About ${left}% of your trial’s Miles credit is left.` : TRIAL_USED;
+  else now = left > 0 ? `About ${left}% of this month’s allowance is left.` : 'This month’s allowance is used up.';
   return (
     <section>
-      <div className="sectionhead"><h2>Miles</h2><span className="note">The allowance resets on the 1st</span></div>
+      <div className="sectionhead"><h2>Miles</h2><span className="note">{trial ? 'One amount for the whole trial' : over ? 'No included credit after a trial' : 'The allowance resets on the 1st'}</span></div>
       <p>
-        {!full ? 'No allowance while the plan isn’t current.' : b.month_left_pct > 0 ? `About ${b.month_left_pct}% of this month’s allowance is left.` : 'This month’s allowance is used up.'}
-        {Number(b.credit_left) > 0 && ` Extra credit: ${money(b.credit_left)} of what you bought is left${full ? '' : ', kept until your plan is current'}.`}
+        {now}
+        {Number(b.credit_left) > 0 && ` Extra credit: ${money(b.credit_left)} of what you bought is left${full || over ? '' : ', kept until your plan is current'}.`}
       </p>
-      {canAct && full && (
+      {canAct && b.can_buy_miles && (
         <>
-          <p className="meta">Extra Miles are used after the month’s allowance, and carry over month to month.</p>
+          <p className="meta">
+            {trial ? 'Extra Miles are used after the trial’s credit, and are still yours after the trial.'
+              : over ? 'Extra Miles are yours until you use them.'
+                : 'Extra Miles are used after the month’s allowance, and carry over month to month.'}
+          </p>
           <div className="btnrow">
             {MILES_PACKS.map((n) => (
               <button key={n} className="btn ghost small" onClick={() => buyMiles(ctx.org.id, n).catch((e) => toast(e.message))}>Buy {money(n)}</button>
@@ -147,7 +160,7 @@ export function MilesCredit({ ctx, billing, canAct, toast }) {
           </div>
         </>
       )}
-      {!canAct && <p className="meta">Ask your culture champion to buy more.</p>}
+      {!canAct && (full || over) && <p className="meta">Ask your culture champion to buy more.</p>}
     </section>
   );
 }
@@ -206,7 +219,8 @@ export function SuperBundle({ ctx, billing, after, toast }) {
             </label>
           ))}
         </div>
-        <Own label="Miles a month, $ at cost" value={b.miles_allowance} hint="As the bundle" onSave={(n) => save({ miles_allowance: n })} />
+        <Own label={billing.state.status === 'trial' ? 'Miles for the whole trial, $ at cost' : 'Miles a month, $ at cost'} value={b.miles_allowance}
+          hint={billing.state.status === 'trial' ? 'As the trial' : 'As the bundle'} onSave={(n) => save({ miles_allowance: n })} />
       </div>
       <p className="meta">Their own bundle prices. Empty boxes follow the price for everyone. Stripe takes a new price from the next charge.</p>
       <div className="settinggrid">

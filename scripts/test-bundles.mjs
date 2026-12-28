@@ -185,7 +185,7 @@ test('a trial has everything whatever is picked; an ended one has no Miles', { s
   const w = await makeOrg(db, 't');
   await choose(db, w, 'practice');
   assert.deepEqual(await off(db, w), []);
-  assert.equal(Number(await val(db, 'select miles_monthly($1)', [w.org])), 5);
+  assert.equal(Number(await val(db, 'select miles_monthly($1)', [w.org])), 2.5);
   assert.equal(await val(db, 'select launch_held($1)', [w.org]), true);
   await set(db, w, 'organizations', { trial_ends_at: '2000-01-01' });
   assert.equal(Number(await val(db, 'select miles_monthly($1)', [w.org])), 0);
