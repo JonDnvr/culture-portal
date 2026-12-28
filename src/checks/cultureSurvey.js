@@ -1,6 +1,6 @@
 // The Team Culture Check: scoring and texts. No screens here, so it can be tested; team.js draws it.
 import { QS, CS, HEART_BLOCKS, qIndex } from './cultureQuestions.js';
-import { QUAD, STALL, FOCUS as ORIGINAL_FOCUS } from './teamSurvey.js';
+import { QUAD, STALL, FOCUS as ORIGINAL_FOCUS, gapSentence } from './teamSurvey.js';
 import { SECS, BLOCKS, BLOCK_ORDER } from './questions.js';
 
 export const PACT_ORDER = ['p', 'a', 'c', 't'];
@@ -22,8 +22,8 @@ export const ADVICE = {
   connection: 'How do we treat people? People speak up and give their best when they are known and heard. Open with the person before the work, listen to understand before you respond, and thank the person who raises the hard issue.',
   cheer: 'What brings us joy? Energy runs down when good work goes unmarked. Celebrate something that went well each day, thank people specifically when you catch them doing something right, and protect what recharges you the way you would protect a client meeting.',
   cause: 'Who is this for and why does it matter? Effort holds when people can see who their work helps. Show each person how their work reaches the customer or the mission, ask “Who did your work help this week?”, and repeat the strategy until people can say it back.',
-  craft: 'How do we create clarity and build capability? Good intent turns into results through clear owners and good habits. Before a big decision, name the owner, what good looks like and whether it can be undone. Ask “What would you do?” first, and write priorities so anyone can repeat them.',
-  change: 'How do we stay significant? Teams stall when hard truths arrive late and new ideas have no room. Name what is true, even when it is unwelcome, keep a “stop doing” list so new work has room, and ask “What would we do if we were starting fresh?”'
+  craft: 'How do we create clarity and build capability? People do their best work when good is clear and they\'re growing toward it. Say what good looks like before work starts, ask “What would you do?” before you answer, and delegate with each person\'s growth in mind.',
+  change: 'How do we stay significant? Teams stall when hard truths arrive late and nobody owns the next step. Name what is true, let go of what can\'t be fixed, then give one person ownership of a bold next step.'
 };
 
 /* One decimal, halves up, the same as the database's round(numeric, 1). */
@@ -76,28 +76,14 @@ export function aggregate(entries) {
   return agg;
 }
 
-/* What the two scores say together. Scores have one decimal, so the gap between them is rounded to one too. */
-function gapSentence(heart, head) {
-  const gap = r1(Math.abs(heart - head));
-  const h = heart >= 3.5;
-  const d = head >= 3.5;
-  if (gap > 0.4) {
-    const ahead = heart > head ? 'Heart' : 'Head';
-    if (h && d) return `Both are strong, with ${ahead} ahead.`;
-    return ahead === 'Heart' ? 'Heart is ahead of Head: people care, and the discipline to turn that into results is the gap.'
-      : 'Head is ahead of Heart: results are being delivered, but the foundation under them is thin.';
-  }
-  if (h && d) return 'Heart and head are both strong, so the work is to protect and compound that.';
-  if (h) return 'Heart is strong and Head is just short of it, so the work is follow-through.';
-  if (d) return 'Head is strong and Heart is just short of it, so the work is the foundation under the results.';
-  return 'Neither heart nor head is yet strong, so the opportunity is to build both together.';
-}
-
 export function summary(r) {
   const q = QUAD[r.quadrant];
   const who = r.n > 1 ? `Across ${r.n} responses, your team` : 'Your team';
   const label = r.zone ? 'the Stalled zone of Decline' : r.quadrant;
-  const gap = gapSentence(r.heart, r.head);
+  const gap = gapSentence(r.heart, r.head, {
+    heart: 'Heart is ahead of Head: people care, and the discipline to turn that into results is the gap.',
+    head: 'Head is ahead of Heart: results are being delivered, but the foundation under them is thin.'
+  });
   const [a, b] = r.lowest;
   const first = FOCUS[r.focus].first90[0];
   return {

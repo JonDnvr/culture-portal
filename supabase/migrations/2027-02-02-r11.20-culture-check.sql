@@ -4,6 +4,9 @@
 --
 -- Questions, in the order answers are saved: 1-4 Character, 5-8 Connection, 9-12 Cheer (Heart); 13-16 Cause,
 -- 17-20 Craft, 21-24 Change (Head). The same order is in src/checks/cultureQuestions.js.
+--
+-- The culture board's six questions are also put in the words of src/checks/six.js, here and in the copies that
+-- organizations still hold unedited (the last section).
 
 /* ------------------------------------------------------------------ kinds */
 
@@ -36,8 +39,8 @@ language sql stable security definer set search_path = public as $$
   select case when (select count(*) from check_shown(p_survey)) >= 3 then
     case when (select kind from check_surveys where id = p_survey) = 'culture' then jsonb_build_object(
     'kind', 'culture', 'n', (select count(*) from check_shown(p_survey)),
-    'p', (select round(avg(v), 1) from v where n in (1, 2, 3, 5, 6, 7, 9, 10, 11)), 'c', (select round(avg(v), 1) from v where n in (4, 8, 12, 16, 20, 24)),
-    'a', (select round(avg(v), 1) from v where n in (13, 14, 17, 18)), 't', (select round(avg(v), 1) from v where n in (15, 19, 21, 22, 23)),
+    'p', (select round(avg(v), 1) from v where n in (1, 2, 3, 5, 6, 7, 9, 10, 11)), 'c', (select round(avg(v), 1) from v where n in (4, 8, 12, 17, 20, 24)),
+    'a', (select round(avg(v), 1) from v where n in (13, 14, 15, 21)), 't', (select round(avg(v), 1) from v where n in (16, 18, 19, 22, 23)),
     'heart', (select round(avg(v), 1) from v where n <= 12), 'head', (select round(avg(v), 1) from v where n > 12),
     'character', (select round(avg(v), 1) from v where n between 1 and 4), 'connection', (select round(avg(v), 1) from v where n between 5 and 8),
     'cheer', (select round(avg(v), 1) from v where n between 9 and 12), 'cause', (select round(avg(v), 1) from v where n between 13 and 16),
@@ -220,5 +223,38 @@ begin
     'day', d, 'week', least(4, (d - 1) / 7 + 1), 'ends', g.trial_ends_at, 'drafts', drafts,
     'behavior', (select id from behaviors where org_id = o and not coalesce(is_example, false) and not is_draft and not coalesce(archived, false) order by number limit 1)));
 end $$;
+
+/* ------------------------------------------------------- the culture board */
+
+-- board_slot as R11.14 left it, with the six questions worded as in six.js. What a new system is given.
+create or replace function board_slot(sk text, lib text)
+returns jsonb language sql immutable set search_path = public as $$
+  select case
+    when sk = 'culture_launch' and lib = 'session_invite' then jsonb_build_object('link', 'behaviors')
+    when sk = 'culture_gather' and lib = 'bs_prework' then jsonb_build_object(
+      'gap', 'Where is the biggest gap between what we say we value and how we work day to day?',
+      'practice', 'About 20 minutes, on your own time. Write one thing you could see someone do on each line.')
+    when sk = 'culture_refine' and lib = 'bs_gaps' then jsonb_build_object('areas', $j$[
+      {"name":"Character","question":"Who are we when it costs us?"},{"name":"Connection","question":"How do we treat people?"},
+      {"name":"Craft","question":"How do we create clarity and build capability?"},{"name":"Cause","question":"Who is this for and why does it matter?"},
+      {"name":"Change","question":"How do we stay significant?"},{"name":"Cheer","question":"What brings us joy?"}]$j$::jsonb)
+    when sk = 'culture_refine' and lib = 'bs_vote' then jsonb_build_object('practice', 'Which of these would change the most here? Vote quietly, on your own. Counts stay hidden until everyone is done.')
+  end;
+$$;
+
+-- Copies already held: an agenda's settings, a ritual's own, and open boards. Only a list that is still exactly the
+-- old default changes, so a list with any question, name or order edited is left alone, as are closed boards and notes.
+do $do$
+declare
+  was jsonb := $j$[
+      {"name":"Character","question":"Who are we when it costs us?"},{"name":"Connection","question":"How do we treat people?"},
+      {"name":"Craft","question":"How do we make decisions and do our work?"},{"name":"Cause","question":"Who is this for? What impact will we make?"},
+      {"name":"Change","question":"How do we adapt, grow, and accept to stay significant?"},{"name":"Cheer","question":"What brings joy? How do we recognize progress and stay sharp?"}]$j$;
+  now_ jsonb := board_slot('culture_refine', 'bs_gaps') -> 'areas';
+begin
+  update ritual_systems set settings = jsonb_set(settings, '{areas}', now_) where settings -> 'areas' = was;
+  update rituals set settings = jsonb_set(settings, '{areas}', now_) where settings -> 'areas' = was;
+  update boards set areas = now_, seq = seq + 1 where status = 'open' and areas = was;
+end $do$;
 
 notify pgrst, 'reload schema';

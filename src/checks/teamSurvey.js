@@ -130,15 +130,28 @@ function aggregate(entries){
   return agg;
 }
 
+/* What the two scores say together, in both surveys. Scores have one decimal, so the gap between them is rounded to
+   one too. wide: what each survey says when one side is well ahead and the other is short of 3.5. */
+export function gapSentence(heart, head, wide) {
+  var gap = +Math.abs(heart - head).toFixed(1), h = heart >= 3.5, d = head >= 3.5;
+  if (gap > 0.4) {
+    if (h && d) return 'Both are strong, with ' + (heart > head ? 'Heart' : 'Head') + ' ahead.';
+    return heart > head ? wide.heart : wide.head;
+  }
+  if (h && d) return 'Heart and head are both strong, so the work is to protect and compound that.';
+  if (h) return 'Heart is strong and Head is just short of it, so the work is follow-through.';
+  if (d) return 'Head is strong and Heart is just short of it, so the work is the foundation under the results.';
+  return 'Neither heart nor head is yet strong, so the opportunity is to build both together.';
+}
+
 /* ─── SUMMARY ──────────────────────────────────────────────────── */
 function localSummary(r){
   var q=QUAD[r.quadrant], team=r.n>1;
   var who = team ? 'Across '+r.n+' responses, your team' : 'Your team';
   var label = r.zone ? 'the Stalled zone of Decline' : r.quadrant;
   var low=r.lowest;
-  var gapTxt = r.heart-r.head>0.4 ? 'The heart is ahead of the head: people care, and the discipline to turn that into results is the gap.'
-    : r.head-r.heart>0.4 ? 'The head is ahead of the heart: results are being delivered, but the foundation under them is thin.'
-    : (r.heart>=3.5 ? 'Heart and head are both strong, so the work is to protect and compound that.' : 'Neither heart nor head is yet strong, so the opportunity is to build both together.');
+  var gapTxt = gapSentence(r.heart, r.head, { heart:'The heart is ahead of the head: people care, and the discipline to turn that into results is the gap.',
+    head:'The head is ahead of the heart: results are being delivered, but the foundation under them is thin.' });
   var s={
     opening: who+' sits in '+label+': '+(r.zone?STALL.tag:q.tag).toLowerCase()+'. Heart scores '+r.heart.toFixed(1)+' and Head scores '+r.head.toFixed(1)+' out of 5. '+gapTxt,
     pact_analysis: 'Your two lowest sections are '+SECS[low[0].k].letter+' ('+SECS[low[0].k].name+') at '+low[0].v.toFixed(1)+' and '+SECS[low[1].k].letter+' ('+SECS[low[1].k].name+') at '+low[1].v.toFixed(1)+'. '+

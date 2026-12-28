@@ -47,19 +47,20 @@ const BY_C = {
   cause: [
     kept('A1', 'acct'),
     kept('A2', 'acct'),
+    kept('A3', 'acct'),
     added('SIGHT', 'trans', 'Line of sight', 'Who our work is for, and how mine contributes:',
-      'Is in our written mission; we rarely talk about it.', 'Is explained at kickoffs, all-hands and updates.', 'Is clear from regular stories of who we served and the difference it made.'),
-    kept('C7', 'chal')
+      'Is in our written mission; we rarely talk about it.', 'Is explained at kickoffs, all-hands and updates.', 'Is clear from regular stories of who we served and the difference it made.')
   ],
   craft: [
-    kept('A3', 'acct'),
-    kept('A4', 'acct'),
+    kept('C7', 'chal'),
+    kept('T3', 'trans', { a5: 'We review wins and misses without blame, and change how we work because of it.' }),
     kept('T1', 'trans'),
-    kept('C6', 'chal')
+    added('SKILL', 'chal', 'Building capability', 'How we build each other\'s skills:',
+      'We learn as situations come up.', 'Through periodic training and formal reviews.', 'Through deliberate learning, coaching, and work chosen to stretch us.')
   ],
   change: [
+    kept('A4', 'acct'),
     kept('T2', 'trans'),
-    kept('T3', 'trans', { a5: 'We review wins and misses without blame, and change how we work because of it.' }),
     added('TRY', 'trans', 'Experimentation', 'When someone wants to try something unproven:',
       'We usually stay with what\'s proven.', 'We try it when the case is clear.', 'We clear the way, back smart risks, and value the idea even if it fails.'),
     kept('C5', 'chal')

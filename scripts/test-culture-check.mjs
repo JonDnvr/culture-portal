@@ -13,10 +13,12 @@ import { QS, CS, HEART_BLOCKS, qIndex } from '../src/checks/cultureQuestions.js'
 import { CULTURE_SURVEY, score, aggregate } from '../src/checks/cultureSurvey.js';
 import { matrixSVG } from '../src/checks/matrix.js';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
+import { SIX } from '../src/checks/six.js';
 import { beforeOf, lowestCs, ritualsFor, PACT_RITUALS } from '../src/lib/teamChecks.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-02-r11.20-culture-check.sql';
+const SIX_ORDER = ['Character', 'Connection', 'Craft', 'Cause', 'Change', 'Cheer'];   // the board's order
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
 const skip = PGlite ? false : 'PGlite is not installed';
@@ -60,7 +62,10 @@ test('24 questions: 12 Heart and 12 Head, four for each C, and P 9, A 4, C 6, T 
   const by = (k) => QS.filter((q) => q.pact === k).length;
   assert.deepEqual([by('p'), by('a'), by('c'), by('t')], [9, 4, 6, 5]);
   assert.deepEqual(QS.map((q) => q.code), ['P8', 'P6', 'OWN', 'C3', 'P1', 'P3', 'SAFE', 'C4', 'P4', 'JOY', 'P7', 'C1',
-    'A1', 'A2', 'SIGHT', 'C7', 'A3', 'A4', 'T1', 'C6', 'T2', 'T3', 'TRY', 'C5']);
+    'A1', 'A2', 'A3', 'SIGHT', 'C7', 'T3', 'T1', 'SKILL', 'A4', 'T2', 'TRY', 'C5']);
+  assert.ok(!QS.some((q) => q.code === 'C6'));
+  assert.deepEqual(QS[qIndex('SKILL')], { code: 'SKILL', blk: 'chal', title: 'Building capability', t: 'How we build each other\'s skills:', a1: 'We learn as situations come up.',
+    a3: 'Through periodic training and formal reviews.', a5: 'Through deliberate learning, coaching, and work chosen to stretch us.', c: 'craft', pact: 'c' });
 });
 
 test('kept questions carry the original wording; only learning and improving has a new 5', () => {
@@ -141,6 +146,19 @@ test('the current survey’s results name questions by title, never by code', ()
   assert.match(screens, /culture\?'':' \(A1\)'/);
   assert.match(screens, /culture\?'':' \(A4\)'/);
   assert.match(screens, /var kept=culture\?QS\[a4i\]\.title:'A4'/);
+});
+
+test('the original summary also says which side of 3.5 each score is on', () => {
+  const said = (heart, head) => TEAM_SURVEY.summary({ ...TEAM_SURVEY.score(Array(24).fill(3)), heart, head }).opening.split('out of 5. ')[1];
+  assert.equal(said(3.7, 3.4), 'Heart is strong and Head is just short of it, so the work is follow-through.');
+  assert.equal(said(3.7, 3.3), 'Heart is strong and Head is just short of it, so the work is follow-through.');
+  assert.equal(said(3.4, 3.7), 'Head is strong and Heart is just short of it, so the work is the foundation under the results.');
+  assert.equal(said(3.7, 3.5), 'Heart and head are both strong, so the work is to protect and compound that.');
+  assert.equal(said(4.5, 3.6), 'Both are strong, with Heart ahead.');
+  assert.equal(said(3.6, 4.5), 'Both are strong, with Head ahead.');
+  assert.equal(said(4, 2), 'The heart is ahead of the head: people care, and the discipline to turn that into results is the gap.');
+  assert.equal(said(2, 4), 'The head is ahead of the heart: results are being delivered, but the foundation under them is thin.');
+  assert.equal(said(3.2, 3), 'Neither heart nor head is yet strong, so the opportunity is to build both together.');
 });
 
 /* ----------------------------------------------------------- the database */
@@ -244,6 +262,41 @@ test('a culture survey is shared, carried and claimed like a team survey, and co
     assert.equal(await val(db, `select has_function_privilege('anon', '${f}', 'execute')`), false, f);
   }
   assert.equal(await val(db, `select has_function_privilege('authenticated', 'check_combined(uuid)', 'execute')`), false);
+});
+
+test('the culture board asks the six questions of six.js, and only unedited copies change', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < NAME);
+  const asked = SIX_ORDER.map((name) => ({ name, question: SIX.find((c) => c.name === name).ask }));
+  const slot = async () => val(db, `select board_slot('culture_refine', 'bs_gaps') -> 'areas'`);
+  const old = await slot();
+  const edited = old.map((a, i) => (i === 0 ? { ...a, question: 'Our own words?' } : a));
+  const org = await organization(db, 'held');
+  const system = await val(db, `insert into system_categories (org_id, name, seeded_from) values ($1, 'Refine', 'culture_refine') returning id`, [org]);
+  const agenda = async (areas) => {
+    const ritual = await val(db, `insert into rituals (org_id, name, filter, settings) values ($1, $2, 'workshop_board', $3) returning id`, [org, `r${Math.random()}`, { step: 'cover', areas }]);
+    await db.query(`insert into ritual_systems (ritual_id, system_category_id, part, position, settings) values ($1, $2, 'meeting', 0, $3)`, [ritual, system, { areas }]);
+    return ritual;
+  };
+  const plain = await agenda(old);
+  const mine = await agenda(edited);
+  const board = (areas, status) => val(db, 'insert into boards (org_id, areas, status) values ($1, $2, $3) returning id', [org, JSON.stringify(areas), status]);
+  const open = await board(old, 'open');
+  const closed = await board(old, 'closed');
+  const changed = await board(edited, 'open');
+
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+  assert.deepEqual(await slot(), asked);
+  assert.equal(await val(db, `select has_function_privilege('authenticated', 'board_slot(text, text)', 'execute')`), false);
+  for (const [table, key] of [['rituals', 'id'], ['ritual_systems', 'ritual_id']]) {
+    const areas = (id) => val(db, `select settings -> 'areas' from ${table} where ${key} = $1`, [id]);
+    assert.deepEqual(await areas(plain), asked, table);
+    assert.deepEqual(await areas(mine), edited, table);
+  }
+  const on = (id) => val(db, 'select areas from boards where id = $1', [id]);
+  assert.deepEqual(await on(open), asked);
+  assert.deepEqual(await on(closed), old);
+  assert.deepEqual(await on(changed), edited);
 });
 
 test('new organizations show the 6C tags; existing ones are not changed', { skip }, async () => {
