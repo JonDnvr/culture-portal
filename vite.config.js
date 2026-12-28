@@ -45,6 +45,7 @@ export default defineConfig(({ command }) => {
       input: {
         index: 'index.html', checks: 'checks.html', 'team-culture': 'team-culture.html',
         'build-your-culture': 'build-your-culture.html', 'inspirational-leadership': 'inspirational-leadership.html',
+        'leadership-maturity': 'leadership-maturity.html',
         start: 'start.html', pricing: 'pricing.html'
       },
       output: {

@@ -1412,6 +1412,7 @@ export const listTeamChecks = (orgId) => rpcOrThrow('team_checks', { p_org: orgI
 export const listMyTeamChecks = (orgId) => rpcOrThrow('my_team_checks', { p_org: orgId });
 /** Surveys carried from before this organization existed; only its champion's own. */
 export const claimTeamChecks = (orgId) => rpcOrThrow('check_claim', { p_org: orgId });
+export const listInvitedPeople = (orgId) => rpcOrThrow('check_invited', { p_org: orgId });
 
 export async function listAccessRequests(orgId) {
   const { data, error } = await supabase

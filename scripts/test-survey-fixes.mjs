@@ -87,9 +87,10 @@ const inOrder = (text, parts) => {
 };
 
 test('under a result: the report, save, the trial, invite, stay in touch, retake', () => {
-  inOrder(body('src/checks/team.js'), ['ownNext(en)', 'renderReport(', 'printBtn()', 'renderSaveBox(', 'offerBox(', 'renderShare(', 'optinBox(', 'Retake the check']);
-  inOrder(body('src/checks/leader.js'), ['renderReport(', 'renderCompare(', 'printBtn()', 'renderSaveBox(', 'offerBox(', 'renderShare(', 'optinBox(', 'Retake the check']);
-  assert.match(body('src/checks/team.js'), /var offer=en\.respondent\?null:offerBox/);
+  inOrder(body('src/checks/team.js'), ['renderReport(', 'printBtn()', 'saveBox(en)', 'offerBox(', 'inviteBox(en)', 'optinBox(', 'Retake the check']);
+  inOrder(body('src/checks/leader.js'), ['renderReport(', 'renderCompare(', 'printBtn()', 'saveBox()', 'offerBox(', 'invite, optinBox(', 'Retake the check']);
+  assert.match(body('src/checks/team.js'), /en\.respondent\?null:offerBox/);
+  assert.doesNotMatch(source('src/checks/team.js'), /Ask my team|ownNext/);
 });
 
 /* ---------------------------------------------------- an email with an account */
@@ -106,7 +107,7 @@ test('every sign-in window moves to Sign in when the email has an account', () =
     assert.doesNotMatch(source(f), /action: 'create-account'[\s\S]*action: 'create-account'/);
   }
   assert.match(core, /\.\.\.\(create \? kept \?\? \{\} : \{ reset: true \}\)/);
-  assert.match(core, /if \(!create && kept\) holdResult\(email, kept\);/);
+  assert.match(core, /const here = !create \|\| !!r\?\.quiet;\n {8}if \(here && kept\) holdResult\(email, kept\);/);
 });
 
 /* --------------------------------------------------------- the kept result */
@@ -163,7 +164,7 @@ test('the portal’s menu opens the checks in the same tab, except during a live
   const app = source('src/App.jsx');
   assert.match(app, /inSession=\{!!\(liveId \|\| liveAt\?\.draft\)\}/);
   assert.match(app, /const beside = inSession \? \{ target: '_blank', rel: 'noopener' \} : \{\};/);
-  for (const name of ['Team Culture Check', 'Leadership Maturity']) {
+  for (const name of ['My surveys']) {
     const link = app.match(new RegExp(`<a className="mi"[^\\n]*>${name}</a>`))[0];
     assert.match(link, /\{\.\.\.beside\}/, name);
     assert.doesNotMatch(link, /_blank/, name);

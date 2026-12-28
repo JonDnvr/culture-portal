@@ -9,6 +9,7 @@ import { CS } from '../checks/cultureQuestions.js';
 import { lowestOf } from './teamCheckParts.jsx';
 import { longDate } from '../lib/billing.js';
 import { useToast } from './ui.jsx';
+import SurveyPeople from './SurveyPeople.jsx';
 
 export default function TrialGuide({ ctx }) {
   const { org, goto, openRecord, openBehavior, term } = ctx;
@@ -16,6 +17,7 @@ export default function TrialGuide({ ctx }) {
   const [survey, setSurvey] = useState(null);   // the newest shared team result
   const [open, setOpen] = useState([]);         // team surveys I can answer
   const [model, setModel] = useState(false);    // "Meet the model", until they close it
+  const [claimed, setClaimed] = useState(false); // surveys from before the portal have been attached
   const toast = useToast();
   useEffect(() => {
     let live = true;
@@ -26,6 +28,7 @@ export default function TrialGuide({ ctx }) {
       isDismissed(`model:${org.id}`).then((seen) => live && setModel(!seen)).catch(() => {});
       // A survey run before this portal existed joins it here.
       await claimTeamChecks(org.id).catch(() => {});
+      if (live) setClaimed(true);
       listMyTeamChecks(org.id).then((r) => live && setOpen(r ?? [])).catch(() => {});
       const latest = newestResult(latestResults(await listTeamChecks(org.id)).map((t) => t.r));
       if (live) setSurvey(latest ?? null);
@@ -101,6 +104,7 @@ export default function TrialGuide({ ctx }) {
           </div>
         </div>
       )}
+      {claimed && <SurveyPeople org={org} />}
       <ol>
         {weeks.map((w, i) => (
           <li key={w.title} aria-current={g.week === i + 1 ? 'step' : undefined}>

@@ -2158,3 +2158,7 @@ td .rowlink + .pickit{margin-left:8px}
 
 /* Four bundles side by side, fewer as the screen narrows. */
 .plangrid.bundlegrid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.trialpeople{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.trialpeople ul{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;max-width:460px}
+.trialpeople li{display:flex;gap:8px}
+.trialpeople input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);font:inherit}

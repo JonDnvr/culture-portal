@@ -209,7 +209,17 @@ Deno.serve(async (req) => {
       const next = body.next === 'portal' ? 'portal' as const : 'checks' as const;
       const check = ['culture', 'inspire', 'maturity'].includes(body.check) ? String(body.check) : 'team';
       const has = await lookup(email);
-      if (has?.confirmed && next !== 'portal' && body.reset !== true) return json({ exists: true });
+      // How many times an hour anyone at all is told an email has an account. It holds whatever address the caller claims
+      // to come from. Once it is used up, new and existing emails are answered alike and nothing is kept for either.
+      let quiet = false;
+      if (next !== 'portal' && body.reset !== true) {
+        const limit = { p_key: 'exists', p_max: 60, p_window: '1 hour' };
+        quiet = (await admin.rpc('limit_reached', limit)).data !== false;
+        if (!quiet && has?.confirmed) {
+          if ((await admin.rpc('within_limit', limit)).data === true) return json({ exists: true });
+          quiet = true;
+        }
+      }
       let id: string | null = null;
       let mail: { sent: boolean };
       if (has?.confirmed) {
@@ -224,13 +234,13 @@ Deno.serve(async (req) => {
       // A result taken before the account existed waits there for whoever proves the email is theirs.
       const a = body.answers;
       const kind = ['culture', 'inspire', 'maturity'].includes(body.kind) ? String(body.kind) : 'team';
-      if (id && !has?.confirmed && Array.isArray(a) && a.length === { team: 24, culture: 24, inspire: 18, maturity: 10 }[kind] && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
+      if (!quiet && id && !has?.confirmed && Array.isArray(a) && a.length === { team: 24, culture: 24, inspire: 18, maturity: 10 }[kind] && a.every((v: unknown) => Number.isInteger(v) && Number(v) >= 1 && Number(v) <= 5)) {
         // deno-lint-ignore no-explicit-any
         const mix = (Array.isArray(body.mix) ? body.mix : []).slice(0, 18).filter((m: any) => Number.isInteger(m?.i) && m.i >= 0 && m.i < 18).map((m: any) => ({ i: m.i, note: String(m.note ?? '').slice(0, 500) }));
         await admin.from('check_results').delete().eq('user_id', id).eq('kind', kind);
         await admin.from('check_results').insert({ user_id: id, kind, answers: a, comment: String(body.comment ?? '').slice(0, 500), mix });
       }
-      return json({ ok: true });
+      return json(quiet ? { ok: true, quiet: true } : { ok: true });
     }
 
     /* ---------------------------------------------- a brand new portal */

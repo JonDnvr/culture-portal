@@ -14,7 +14,7 @@ import { CHECK_PAGES } from '../src/lib/checkPages.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-01-r11.19-landing.sql';
-const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership', 'start', 'pricing'];
+const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership', 'leadership-maturity', 'start', 'pricing'];
 const EVERY = ['small', 'large', 'over'].flatMap((s) => ['monthly', 'yearly'].map((c) => [s, c]));
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);

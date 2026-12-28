@@ -453,3 +453,23 @@ test('asking whether an email has an account is limited for each email and each 
   assert.equal((await ask('p27@x.test')).status, 429, 'one address, 30 an hour');
   assert.equal(world.mail.length, 0);
 });
+
+test('past 60 “you already have an account” answers an hour, new and existing emails are answered alike', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  await q(`insert into auth.users (email, encrypted_password, email_confirmed_at) values ('has@x.test', 'pw', now()), ('late@x.test', 'pw', now())`);
+  await q(`insert into rate_hits (key) select 'exists' from generate_series(1, 59)`);
+  const ask = (email) => call('signup', { action: 'create-account', email, name: 'P', next: 'checks', check: 'culture', kind: 'culture', answers: Array(24).fill(3) });
+  assert.deepEqual(await ask('has@x.test'), { status: 200, exists: true }, 'the 60th is still said');
+  const before = world.mail.length;
+  // A new caller address doesn't help: the count is everyone's.
+  const known = await ask('late@x.test');
+  const stranger = await ask('brand-new@x.test');
+  assert.deepEqual(known, { status: 200, ok: true, quiet: true });
+  assert.deepEqual(stranger, known);
+  assert.deepEqual(world.mail.slice(before).map((m) => [m.to, m.subject === 'You already have an account']), [['late@x.test', true], ['brand-new@x.test', false]]);
+  assert.equal(await val('select count(*)::int from check_results'), 0, 'nothing is kept for either');
+  assert.equal(await val(`select count(*)::int from rate_hits where key = 'exists'`), 60);
+  // Forgot password and the portal answer as they always have.
+  assert.deepEqual(await call('signup', { action: 'create-account', email: 'has@x.test', reset: true, next: 'checks' }), { status: 200, ok: true });
+  assert.equal(await val(`select has_function_privilege('anon', 'limit_reached(text, int, interval)', 'execute')`), false);
+});

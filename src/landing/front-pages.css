@@ -233,3 +233,14 @@
   .fp-how{padding:24px 0;font-size:16px}
   .fp .fp-first h1{font-size:48px}
 }
+
+/* the leader survey pages: a picture beside the words */
+.fp-stairs{display:grid;gap:10px}
+.fp-stairs > div{border-radius:10px;padding:14px 20px;color:#fff}
+.fp-stairs b{display:block;font-size:19px}
+.fp-stairs span{font-size:15px}
+.fp-lead3{background:#2C6B45;margin-left:28%}
+.fp-lead2{background:#8A6508;margin:0 14%}
+.fp-lead1{background:#A63A2B;margin-right:28%}
+.fp-hex svg{display:block;width:100%;max-width:420px;max-height:300px;height:auto;margin:0 auto;background:#fff;border-radius:10px}
+@media (min-width:701px){ .fp-lead .fp-half li{grid-template-columns:124px minmax(0,1fr)} }

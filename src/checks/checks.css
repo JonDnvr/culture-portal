@@ -374,3 +374,94 @@ body{margin:0;background:var(--hlg-sand)}
 .hlg-next{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
 .hlg-next a.btn{text-decoration:none}
 .hlg-next .hint,.hlg-next .msg{flex-basis:100%;margin:0}
+
+/* The top of every page: the portal's bar or the public header, and the survey tabs (nav.js). */
+.chk-head{font-family:'Archivo',system-ui,sans-serif;line-height:1.4}
+.chk-head .fp.chk-pub{min-height:0;display:block}
+.chk-head .fp-nav{align-items:center}
+.chk-head .chk-who{display:inline-flex;align-items:center;min-height:44px;color:var(--hlg-soft);font-weight:700}
+.chk-head .fp-nav .fp-link{min-height:44px}
+.chk-bar{display:flex;align-items:center;gap:14px;min-height:56px;padding:0 16px;background:#2E403A;color:#DEE7E3}
+.chk-bar a{color:inherit;text-decoration:none}
+.chk-org{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;font-weight:700}
+.chk-org > span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chk-mark{width:30px;height:30px;border-radius:3px;flex:none;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.chk-logo{max-height:32px;max-width:120px;flex:none}
+.chk-bar a.chk-back{margin-left:auto;flex:none;display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid rgba(255,255,255,.35);border-radius:5px;font-size:14px}
+.chk-back .sm{display:none}
+.chk-me{position:relative;flex:none}
+.chk-mebtn{display:flex;align-items:center;gap:8px;min-height:44px;border:0;background:none;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.chk-av{width:30px;height:30px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#E9DDC4;color:#4E3B14;font-size:12px;font-weight:700}
+.chk-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:40;min-width:200px;padding:6px;border:1px solid var(--hlg-line);border-radius:6px;background:var(--hlg-card);color:var(--hlg-ink);box-shadow:0 12px 32px rgba(0,0,0,.2)}
+.chk-menu[hidden]{display:none}
+.chk-head .chk-menu > *{display:block;width:100%;text-align:left;padding:10px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.chk-menu > *:hover{background:var(--hlg-wash)}
+.chk-tabs{background:var(--hlg-card);border-bottom:1px solid var(--hlg-line)}
+.chk-tabs > div{display:flex;gap:28px;max-width:1128px;margin:0 auto;padding:0 24px;overflow-x:auto;scrollbar-width:none}
+.chk-tabs a{flex:none;display:flex;align-items:center;min-height:48px;padding-top:3px;border-bottom:3px solid transparent;color:var(--hlg-soft);font-size:15px;text-decoration:none;white-space:nowrap}
+.chk-tabs a[aria-current]{color:var(--hlg-navy);font-weight:700;border-bottom-color:#E8A820}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .chk-bar{background:#0A100E;color:#DCE6E1} }
+@media (max-width:700px){
+  .chk-back .lg,.chk-mebtn > span:last-child:not(.chk-av){display:none}
+  .chk-back .sm{display:inline}
+  .chk-tabs > div{gap:20px;padding:0 16px}
+}
+@media print{ #hlg-pact-root .chk-head{display:none} }
+
+/* My surveys (mine.js). The page takes the public pages' look (front-pages.css). */
+#hlg-pact-root .chk-ms{display:block;min-height:70vh;background:var(--hlg-sand);padding:28px 0 36px}
+#hlg-pact-root .ms-in{max-width:908px;margin:0 auto;padding:0 24px}
+#hlg-pact-root .chk-ms h1{font-size:34px;margin-bottom:4px}
+#hlg-pact-root .ms-sub{color:var(--hlg-soft);margin-bottom:18px}
+#hlg-pact-root .ms-card,#hlg-pact-root .ms-open{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center;background:#fff;border-radius:10px;padding:20px 24px;margin-bottom:12px}
+#hlg-pact-root .ms-open{box-shadow:inset 0 0 0 2px var(--hlg-gold)}
+#hlg-pact-root .chk-ms h2{font-size:20px;margin-bottom:4px}
+#hlg-pact-root .ms-card p{color:var(--hlg-soft);font-size:16px}
+#hlg-pact-root .ms-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#hlg-pact-root .chk-ms .fp-btn{padding:8px 16px;font-size:15px}
+#hlg-pact-root .ms-run{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;border-top:1px solid var(--hlg-line);padding-top:10px}
+#hlg-pact-root .ms-more{grid-column:1/-1;justify-self:start;font-size:14px;min-height:28px}
+.ms-pill{display:inline-block;border-radius:20px;padding:2px 11px 3px;font-size:14px;font-weight:700;background:#ECE2D6;color:#5E4E38}
+.ms-pill.soulful,.ms-pill.leading{background:#4E9055;color:#fff}
+.ms-pill.elite{background:#175A87;color:#fff}
+.ms-pill.managing{background:#8A6508;color:#fff}
+.ms-pill.doing,.ms-pill.decline,.ms-pill.stalled{background:#A63A2B;color:#fff}
+#hlg-pact-root .ms-card.joined{border-radius:10px 10px 0 0;margin-bottom:0}
+#hlg-pact-root .ms-off{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center;background:#0E3A52;color:#fff;border-radius:0 0 10px 10px;padding:16px 24px;margin-bottom:12px}
+#hlg-pact-root .ms-off p{font-size:15px}
+#hlg-pact-root .chk-ms .fp-btn.gold{border-color:var(--hlg-gold)}
+#hlg-pact-root .ms-code{max-width:none;margin-top:18px}
+#hlg-pact-root .ms-code input{flex:0 1 210px}
+@media (max-width:700px){
+  #hlg-pact-root .ms-in{padding:0 16px}
+  #hlg-pact-root .chk-ms h1{font-size:28px}
+  #hlg-pact-root .ms-card,#hlg-pact-root .ms-open{grid-template-columns:minmax(0,1fr);padding:18px}
+  #hlg-pact-root .ms-btns{justify-content:flex-start}
+  #hlg-pact-root .ms-code input{flex:1}
+}
+
+/* The invite form (invite.js), under a result and in a window. */
+.hlg-invite{font-size:14px;text-align:left}
+.hlg-invite label{display:block;font-size:14px;font-weight:700;margin:10px 0 0}
+.hlg-invite textarea,.hlg-invite input,.hlg-invite select{display:block;width:100%;margin-top:4px;padding:9px 11px;font:inherit;font-weight:400;border:1px solid #A9B5B3;border-radius:6px;background:#fff;color:#1F2A37}
+.hlg-invite-acts{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.hlg-invite-opts{border-top:1px solid var(--line,#E4E1DA);margin-top:12px}
+.hlg-invite-opts[hidden],.hlg-counts[hidden],.hlg-invite-link[hidden],.hlg-invite label[hidden],.hlg-invite button[hidden]{display:none}
+.hlg-invite-opts p{margin-top:10px}
+.hlg-invite-msg{margin-top:8px;color:#2C6B3C}
+.hlg-invite-msg:empty{display:none}
+.hlg-invite-msg.bad{color:#B3261E}
+.hlg-invite .btn-link{background:none;border:0;padding:4px 0;font:inherit;text-decoration:underline;color:#0E3A52;cursor:pointer}
+.hlg-modal .hlg-invite .btn{font:600 14px 'Archivo',system-ui,sans-serif;border-radius:5px;padding:11px 18px;cursor:pointer;border:1px solid #0E3A52;background:#fff;color:#0E3A52}
+.hlg-modal .hlg-invite .btn-p{background:#0E3A52;color:#fff}
+
+/* what to do after a result: numbered boxes */
+#hlg-pact-root .nx{counter-reset:nx;display:grid;gap:14px;max-width:760px;margin:26px auto 0}
+#hlg-pact-root .nx-box{position:relative;counter-increment:nx;border:1px solid var(--line);border-radius:10px;background:#fff;padding:18px 20px 18px 62px}
+#hlg-pact-root .nx-box::before{content:counter(nx);position:absolute;left:20px;top:18px;width:26px;height:26px;border-radius:50%;background:#0E3A52;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+#hlg-pact-root .nx-box > .save-box{border:0;background:none;padding:0;margin:0}
+#hlg-pact-root .nx-box h3{font-size:17px;font-weight:700;margin-bottom:4px}
+@media (max-width:540px){
+  #hlg-pact-root .nx-box{padding:54px 16px 16px}
+  #hlg-pact-root .nx-box::before{left:16px;top:16px}
+}

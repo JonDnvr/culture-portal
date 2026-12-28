@@ -21,15 +21,6 @@ export function checkLinks(open) {
   return { href: teams.length > 1 ? null : teams[0]?.href ?? PRIVATE_CHECK, teams };
 }
 
-/**
- * The menu under your picture links straight to a survey only when exactly one team has one open. Otherwise, and while
- * unknown, it goes to the Survey screen, where you can take it privately or run it for a team.
- */
-export function menuCheckHref(open) {
-  const { teams } = checkLinks(open);
-  return teams.length === 1 ? teams[0].href : '/survey?check=team';
-}
-
 const kindOf = (row) => row.result?.kind ?? 'team';
 /** The survey before this one, for the same team and of the same kind, that has a result. */
 export const beforeOf = (rows, i) => rows.slice(i + 1).find((x) => x.team === rows[i].team && x.result && kindOf(x) === kindOf(rows[i]));

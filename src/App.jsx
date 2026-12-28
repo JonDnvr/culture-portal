@@ -36,7 +36,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, listMyTeamChecks, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -1125,16 +1125,6 @@ function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDr
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;
-  // Which Team Culture Check to open, looked up each time the menu opens. Null while unknown.
-  const [check, setCheck] = useState(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    let on = true;
-    setCheck(null);
-    Promise.all([listMyTeamChecks(org.id), import('./lib/teamChecks.js')])
-      .then(([rows, m]) => on && setCheck(m.menuCheckHref(rows))).catch(() => {});
-    return () => { on = false; };
-  }, [open, org.id]);
   // Closed a moment after the click, so the link is still on the page when the browser follows it.
   const followed = () => setTimeout(() => setOpen(false), 0);
 
@@ -1148,7 +1138,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDr
   }, [open]);
 
   const act = (fn) => () => { setOpen(false); fn(); };
-  // The checks open in this tab. Leaving a live session would stop it, so then they open beside it.
+  // My surveys opens in this tab. Leaving a live session would stop it, so then it opens beside it.
   const beside = inSession ? { target: '_blank', rel: 'noopener' } : {};
   const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
@@ -1176,8 +1166,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDr
               Your teams{newTeams ? ` (${newTeams} new)` : ''}
             </button>
           )}
-          <a className="mi" role="menuitem" href={check ?? '/survey?check=team'} {...beside} onClick={followed}>Team Culture Check</a>
-          <a className="mi" role="menuitem" href="/checks?check=maturity" {...beside} onClick={followed}>Leadership Maturity</a>
+          <a className="mi" role="menuitem" href="/checks?account=1" {...beside} onClick={followed}>My surveys</a>
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>
