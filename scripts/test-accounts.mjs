@@ -419,3 +419,37 @@ test('portal emails leave out the unconfirmed', () => {
   assert.deepEqual(confirmedOnly([{ to: ['D <d@x.test>'] }, { to: 'e@x.test', s: 1 }], ['d@x.test']), [{ to: ['e@x.test'], s: 1 }]);
   assert.equal(confirmedOnly([{ to: ['d@x.test'] }], null).length, 1, 'if the list cannot be read, mail still goes');
 });
+
+/* ------------------------------------------------- an email that has an account */
+
+test('making an account for an email that has one says so and sends nothing', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  await q(`insert into auth.users (email, encrypted_password, email_confirmed_at) values ('has@x.test', 'pw', now())`);
+  const body = { action: 'create-account', email: ' Has@X.test ', name: 'Hal', next: 'checks', check: 'culture', kind: 'culture', answers: Array(24).fill(3) };
+  assert.deepEqual(await call('signup', body), { status: 200, exists: true });
+  assert.equal(world.mail.length, 0, 'no email');
+  assert.equal(await val('select count(*)::int from email_links'), 0);
+  assert.equal(await val('select count(*)::int from check_results'), 0, 'nothing is written into the account');
+
+  // Forgot password, and the portal, still email the link and answer as before.
+  for (const extra of [{ reset: true, name: '' }, { next: 'portal' }]) {
+    assert.deepEqual(await call('signup', { ...body, ...extra }), { status: 200, ok: true });
+    assert.deepEqual([world.mail.at(-1).subject, world.mail.at(-1).to], ['You already have an account', 'has@x.test']);
+  }
+  assert.equal(world.mail.length, 2);
+
+  // New and unconfirmed addresses are as they were.
+  for (const i of [1, 2]) assert.deepEqual(await call('signup', { ...body, email: 'new@x.test' }), { status: 200, ok: true }, `try ${i}`);
+  assert.equal(world.mail.length, 4);
+});
+
+test('asking whether an email has an account is limited for each email and each address', { skip }, async () => {
+  const { q, call } = await fresh();
+  await q(`insert into auth.users (email, email_confirmed_at) select 'p' || i || '@x.test', now() from generate_series(1, 31) i`);
+  const ask = (email) => call('signup', { action: 'create-account', email, name: 'P', next: 'checks' });
+  for (let i = 0; i < 5; i++) assert.equal((await ask('p1@x.test')).status, 200);
+  assert.equal((await ask('p1@x.test')).status, 429, 'one email, 5 an hour');
+  for (let i = 2; i <= 26; i++) await ask(`p${i}@x.test`);
+  assert.equal((await ask('p27@x.test')).status, 429, 'one address, 30 an hour');
+  assert.equal(world.mail.length, 0);
+});

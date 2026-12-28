@@ -2,6 +2,7 @@
 // survey (cultureSurvey.js: the six Cs and PACT) and the original one (teamSurvey.js: PACT), which /checks?check=team
 // still opens. A survey says its kind, questions, scoring and texts. Where answers are kept: the 2027-01-06 migration.
 import { supabase, rpc } from './client.js';
+import { forgetKept, savedFromKept } from './kept.js';
 import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, debriefLink, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { CHECK_PAGES } from '../lib/checkPages.js';
 import { comparePanel } from './compare.js';
@@ -31,7 +32,7 @@ export function start(root, def = TEAM_SURVEY) {
   var codeRow=function(s){ return Object.assign({},s,{count:s.responses}); };
   var API = {
     current:function(){ return auth.current(); },
-    saveResult:function(en){ return supabase.from('check_results').insert({kind:def.kind,answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); }); },
+    saveResult:function(en){ if(savedFromKept(en.ts)) return Promise.resolve(); return supabase.from('check_results').insert({kind:def.kind,answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); forgetKept(en.ts,auth.current()&&auth.current().email); }); },
     deleteResult:function(id){ return supabase.from('check_results').delete().eq('id',id).then(function(x){ if(x.error) throw new Error(x.error.message); }); },
     loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').eq('kind',def.kind).order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
     listCodes:function(){ return rpc('my_checks',{p_kind:def.kind}).then(function(l){ return l.map(codeRow); }); },
@@ -102,7 +103,7 @@ export function start(root, def = TEAM_SURVEY) {
   }
   function afterSignIn(){ S.rows=null; S.adminCodes=null; go('account'); }
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:def.kind,answers:en.r.answers,comment:en.comment}:null; }
+  function keepEntry(){ var en=S.entry; return en&&!en.leader?{id:en.ts,kind:def.kind,answers:en.r.answers,comment:en.comment}:null; }
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
   /* ─── INTRO ────────────────────────────────────────────────────── */
@@ -493,10 +494,10 @@ export function start(root, def = TEAM_SURVEY) {
     if(own) body.appendChild(ownNext(en));
     renderReport(body,en.r);
     body.appendChild(printBtn());
-    var offer=en.respondent?null:offerBox({debrief:!own}); if(offer) body.appendChild(offer);
     if(!en.leader) renderSaveBox(body,en);
-    body.appendChild(optinBox(def.kind,{respondent:en.respondent}));
+    var offer=en.respondent?null:offerBox({debrief:!own}); if(offer) body.appendChild(offer);
     renderShare(body);
+    body.appendChild(optinBox(def.kind,{respondent:en.respondent}));
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(again);

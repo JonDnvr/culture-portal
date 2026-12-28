@@ -1,6 +1,7 @@
 // What the surveys share: who is signed in, the sign-in window, invitations and spreadsheets.
 // Ported from the Horizon Line Group website's survey plugin; Supabase does the work WordPress did.
 import { supabase, rpc, call } from './client.js';
+import { dropExpired, holdResult, saveKept } from './kept.js';
 import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import { DEBRIEF_URL, OPTIN_WORDING, getSource } from '../lib/campaign.js';
 import stone from '../assets/horizon-stone.webp';
@@ -18,11 +19,17 @@ export const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 let user = null;           // { id, email, name, org: { id, name, role } | null }
 const listeners = [];
+async function insertKept({ kind, answers, comment, mix }) {
+  const { error } = await supabase.from('check_results').insert({ kind, answers, comment: comment || '', ...(mix ? { mix } : {}) });
+  if (error) throw error;
+}
 async function load(session) {
   const u = session?.user;
   if (!u) return null;
   // Website results waiting for this address are handed over before anything lists them.
   try { await supabase.rpc('claim_site_results'); } catch { /* the next visit tries again */ }
+  // Before any screen hears of the sign-in, so a list shows it and nothing saves it twice.
+  await saveKept(u.email, insertKept);
   let org = null; let name = u.user_metadata?.display_name || ''; let hasOrg = false;
   try {
     const { data: rows } = await supabase.from('memberships').select('role, display_name, organizations(id, name)').eq('user_id', u.id);
@@ -44,6 +51,7 @@ export const auth = {
   current: () => user,
   onChange: (f) => { listeners.push(f); },
   async start() {
+    dropExpired();
     const { data } = await supabase.auth.getSession();
     user = await load(data.session);
     // Work outside Supabase's own callback, which holds a lock while it runs.
@@ -146,7 +154,8 @@ function work(btn, label, box, fn) {
 
 /**
  * Create an account, sign in, or get a reset link. A new account starts from its email: the link there proves
- * the address and is where the password is chosen. o.keep() returns a result to hold for them until then.
+ * the address and is where the password is chosen. o.keep() returns a result to hold for them until then. An email
+ * that already has an account moves to signing in.
  */
 export function authPanel(host, o = {}) {
   const modes = o.modes ?? ['create', 'signin', 'reset']; let mode = o.mode ?? modes[0];
@@ -155,7 +164,7 @@ export function authPanel(host, o = {}) {
   const box = el('<div class="hlg-auth"><div class="hlg-tabs"></div><form class="hlg-form" novalidate></form></div>');
   host.appendChild(box);
   const tabs = box.querySelector('.hlg-tabs'); const form = box.querySelector('.hlg-form');
-  const sentTo = (email, kept) => { form.innerHTML = `<div class="hlg-ok" role="status"><b>Check your inbox.</b> We sent a link to ${esc(email)}. ${kept ? 'Your result is saved there. ' : ''}Open it to choose your password.</div><div class="hlg-hint">Nothing after a few minutes? Check your spam folder, or ask again.</div>`; };
+  const sentTo = (email, saved) => { form.innerHTML = `<div class="hlg-ok" role="status"><b>Check your inbox.</b> We sent a link to ${esc(email)}. ${saved ? `${saved} ` : ''}Open it to choose your password.</div><div class="hlg-hint">Nothing after a few minutes? Check your spam folder, or ask again.</div>`; };
   function paint() {
     tabs.innerHTML = '';
     modes.forEach((m) => { const t = el(`<button type="button" class="hlg-tab${m === mode ? ' on' : ''}" aria-pressed="${m === mode}">${labels[m]}</button>`); t.onclick = () => { mode = m; o.onMode?.(m); paint(); }; tabs.appendChild(t); });
@@ -173,10 +182,21 @@ export function authPanel(host, o = {}) {
       work(form.querySelector('.hlg-btn'), 'Sending…', form.querySelector('.hlg-msg'), async () => {
         if (create && !name) throw new Error('Enter your name.');
         if (!validEmail(email)) throw new Error('Enter a valid email.');
-        const kept = create ? o.keep?.() : null;
-        await auth.create({ email, name, check: o.check ?? kept?.kind ?? new URLSearchParams(window.location.search).get('check') ?? 'culture', ...(kept ?? {}) }); sentTo(email, !!kept);
+        const kept = o.keep?.() ?? null;
+        const check = o.check ?? kept?.kind ?? new URLSearchParams(window.location.search).get('check') ?? 'culture';
+        const r = await auth.create({ email, name, check, ...(create ? kept ?? {} : { reset: true }) });
+        if (r?.exists) return haveOne(email, !!kept);
+        // Resetting a password: the result waits in this browser until this email signs in.
+        if (!create && kept) holdResult(email, kept);
+        sentTo(email, !kept ? '' : create ? 'Your result is saved there.' : 'Your result is kept in this browser for 4 days and saved when you sign in.');
       });
     };
+  }
+  function haveOne(email, kept) {
+    mode = 'signin'; o.onMode?.(mode); paint();
+    form.querySelector('#hs_email').value = email;
+    form.querySelector('.hlg-msg').innerHTML = `<div class="hlg-ok" role="status">You already have an account with this email. ${kept ? 'Sign in and your result is saved there.' : 'Sign in to use it.'}</div>`;
+    form.querySelector('#hs_pw').focus();
   }
   paint();
 }

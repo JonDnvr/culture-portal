@@ -18,7 +18,7 @@ const source = (f) => readFileSync(join(repo, f), 'utf8');
 
 test('the home page and the menus list the current team check, and the original only on its own pages', () => {
   const home = source('src/views/SignIn.jsx');   // the current check by name; the original is nowhere on it
-  assert.match(home, /href=\{SURVEY_START\}/);
+  assert.match(home, /href="\/team-culture" target=\{TOP\}>Take the free survey/);
   assert.doesNotMatch(home, /check=team/);
   assert.deepEqual(CHECK_PAGES.filter((c) => !c.hidden).map((c) => c.kind), ['culture', 'inspire', 'maturity']);
   assert.equal(CHECK_PAGES.find((c) => c.kind === 'team').hidden, true);

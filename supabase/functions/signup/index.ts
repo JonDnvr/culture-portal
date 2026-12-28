@@ -198,7 +198,9 @@ Deno.serve(async (req) => {
       && (await admin.rpc('within_limit', { p_key: `linkip:${ip}`, p_max: 30, p_window: '1 hour' })).data === true;
 
     /* ------------------------------------------------- a free account */
-    // The answer is the same whether or not the email has an account; only its inbox learns which.
+    // Making an account for an email that has one says so, so they can sign in there and then. That tells a caller which
+    // emails have accounts, so the per-email and per-address limits below come first. "Forgot password" (reset) and the
+    // portal answer the same either way.
     if (action === 'create-account') {
       const email = String(body.email ?? '').trim().toLowerCase();
       const name = plain(body.name, 80);
@@ -207,6 +209,7 @@ Deno.serve(async (req) => {
       const next = body.next === 'portal' ? 'portal' as const : 'checks' as const;
       const check = ['culture', 'inspire', 'maturity'].includes(body.check) ? String(body.check) : 'team';
       const has = await lookup(email);
+      if (has?.confirmed && next !== 'portal' && body.reset !== true) return json({ exists: true });
       let id: string | null = null;
       let mail: { sent: boolean };
       if (has?.confirmed) {

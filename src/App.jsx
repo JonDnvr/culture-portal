@@ -958,7 +958,7 @@ function App() {
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
           <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
-          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count}
+          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count} inSession={!!(liveId || liveAt?.draft)}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
           <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
@@ -1121,7 +1121,7 @@ const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
  * You, in the header: your picture, then a short menu. The organization
  * switcher lives here for the super admin.
  */
-function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
+function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;
@@ -1148,6 +1148,8 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
   }, [open]);
 
   const act = (fn) => () => { setOpen(false); fn(); };
+  // The checks open in this tab. Leaving a live session would stop it, so then they open beside it.
+  const beside = inSession ? { target: '_blank', rel: 'noopener' } : {};
   const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
   const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length + unreadTeamPosts(ctx).length;
@@ -1174,8 +1176,8 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
               Your teams{newTeams ? ` (${newTeams} new)` : ''}
             </button>
           )}
-          <a className="mi" role="menuitem" href={check ?? '/survey?check=team'} target="_blank" rel="noopener" onClick={followed}>Team Culture Check</a>
-          <a className="mi" role="menuitem" href="/checks?check=maturity" target="_blank" rel="noopener" onClick={followed}>Leadership Maturity</a>
+          <a className="mi" role="menuitem" href={check ?? '/survey?check=team'} {...beside} onClick={followed}>Team Culture Check</a>
+          <a className="mi" role="menuitem" href="/checks?check=maturity" {...beside} onClick={followed}>Leadership Maturity</a>
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>

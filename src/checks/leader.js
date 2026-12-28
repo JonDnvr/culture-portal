@@ -2,6 +2,7 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. Everything here is
 // private to the leader. The only thing that can leave is one focus, when they add it to their action items.
 import { supabase, rpc } from './client.js';
+import { forgetKept, savedFromKept } from './kept.js';
 import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
@@ -171,8 +172,9 @@ export function start(root, kind) {
       return supabase.from('check_results').select('*').eq('kind',kind).order('taken_at',{ascending:false}).then(function(x){ CACHE.results=fail(x).map(rowOf); return CACHE.results; });
     },
     saveResult: function(result,note){
+      if(savedFromKept(result.ts)){ CACHE.results=null; return Promise.resolve({id:null}); }
       return supabase.from('check_results').insert({ kind:kind, answers:mine(result), comment:note||'', mix:result.mix||[] }).select('id').single()
-        .then(function(x){ var d=fail(x,'Your result could not be saved. Try again.'); CACHE.results=null; return d; });
+        .then(function(x){ var d=fail(x,'Your result could not be saved. Try again.'); forgetKept(result.ts,S.email); CACHE.results=null; return d; });
     },
     loadRequests: function(){ return rpc('my_checks',{p_kind:kind}).then(function(l){ CACHE.requests=l.map(reqOf); return CACHE.requests; }); },
     createRequest: function(label,code,resultId){ var b=STORE.getResults().filter(function(x){ return String(x.id)===String(resultId); })[0]; return rpc('check_create',{ p_label:label, p_code:code, p_base:b?mine(b):null, p_kind:kind }); },
@@ -487,7 +489,7 @@ export function start(root, kind) {
   }
   function finishSelf(skipMixed){
     if(!skipMixed && mixOf().length){ go('mixed'); return; }
-    S.result=score(S.answers,mixOf()); S.saved=false; S.lastResultId=null;
+    S.result=score(S.answers,mixOf()); S.result.ts=Date.now(); S.saved=false; S.lastResultId=null;
     try{ sessionStorage.removeItem(DRAFT); }catch(e){}
     countCompletion(kind);
     go('results');
@@ -591,13 +593,13 @@ export function start(root, kind) {
   function renderResults(body){
     var r=S.result; if(!r){ go('intro'); return; }
     renderReport(body,r,{saved:false});
-    renderFocus(body,r);
-    body.appendChild(printBtn());
-    var offer=offerBox(); if(offer) body.appendChild(offer);
     renderCompare(body);
+    body.appendChild(printBtn());
+    renderFocus(body,r);
     renderSaveBox(body);
-    body.appendChild(optinBox(kind));
+    var offer=offerBox(); if(offer) body.appendChild(offer);
     renderShare(body);
+    body.appendChild(optinBox(kind));
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSelf(); go('intro'); };
     body.appendChild(again);
@@ -1137,7 +1139,7 @@ export function start(root, kind) {
   }
 
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepResult(){ return S.result?{ kind:kind, answers:mine(S.result), comment:S.note||'', mix:S.result.mix||[] }:null; }
+  function keepResult(){ return S.result?{ id:S.result.ts, kind:kind, answers:mine(S.result), comment:S.note||'', mix:S.result.mix||[] }:null; }
 
   /* ─── BOOT ─────────────────────────────────────────────────────── */
   adopt(auth.current());
