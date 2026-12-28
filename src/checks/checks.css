@@ -91,6 +91,7 @@
 #hlg-pact-root .section-h{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--gold);margin:28px 0 12px;padding-bottom:7px;border-bottom:2px solid var(--gold-wash)}
 #hlg-pact-root .matrix-wrap{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff;margin-bottom:8px}
 #hlg-pact-root svg.matrix{width:100%;height:auto;display:block}
+#hlg-pact-root svg.radar{max-width:520px;margin:0 auto}
 #hlg-pact-root .rbar-row{margin-bottom:14px}
 #hlg-pact-root .rbar-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
 #hlg-pact-root .rbar-name{font-size:14px;font-weight:600}

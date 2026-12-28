@@ -6,6 +6,7 @@ import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, fr
 import { CHECK_PAGES } from '../lib/checkPages.js';
 import { comparePanel } from './compare.js';
 import { matrixSVG as drawMatrix } from './matrix.js';
+import { cultureRadar } from './cultureRadar.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER } from './questions.js';
 import { TEAM_SURVEY, avg, band, mean, BAND_COLOR } from './teamSurvey.js';
 import { CS } from './cultureQuestions.js';
@@ -359,6 +360,11 @@ export function start(root, def = TEAM_SURVEY) {
     var body=ctx.body, r=ctx.r, team=ctx.team;
     var none=function(){ return ''; };
     body.appendChild(el('<div class="section-h">The six Cs'+(team?(ctx.you?' ('+ctx.YL.toLowerCase()+' and '+ctx.OL+')':' (team average and range)'):' and ranges')+'</div>'));
+    // The same names and colors as the matrix above: the leader in navy, the team average (or a result alone) in gold.
+    var shapes=ctx.you?[{label:ctx.YL,of:ctx.you,color:'#1B3A5C'}]:[];
+    shapes.push({label:team?(ctx.opts.leader?'Latest average':ctx.OL)+' ('+r.n+')':'You',of:r,color:'#A1742C'});
+    var radar=cultureRadar(shapes,esc);
+    body.appendChild(el('<div><div class="matrix-wrap">'+radar.html+'</div><p class="hint" style="margin:0 0 6px">'+radar.note+'</p></div>'));
     [['Heart','How it feels to be on this team',true,'#3A7242'],['Head','How the team gets things done',false,'#175A87']].forEach(function(g){
       var v=r[g[0].toLowerCase()], rg=team?ctx.opts.team.hhRange[g[0].toLowerCase()]:null;
       body.appendChild(el('<h3 class="hlg-group"><span style="color:'+g[3]+'">'+g[0]+' '+v.toFixed(1)+'</span> <span>'+g[1]+(rg?' · range '+rg[0].toFixed(1)+'\u2013'+rg[1].toFixed(1):'')+'</span></h3>'));
