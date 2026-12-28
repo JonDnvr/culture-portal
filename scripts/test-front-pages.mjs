@@ -12,6 +12,11 @@ import { startAddress, signedInAddress, signInNext } from '../src/lib/startLink.
 import { startsAtQuestions, SURVEY_START } from '../src/checks/direct.js';
 import { submitTrial } from '../src/landing/trialForm.js';
 import { plans } from '../src/landing/prices.js';
+import { sizeFor, sizeChoices, TERMS } from '../src/lib/sizes.js';
+import { DEFAULT_BUNDLE_PRICES } from '../supabase/functions/_shared/bundles.js';
+import { cultureRadar } from '../src/checks/cultureRadar.js';
+import { matrixSVG } from '../src/checks/matrix.js';
+import { CULTURE_SURVEY, score } from '../src/checks/cultureSurvey.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const source = (f) => readFileSync(join(repo, f), 'utf8').replace(/\r\n/g, '\n');
@@ -118,6 +123,38 @@ test('the plan screen is preselected, and no screen starts checkout by itself', 
   const plansScreen = source('src/views/Bundles.jsx');
   assert.match(plansScreen, /want\?\.plan === x\.id/);
   assert.doesNotMatch(plansScreen, /useEffect\([^\n]*(choose|checkout|subscribe)/i);
+});
+
+test('the People and Billing buttons start on the carried choice, else on the real size and cycle', () => {
+  const screen = source('src/views/Bundles.jsx');
+  assert.match(screen, /useState\(want\?\.billing \?\? billing\.cycle \?\? 'monthly'\)/);
+  assert.match(screen, /useState\(want\?\.people \?\? null\)/);
+  assert.match(screen, /sizes\.some\(\(s\) => s\.id === picked && !s\.disabled\) \? picked : sizeFor\(b\.offer, b\.people\)/);
+  // The same rule, on the real choices: every size and term /pricing can carry is a button here.
+  const shown = (want, people) => (sizeChoices(DEFAULT_BUNDLE_PRICES, people).some((s) => s.id === want && !s.disabled) ? want : sizeFor(DEFAULT_BUNDLE_PRICES, people));
+  assert.equal(shown('large', 1), 'large', 'a carried larger size is previewed');
+  assert.equal(shown('small', 24), 'large', 'one too small for them is not');
+  assert.equal(shown(undefined, 1), 'small');
+  for (const size of ['small', 'large', 'over']) for (const cycle of ['monthly', 'yearly']) {
+    const c = choiceFrom(plans(size, cycle)[0].href.split('?')[1]);
+    assert.ok(sizeChoices(DEFAULT_BUNDLE_PRICES, 1).some((s) => s.id === c.people));
+    assert.ok(TERMS.some((t) => t.id === c.billing));
+  }
+  assert.doesNotMatch(screen, /useEffect\([^\n]*pick\(/, 'nothing is bought by itself');
+});
+
+/* ------------------------------------------------- the graphs, member runs */
+
+test('the spider graph and the Stalled zone don’t call a member who runs a survey the leader', () => {
+  const mine = score(Array(24).fill(2)), team = score(Array(24).fill(3));
+  // The labels team.js hands the graph when the runner's own answer is shown beside the team's.
+  const radar = cultureRadar([{ label: 'My result', of: mine, color: '#1B3A5C' }, { label: 'Latest average (3)', of: team, color: '#A1742C' }], String);
+  const matrix = matrixSVG(CULTURE_SURVEY.QUAD, String, [], { heart: 3, head: 3 }, 'Decline', true, mine, null, CULTURE_SURVEY.matrixLabels);
+  assert.match(matrix, />Stalled<\/text>/);
+  for (const text of [radar.html, radar.note, matrix]) assert.doesNotMatch(text, /leader(?!ship)/i);
+  const js = source('src/checks/team.js');
+  assert.match(js, /shapes\.push\(\{label:team\?\(ctx\.opts\.leader\?'Latest average':ctx\.OL\)/);
+  assert.doesNotMatch(source('src/checks/cultureRadar.js').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /\bleader\b/i);
 });
 
 /* ------------------------------------------------------------- plan names */

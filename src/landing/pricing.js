@@ -1,5 +1,5 @@
 import './pages.js';
-import { lede, plans, sizeLabels, yearlyNote } from './prices.js';
+import { lede, plans, sizeLabels, termLabels, yearlyNote } from './prices.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 let size = 'large';
@@ -19,5 +19,5 @@ function draw() {
 document.getElementById('lede').textContent = lede;
 document.getElementById('yearly').textContent = yearlyNote;
 document.querySelectorAll('[data-people]').forEach((b) => { b.textContent = sizeLabels[b.dataset.people]; b.addEventListener('click', () => { size = b.dataset.people; draw(); }); });
-document.querySelectorAll('[data-billing]').forEach((b) => b.addEventListener('click', () => { cycle = b.dataset.billing; draw(); }));
+document.querySelectorAll('[data-billing]').forEach((b) => { b.textContent = termLabels[b.dataset.billing]; b.addEventListener('click', () => { cycle = b.dataset.billing; draw(); }); });
 draw();
