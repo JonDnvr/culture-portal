@@ -205,8 +205,8 @@ export function choosePassword(host, { token, type, next }) {
 function header(here, keep) {
   const u = auth.current();
   const tab = (href, name, short, on) => `<a href="${href}"${on ? ' aria-current="page"' : ''}><span class="lg">${esc(name)}</span><span class="sm">${esc(short)}</span></a>`;
-  // The team check is the front door, so its pages show no leader checks. The original is in the menu only on its own pages.
-  const pages = CHECK_PAGES.filter((c) => (here === 'culture' ? c.kind === 'culture' : here === 'team' ? c.kind === 'culture' || c.kind === 'team' : c.kind !== 'team'));
+  // The team check is the front door, so its pages show no leader checks. A hidden check is in the menu only on its own pages.
+  const pages = CHECK_PAGES.filter((c) => (here === 'culture' ? c.kind === 'culture' : here === 'team' ? c.kind === 'culture' || c.kind === 'team' : !c.hidden));
   const top = el(`<header class="hlg-top"><div class="hlg-bar"><a class="hlg-mark" href="${SITE.home}"><img class="hlg-logo" src="${logo}" alt="" /><span>Horizon Line Group</span></a>
     <div class="hlg-acct">${u ? `<span class="hlg-who">${esc(u.name || u.email)}</span><button class="hlg-link">Sign out</button>` : '<button class="btn btn-ghost hlg-signin">Sign in</button>'}</div></div>
     <nav class="hlg-nav" aria-label="Culture Portal and free checks">${tab(PORTAL, u?.org ? `${u.org.name} portal` : 'Culture Portal', 'Portal')}<a class="hlg-navk" href="${ALL_CHECKS}"${here === 'all' ? ' aria-current="page"' : ''}><span class="w">Free&nbsp;</span>checks</a>${pages.map((c) => tab(CHECK_URL[c.kind], c.name, c.short, c.kind === here)).join('')}</nav></header>`);
@@ -224,7 +224,7 @@ export function startAll(root) {
     root.append(header('all'), el(`<div class="hlg-all"><img class="hlg-hero" src="${stone}" width="1400" height="283" alt="A stone with a single white line across it, the sea behind." />
       <h1 class="hlg-h1">Start free by finding out where you are today</h1>
       <p class="hlg-lede">Most culture lives on a wall. The Culture Portal turns your values into defined behaviors people can name, practice together, recognize in each other, and track progress in a few minutes a week.</p>
-      <ul class="hlg-cards">${CHECK_PAGES.map((c) => `<li><a class="hlg-block ${c.kind}" href="${c.href}"><span class="eb">${esc(c.who)}</span><h2>${esc(c.title ?? `${c.name} Check`)}</h2><p>${esc(c.about)}</p><span class="go">Start the check →</span>${checkIcon(c.kind)}</a></li>`).join('')}</ul>
+      <ul class="hlg-cards">${CHECK_PAGES.filter((c) => !c.hidden).map((c) => `<li><a class="hlg-block ${c.kind}" href="${c.href}"><span class="eb">${esc(c.who)}</span><h2>${esc(c.title ?? `${c.name} Check`)}</h2><p>${esc(c.about)}</p><span class="go">Start the check →</span>${checkIcon(c.kind)}</a></li>`).join('')}</ul>
       <p class="hlg-note">One login saves your results in every check, or see your results without an account. Already use the Culture Portal? The same sign-in works here.</p></div>`), el(FOOT));
   };
   auth.onChange(paint);

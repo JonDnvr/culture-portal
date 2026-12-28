@@ -224,7 +224,7 @@ sign-in. Billing notices and receipts carry one button for the step they ask for
 | Name | Every behavior, filtered by value, then 6C category, then system |
 | Practice | This week's practice session, the rotation, the ritual library, the systems library |
 | Recognize | Recognition and stories, posted from a dialog, filtered by value or behavior |
-| Track | Measures, summary ratings, detail scores, recent iterations, pulse rounds, coverage |
+| Track | Measures, summary ratings, detail scores, recent iterations, pulse rounds |
 | Admin | People, purpose, values, system categories, measures, recent window |
 
 Behaviors and rituals are managed where they are used, in Practice and on each behavior's

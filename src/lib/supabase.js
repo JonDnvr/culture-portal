@@ -1406,8 +1406,10 @@ const rpcOrThrow = async (name, args) => { const { data, error } = await supabas
 export const cancelMyRequest = () => rpcOrThrow('cancel_my_request');
 export const orgInviteInfo = (token) => rpcOrThrow('org_invite_info', { p_token: token });
 export const acceptOrgInvite = (token) => rpcOrThrow('accept_org_invite', { p_token: token });
-/** Combined Team Culture Check results shared with this organization, for leaders and admins. */
+/** Combined Team Culture Check results in this organization: every team's for leaders and admins, your own surveys for a member. */
 export const listTeamChecks = (orgId) => rpcOrThrow('team_checks', { p_org: orgId });
+/** The open surveys of the teams you are on. */
+export const listMyTeamChecks = (orgId) => rpcOrThrow('my_team_checks', { p_org: orgId });
 /** Surveys carried from before this organization existed; only its champion's own. */
 export const claimTeamChecks = (orgId) => rpcOrThrow('check_claim', { p_org: orgId });
 
@@ -2032,17 +2034,6 @@ export async function getPulseSheets(orgId, round) {
   if (error) throw error;
   return data ?? [];
 }
-
-export async function getCoverage(orgId) {
-  const { data, error } = await supabase
-    .from('behavior_coverage')
-    .select('*')
-    .eq('org_id', orgId)
-    .order('number');
-  if (error) throw error;
-  return data;
-}
-
 
 /* ================================================================== R1 */
 

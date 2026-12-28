@@ -1,57 +1,70 @@
 import React, { useEffect, useState } from 'react';
-import { listTeamChecks } from '../lib/api.js';
+import { listTeamChecks, listMyTeamChecks } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
-import { beforeOf } from '../lib/teamChecks.js';
+import { beforeOf, checkLinks, PRIVATE_CHECK } from '../lib/teamChecks.js';
 import { Areas, Lowest, itemsOf, issueFrom } from '../components/teamCheckParts.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { Loading } from '../components/ui.jsx';
 
 /**
- * Combined results of the Team Culture Check, which runs in the surveys app at /checks. Leaders and admins see
- * averages for a team once 3 people have answered. Single answers and comments never reach the portal.
+ * The Team Culture Check, which runs in the surveys app at /checks: take it, run it for a team, and read combined
+ * results once 3 people have answered. Leaders and admins see every team's; a member sees the surveys they run. Single
+ * answers and comments never reach the portal.
  */
 const HOME = '/checks';
 
 export default function TeamChecks({ ctx }) {
-  const { org, role, teams } = ctx;
+  const { org, role, teams, myTeams } = ctx;
   const leads = role !== 'member';
+  const choices = (leads ? teams : myTeams) ?? [];
   const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState([]);   // surveys my teams have open
   const [err, setErr] = useState('');
   const [team, setTeam] = useState('');
   useEffect(() => {
-    if (!leads) return undefined;
     let on = true;
     listTeamChecks(org.id).then((r) => on && setRows(r ?? [])).catch((e) => on && setErr(e.message));
+    // Without it, taking it privately is still there.
+    listMyTeamChecks(org.id).then((r) => on && setOpen(checkLinks(r).teams)).catch(() => {});
     return () => { on = false; };
-  }, [org.id, leads]);
-
-  const start = (
-    <div className="panel">
-      <p>The Team Culture Check is 24 questions on how a team works together, about 8 minutes. It opens in the surveys app with your same sign-in.</p>
-      <div className="btnrow">
-        {leads && (
-          <select className="field" style={{ width: 'auto' }} aria-label="Team to survey" value={team} onChange={(e) => setTeam(e.target.value)}>
-            <option value="">Choose a team</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        )}
-        {leads && (team
-          ? <a className="btn" href={`${HOME}?team=${team}`}>Set up the survey</a>
-          : <button className="btn" disabled>Set up the survey</button>)}
-        <a className="btn ghost" href={`${HOME}?check=culture`}>Take it yourself</a>
-      </div>
-      <p className="meta">Your own results stay private to you.</p>
-    </div>
-  );
+  }, [org.id]);
 
   return (
     <section className="teamchecks">
       <div className="sectionhead"><h2>Team Culture Check</h2></div>
-      {start}
-      {!leads && <p className="meta">Leaders and admins see a team's combined scores here.</p>}
+      <div className="panel">
+        <p>The Team Culture Check is 24 questions on how a team works together, about 8 minutes. It opens in the surveys app with your same sign-in.</p>
+        {open.map((s) => (
+          <div key={s.href} className="btnrow">
+            <span><b>{s.team}</b> has a survey open. Answer once.</span>
+            <a className="btn" href={s.href}>Take it</a>
+          </div>
+        ))}
+        <div className="btnrow"><a className="btn ghost" href={PRIVATE_CHECK}>Take it yourself</a></div>
+        <p className="meta">A private result is yours alone. It isn't added to a team.</p>
+      </div>
+      <div className="panel">
+        <h3>Run it for a team</h3>
+        {choices.length ? (
+          <>
+            <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered.</p>
+            <div className="btnrow">
+              <select className="field" style={{ width: 'auto' }} aria-label="Team to survey" value={team} onChange={(e) => setTeam(e.target.value)}>
+                <option value="">Choose a team</option>
+                {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              {team
+                ? <a className="btn" href={`${HOME}?team=${team}`}>Set up the survey</a>
+                : <button className="btn" disabled>Set up the survey</button>}
+            </div>
+          </>
+        ) : <p className="meta">{leads ? 'There are no teams yet.' : 'Join a team to run it for one.'}</p>}
+        {/* The surveys app's own setup, with no team chosen. */}
+        <p className="meta"><a className="xlink" href={`${HOME}?team=none`}>Run one for another group</a></p>
+      </div>
       {err && <p className="err" role="alert">{err}</p>}
-      {leads && !err && rows == null && <Loading />}
-      {rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered.</div>}
+      {!err && rows == null && <Loading />}
+      {leads && rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered.</div>}
       {rows?.map((r, i) => <Result key={r.id} r={r} canRaise={keepsKind(ctx.org, 'issue')} before={beforeOf(rows, i)} />)}
     </section>
   );

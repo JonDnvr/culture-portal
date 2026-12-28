@@ -7,8 +7,9 @@ export const CHECK_PAGES = [
     who: 'For leaders', about: 'See how you inspire others. Eighteen questions map your 6Cs and Centeredness, with an option to ask others for 360 feedback.' },
   { kind: 'maturity', name: 'Leadership Maturity', short: 'Maturity', href: '/checks?check=maturity', blurb: 'Where your energy goes: doing, managing or leading.', minutes: 4,
     who: 'For leaders', about: 'See where your energy goes: doing, managing or leading. Ten questions find your stage, with an option to ask others for 360 feedback.' },
-  // The first team survey. It stays for its links and saved results, and is listed last.
-  { kind: 'team', name: 'Team Culture (original)', title: 'Team Culture Check (original)', short: 'Original', href: '/checks?check=team', blurb: 'The first version of the team check.', minutes: 8,
+  // The first team survey, retired: hidden from menus and lists, except on its own pages. Its address, every code
+  // already sent and every saved result still work.
+  { kind: 'team', name: 'Team Culture (original)', title: 'Team Culture Check (original)', short: 'Original', href: '/checks?check=team', blurb: 'The first version of the team check.', minutes: 8, hidden: true,
     who: 'For teams', about: 'The first version of the team check: twenty-four questions on heart and head, scored by four ways of working together.' }
 ];
 

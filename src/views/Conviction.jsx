@@ -1,19 +1,24 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  getPulse, getPulseSheets, getCoverage, listPulseRounds, applyRitual
+  getPulse, getPulseSheets, listPulseRounds, applyRitual
 } from '../lib/api.js';
-import { pad, N, NumList, PulseBar, CategoryBadge, Tag, BehaviorTag, Avatar, findPerson, useToast, Modal, Loading } from '../components/ui.jsx';
+import { pad, N, NumList, PulseBar, CategoryBadge, Tag, useToast, Modal, Loading } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
 import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { aAn } from '../lib/itemCore.js';
+const TABS = ['summary', 'detail', 'answers', 'saydo', 'rounds', 'rhythm', 'team'];
 // The run window lives with Practice; it loads when a run is recorded from here.
 const TeamChecks = lazy(() => import('./TeamChecks.jsx'));
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
 
 export default function Conviction({ ctx }) {
-  // A link from a plan opens the Team Culture Check tab.
-  const [tab, setTab] = useState(() => window.__cpSurveyTab ?? (new URLSearchParams(window.location.search).get('check') === 'team' ? 'team' : 'summary'));
+  // A link from a plan or the menu opens the Team Culture Check tab, the only one a member has here.
+  const [tab, setTab] = useState(() => {
+    if (!ctx.canLead) return 'team';
+    const asked = window.__cpSurveyTab ?? (new URLSearchParams(window.location.search).get('check') === 'team' ? 'team' : 'summary');
+    return TABS.includes(asked) ? asked : 'summary';
+  });
   useEffect(() => { window.__cpSurveyTab = null; }, []);
   // Pulse rounds, newest first, and the one the score tabs show. The open
   // round when nothing is picked.
@@ -30,16 +35,15 @@ export default function Conviction({ ctx }) {
       <div className="dateline">Does it hold when it costs something?</div>
       <h1 className="pagetitle">Survey</h1>
       <p className="lede">Are {ctx.term.many} and rhythm building culture.</p>
-      <div className="tabs">
+      {ctx.canLead && <div className="tabs">
         <button className="tab" aria-pressed={tab === 'summary'} onClick={() => setTab('summary')}>Summary ratings</button>
         <button className="tab" aria-pressed={tab === 'detail'} onClick={() => setTab('detail')}>Detail scores</button>
         <button className="tab" aria-pressed={tab === 'answers'} onClick={() => setTab('answers')}>Individual answers</button>
         <button className="tab" aria-pressed={tab === 'saydo'} onClick={() => setTab('saydo')}>Say and do</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
         <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
-        <button className="tab" aria-pressed={tab === 'coverage'} onClick={() => setTab('coverage')}>Coverage</button>
         <button className="tab" aria-pressed={tab === 'team'} onClick={() => setTab('team')}>Team Culture Check</button>
-      </div>
+      </div>}
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
       {tab === 'detail' && <DetailScores ctx={ctx} {...pick} />}
       {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
@@ -47,7 +51,6 @@ export default function Conviction({ ctx }) {
       {tab === 'rhythm' && <RhythmIterations ctx={ctx} />}
       {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
-      {tab === 'coverage' && <Coverage ctx={ctx} />}
       {tab === 'team' && <Suspense fallback={<Loading />}><TeamChecks ctx={ctx} /></Suspense>}
     </>
   );
@@ -556,34 +559,6 @@ function RhythmIterations({ ctx }) {
         </div>
       </section>
 
-      <section>
-        <div className="sectionhead"><h2>Every session</h2><span className="note">Recorded ({runs.length})</span></div>
-        <div className="rowlist">
-          {runs.slice(0, 40).map((r) => (
-            <div key={r.id} className="row">
-              <div>
-                <div className="t">
-                  {r.ritual?.name ?? r.system?.name ?? 'Run'}{r.system ? ' (system)' : ''}
-                  {r.parent_id ? ` (in ${r.parentSystem?.name ?? 'a system session'})` : ''}
-                </div>
-                <div className="s who2">
-                  <Avatar person={findPerson(ctx.people, { id: r.recorded_by, name: r.recorded_by_name })} name={r.recorded_by_name} size={18} />
-                  {fmtDay(r.held_at)} / {r.recorded_by_name}
-                  {ctx.teams.find((t) => t.id === r.team_id) ? ` / ${ctx.teams.find((t) => t.id === r.team_id).name}` : ''}
-                </div>
-                {r.behaviors?.length > 0 && (
-                  <div className="tagrow">
-                    {r.behaviors.map((b) => <BehaviorTag key={b.id} behavior={b} />)}
-                  </div>
-                )}
-              </div>
-              <button className="btn small" onClick={() => openRecord('iteration', r.id)}>Open</button>
-            </div>
-          ))}
-          {!runs.length && <div className="row"><div className="s">Nothing recorded yet. On Practice, Run on any ritual or system records its first session.</div></div>}
-        </div>
-      </section>
-
       {recording && (
         <Suspense fallback={null}><RecordIteration ctx={ctx} toast={toast}
           ritual={recording.kind === 'Ritual' ? recording.item : undefined}
@@ -591,172 +566,6 @@ function RhythmIterations({ ctx }) {
           onClose={() => setRecording(null)}
           onDone={() => { setRecording(null); ctx.refreshActivity(); }} /></Suspense>
       )}
-    </>
-  );
-}
-
-/* ---------------------------------------------------------------- coverage */
-
-function Coverage({ ctx }) {
-  const { org, behaviors, systems, rituals, openBehavior, openRecord, categories, showCats } = ctx;
-  const [coverage, setCoverage] = useState([]);
-  const runs = ctx.activity?.iterations ?? [];
-  const [view, setView] = useState('system');
-
-  useEffect(() => {
-    getCoverage(org.id).then(setCoverage).catch(() => setCoverage([]));
-  }, [org.id]);
-
-  const gaps = coverage.filter((c) => c.is_gap);
-  const lastRunFor = (behaviorId, ritualId) => {
-    const hit = runs.find((r) => r.ritual_id === ritualId && (r.behavior_ids ?? []).includes(behaviorId));
-    return hit ? fmtDay(hit.held_at) : null;
-  };
-
-  return (
-    <>
-      <div className="tabs sub">
-        <button className="tab" aria-pressed={view === 'system'} onClick={() => setView('system')}>By system</button>
-        <button className="tab" aria-pressed={view === 'rhythm'} onClick={() => setView('rhythm')}>By ritual</button>
-        {showCats && (
-          <button className="tab" aria-pressed={view === 'category'} onClick={() => setView('category')}>By category</button>
-        )}
-      </div>
-
-      {view === 'category' && showCats ? (
-        <CategoryCoverage ctx={ctx} categories={categories} behaviors={behaviors} openBehavior={openBehavior} />
-      ) : (<>
-      {gaps.length > 0 && (
-        <div className="notice flagnotice">
-          {ctx.term.count(gaps.length)} reinforced in fewer than two systems: <NumList items={gaps} />.
-        </div>
-      )}
-
-      <section>
-        {view === 'system' ? (
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>#</th><th>{ctx.term.One}</th>{systems.map((s) => <th key={s.id}>{s.name}</th>)}<th>Status</th></tr>
-              </thead>
-              <tbody>
-                {behaviors.map((b) => {
-                  const gap = b.placements.length < 2;
-                  return (
-                    <tr key={b.id} className={gap ? 'flagged' : ''}>
-                      <td className="name"><span className="bnum">{pad(b.number)}</span></td>
-                      <td className="name btn2" onClick={() => openBehavior(b.id)}>{b.title}</td>
-                      {systems.map((s) => {
-                        const p = b.placements.find((x) => x.systemId === s.id);
-                        return (
-                          <td key={s.id}>
-                            {p ? (
-                              <button className="linkbtn" title={`${s.name} for ${b.title}: open the details`}
-                                onClick={() => openRecord('placement', p.id)}>
-                                <span className="mark">{p.cadence}</span><span className="s" style={{ display: 'block' }}>{p.owner}</span>
-                              </button>
-                            ) : <span className="gap">&mdash;</span>}
-                          </td>
-                        );
-                      })}
-                      <td>{gap ? <Tag type="warn">Gap</Tag> : <Tag type="system">Held</Tag>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr><th>#</th><th>{ctx.term.One}</th>{rituals.map((r) => (
-                  <th key={r.id}>
-                    <button className="linkbtn" title={`Open ${r.name}`} onClick={() => openRecord('ritual', r.id)}>{r.name}</button>
-                  </th>
-                ))}</tr>
-              </thead>
-              <tbody>
-                {behaviors.map((b) => (
-                  <tr key={b.id} className={b.rituals.length ? '' : 'flagged'}>
-                    <td className="name"><span className="bnum">{pad(b.number)}</span></td>
-                    <td className="name btn2" onClick={() => openBehavior(b.id)}>{b.title}</td>
-                    {rituals.map((r) => {
-                      const applied = r.applies_to_all || b.rituals.some((x) => x.id === r.id);
-                      const last = applied ? lastRunFor(b.id, r.id) : null;
-                      return (
-                        <td key={r.id}>
-                          {applied ? (
-                            <button className="linkbtn" title={`${r.name} for ${b.title}: open the details`}
-                              onClick={() => openRecord('ritual', r.id)}>
-                              {last ? <span className="mark">{last}</span> : <Tag type="warn">not run</Tag>}
-                            </button>
-                          ) : <span className="gap">&mdash;</span>}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      </>)}
-    </>
-  );
-}
-
-/**
- * Which of the 6C categories each behavior sits in, and how many land in
- * each. A category with none, or only one, is where the culture is thin.
- */
-function CategoryCoverage({ ctx, categories, behaviors, openBehavior }) {
-  // A behavior counts in its own category and in each of its values' categories.
-  const counts = Object.fromEntries(categories.map((c) => [c.name, behaviors.filter((b) => inCategory(b, c.name)).length]));
-  const thin = categories.filter((c) => counts[c.name] < 2);
-  const none = behaviors.filter((b) => !categories.some((c) => inCategory(b, c.name)));
-  return (
-    <>
-      {thin.length > 0 && (
-        <div className="notice flagnotice">
-          Thin coverage: {thin.map((c) => `${c.name} (${counts[c.name]})`).join(', ')}. A category with
-          fewer than two {ctx.term.many} leaves that side of the culture to chance.
-        </div>
-      )}
-      <section>
-        <div className="tablewrap">
-          <table>
-            <thead>
-              <tr><th>#</th><th>{ctx.term.One}</th>{categories.map((c) => <th key={c.name} className="cbox">{c.name}</th>)}</tr>
-            </thead>
-            <tbody>
-              {behaviors.map((b) => (
-                <tr key={b.id} className={categories.some((c) => inCategory(b, c.name)) ? '' : 'flagged'}>
-                  <td className="name"><span className="bnum">{pad(b.number)}</span></td>
-                  <td className="name btn2" onClick={() => openBehavior(b.id)}>{b.title}</td>
-                  {categories.map((c) => (
-                    <td key={c.name} className="ccell">
-                      {inCategory(b, c.name) ? <Tag type="category">{c.name}</Tag> : <span className="gap">&mdash;</span>}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-              <tr className="ctotal">
-                <td /><td>{ctx.term.Many} per category</td>
-                {categories.map((c) => (
-                  <td key={c.name} className="ccell">
-                    {counts[c.name] < 2 ? <Tag type="warn">{counts[c.name]}</Tag> : counts[c.name]}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        {none.length > 0 && (
-          <p className="meta">{ctx.term.count(none.length)} without a category. Set one on the {ctx.term.one}'s edit form.</p>
-        )}
-      </section>
     </>
   );
 }

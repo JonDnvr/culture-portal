@@ -44,7 +44,8 @@ export function start(root, def = TEAM_SURVEY) {
       return {code:i.code,label:i.label,leaderFirst:i.leader,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
-    teams:function(){ var o=auth.current()&&auth.current().org; if(!o||['leader','admin','champion','owner'].indexOf(o.role)<0) return Promise.resolve([]); return supabase.from('teams').select('id, name, is_example').eq('org_id',o.id).eq('archived',false).order('name').then(function(x){ return x.data||[]; }); }
+    // Leaders and admins may run one for any team they see, a member for the teams they are on.
+    teams:function(){ var o=auth.current()&&auth.current().org; if(!o) return Promise.resolve([]); var lead=['leader','admin','champion','owner'].indexOf(o.role)>=0; return Promise.all([supabase.from('teams').select('id, name, is_example').eq('org_id',o.id).eq('archived',false).order('name'), lead?null:rpc('my_teams',{p_org:o.id})]).then(function(x){ var all=x[0].data||[]; return lead?all:all.filter(function(t){ return (x[1]||[]).indexOf(t.id)>=0; }); }); }
   };
 
   /* ─── STATE ────────────────────────────────────────────────────── */

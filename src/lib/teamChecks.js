@@ -6,6 +6,21 @@
  */
 import { CS } from '../checks/cultureQuestions.js';
 
+/** The current check, taken on your own. The result is private. */
+export const PRIVATE_CHECK = '/checks?check=culture';
+
+/**
+ * Where to send someone to take the check, from their teams' open surveys (my_team_checks, newest first): the newest for
+ * each team, by team name. One gives its link, none the private check, and several leave href null to be listed.
+ */
+export function checkLinks(open) {
+  const seen = new Set();
+  const teams = (open ?? []).filter((s) => !seen.has(s.team) && seen.add(s.team))
+    .map((s) => ({ team: s.teamName, href: `/checks?code=${encodeURIComponent(s.code)}` }))
+    .sort((a, b) => String(a.team).localeCompare(String(b.team)));
+  return { href: teams.length > 1 ? null : teams[0]?.href ?? PRIVATE_CHECK, teams };
+}
+
 const kindOf = (row) => row.result?.kind ?? 'team';
 /** The survey before this one, for the same team and of the same kind, that has a result. */
 export const beforeOf = (rows, i) => rows.slice(i + 1).find((x) => x.team === rows[i].team && x.result && kindOf(x) === kindOf(rows[i]));

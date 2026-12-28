@@ -20,7 +20,7 @@ import {
  * Stripe and the portal itself need the whole window.
  */
 // The team check is the one front door; the leadership checks sit behind one link.
-const FRONT = CHECK_PAGES.filter((c) => c.kind === 'team');
+const FRONT = CHECK_PAGES.filter((c) => c.kind === 'culture');
 const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const startMode = () => {
   const m = new URLSearchParams(window.location.search).get('mode');

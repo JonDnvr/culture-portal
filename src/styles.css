@@ -691,6 +691,7 @@ html,body{overflow-x:clip;max-width:100%}
 .mi{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:4px;
   font-family:"Archivo";font-size:14px;cursor:pointer;color:inherit}
 .mi:hover{background:var(--accent-soft)}
+a.mi,a.mi:hover{color:inherit;text-decoration:none;line-height:normal}
 .misel{cursor:default;display:flex;flex-direction:column;gap:4px}
 .misel:hover{background:none}
 .misel span{font-size:11.5px;color:var(--muted)}
@@ -787,13 +788,11 @@ html,body{overflow-x:clip;max-width:100%}
 .ccard p{margin:0;font-size:14.5px;color:var(--ink-soft)}
 .ccard .cnt{font-family:"Archivo";font-size:11.5px;color:var(--muted);margin-top:8px;display:block;
   background:none;border:0;padding:0;cursor:pointer;text-align:left}
-th.cbox{border:2px solid var(--t-category);color:var(--t-category);text-align:center}
 td.ccell,.answers th.ccell{text-align:center}
 .answers .ans1{background:color-mix(in srgb,var(--flag) 26%,transparent)}
 .answers .ans2{background:color-mix(in srgb,var(--flag) 13%,transparent)}
 .answers .ans4{background:color-mix(in srgb,var(--spruce) 13%,transparent)}
 .answers .ans5{background:color-mix(in srgb,var(--spruce) 26%,transparent)}
-.ctotal td{font-family:"Archivo";font-weight:600;border-top:2px solid var(--line)}
 
 /* --- settings switch --- */
 .toggle{display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-top:4px}

@@ -3,8 +3,8 @@
  * what has been done; this only shows it. × closes it for good.
  */
 import React, { useEffect, useState } from 'react';
-import { trialState, dismissNotice, isDismissed, claimTeamChecks, listTeamChecks } from '../lib/api.js';
-import { latestResults, newestResult, lowestCs, ritualsFor } from '../lib/teamChecks.js';
+import { trialState, dismissNotice, isDismissed, claimTeamChecks, listTeamChecks, listMyTeamChecks } from '../lib/api.js';
+import { latestResults, newestResult, lowestCs, ritualsFor, checkLinks } from '../lib/teamChecks.js';
 import { CS } from '../checks/cultureQuestions.js';
 import { lowestOf } from './teamCheckParts.jsx';
 import { longDate } from '../lib/billing.js';
@@ -14,6 +14,7 @@ export default function TrialGuide({ ctx }) {
   const { org, goto, openRecord, openBehavior, term } = ctx;
   const [g, setG] = useState(null);
   const [survey, setSurvey] = useState(null);   // the newest shared team result
+  const [open, setOpen] = useState([]);         // team surveys I can answer
   const [model, setModel] = useState(false);    // "Meet the model", until they close it
   const toast = useToast();
   useEffect(() => {
@@ -25,6 +26,7 @@ export default function TrialGuide({ ctx }) {
       isDismissed(`model:${org.id}`).then((seen) => live && setModel(!seen)).catch(() => {});
       // A survey run before this portal existed joins it here.
       await claimTeamChecks(org.id).catch(() => {});
+      listMyTeamChecks(org.id).then((r) => live && setOpen(r ?? [])).catch(() => {});
       const latest = newestResult(latestResults(await listTeamChecks(org.id)).map((t) => t.r));
       if (live) setSurvey(latest ?? null);
     }).catch(() => {});
@@ -40,9 +42,15 @@ export default function TrialGuide({ ctx }) {
   const closeModel = () => { setModel(false); dismissNotice(`model:${org.id}`).catch((e) => toast(e.message)); };
   const low = lowestCs(survey?.result);
   const help = ritualsFor(survey?.result, ctx.rituals);
+  // My team's open survey, or else the private check; with several, one link for each team.
+  const take = (label, className) => {
+    const { href, teams } = checkLinks(open);
+    if (href) return <a className={className} href={href}>{label}</a>;
+    return <span className="btnrow">{teams.map((t) => <a key={t.href} className={className} href={t.href}>{label}: {t.team}</a>)}</span>;
+  };
   const weeks = [
     { title: 'Team check and Gather', steps: [
-      { done: g.check || !!survey, text: 'Take the Team Culture Check, and invite your team to take it', act: <a className="btn ghost small" href="/checks?check=culture">Open the check</a> },
+      { done: g.check || !!survey, text: 'Take the Team Culture Check, and invite your team to take it', act: take('Open the check', 'btn ghost small') },
       { done: g.gather, text: low.length
         ? `Run Gather with your team. Talk about the two they rated lowest: ${low.map((c) => c.name).join(' and ')}`
         : survey
@@ -88,7 +96,7 @@ export default function TrialGuide({ ctx }) {
           </div>
           <p>PACT (People first, Accountability, Coaching, Transparency) is how you keep it going day to day.</p>
           <div className="btnrow">
-            <a className="btn small" href="/checks?check=culture">Next: take the check</a>
+            {take('Next: take the check', 'btn small')}
             <button type="button" className="btn ghost small" onClick={closeModel}>Close</button>
           </div>
         </div>

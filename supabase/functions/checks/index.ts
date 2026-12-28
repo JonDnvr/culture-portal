@@ -46,9 +46,16 @@ Deno.serve(async (req) => {
       const seen = new Set([...(have ?? []).map((x) => x.email), user.email?.toLowerCase()]);
       let list: string[] = []; let optedOut = 0;
       if (team) {
-        // The team in the portal. The survey can only name one its owner may lead, checked again here.
-        const { data: me } = await admin.from('memberships').select('role').eq('user_id', user.id).eq('org_id', s.org_id ?? '00000000-0000-0000-0000-000000000000').maybeSingle();
-        if (!s.team_id || !me || !['leader', 'admin', 'champion', 'owner'].includes(me.role)) return json({ error: 'Only a leader or admin can invite a team.' }, 403);
+        // The team in the portal. Whoever runs the survey must still be a leader or admin there, or on that team.
+        const { data: me } = await admin.from('memberships').select('role, inactive').eq('user_id', user.id).eq('org_id', s.org_id ?? '00000000-0000-0000-0000-000000000000').maybeSingle();
+        let may = !!me && ['leader', 'admin', 'champion', 'owner'].includes(me.role);
+        if (!may && me && !me.inactive && s.team_id) {
+          const [{ data: mine }, { data: full }] = await Promise.all([
+            admin.from('team_members').select('user_id').eq('team_id', s.team_id).eq('user_id', user.id).is('left_on', null).limit(1),
+            admin.rpc('access_full', { p_org: s.org_id })]);
+          may = !!mine?.length && full === true;
+        }
+        if (!s.team_id || !may) return json({ error: 'Only someone on the team, a leader or an admin can invite the team.' }, 403);
         const { data: on } = await admin.from('team_members').select('user_id').eq('team_id', s.team_id).is('left_on', null);
         const { data: people } = await admin.from('memberships').select('email, inactive, email_opt_out').eq('org_id', s.org_id).in('user_id', (on ?? []).map((x) => x.user_id));
         for (const p of people ?? []) {

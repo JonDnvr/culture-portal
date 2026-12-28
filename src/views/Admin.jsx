@@ -646,7 +646,7 @@ export default function Admin({ ctx }) {
               Character, Connection, Craft, Cause, Change and Cheer on {term.many}.
             </Switch>
             <p className="meta">
-              On, the home page explains the six categories and Survey adds coverage by category.
+              On, the home page explains the six categories.
               Off, the tags and category filters are hidden. {term.Many} keep their categories either way.
             </p>
           </div>

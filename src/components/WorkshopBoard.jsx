@@ -335,7 +335,7 @@ function Survey({ records, board }) {
 function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, lead }) {
   const miles = useMiles(ctx, board, setErr);
   const [open, setOpen] = useState({});
-  // On a Build your culture board, the two Cs the team rated lowest are marked. Only leaders and admins get results.
+  // On a Build your culture board, the two Cs the team rated lowest are marked. Leaders and admins get every team's results, a member only their own surveys'.
   const [lowest, setLowest] = useState([]);
   useEffect(() => {
     let live = true;

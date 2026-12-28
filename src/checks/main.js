@@ -1,10 +1,10 @@
 // The surveys app at /checks: its own page and look, with the portal's sign-in. ?check= picks a check, or all of them on
-// one page. With none, a survey code picks its own kind, someone whose saved work is all in the original team check
-// gets that one, and everyone else gets the current one.
+// one page. With none, a survey code picks its own kind, and everyone else gets the current team check. The original
+// team check is retired: it opens only for its own codes and ?check=team.
 import '../front.css';
 import './checks.css';
 import { auth, startAll, startUnsubscribe } from './core.js';
-import { supabase, rpc } from './client.js';
+import { rpc } from './client.js';
 import { captureSource } from '../lib/campaign.js';
 import { isChunkError, mayRecover, recover, UPDATING } from '../lib/reload.js';
 
@@ -35,6 +35,8 @@ Promise.all([page ?? teamPage(), signedIn]).then(([start]) => { movedNote(); ret
 /** The team check's two versions share their screens (team.js). */
 async function teamPage() {
   const which = await teamKind();
+  // The retired version stays out of search results.
+  if (which === 'team') document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }));
   const [screens, survey] = await Promise.all([import('./team.js'), which === 'team' ? import('./teamSurvey.js').then((m) => m.TEAM_SURVEY) : import('./cultureSurvey.js').then((m) => m.CULTURE_SURVEY)]);
   return () => screens.start(root, survey);
 }
@@ -50,14 +52,6 @@ async function teamKind() {
       if (info?.kind === 'team' || info?.kind === 'culture') return info.kind;
     }
     if (kind === 'team' || kind === 'culture') return kind;
-    // A sign-in return or an account link: whoever has only original results or surveys lands on them.
-    if (auth.current() && !params.has('team')) {
-      const has = async (k) => {
-        const [results, surveys] = await Promise.all([supabase.from('check_results').select('id').eq('kind', k).limit(1), rpc('my_checks', { p_kind: k })]);
-        return !!(results.data?.length || surveys?.length);
-      };
-      if (!(await has('culture')) && await has('team')) return 'team';
-    }
   } catch { /* the current one */ }
   return 'culture';
 }

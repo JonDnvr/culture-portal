@@ -33,6 +33,7 @@ export const cancelMyRequest = (...a) => impl.cancelMyRequest(...a);
 export const orgInviteInfo = (...a) => impl.orgInviteInfo(...a);
 export const acceptOrgInvite = (...a) => impl.acceptOrgInvite(...a);
 export const listTeamChecks = (...a) => impl.listTeamChecks(...a);
+export const listMyTeamChecks = (...a) => impl.listMyTeamChecks(...a);
 export const claimTeamChecks = (...a) => impl.claimTeamChecks(...a);
 export const listOrganizationNames = (...a) => impl.listOrganizationNames(...a);
 export const requestAccess = (...a) => impl.requestAccess(...a);
@@ -272,7 +273,6 @@ export const createRecognition = (...a) => impl.createRecognition(...a);
 /* measurement */
 export const getPulse = (...a) => impl.getPulse(...a);
 export const getPulseSheets = (...a) => impl.getPulseSheets(...a);
-export const getCoverage = (...a) => impl.getCoverage(...a);
 export const submitPulse = (...a) => impl.submitPulse(...a);
 export const getPulseSpreadByRound = (...a) => impl.getPulseSpreadByRound(...a);
 
