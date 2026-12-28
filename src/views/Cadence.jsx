@@ -271,7 +271,7 @@ function StartNow({ ctx, teamId = null, onClose }) {
   const toast = useToast();
   const [pick, setPick] = useState('');
   const [go, setGo] = useState(null);
-  const [way, setWay] = useState('live');
+  const [chosen, setWay] = useState('live');
   const [own, setOwn] = useState(null);   // { system } or { ritual }, run on everyone's own time
   if (own) return <AsyncStart ctx={ctx} system={own.system ?? null} ritual={own.ritual ?? null} teamId={teamId} onClose={onClose} />;
   if (go) {
@@ -285,6 +285,8 @@ function StartNow({ ctx, teamId = null, onClose }) {
     return kind === 's' ? { system: ctx.systems.find((s) => s.id === id) } : { ritual: ctx.rituals.find((r) => r.id === id) };
   };
   const start = (record = false) => setGo({ ...picked(), record });
+  const oneScreen = !!ctx.oneScreen?.(pick.startsWith('s:') ? picked().system : null);
+  const way = oneScreen ? 'here' : chosen;
   const runnable = ctx.systems.filter((s) => agendaOf(ctx, s.id).length);
   const live = async () => {
     try { onClose(); await goLive(ctx, { ...picked(), teamId }); } catch (e) { toast(e.message); }
@@ -302,7 +304,7 @@ function StartNow({ ctx, teamId = null, onClose }) {
           <optgroup key={i} label={i ? CULTURE : 'Rituals'}>{list.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>))}
       </select>
       <label className="fl">How to run it</label>
-      {Object.entries(RUN_WAYS).map(([k, [name, what]]) => (
+      {Object.entries(RUN_WAYS).filter(([k]) => k === 'here' || !oneScreen).map(([k, [name, what]]) => (
         <label key={k} className="runway"><input type="radio" name="sn-way" checked={way === k} onChange={() => setWay(k)} /> <span><b>{name}</b><small>{what}</small></span></label>
       ))}
       <p className="meta" style={{ marginTop: 10 }}>Already held it without the portal? <button type="button" className="xlink" disabled={!pick} onClick={() => start(true)}>Record a past session</button> with its date and who was there.</p>
@@ -446,7 +448,7 @@ export function Calendar({ ctx, only = null, onShowAll, onRhythm, teamId = null,
                 <div className="rowactions">
                   <button className="btn ghost small" onClick={() => onRhythm(r.id)}>Open</button>
                   {ctx.canLead && systemOf(r.system_category_id) && !launchHeld(ctx, { system: systemOf(r.system_category_id) }) && (
-                    <RunMenu live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}
+                    <RunMenu system={systemOf(r.system_category_id)} live={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d }).catch((e) => toast(e.message))}
                       here={() => goLive(ctx, { system: systemOf(r.system_category_id), rhythm: r, date: d, here: true })}
                       async={() => setOwnTime({ system: systemOf(r.system_category_id), rhythm: r, date: d })} />
                   )}
@@ -847,7 +849,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
 
   const canMake = ctx.canEdit || ctx.canLead;
   const runSystem = (s) => (launchHeld(ctx, { system: s }) ? <LaunchNote ctx={ctx} /> : (
-    <RunMenu live={canStart(ctx, { system: s }) && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
+    <RunMenu system={s} live={canStart(ctx, { system: s }) && (() => goLive(ctx, { system: s }).catch((e) => toast(e.message)))}
       here={() => setModal({ kind: 'runSystem', s, p: null, b: null })}
       async={canStart(ctx, { system: s }) && (() => setModal({ kind: 'async', system: s }))} />
   ));
@@ -985,7 +987,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                           <Tag type="system">{filterOf(ctx, x.ritual).name}</Tag>
                           <span className="meta agendawhen">{minWords(x.min)}</span>
                           {part !== 'meeting' && !s.archived && !launchHeld(ctx, { system: s }) && !launchHeld(ctx, { ritual: x.ritual }) && (
-                            <RunMenu ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min, fromSystem: s.id })}
+                            <RunMenu system={s} ghost here={() => setModal({ kind: 'runRitual', ritual: x.ritual, slotMin: x.min, fromSystem: s.id })}
                               async={canStart(ctx, { ritual: x.ritual }) && (() => setModal({ kind: 'async', ritual: x.ritual, fromSystem: s.id }))} />
                           )}
                         </li>
@@ -1127,7 +1129,7 @@ export const SYSTEM_LIBRARY = [
   { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
   { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
-  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Yearly, a one or two day offsite: renew the vision, close the year and set the next one.' },
+  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
   { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },

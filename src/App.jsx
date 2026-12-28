@@ -3,7 +3,7 @@ import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
-import { offFeatures, isViewOnly, hasExecuteWork } from './lib/off.js';
+import { offFeatures, isViewOnly, hasExecuteWork, oneScreen } from './lib/off.js';
 const ViewOnlyBar = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.ViewOnlyBar })));
 import { getOffState } from './lib/api.js';
 const OffPage = lazy(() => import('./views/Off.jsx'));
@@ -32,7 +32,7 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading, OneScreen } from './components/ui.jsx';
 import { PREF_TOPICS, word } from '../supabase/functions/_shared/weekly.js';
 import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
@@ -160,6 +160,7 @@ function ShareHost({ ctx }) {
       const ritual = all.find((r) => r.applies_to_all && /week/i.test(r.name)) ?? all.find((r) => r.applies_to_all) ?? all.find((r) => (b?.rituals ?? []).some((y) => y.id === r.id));
       if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
       const behaviorIds = [e.detail.behaviorId];
+      if (e.detail.way !== 'here' && c.oneScreen()) { c.openOff('live'); return; }
       if (e.detail.way === 'async') { setOpen({ kind: 'async-start', ritual, behaviorIds }); return; }
       try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
     };
@@ -174,6 +175,7 @@ function ShareHost({ ctx }) {
         system: kind === 'ritual' ? null : (c.allSystems ?? c.systems).find((s) => s.id === (rhythm?.system_category_id ?? id)),
         date: rhythm ? nextOccurrence(rhythm, undefined, c.activity?.iterations ?? []) ?? null : null };
       if (!what.ritual && !what.system) return;
+      if (way !== 'here' && c.oneScreen(what.system)) { c.openOff('live'); return; }
       if (way === 'async') { setOpen({ kind: 'async-start', ...what }); return; }
       try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
     };
@@ -833,7 +835,7 @@ function App() {
         : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
           : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, off: offState, openOff: setOffKey, ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
+    org, role, isSuper, off: offState, openOff: setOffKey, oneScreen: (system) => oneScreen(offState, system), ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
@@ -960,6 +962,7 @@ function App() {
   const owed = owedCount(data.items, userId);
 
   return (
+    <OneScreen.Provider value={ctx.oneScreen}>
     <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C', '--on-accent': textOn(org.accent || '#9C7A3C') }}>
       <header className="topbar">
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
@@ -1051,6 +1054,7 @@ function App() {
       <OpenLink ctx={ctx} />
       <Jump ctx={ctx} />
     </div>
+    </OneScreen.Provider>
   );
 }
 

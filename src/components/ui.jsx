@@ -731,11 +731,14 @@ export const RUN_WAYS = {
  * `look` is where it sits: a button, a small icon on a row (names only) or an
  * action on a record's bar; `icon` is the picture the last two show.
  */
-export function RunMenu({ live = null, here = null, async: own = null, small = true, ghost = false, look = 'button', label = 'Run', icon = null }) {
+/** Whether a system's sessions run on one screen only, as the plan decides; none of them by default. */
+export const OneScreen = React.createContext(() => false);
+export function RunMenu({ system = null, live = null, here = null, async: own = null, small = true, ghost = false, look = 'button', label = 'Run', icon = null }) {
   const { open, setOpen, box } = useMenu();
   const [left, setLeft] = useState(0);
   const pop = useOnScreen(open, { cutOffOnly: true });
-  const ways = [['live', live], ['here', here], ['async', own]].filter(([, go]) => go);
+  const oneScreen = React.useContext(OneScreen)(system);
+  const ways = [['live', oneScreen ? null : live], ['here', here], ['async', oneScreen ? null : own]].filter(([, go]) => go);
   if (!ways.length) return null;
   const rowIcon = look === 'icon';
   const cls = rowIcon ? 'rowqb' : look === 'act' ? 'threadact' : `btn${ghost ? ' ghost' : ''}${small ? ' small' : ''}`;

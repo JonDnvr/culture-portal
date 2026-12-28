@@ -109,7 +109,7 @@ begin
     'status', access_status(o), 'no_plan', feature_no_plan(o), 'execute_view', execute_view(o), 'boards_locked', board_locked(o, null),
     'view_systems', (select coalesce(jsonb_agg(c.id), '[]') from system_categories c where c.org_id = o and session_view(o, c.id, null)), 'annual', coalesce(annual_plan(o), false),
     'systems_off', to_jsonb(systems_off(o)), 'bundle_off', to_jsonb(bundle_off(o)),
-    'context_off', context_off(o), 'execute_off', execute_held(o) or not coalesce(g.execute_enabled, false),
+    'live_off', live_off(o), 'context_off', context_off(o), 'execute_off', execute_held(o) or not coalesce(g.execute_enabled, false),
     'launch_held', launch_held(o), 'trial_path', coalesce(r.trial_path, false),
     'bundle', b.bundle, 'legacy', coalesce(b.legacy, false), 'effective', effective_bundle(o),
     'cycle', g.billing_cycle, 'people', billable_people(o),
@@ -139,7 +139,8 @@ begin
   nm := case p_feature
     when 'execute' then 'Execute' when 'standup' then 'Standup' when 'one_to_ones' then 'One-to-ones'
     when 'leadership_team' then 'Leadership Team Meeting' when 'same_page' then 'Same Page Meeting'
-    when 'strategy' then 'Strategy Refresh' when 'councils' then 'Councils' when 'thinking_time' then 'Thinking time'
+    when 'strategy' then 'Strategy Refresh' when 'annual_strategy' then 'Annual Strategy Refresh'
+    when 'live' then 'Live and async sessions' when 'councils' then 'Councils' when 'thinking_time' then 'Thinking time'
     when 'brainstorm' then 'Brainstorm' when 'context' then 'Three-year context' when 'build' then 'Build your culture'
     when 'launch' then 'Launch your culture' when 'review' then 'Annual culture review' end;
   if nm is null then raise exception 'No such feature.'; end if;
@@ -421,3 +422,57 @@ drop trigger if exists keep_past on rituals;
 create trigger keep_past before delete on rituals for each row execute function keep_past();
 drop trigger if exists keep_past on system_categories;
 create trigger keep_past before delete on system_categories for each row execute function keep_past();
+
+/* ------------------------------------------------- one screen on Essentials */
+
+-- The Annual Strategy Refresh comes with Complete; the quarterly one stays in Execute.
+create or replace function system_rank(k text)
+returns int language sql immutable set search_path = public as $$
+  select case
+    when k in ('standup', 'light_check_in', 'pact', 'thinking_time') then 2
+    when k in ('leadership_team', 'strategy_refresh') then 3
+    when k in ('strategy_annual', 'leadership_council', 'team_council', 'brainstorm', 'same_page', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh') then 4
+    else 1 end;
+$$;
+
+-- Essentials runs sessions on one screen. A trial, a plan from before plans and
+-- a free override keep every way.
+create or replace function live_off(o uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select coalesce(b.bundle_override, case when access_status(o) not in ('trial', 'override') then b.bundle end) = 'practice'
+                     from org_billing b where b.org_id = o), false);
+$$;
+revoke execute on function live_off(uuid) from public, anon, authenticated;
+grant execute on function live_off(uuid) to service_role;
+
+-- Only starting is refused: a session already under way is joined, answered and closed.
+create or replace function live_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if auth.uid() is null or pg_trigger_depth() > 1
+     or coalesce(current_setting('cp.rollout', true), '') = 'on' or coalesce(current_setting('cp.seeding', true), '') = 'on' then
+    return new;
+  end if;
+  if new.status not in ('live', 'open') or coalesce(new.live_here, false) then return new; end if;
+  if tg_op = 'UPDATE' then
+    if old.status in ('live', 'open') and not coalesce(old.live_here, false) then return new; end if;
+  end if;
+  if not live_off(new.org_id) then return new; end if;
+  -- A round of proposals on one record is not a session.
+  if new.about_id is not null and new.system_category_id is null and new.rhythm_id is null then return new; end if;
+  -- A run inside a session already under way.
+  if exists (select 1 from iterations p where p.id = new.parent_id and p.org_id = new.org_id and p.status in ('live', 'open')) then return new; end if;
+  -- Build and Launch your culture need everyone in the session, so where they are on they keep every way.
+  select s.seeded_from into k from system_categories s
+   where s.org_id = new.org_id and s.id = coalesce(new.system_category_id,
+     (select system_category_id from rhythms where id = new.rhythm_id),
+     nullif(new.live_blocks -> 0 ->> 'system_id', '')::uuid);
+  if k like 'culture\_%' and not k = any (systems_off(new.org_id)) then return new; end if;
+  -- One of their rituals run on its own, with a year of the plan.
+  if k is null and annual_plan(new.org_id) and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%') then return new; end if;
+  raise exception 'Live and async sessions come with the Practice plan. Run It Here works on yours. The culture champion can change it in Admin, Plan and billing.';
+end $$;
+revoke execute on function live_guard() from public, anon, authenticated;
+drop trigger if exists zz_live_guard on iterations;
+create trigger zz_live_guard before insert or update on iterations for each row execute function live_guard();

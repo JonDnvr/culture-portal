@@ -247,7 +247,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
         </>}
         actions={<>
           {sys && launchHeld(ctx, { system: sys }) && <LaunchNote ctx={ctx} />}
-          {sys && canStart(ctx, { system: sys }) && !r.archived && <RunMenu live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
+          {sys && canStart(ctx, { system: sys }) && !r.archived && <RunMenu system={sys} live={goLive} here={() => setRun({ system: sys })} async={() => setAsyncOpen(true)} />}
           <AskButton ctx={ctx} rec={rec} reload={rel} />
           {canRun && <button className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[

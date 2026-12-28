@@ -54,7 +54,7 @@ const SYSTEMS = ['standup', 'light_check_in', 'pact', 'thinking_time', 'leadersh
 const off = async (db, w) => (await val(db, 'select bundle_off($1)', [w.org])).filter((k) => SYSTEMS.includes(k)).sort();
 const without = (...have) => SYSTEMS.filter((k) => !have.includes(k)).sort();
 const RHYTHM = ['standup', 'light_check_in', 'pact', 'thinking_time'];
-const EXECUTE = [...RHYTHM, 'leadership_team', 'strategy_refresh', 'strategy_annual'];
+const EXECUTE = [...RHYTHM, 'leadership_team', 'strategy_refresh'];
 const CULTURE = ['culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh'];
 
 /* -------------------------------------------------------------- the prices */
@@ -142,14 +142,14 @@ test('a downgrade hides without deleting, and an upgrade brings it back', { skip
   assert.equal(await context(), false);
 
   await choose(db, w, 'execute');
-  assert.deepEqual(await sys('strategy_annual'), [annual], 'the refresh stays');
+  assert.equal((await sys('strategy_annual'))[0].archived, true, 'the annual refresh comes with Complete');
   assert.equal(await context(), true, 'without its context step');
   await choose(db, w, 'practice');
   assert.equal((await sys('strategy_annual'))[0].archived, true);
   const listed = (await call(db, w.champion, 'rollout_status', w.org)).packages.find((p) => p.key === 'strategy');
   assert.deepEqual([listed.on, listed.bundle], [false, 'Execute']);
   await assert.rejects(q(db, w.champion, `insert into items (org_id, kind, title, level) values ($1, 'issue', 'x', 'org')`, [w.org]), /Execute plan/);
-  await assert.rejects(q(db, w.champion, `insert into rhythms (org_id, system_category_id, name, starts_at, ends_at) values ($1, $2, 'R', '09:00', '10:00')`, [w.org, annual.id]), /Execute plan|package/);
+  await assert.rejects(q(db, w.champion, `insert into rhythms (org_id, system_category_id, name, starts_at, ends_at) values ($1, $2, 'R', '09:00', '10:00')`, [w.org, annual.id]), /Complete plan/);
   await choose(db, w, 'complete');
   assert.deepEqual(await sys('strategy_annual'), [annual]);
   assert.equal(await context(), false);
