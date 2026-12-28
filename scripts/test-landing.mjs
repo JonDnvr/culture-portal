@@ -9,7 +9,7 @@ import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { BUNDLES, DEFAULT_BUNDLE_PRICES as P } from '../supabase/functions/_shared/bundles.js';
-import { heads, note, rows } from '../src/landing/prices.js';
+import { note, rows, sizes, terms } from '../src/landing/prices.js';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -23,16 +23,25 @@ const source = (f) => readFileSync(join(repo, f), 'utf8');
 /* --------------------------------------------------------------- the pages */
 
 test('the price table is the bundles, and no price is typed into a page', () => {
-  assert.deepEqual(rows().map((r) => [r.name, r.small, r.large]),
-    BUNDLES.map((b) => [b.name, `$${P[b.id].small_monthly}`, `$${P[b.id].large_monthly}`]));
-  assert.equal(heads.large, `Up to ${P.included}`);
-  assert.ok(note.includes(`$${P.extra_monthly} a person`));
+  assert.deepEqual(sizes.map((s) => [s.id, s.label, s.disabled]),
+    [['small', 'Up to 9 people', false], ['large', `Up to ${P.included}`, false], ['over', `More than ${P.included}`, false]]);
+  assert.deepEqual(terms.map((t) => t.label), ['Monthly', 'Annual, 2 months free']);
+  const usd = (n) => `$${n.toLocaleString('en-US')}`;
+  for (const [cycle, per] of [['monthly', 'month'], ['yearly', 'year']]) {
+    for (const [size, field, tail] of [['small', 'small', ''], ['large', 'large', ''], ['over', 'large', `, plus ${usd(P[`extra_${cycle}`])} a person past ${P.included}`]]) {
+      assert.deepEqual(rows(size, cycle).map((r) => [r.name, r.price]),
+        BUNDLES.map((b) => [b.name, `${usd(P[b.id][`${field}_${cycle}`])} a ${per}${tail}`]), `${size} ${cycle}`);
+    }
+  }
+  assert.equal(rows('small', 'monthly')[0].price, '$15 a month');
+  assert.equal(rows('over', 'monthly')[0].price, '$49 a month, plus $3 a person past 75');
+  assert.ok(note.includes('includes the ones before it'));
   for (const p of PAGES) assert.doesNotMatch(source(`${p}.html`), /\$\s?\d/, p);
 });
 
 test('the first two pages say neither PACT nor 6Cs', () => {
   for (const p of ['team-culture', 'build-your-culture']) assert.doesNotMatch(source(`${p}.html`), /PACT|6Cs|six Cs/i, p);
-  assert.doesNotMatch(JSON.stringify([rows(), note]), /PACT|6Cs|six Cs/i);
+  assert.doesNotMatch(JSON.stringify([rows('small', 'monthly'), note]), /PACT|6Cs|six Cs/i);
 });
 
 test('each page has its own title and descriptions, no inline script, and the no-cache rule', () => {

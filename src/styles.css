@@ -808,6 +808,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .plancard .feat li::before{content:"";position:absolute;left:2px;top:.72em;width:8px;height:2px;background:var(--accent)}
 .plancard.chosenplan{border-color:var(--accent);border-width:2px}
 .termrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.choicelabel{align-self:center;min-width:52px;font-family:"Archivo";font-size:12px;color:var(--muted)}
 .howline{counter-reset:how;list-style:none;padding:0;margin:8px 0 0}
 .howline li{counter-increment:how;position:relative;padding:4px 0 4px 30px;font-size:15px;color:var(--ink-soft)}
 .howline li::before{content:counter(how);position:absolute;left:0;top:5px;width:20px;height:20px;border-radius:50%;

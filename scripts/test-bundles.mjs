@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { DEFAULT_BUNDLE_PRICES, priceAt, mergePrices, changeKind, turnsOff } from '../supabase/functions/_shared/bundles.js';
+import { sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../src/lib/sizes.js';
 import * as subs from '../supabase/functions/_shared/subscriptions.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -69,6 +70,34 @@ test('two sizes, each person past 75, and a year at ten months', () => {
     for (const s of ['small', 'large']) assert.equal(p[b][`${s}_yearly`], 10 * p[b][`${s}_monthly`]);
   }
   assert.equal(priceAt(mergePrices(p, { execute: { large_monthly: 100 }, included: 100, extra_monthly: 1 }), 'execute', 'monthly', 101), 101);
+});
+
+test('the People choice: the size that fits, the ones too small, and each price', () => {
+  const p = DEFAULT_BUNDLE_PRICES;
+  const off = (n) => sizeChoices(p, n).filter((c) => c.disabled).map((c) => c.id);
+  for (const [people, fit, disabled] of [[1, 'small', []], [9, 'small', []], [10, 'large', ['small']], [75, 'large', ['small']], [76, 'over', ['small', 'large']]]) {
+    assert.equal(sizeFor(p, people), fit, `${people}`);
+    assert.deepEqual(off(people), disabled, `${people}`);
+    for (const cycle of ['monthly', 'yearly']) {
+      assert.equal(sizePrice(p, 'rhythm', cycle, fit, people).total, priceAt(p, 'rhythm', cycle, people), `${people} ${cycle}`);
+    }
+  }
+  for (const [cycle, small, large, extra] of [['monthly', 15, 49, 3], ['yearly', 150, 490, 30]]) {
+    assert.equal(sizePrice(p, 'practice', cycle, 'small', 1).total, small);
+    assert.equal(sizePrice(p, 'practice', cycle, 'large', 1).total, large);
+    const over = sizePrice(p, 'practice', cycle, 'over', 1);
+    assert.deepEqual([over.total, over.extra, over.extraCount], [large, extra, 0]);
+    assert.equal(sizePrice(p, 'practice', cycle, 'over', 76).total, large + extra);
+  }
+  assert.equal(disabledNote(p, 9), null);
+  assert.equal(disabledNote(p, 24), 'You have 24 people, so Up to 9 doesn\u2019t apply.');
+  assert.equal(disabledNote(p, 76), 'You have 76 people, so Up to 9 and Up to 75 don\u2019t apply.');
+  assert.equal(previewNote(p, 5, 'small'), null);
+  assert.equal(previewNote(p, 5, 'large'), 'You have 5 people, so you\u2019d pay the Up to 9 price now. This is the price once you pass 9.');
+  assert.equal(previewNote(p, 1, 'over'), 'You have 1 person, so you\u2019d pay the Up to 9 price now. This is the price once you pass 75.');
+  assert.equal(previewNote(p, 75, 'over'), 'You have 75 people, so you\u2019d pay the Up to 75 price now. This is the price once you pass 75.');
+  assert.equal(previewNote(p, 76, 'over'), null);
+  assert.deepEqual(sizeChoices(mergePrices(p, { included: 100 }), 80).map((c) => c.label), ['Up to 9 people', 'Up to 100', 'More than 100']);
 });
 
 test('what applies now and what waits for the period end', () => {

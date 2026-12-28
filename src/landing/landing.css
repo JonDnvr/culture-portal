@@ -39,7 +39,13 @@ table{width:100%;border-collapse:collapse;font-size:16px}
 th,td{text-align:left;padding:13px 12px 13px 0;border-bottom:1px solid var(--hlg-line);vertical-align:top}
 thead th{font-size:14px;color:var(--hlg-soft)}
 td:last-child{min-width:220px}
-thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){white-space:nowrap}
+td:nth-child(2){width:30%}
+.lp-choice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.lp-choice > span{min-width:64px;font-size:14px;font-weight:700;color:var(--hlg-soft)}
+.lp-pick{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:8px 16px;border:2px solid var(--hlg-navy);border-radius:6px;background:var(--hlg-card);color:var(--hlg-navy);cursor:pointer}
+.lp-pick[aria-pressed="true"]{background:var(--hlg-navy);color:var(--hlg-on-navy)}
+.lp-pick:focus-visible{outline:2px solid var(--hlg-navy);outline-offset:3px}
+.lp-said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .lp-in > h2 + .lp-lede{margin:0}
 .lp-six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp-hex svg{display:block;width:100%;max-width:480px;height:auto;margin:0 auto;background:#fff;border-radius:10px}
@@ -80,12 +86,13 @@ thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){whit
   .lp-lede{font-size:18px}
   .lp-q{padding:6px;font-size:11px}
   .lp-q b{font-size:13px}
-  /* each plan stacks: name, both prices, then what it adds */
+  /* each plan stacks: name, price, then what it adds */
   table,tbody,tr,tbody th,td{display:block}
   thead{display:none}
   tbody tr{padding:14px 0;border-bottom:1px solid var(--hlg-line)}
   tbody th,td{border:0;padding:0}
-  td[data-label]::after{content:" " attr(data-label)}
+  .lp-choice > span{flex-basis:100%}
+  td:nth-child(2){width:auto}
   td:last-child{min-width:0;margin-top:6px;color:var(--hlg-soft)}
   .lp-fig figcaption{margin-left:0}
 }

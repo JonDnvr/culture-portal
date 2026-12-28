@@ -6,7 +6,8 @@ import React, { useEffect, useState } from 'react';
 import { quoteBundle, chooseBundle, keepPlan, addPaymentMethod, buyMiles, superSetBundle, listPackages } from '../lib/api.js';
 import { money, longDate } from '../lib/billing.js';
 import { confirmAction } from '../components/ui.jsx';
-import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, priceAt, turnsOff } from '../../supabase/functions/_shared/bundles.js';
+import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, turnsOff } from '../../supabase/functions/_shared/bundles.js';
+import { includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
 
 /** What to call the plan, or null to keep the older plans' names. */
 export function planName(billing) {
@@ -24,6 +25,13 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
   const [busy, setBusy] = useState(false);
   const current = { bundle: b.bundle, cycle: billing.cycle };
   const per = cycle === 'yearly' ? 'year' : 'month';
+  const [picked, setPicked] = useState(null);
+  const sizes = sizeChoices(b.offer, b.people);
+  // A preview only. A pick that no longer fits (people were added) falls back to the real size.
+  const size = sizes.some((s) => s.id === picked && !s.disabled) ? picked : sizeFor(b.offer, b.people);
+  const included = includedIn(b.offer);
+  const tooSmall = disabledNote(b.offer, b.people);
+  const preview = previewNote(b.offer, b.people, size);
 
   async function pick(id) {
     setBusy(true);
@@ -60,7 +68,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
     <section>
       <div className="sectionhead">
         <h2>Bundles</h2>
-        <span className="note">Each includes the one before. Priced for your {b.people} {b.people === 1 ? 'person' : 'people'}</span>
+        <span className="note">Each includes the one before. You have {b.people} {b.people === 1 ? 'person' : 'people'}</span>
       </div>
       {b.pending_bundle && (
         <div className="notice infonotice cardline">
@@ -70,21 +78,36 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
           }}>Keep my current plan</button>}
         </div>
       )}
-      <div className="termrow" role="group" aria-label="Billing term">
+      <div className="termrow" role="group" aria-labelledby="bundle-people">
+        <span className="choicelabel" id="bundle-people">People</span>
+        {sizes.map((s) => (
+          <button key={s.id} className={size === s.id ? 'btn small chosen' : 'btn ghost small'} aria-pressed={size === s.id} disabled={s.disabled}
+            aria-describedby={s.disabled ? 'bundle-toosmall' : undefined} onClick={() => setPicked(s.id)}>{s.label}</button>
+        ))}
+      </div>
+      {tooSmall && <p className="meta" id="bundle-toosmall">{tooSmall}</p>}
+      <div className="termrow" role="group" aria-labelledby="bundle-billing">
+        <span className="choicelabel" id="bundle-billing">Billing</span>
         <button className={cycle === 'monthly' ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === 'monthly'} onClick={() => setCycle('monthly')}>Monthly</button>
-        <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === 'yearly'} onClick={() => setCycle('yearly')}>Yearly, 2 months free</button>
+        <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === 'yearly'} onClick={() => setCycle('yearly')}>Annual, 2 months free</button>
       </div>
       <p className="meta">Every yearly plan also includes {ANNUAL_EXTRAS}.</p>
+      {preview && <p className="notice infonotice" role="status">{preview}</p>}
       <div className="plangrid bundlegrid">
         {BUNDLES.map((x) => {
           const mine = b.bundle === x.id && billing.cycle === cycle;
+          const price = sizePrice(b.offer, x.id, cycle, size, b.people);
           return (
             <div key={x.id} className={mine ? 'plancard chosenplan' : 'plancard'}>
               <h4>{x.name}</h4>
               <div className="planprices">
-                <div><span className="pp">{money(priceAt(b.offer, x.id, cycle, b.people))}</span><span className="pl">per {per}, plus tax</span></div>
+                <div><span className="pp">{money(price.total)}</span><span className="pl">per {per}, plus tax</span></div>
               </div>
-              <p className="meta">Up to 9 people {money(b.offer[x.id][`small_${cycle}`])}; up to {b.offer.included} {money(b.offer[x.id][`large_${cycle}`])}.</p>
+              {size === 'over' && (
+                <p className="meta">{price.extraCount > 0
+                  ? `${money(price.base)} for up to ${included}, plus ${price.extraCount} more at ${money(price.extra)} each.`
+                  : `Plus ${money(price.extra)} a ${per} for each person past ${included}.`}</p>
+              )}
               <ul className="feat">
                 {x.rank > 1 && <li>Everything in {BUNDLES[x.rank - 2].name}</li>}
                 {x.adds.map((a) => <li key={a}>{a}</li>)}
