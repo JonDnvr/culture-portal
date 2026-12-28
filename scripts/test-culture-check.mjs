@@ -107,7 +107,7 @@ test('the new check is the front door, and the original stays listed last', () =
   assert.equal(CHECK_PAGES[0].run, '/checks?check=culture');
   const original = CHECK_PAGES.at(-1);
   assert.deepEqual([original.kind, original.title, original.href], ['team', 'Team Culture Check (original)', '/checks?check=team']);
-  assert.match(source('team-culture.html'), /href="\/checks\?check=culture"/);
+  assert.match(source('team-culture.html'), /href="\/checks\?check=culture&amp;start=1"/);
   assert.doesNotMatch(source('team-culture.html'), /href="\/checks"/);
 });
 

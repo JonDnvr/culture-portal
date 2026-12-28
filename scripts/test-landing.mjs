@@ -9,12 +9,13 @@ import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { BUNDLES, DEFAULT_BUNDLE_PRICES as P } from '../supabase/functions/_shared/bundles.js';
-import { heads, note, rows } from '../src/landing/prices.js';
+import { lede, plans, sizeLabels, yearlyNote } from '../src/landing/prices.js';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-01-r11.19-landing.sql';
-const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership'];
+const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership', 'start', 'pricing'];
+const EVERY = ['small', 'large', 'over'].flatMap((s) => ['monthly', 'yearly'].map((c) => [s, c]));
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
 const skip = PGlite ? false : 'PGlite is not installed';
@@ -22,17 +23,22 @@ const source = (f) => readFileSync(join(repo, f), 'utf8');
 
 /* --------------------------------------------------------------- the pages */
 
-test('the price table is the bundles, and no price is typed into a page', () => {
-  assert.deepEqual(rows().map((r) => [r.name, r.small, r.large]),
-    BUNDLES.map((b) => [b.name, `$${P[b.id].small_monthly}`, `$${P[b.id].large_monthly}`]));
-  assert.equal(heads.large, `Up to ${P.included}`);
-  assert.ok(note.includes(`$${P.extra_monthly} a person`));
+test('the prices are the bundles, and no price is typed into a page', () => {
+  const amount = (text) => Number(text.replace(/[$,]/g, ''));
+  for (const [size, cycle] of EVERY) {
+    const key = `${size === 'small' ? 'small' : 'large'}_${cycle}`;
+    assert.deepEqual(plans(size, cycle).map((p) => [p.name, amount(p.price)]), BUNDLES.map((b) => [b.name, P[b.id][key]]), `${size} ${cycle}`);
+  }
+  assert.ok(plans('over', 'monthly')[0].per.includes(`$${P.extra_monthly} a person past ${P.included}`));
+  assert.ok(plans('over', 'yearly')[0].per.includes(`$${P.extra_yearly} a person`));
+  assert.equal(sizeLabels.large, `Up to ${P.included}`);
   for (const p of PAGES) assert.doesNotMatch(source(`${p}.html`), /\$\s?\d/, p);
+  for (const f of ['src/landing/pricing.js', 'src/landing/start.js', 'src/views/SignIn.jsx']) assert.doesNotMatch(source(f), /\$\d/, f);
 });
 
-test('the first two pages say neither PACT nor 6Cs', () => {
-  for (const p of ['team-culture', 'build-your-culture']) assert.doesNotMatch(source(`${p}.html`), /PACT|6Cs|six Cs/i, p);
-  assert.doesNotMatch(JSON.stringify([rows(), note]), /PACT|6Cs|six Cs/i);
+test('the new pages say neither PACT nor 6Cs', () => {
+  for (const p of ['team-culture', 'build-your-culture', 'start', 'pricing']) assert.doesNotMatch(source(`${p}.html`), /PACT|6Cs|six Cs/i, p);
+  assert.doesNotMatch(JSON.stringify([EVERY.map(([s, c]) => plans(s, c)), lede, yearlyNote]), /PACT|6Cs|six Cs/i);
 });
 
 test('each page has its own title and descriptions, no inline script, and the no-cache rule', () => {
@@ -44,7 +50,7 @@ test('each page has its own title and descriptions, no inline script, and the no
     assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/, p);
     assert.match(source('public/_headers').replace(/\r/g, ''), new RegExp(`\n/${p}\n  Cache-Control: public, max-age=0, must-revalidate`));
   }
-  assert.equal(titles.size, 3);
+  assert.equal(titles.size, PAGES.length);
 });
 
 test('the leadership check is promoted by its page and still taken at /checks', () => {
@@ -53,7 +59,7 @@ test('the leadership check is promoted by its page and still taken at /checks', 
   assert.equal(inspire.run, '/checks?check=inspire');
 });
 
-test('the built pages exist, and load neither React nor the database client', { timeout: 180000 }, async () => {
+test('the built pages exist and load no React; only the sign-up page loads the database client', { timeout: 180000 }, async () => {
   const { build } = await import('vite');
   const out = mkdtempSync(join(tmpdir(), 'cp-landing-'));
   try {
@@ -68,9 +74,10 @@ test('the built pages exist, and load neither React nor the database client', { 
         const file = queue.pop();
         if (seen.has(file)) continue;
         seen.add(file);
-        assert.doesNotMatch(file, /supabase|react/, `${p} loads ${file}`);
+        const no = p === 'start' ? /react/ : /supabase|react/;
+        assert.doesNotMatch(file, no, `${p} loads ${file}`);
         const js = readFileSync(join(out, file), 'utf8');
-        assert.doesNotMatch(js, /GoTrueClient|PostgrestClient|react-dom/, `${p} loads ${file}`);
+        assert.doesNotMatch(js, p === 'start' ? /react-dom/ : /GoTrueClient|PostgrestClient|react-dom/, `${p} loads ${file}`);
         for (const m of js.matchAll(/(?:from|import)\s*\(?\s*["'](\.\/[^"']+\.js)["']/g)) queue.push(posix.join('assets', m[1]));
       }
     }

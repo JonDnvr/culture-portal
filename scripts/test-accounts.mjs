@@ -151,6 +151,25 @@ const age = (q) => q(`update email_links set expires_at = now() - interval '1 mi
 
 /* ------------------------------------------------------------ trials */
 
+test('a plan chosen on /pricing travels with the emailed link, and the portal opens on its plan screen', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  await call('signup', { ...FORM, choice: { plan: 'execute', people: 'large', billing: 'yearly', price: 1 } });
+  assert.deepEqual(await val(`select details->'choice' from email_links`), { plan: 'execute', people: 'large', billing: 'yearly' }, 'only the three known values are kept');
+  // Nothing but the link is needed, so it works on another device.
+  const opened = await call('signup', { action: 'link-open', token: tokenOf(world.mail[0]), password: 'chosen-pass' });
+  assert.equal(opened.next, '/?open=billing:execute:large:yearly', opened.error);
+  assert.equal(await val(`select count(*)::int from organizations where name = 'Acme' and trial_ends_at is not null`), 1, 'still the free trial');
+  assert.equal((await q(`select * from organizations where name = 'Acme'`))[0].stripe_subscription_id ?? null, null, 'nothing is charged or started');
+});
+
+test('an unknown plan is ignored on the server', { skip }, async () => {
+  const { val, call } = await fresh();
+  await call('signup', { ...FORM, choice: { plan: 'platinum', people: 'large', billing: 'yearly' } });
+  assert.equal(await val(`select details ? 'choice' from email_links`), false);
+  const opened = await call('signup', { action: 'link-open', token: tokenOf(world.mail[0]), password: 'chosen-pass' });
+  assert.equal(opened.next, '/', opened.error);
+});
+
 test('a trial opens only from the emailed link, and its 30 days start then', { skip }, async () => {
   const { q, val, call, signIn } = await fresh();
   const asked = await call('signup', { ...FORM, password: 'not-kept-1' });
