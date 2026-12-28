@@ -79,3 +79,41 @@ export function priceLine(s, f) {
 
 /** What it includes: the plan's own list. */
 export const includes = (f) => BUNDLES[f.rank - 1].adds;
+
+/* ---------------------------------------------------------------- view only */
+
+export const VIEW_ONLY = 'View only. Your team built this before the plan changed. Nothing was deleted.';
+const OPEN_KINDS = ['commitment', 'notice'];   // always editable
+
+/** Whether a record is view only, as the database will decide it (off_state). */
+export function isViewOnly(s, data, kind, id) {
+  if (!s) return false;
+  const held = (sys) => !!sys && !!s.view_systems?.includes(sys);
+  if (kind === 'theme' || kind === 'measure' || kind === 'execute') return !!s.execute_view;
+  if (kind === 'item') {
+    const i = (data?.items ?? []).find((x) => x.id === id);
+    return !!s.execute_view && !!i && !OPEN_KINDS.includes(i.kind);
+  }
+  if (kind === 'system') return held(id);
+  if (kind === 'rhythm') return held((data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id);
+  if (kind === 'iteration') {
+    const it = (data?.activity?.iterations ?? []).find((x) => x.id === id);
+    if (!it) return false;
+    return held(it.system_category_id) || (it.about_kind === 'item' && isViewOnly(s, data, 'item', it.about_id))
+      || (['theme', 'measure'].includes(it.about_kind) && !!s.execute_view);
+  }
+  return false;
+}
+
+/** Whether there is earlier Execute work to show (examples don't count). */
+export const hasExecuteWork = (data) => (data?.items ?? []).some((i) => !OPEN_KINDS.includes(i.kind) && !i.is_example)
+  || (data?.strategy?.themes ?? []).some((t) => !t.is_example) || (data?.measures ?? []).length > 0;
+
+/** The feature that would make a view-only record changeable again. */
+export function featureFor(data, kind, id) {
+  const sys = kind === 'system' ? id
+    : kind === 'rhythm' ? (data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id
+      : kind === 'iteration' ? (data?.activity?.iterations ?? []).find((x) => x.id === id)?.system_category_id : null;
+  const k = (data?.allSystems ?? data?.systems ?? []).find((x) => x.id === sys)?.seeded_from;
+  return (k && featureOfSystem(k)) || 'execute';
+}

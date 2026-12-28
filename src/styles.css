@@ -2164,3 +2164,6 @@ td .rowlink + .pickit{margin-left:8px}
 .offmark{display:inline-block;margin-left:6px;color:inherit;border-color:currentColor}
 .offgroup{margin-top:24px}
 .offgroup h3{margin-bottom:8px}
+.viewonlybar{margin-bottom:14px}
+.locked .threadcompose,.locked .threadc.compose,.locked .threadreply,.locked .threadtools,.locked .threadib,.locked .btnrow .btn{display:none}
+fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0}

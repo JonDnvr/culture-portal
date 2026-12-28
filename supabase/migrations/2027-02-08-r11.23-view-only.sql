@@ -106,7 +106,8 @@ begin
   select * into g from organizations where id = o;
   select * into r from rollouts where org_id = o;
   return jsonb_build_object(
-    'status', access_status(o), 'no_plan', feature_no_plan(o), 'annual', coalesce(annual_plan(o), false),
+    'status', access_status(o), 'no_plan', feature_no_plan(o), 'execute_view', execute_view(o), 'boards_locked', board_locked(o, null),
+    'view_systems', (select coalesce(jsonb_agg(c.id), '[]') from system_categories c where c.org_id = o and session_view(o, c.id, null)), 'annual', coalesce(annual_plan(o), false),
     'systems_off', to_jsonb(systems_off(o)), 'bundle_off', to_jsonb(bundle_off(o)),
     'context_off', context_off(o), 'execute_off', execute_held(o) or not coalesce(g.execute_enabled, false),
     'launch_held', launch_held(o), 'trial_path', coalesce(r.trial_path, false),
@@ -175,4 +176,203 @@ begin
                       else coalesce(record_label(n.record_kind, n.record_id) ->> 'title', miles_record(p_org, n.record_kind, n.record_id) ->> 'title') end) x, n.created_at at
         from notifications n left join record_comments c on c.id = n.comment_id
        where n.user_id = auth.uid() and n.org_id = p_org order by n.created_at desc limit greatest(1, least(p_limit, 200))) q), '[]'::jsonb));
+end $function$;
+
+/* ------------------------------------- view only: what was built before */
+
+-- Execute is off and what was built stays: switched off under a plan, or no plan.
+create or replace function execute_view(o uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(execute_held(o), false) or feature_no_plan(o);
+$$;
+
+-- A system's (or a lone ritual's) sessions and rhythms. With no plan, only the
+-- culture's own stay changeable.
+create or replace function session_view(o uuid, p_system uuid, p_ritual uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare k text; held boolean; f text; always boolean;
+begin
+  if p_system is not null then
+    select seeded_from, held_by_package into k, held from system_categories where id = p_system;
+  end if;
+  if p_ritual is not null then
+    select filter, ritual_always(filter, seeded_from) into f, always from rituals where id = p_ritual;
+    if p_system is null and not coalesce(always, true) then
+      select seeded_from, held_by_package into k, held from rituals where id = p_ritual;
+    end if;
+  end if;
+  if feature_no_plan(o) then
+    return coalesce(system_rank(k) > 1, false) or coalesce(f in ('workshop_board', 'small_groups', 'context_review'), false);
+  end if;
+  return coalesce(held, false) or coalesce(k = any (bundle_off(o)), false)
+      or coalesce(f = 'context_review' and context_off(o), false);
+end $$;
+
+create or replace function board_locked(o uuid, p_system uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select feature_no_plan(o) or board_off(o, p_system) is not null;
+$$;
+
+create or replace function item_view(p_item uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select i.kind not in ('commitment', 'notice') and execute_view(i.org_id) from items i where i.id = p_item), false);
+$$;
+
+create or replace function iteration_view(p_iteration uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare i iterations;
+begin
+  select * into i from iterations where id = p_iteration;
+  if i.id is null then return false; end if;
+  return session_view(i.org_id, i.system_category_id, i.ritual_id)
+      or coalesce(i.about_kind = 'item' and item_view(i.about_id), false)
+      or coalesce(i.about_kind in ('theme', 'measure') and execute_view(i.org_id), false);
+end $$;
+
+create or replace function rhythm_view(p_rhythm uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select session_view(org_id, system_category_id, null) from rhythms where id = p_rhythm), false);
+$$;
+
+-- What a comment or a proposal is on.
+create or replace function record_view(o uuid, p_kind text, p_record uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  return case p_kind
+    when 'item' then item_view(p_record)
+    when 'theme' then execute_view(o)
+    when 'measure' then execute_view(o)
+    when 'iteration' then iteration_view(p_record)
+    when 'rhythm' then rhythm_view(p_record)
+    when 'system' then session_view(o, p_record, null)
+    else false end;
+end $$;
+
+create or replace function view_only_row(p_table text, r jsonb) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare o uuid := (r ->> 'org_id')::uuid; b boards;
+begin
+  case
+    when p_table in ('themes', 'initiatives', 'outcomes', 'measures', 'measure_goals', 'measure_values', 'measure_entries', 'period_closures', 'period_versions') then
+      return execute_view(o);
+    when p_table = 'items' then
+      return r ->> 'kind' not in ('commitment', 'notice') and execute_view(o);
+    when p_table in ('item_attachments', 'item_events', 'item_weeks') then
+      return item_view((r ->> 'item_id')::uuid);
+    when p_table in ('record_comments', 'proposals') then
+      return record_view(o, r ->> 'kind', (r ->> 'record_id')::uuid);
+    when p_table = 'proposal_votes' then
+      return coalesce((select record_view(p.org_id, p.kind, p.record_id) from proposals p where p.id = (r ->> 'proposal_id')::uuid), false);
+    when p_table = 'iterations' then
+      return session_view(o, (r ->> 'system_category_id')::uuid, (r ->> 'ritual_id')::uuid)
+          or coalesce(r ->> 'about_kind' = 'item' and item_view((r ->> 'about_id')::uuid), false)
+          or coalesce(r ->> 'about_kind' in ('theme', 'measure') and execute_view(o), false);
+    when p_table in ('iteration_attachments', 'session_answers', 'session_people', 'session_ratings', 'session_highlights', 'council_notes', 'sg_runs') then
+      return iteration_view((r ->> 'iteration_id')::uuid);
+    when p_table in ('sg_answers', 'sg_marks', 'sg_people') then
+      return coalesce((select iteration_view(x.iteration_id) from sg_runs x where x.id = (r ->> 'run_id')::uuid), false);
+    when p_table = 'rhythms' then
+      return session_view(o, (r ->> 'system_category_id')::uuid, null);
+    when p_table in ('rhythm_answers', 'rhythm_rsvps') then
+      return rhythm_view((r ->> 'rhythm_id')::uuid);
+    when p_table = 'boards' then
+      return board_locked(o, (r ->> 'system_id')::uuid);
+    when p_table = 'board_prework' then
+      return board_locked(o, null);
+    else   -- the board tables, by board
+      select * into b from boards where id = (r ->> 'board_id')::uuid;
+      return b.id is not null and board_locked(b.org_id, b.system_id);
+  end case;
+end $$;
+
+-- Refuses a signed-in person's change to a record that is view only. Left
+-- alone: service jobs, a plan change being applied, what a delete or another
+-- trigger carries along, and clearing example content.
+create or replace function view_only_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and pg_trigger_depth() = 1
+     and coalesce(current_setting('cp.rollout', true), '') <> 'on' and coalesce(current_setting('cp.seeding', true), '') <> 'on'
+     and not (tg_op = 'DELETE' and coalesce((to_jsonb(old) ->> 'is_example')::boolean, false)) then
+    if (tg_op <> 'INSERT' and view_only_row(tg_table_name, to_jsonb(old)))
+       or (tg_op <> 'DELETE' and view_only_row(tg_table_name, to_jsonb(new))) then
+      raise exception 'View only. This is off on your plan, and nothing was deleted. The culture champion can change it in Admin, Plan and billing.' using detail = tg_op || ' ' || tg_table_name;
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  -- Runs after bundle_guard and execute_guard, so theirs is the message on a new record.
+  foreach t in array array['themes', 'initiatives', 'outcomes', 'items', 'item_attachments', 'item_events', 'item_weeks',
+    'measures', 'measure_goals', 'measure_values', 'measure_entries', 'period_closures', 'period_versions',
+    'record_comments', 'proposals', 'proposal_votes', 'iterations', 'iteration_attachments', 'session_answers', 'session_people',
+    'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
+    'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
+    'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people'] loop
+    execute format('drop trigger if exists view_only on %I', t);
+    execute format('create trigger view_only before insert or update or delete on %I for each row execute function view_only_guard()', t);
+  end loop;
+  foreach t in array array['execute_view(uuid)', 'session_view(uuid, uuid, uuid)', 'board_locked(uuid, uuid)', 'item_view(uuid)',
+    'iteration_view(uuid)', 'rhythm_view(uuid)', 'record_view(uuid, text, uuid)', 'view_only_row(text, jsonb)', 'view_only_guard()'] loop
+    execute 'revoke execute on function ' || t || ' from public, anon, authenticated';
+  end loop;
+end $$;
+
+CREATE OR REPLACE FUNCTION public.current_version(p_org uuid, p_scope text, p_kind text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v uuid; last_end date; fs date;
+begin
+  select id into v from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'current';
+  if v is not null then return v; end if;
+  -- Reading a view-only Execute starts no new period.
+  if auth.uid() is not null and execute_view(p_org) then return null; end if;
+  select max(ends_on) into last_end from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'closed';
+  fs := fiscal_start(p_org, p_kind, coalesce(last_end + 1, portal_today()));
+  insert into period_versions (org_id, scope, kind, status, fiscal_start, starts_on)
+  values (p_org, p_scope, p_kind, 'current', fs, coalesce(last_end + 1, fs))
+  on conflict do nothing
+  returning id into v;
+  if v is null then
+    select id into v from period_versions where org_id = p_org and scope = p_scope and kind = p_kind and status = 'current';
+  end if;
+  return v;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.archive_team(p_team uuid, p_move text DEFAULT 'keep'::text, p_to uuid DEFAULT NULL::uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare t teams; n int := 0;
+begin
+  -- Archiving a team moves its work, view only or not.
+  perform set_config('cp.rollout', 'on', true);
+  select * into t from teams where id = p_team;
+  if not found then raise exception 'No such team.'; end if;
+  if not (can_edit(t.org_id) or t.created_by = auth.uid()) then
+    raise exception 'Only whoever started the team, or an admin, can archive it.';
+  end if;
+  if p_move = 'org' then
+    update items set level = 'org', team_id = null
+     where team_id = p_team and kind <> 'notice' and state not in ('done','cancelled','dropped','solved','carried') and not archived;
+    get diagnostics n = row_count;
+  elsif p_move = 'team' then
+    if p_to is null or not exists (select 1 from teams x where x.id = p_to and x.org_id = t.org_id and not x.archived) then
+      raise exception 'Pick the team the items go to.';
+    end if;
+    update items set team_id = p_to
+     where team_id = p_team and kind <> 'notice' and state not in ('done','cancelled','dropped','solved','carried') and not archived;
+    get diagnostics n = row_count;
+  end if;
+  update teams set archived = true, archived_at = now() where id = p_team;
+  return n;
 end $function$;

@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui.jsx';
 import { useRollout } from './Packages.jsx';
 import { askFeature } from '../lib/api.js';
-import { FEATURE, offFeatures, wayOn, change, priceLine, includes } from '../lib/off.js';
+import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, VIEW_ONLY } from '../lib/off.js';
 import { fmtDay } from '../lib/dates.js';
 
 const who = (ctx) => ({ canLead: ctx.canLead, canBuy: ctx.isSuper || ['champion', 'owner'].includes(ctx.role) });
@@ -99,6 +99,19 @@ export function OffGroup({ ctx }) {
       <div className="tagrow">
         {list.map((f) => <button key={f.key} type="button" className="pill" onClick={() => ctx.openOff(f.key)}>{f.name}<span className="srword">, off</span></button>)}
       </div>
+    </div>
+  );
+}
+
+/** Above a record that is view only, with the way to turn its feature on. */
+export function ViewOnlyBar({ ctx, kind, id }) {
+  if (!ctx.viewOnly?.(kind, id)) return null;
+  const key = featureFor(ctx, kind, id);
+  const on = ctx.canLead && offFeatures(ctx.off).some((f) => f.key === key);
+  return (
+    <div className="notice infonotice cardline viewonlybar" role="status">
+      <span>{VIEW_ONLY}</span>
+      {on && <button type="button" className="btn small" onClick={() => ctx.openOff(key)}>Turn on {FEATURE[key].name}</button>}
     </div>
   );
 }

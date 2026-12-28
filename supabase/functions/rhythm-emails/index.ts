@@ -326,7 +326,7 @@ async function ownedBy(orgId: string, ids: string[]) {
   for (const w of weeks ?? []) code[w.item_id] ??= w.code;
   // With Execute off, nothing mentions a measure.
   const { data: org } = await admin.from('organizations').select('execute_enabled').eq('id', orgId).single();
-  const { data: measures } = org?.execute_enabled ? await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true) : { data: [] };
+  const { data: measures } = org?.execute_enabled && !await viewOnly('measures', { org_id: orgId }) ? await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true) : { data: [] };
   for (const id of ids) {
     by[id] = {
       items: open.filter((i: Row) => i.owner_id === id).map((i: Row) => ({ ...i, code: code[i.id] ?? null })),
@@ -1393,6 +1393,12 @@ async function answeredConcerns(item: Row, since: string) {
   return `<p style="margin:14px 0 4px"><b>${v.length === 1 ? 'The concern raised, and the answer' : 'The concerns raised, and the answers'}</b></p><ul>${v.map((x: Row) => `<li style="margin:0 0 8px">${esc(x.change_mind)}<br><span style="color:#3E4A46"><b>Answer:</b> ${esc(x.answer)}</span></li>`).join('')}</ul>`;
 }
 
+/** Whether the database holds this as view only. False until it has the rule. */
+async function viewOnly(table: string, row: Record<string, unknown>): Promise<boolean> {
+  const { data } = await admin.rpc('view_only_row', { p_table: table, r: row });
+  return data === true;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1404,6 +1410,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   // Keep only what was approved, plus short quotes: raw transcripts go after three days.
   if (!preview && !event) { const { data: n } = await admin.rpc('purge_transcripts'); if (n) done.push(`purged ${n} raw transcript${n === 1 ? '' : 's'}`); }
   for (const org of orgs ?? []) {
+    // Execute view only (R11.23): nothing reminds anyone of a measure.
+    if (await viewOnly('measures', { org_id: org.id })) org.execute_enabled = false;
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
     if (!event) done.push(...await digest(org, now, preview));
@@ -1412,6 +1420,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
     if (event) rq = rq.eq('id', event.rhythmId);
     const { data: rhythms } = await rq;
     for (const r of rhythms ?? []) {
+      // No meeting reminders for what is off.
+      if (await viewOnly('rhythms', { org_id: org.id, system_category_id: r.system_category_id })) continue;
       const due = await dueFor(r, org, now, event ? { onDate: event.onDate } : null);
       if (!due.length) continue;
       const replyTo = r.facilitator_id ? (await admin.from('memberships').select('email').eq('org_id', org.id).eq('user_id', r.facilitator_id).maybeSingle()).data?.email : null;

@@ -36,7 +36,8 @@ async function world(db, bundle) {
   const w = { org };
   for (const role of ['champion', 'admin', 'leader', 'member']) w[role] = await member(db, org, role);
   await db.query('select seed_r9_systems($1)', [org]);
-  await db.query('insert into org_billing (org_id, bundle) values ($1, $2) on conflict (org_id) do update set bundle = $2', [org, bundle]);
+  await db.query('insert into org_billing (org_id) values ($1) on conflict (org_id) do nothing', [org]);
+  await db.query('update org_billing set bundle = $2 where org_id = $1', [org, bundle]);
   return w;
 }
 const offOf = async (db, w) => offFeatures(await call(db, w.champion, 'off_state', w.org));
@@ -131,4 +132,163 @@ test('the refusals say plan', { skip }, async () => {
 test('safe to run twice', { skip }, async () => {
   const db = await replay(PGlite, repo);
   await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
+});
+
+/* ---------------------------------------------------------------- view only */
+
+const COVERED = ['themes', 'initiatives', 'outcomes', 'items', 'item_attachments', 'item_events', 'item_weeks',
+  'measures', 'measure_goals', 'measure_values', 'measure_entries', 'period_closures', 'period_versions',
+  'record_comments', 'proposals', 'proposal_votes', 'iterations', 'iteration_attachments', 'session_answers', 'session_people',
+  'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
+  'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
+  'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people'];
+
+/** A Complete organization with work in Execute, a system session and the culture. */
+async function built(db) {
+  const w = await world(db, 'complete');
+  // Every stage and add-on on.
+  await db.query(`insert into rollouts (org_id, stage, addons, not_offered) values ($1, 4, array(select key from packages where kind = 'addon'), '{}')
+    on conflict (org_id) do update set stage = 4, addons = excluded.addons, not_offered = '{}'`, [w.org]);
+  await db.query('select apply_rollout($1)', [w.org]);
+  const add = (sql, args) => val(db, `${sql} returning id`, args);
+  w.item = (kind) => add(`insert into items (org_id, kind, title, level) values ($1, $2, $2, 'org')`, [w.org, kind]);
+  w.issue = await w.item('issue');
+  w.rock = await w.item('rock');
+  w.commitment = await add(`insert into items (org_id, kind, title, level, parent_id, owner_id) values ($1, 'commitment', 'from the rock', 'org', $2, $3)`, [w.org, w.rock, w.champion]);
+  w.theme = await add(`insert into themes (org_id, title) values ($1, 'T')`, [w.org]);
+  w.system = await val(db, `select id from system_categories where org_id = $1 and seeded_from = 'leadership_team'`, [w.org]);
+  w.session = await add(`insert into iterations (org_id, system_category_id, held_at) values ($1, $2, now())`, [w.org, w.system]);
+  w.ritual = await add(`insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Ours', true, 'Weekly', 'Everyone')`, [w.org]);
+  w.culture = await add(`insert into iterations (org_id, ritual_id, held_at) values ($1, $2, now())`, [w.org, w.ritual]);
+  w.comment = await add(`insert into record_comments (org_id, kind, record_id, user_id, body) values ($1, 'item', $2, $3, 'c')`, [w.org, w.issue, w.champion]);
+  w.note = await add(`insert into record_comments (org_id, kind, record_id, user_id, body) values ($1, 'item', $2, $3, 'c')`, [w.org, w.commitment, w.champion]);
+  return w;
+}
+const VIEW = /View only|comes with|package/;
+const touched = async (db, user, sql, args) => (await q(db, user, `${sql} returning 1`, args)).length;
+const rename = (db, w, id, user = w.champion) => touched(db, user, `update items set title = 'new' where id = $1`, [id]);
+
+test('every covered table has the guard', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const have = (await all(db, `select tgrelid::regclass::text t from pg_trigger where tgname = 'view_only'`)).map((r) => r.t).sort();
+  assert.deepEqual(have, [...COVERED].sort());
+});
+
+for (const [state, apply] of [
+  ['Practice', (db, w) => db.query(`update org_billing set bundle = 'rhythm' where org_id = $1`, [w.org])],
+  ['a trial that ended', (db, w) => db.query(`update organizations set paid_through = null, trial_ends_at = portal_today() - 1, trial_used = true where id = $1`, [w.org])],
+  ['lapsed', (db, w) => db.query(`update organizations set paid_through = portal_today() - 30 where id = $1`, [w.org])],
+  ['ended', (db, w) => db.query(`update organizations set paid_through = portal_today() - 30, cancel_at_period_end = true where id = $1`, [w.org])]
+]) {
+  test(`${state}: earlier work reads and does not change, the culture stays editable`, { skip }, async () => {
+    const db = await replay(PGlite, repo);
+    const w = await built(db);
+    const reads = () => q(db, w.champion, 'select id from items union all select id from iterations union all select id from record_comments union all select id from themes order by 1');
+    const before = await reads();
+    await apply(db, w);
+    assert.deepEqual(await reads(), before, 'nothing hidden from them, nothing deleted');
+
+    for (const id of [w.issue, w.rock]) {
+      await assert.rejects(rename(db, w, id), VIEW);
+      await assert.rejects(q(db, w.champion, 'delete from items where id = $1', [id]), VIEW);
+    }
+    await assert.rejects(q(db, w.champion, `update items set kind = 'commitment' where id = $1`, [w.issue]), VIEW);
+    await assert.rejects(q(db, w.champion, `update themes set title = 'new' where id = $1`, [w.theme]), VIEW);
+    await assert.rejects(q(db, w.champion, 'delete from themes where id = $1', [w.theme]), VIEW);
+    await assert.rejects(q(db, w.champion, `update iterations set notes = 'new' where id = $1`, [w.session]), VIEW);
+    await assert.rejects(q(db, w.champion, `insert into record_comments (org_id, kind, record_id, user_id, body) values ($1, 'item', $2, $3, 'more')`, [w.org, w.issue, w.champion]), VIEW);
+    await assert.rejects(q(db, w.champion, `update record_comments set body = 'new' where id = $1`, [w.comment]), VIEW);
+
+    // Always editable: commitments, even from a rock, and the culture's own.
+    assert.equal(await rename(db, w, w.commitment), 1);
+    assert.equal(await touched(db, w.champion, `update record_comments set body = 'new' where id = $1`, [w.note]), 1);
+    assert.equal(await touched(db, w.champion, `update organizations set vision = 'v', mission = 'm' where id = $1`, [w.org]), 1);
+    assert.equal(await touched(db, w.champion, `update rituals set name = 'Still ours' where id = $1`, [w.ritual]), 1);
+    assert.equal(await touched(db, w.champion, `update iterations set notes = 'new' where id = $1`, [w.culture]), 1);
+    await q(db, w.champion, `insert into items (org_id, kind, title, level) values ($1, 'commitment', 'new one', 'org')`, [w.org]);
+
+    // Service jobs still write.
+    await db.query(`update items set title = 'job' where id = $1`, [w.issue]);
+    await db.query(`update iterations set notes = 'job' where id = $1`, [w.session]);
+
+    // Back on Complete: all of it changes again.
+    await db.query(`update organizations set paid_through = portal_today() + 30, cancel_at_period_end = false where id = $1`, [w.org]);
+    await db.query(`update org_billing set bundle = 'complete' where org_id = $1`, [w.org]);
+    assert.equal(await rename(db, w, w.issue), 1);
+    assert.equal(await touched(db, w.champion, `update iterations set notes = 'again' where id = $1`, [w.session]), 1);
+  });
+}
+
+test('a full plan, a trial, an override and a plan from before bundles change as they did', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await built(db);
+  const both = async () => {
+    assert.equal(await rename(db, w, w.issue), 1);
+    assert.equal(await touched(db, w.champion, `update iterations set notes = 'x' where id = $1`, [w.session]), 1);
+  };
+  await both();
+  await db.query(`update org_billing set bundle = 'practice' where org_id = $1`, [w.org]);
+  await db.query(`update organizations set override_kind = 'invoiced', override_plan = 'unlimited', override_until = portal_today() + 10, execute_enabled = true where id = $1`, [w.org]);
+  await db.query(`update org_billing set bundle_override = 'complete' where org_id = $1`, [w.org]);
+  await both();
+  await db.query(`update org_billing set bundle_override = null, bundle = null, legacy = true where org_id = $1`, [w.org]);
+  await db.query(`update organizations set override_kind = null, override_until = null, execute_enabled = true where id = $1`, [w.org]);
+  await db.query(`update system_categories set held_by_package = false, archived = false where org_id = $1`, [w.org]);
+  await both();
+  await db.query(`update org_billing set bundle = 'practice', legacy = false where org_id = $1`, [w.org]);
+  await db.query(`update organizations set paid_through = null, trial_ends_at = portal_today() + 10, trial_used = true where id = $1`, [w.org]);
+  await db.query(`update organizations set execute_enabled = true where id = $1`, [w.org]);
+  await db.query(`update system_categories set held_by_package = false, archived = false where org_id = $1`, [w.org]);
+  await both();
+});
+
+test('privacy does not widen, and deleting still works', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await built(db);
+  const secret = await val(db, `insert into items (org_id, kind, title, level, owner_id, created_by) values ($1, 'issue', 'mine', 'private', $2, $2) returning id`, [w.org, w.leader]);
+  const sees = async (user) => (await q(db, user, 'select 1 from items where id = $1', [secret])).length;
+  const before = [await sees(w.leader), await sees(w.champion), await sees(w.member)];
+  await db.query(`update org_billing set bundle = 'practice' where org_id = $1`, [w.org]);
+  assert.deepEqual([await sees(w.leader), await sees(w.champion), await sees(w.member)], before);
+
+  // Clearing example content, and what a delete carries along.
+  const example = await val(db, `insert into items (org_id, kind, title, level, is_example) values ($1, 'issue', 'ex', 'org', true) returning id`, [w.org]);
+  assert.equal(await touched(db, w.champion, 'delete from items where id = $1', [example]), 1);
+  assert.equal(await touched(db, w.champion, 'delete from rituals where id = $1', [w.ritual]), 1);
+  // A person, then the whole organization.
+  await db.query(`select set_config('test.uid', $1, false)`, [w.champion]);
+  await db.query('delete from memberships where org_id = $1 and user_id = $2', [w.org, w.leader]);
+  await db.query('delete from organizations where id = $1', [w.org]);
+  await db.query(`select set_config('test.uid', '', false)`);
+  assert.equal(await val(db, 'select count(*)::int from items where org_id = $1', [w.org]), 0);
+});
+
+test('the rule runs for every covered table', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await built(db);
+  await db.query(`update org_billing set bundle = 'practice' where org_id = $1`, [w.org]);
+  const row = { org_id: w.org, kind: 'item', record_id: w.issue, item_id: w.issue, iteration_id: w.session, about_kind: 'item', about_id: w.issue, system_category_id: w.system };
+  for (const t of COVERED) {
+    const v = await val(db, 'select view_only_row($1, $2)', [t, JSON.stringify(t === 'items' ? { ...row, kind: 'issue' } : row)]);
+    assert.equal(typeof v, 'boolean', t);
+  }
+  for (const t of ['themes', 'measures', 'record_comments', 'item_events', 'iterations', 'session_answers', 'rhythms']) {
+    assert.equal(await val(db, 'select view_only_row($1, $2)', [t, JSON.stringify(row)]), true, t);
+  }
+});
+
+test('the screens mark the same records view only', async () => {
+  const { isViewOnly, hasExecuteWork, featureFor, featureOfSystem } = await import('../src/lib/off.js');
+  const s = { execute_view: true, view_systems: ['lt'] };
+  const data = { items: [{ id: 'i', kind: 'issue' }, { id: 'c', kind: 'commitment' }], activity: { iterations: [{ id: 'a', system_category_id: 'lt' }, { id: 'b', system_category_id: 'other' }] },
+    systems: [{ id: 'lt', seeded_from: 'leadership_team' }] };
+  assert.equal(isViewOnly(s, data, 'item', 'i'), true);
+  assert.equal(isViewOnly(s, data, 'item', 'c'), false);
+  assert.equal(isViewOnly(s, data, 'behavior', 'x'), false);
+  assert.equal(isViewOnly(s, data, 'iteration', 'a'), true);
+  assert.equal(isViewOnly(s, data, 'iteration', 'b'), false);
+  assert.equal(isViewOnly(null, data, 'item', 'i'), false);
+  assert.equal(featureFor(data, 'iteration', 'a'), featureOfSystem('leadership_team'));
+  assert.equal(hasExecuteWork({ items: [{ kind: 'commitment' }, { kind: 'rock', is_example: true }] }), false);
+  assert.equal(hasExecuteWork(data), true);
 });

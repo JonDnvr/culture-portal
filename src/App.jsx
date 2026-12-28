@@ -3,7 +3,8 @@ import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
-import { offFeatures } from './lib/off.js';
+import { offFeatures, isViewOnly, hasExecuteWork } from './lib/off.js';
+const ViewOnlyBar = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.ViewOnlyBar })));
 import { getOffState } from './lib/api.js';
 const OffPage = lazy(() => import('./views/Off.jsx'));
 const OffModal = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.OffModal })));
@@ -800,7 +801,10 @@ function App() {
   // Off and offered: leaders and up still see Execute, marked Off.
   const offState = off?.org === org.id ? off : null;
   const offExecute = !r8 && (role !== 'member' || isSuper) && offFeatures(offState).some((f) => f.key === 'execute');
-  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || r8 || offExecute)).map((n) => (n.id === 'execute' && !r8 ? { ...n, off: true } : n));
+  // What was built before Execute went off stays, view only, for whoever could see it.
+  const oldWork = !!offState?.execute_view && hasExecuteWork(data);
+  const showExecute = r8 || oldWork;
+  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute)).map((n) => (n.id === 'execute' && !r8 ? { ...n, off: true } : n));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
@@ -829,7 +833,7 @@ function App() {
         : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
           : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, off: offState, openOff: setOffKey, ...data, measures: r8 ? data.measures : [], reload: load, refreshActivity, ensure, term, backLabel,
+    org, role, isSuper, off: offState, openOff: setOffKey, ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
@@ -868,7 +872,7 @@ function App() {
     },
     // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
     openTied: (tie) => {
-      if (tie.kind === 'measure' && !r8) { ctx.goto('home'); return; }
+      if (tie.kind === 'measure' && !showExecute) { ctx.goto('home'); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
     },
@@ -880,7 +884,7 @@ function App() {
     },
     goto: (to, hint) => {
       // With Execute off there is no Execute: action items have their own page.
-      const v = !r8 && !offExecute && to === 'execute' ? (hint?.execute?.tab === 'commitment' ? 'mine' : 'home') : to;
+      const v = !showExecute && !offExecute && to === 'execute' ? (hint?.execute?.tab === 'commitment' ? 'mine' : 'home') : to;
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
@@ -1006,7 +1010,8 @@ function App() {
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
             {view === 'inbox' && <InboxPage key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
-            {view === 'execute' && (offExecute ? <OffPage ctx={ctx} featureKey="execute" /> : <Execute key={navN} ctx={ctx} />)}
+            {view === 'execute' && (offExecute && !oldWork ? <OffPage ctx={ctx} featureKey="execute" /> : <><ViewOnlyBar ctx={ctx} kind="execute" /><Execute key={navN} ctx={ctx} /></>)}
+            {view === 'record' && detail && <ViewOnlyBar ctx={ctx} kind={detail.tie?.kind ?? detail.kind} id={detail.tie?.id ?? detail.id} />}
             {offKey && <Suspense fallback={null}><OffModal ctx={ctx} featureKey={offKey} onClose={() => setOffKey(null)} /></Suspense>}
             {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}

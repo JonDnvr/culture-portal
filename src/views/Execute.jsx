@@ -56,7 +56,8 @@ export default function Execute({ ctx }) {
 
   const items = ctx.items ?? [];
   const strategy = ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] };
-  const canStrategy = ctx.canLead;
+  const locked = !!ctx.viewOnly?.('execute');   // built before a plan change
+  const canStrategy = ctx.canLead && !locked;
   const qv = currentOf(data, 'rocks', 'quarter');
   const quarter = qv ? { ...fiscalOf(qv, ctx.org), label: versionName(qv, ctx.org) } : { label: '' };
 
@@ -87,7 +88,7 @@ export default function Execute({ ctx }) {
 
   // "Save as ritual": a new ritual whose filter is this list, as it is set now.
   const RITUAL_FILTER = { measures: 'measures', rocks: 'rocks', issue: 'issues', decision: 'headlines', commitment: 'commitments' };
-  const ritualLink = (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
+  const ritualLink = !locked && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
     ? (v) => <button className="xlink" title="Make a ritual that shows this list as it is set now" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
         view: { tab, q: v.q || '', filters: Object.fromEntries(Object.entries(v.filters ?? {}).filter(([, x]) => x)), sort: v.sort,
           scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>Save as ritual</button>

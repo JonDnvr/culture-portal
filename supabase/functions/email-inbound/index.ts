@@ -422,6 +422,12 @@ async function milesRead(text: string, w: Where, items: Row[], measures: Row[], 
 
 type Made = { id: string; kind: string; label: string; n: number | null; item_id?: string; ritual_id?: string; open?: string };
 
+/** Whether the database would refuse the person this change (R11.23). Service writes skip its guard. */
+async function viewOnly(table: string, row: Row): Promise<boolean> {
+  const { data } = await admin.rpc('view_only_row', { p_table: table, r: row });
+  return data === true;
+}
+
 async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row[], measures: Row[], read: Read) {
   const made: Made[] = [];
   const skipped = [...(read.not_done ?? [])];
@@ -585,6 +591,14 @@ function openOf(c: Row) {
 async function undoOne(c: Row) {
   const open = openOf(c);
   if (c.undone_at) return { ok: true, message: 'That change was already undone.', label: c.label, open };
+  // What a plan change made view only stays as it is.
+  const a0 = c.after ?? {};
+  const held = a0.record_kind && a0.record_kind !== 'recognition' && c.kind !== 'recognition' ? await viewOnly('record_comments', { org_id: c.org_id, kind: a0.record_kind, record_id: a0.record_id })
+    : c.kind === 'measure' ? await viewOnly('measure_values', { org_id: c.org_id })
+      : c.item_id ? await viewOnly('item_weeks', { item_id: c.item_id })
+        : c.iteration_id ? await viewOnly('session_answers', { iteration_id: c.iteration_id })
+          : c.rhythm_id ? await viewOnly('rhythm_rsvps', { rhythm_id: c.rhythm_id }) : false;
+  if (held) return { ok: false, message: "That is view only on your plan, so it wasn't undone.", label: c.label, open };
   const a = c.after ?? {};
   const b = c.before;
   const changed = { ok: false, message: "It has changed since, so this wasn't undone. Change it in the portal instead.", label: c.label, open };
@@ -959,6 +973,16 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   if (w.it && w.it.status !== 'open') return notApplied('the session is closed', `${name} closed${w.it.ended_at ? ` on ${when(w.it.ended_at)}` : ''}, so nothing in your reply was saved.`);
   if (!body) { await inbound('nothing written', 'nothing'); return { status: 'nothing' }; }
 
+  // What a plan change made view only takes nothing by email (R11.23).
+  const target = tok.kind === 'comment' ? tok.about[0] : null;
+  if (target ? await viewOnly('record_comments', { org_id: tok.org_id, kind: target.kind, record_id: target.id })
+    : w.it ? await viewOnly('session_answers', { iteration_id: w.it.id })
+      : w.r ? await viewOnly('rhythm_rsvps', { rhythm_id: w.r.id }) : false) {
+    return notApplied('view only on this plan', 'That is view only on your plan, so nothing in your reply was saved. Nothing was deleted.');
+  }
+  // With Execute view only, a reply reaches commitments alone.
+  if (await viewOnly('measures', { org_id: tok.org_id })) org.execute_enabled = false;
+
   // A reply on a thread, or input on a round (an item, theme or measure), lands on
   // the record itself (R10.7, R10.9). When Miles files it as a proposal, support or
   // a concern, the person hears so, with Undo.
@@ -991,7 +1015,8 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
       throw error;
     }
   }
-  const items = await myItems(tok.org_id, tok.user_id);
+  const mine = await myItems(tok.org_id, tok.user_id);
+  const items = await viewOnly('measures', { org_id: tok.org_id }) ? mine.filter((i: Row) => i.kind === 'commitment') : mine;
   const measures = org.execute_enabled ? await myMeasures(tok.org_id, tok.user_id) : [];
   // Miles reads every reply; without Miles, an async run's numbered or one-per-paragraph answers are saved as words.
   // Input on one item (Decide Async): the whole reply is the person's comment, word for word.

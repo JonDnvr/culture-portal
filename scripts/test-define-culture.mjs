@@ -258,6 +258,8 @@ test('only a session with an Idea board opens one, and a ritual added for one ru
   const { db, w, a, b } = await setup();
   const { val } = helpers(db);
   await pre(db, b, w, 0, 'private line');
+  // Standup is on: an off system's sessions are view only (R11.23).
+  await db.query("update system_categories set held_by_package = false, archived = false where org_id = $1 and seeded_from = 'standup'", [w.org]);
   await assert.rejects(call(db, a, 'board_join', await starts(db, w, a, 'standup')), /no Idea board/);
   const added = await starts(db, w, a, 'standup', { blocks: [{ ritual_id: await rid(db, w, 'Collect ideas') }] });
   const own = await call(db, a, 'board_join', added);
