@@ -6,6 +6,7 @@ import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, fr
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
 import { hexSVG } from './six.js';
+import { radarSVG, radarLegend } from './radar.js';
 
 export function start(root, kind) {
   function detectTraps(rs){
@@ -59,35 +60,10 @@ export function start(root, kind) {
     return '<div class="callout" style="margin-top:12px"><b>One part of an inner practice.</b> A score is a snapshot, not a verdict. Getting your results is one part of an inner practice; the practices under each C are how it grows.</div>';
   }
 
-  /* Spider graph. series: [{label, vals:[6], color}]. Heart Cs read green, Bridge gold, Head blue. center = the Centeredness score, shown in the middle. */
-  function radarSVG(series,center,showFirst){
-    var W=460,H=400,cx=W/2,cy=H/2+6,R=128,N=CS.length;
-    function ang(i){ return -Math.PI/2+i*2*Math.PI/N; }
-    function pt(i,v){ var r=R*(Math.max(1,Math.min(5,v))-1)/4, a=ang(i); return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; }
-    var s='<svg class="matrix radar" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Spider graph of the six Cs">';
-    for(var ring=1;ring<=5;ring++){
-      var pts=[]; for(var i=0;i<N;i++){ pts.push(pt(i,ring).map(function(n){return n.toFixed(1);}).join(',')); }
-      s+='<polygon points="'+pts.join(' ')+'" fill="'+(ring===3?'#F8F6F1':'none')+'" stroke="#E4E1DA" stroke-width="'+(ring===5?1.4:1)+'"/>';
-    }
-    for(var j=0;j<N;j++){ var e=pt(j,5); s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+e[0].toFixed(1)+'" y2="'+e[1].toFixed(1)+'" stroke="#E4E1DA"/>'; }
-    [2,3,4,5].forEach(function(v){ s+='<text x="'+(cx+4)+'" y="'+(cy-R*(v-1)/4+3).toFixed(1)+'" font-size="8.5" fill="#B5BCC3">'+v+'</text>'; });
-    if(center!=null) s+='<text x="'+cx+'" y="'+(cy-1)+'" text-anchor="middle" font-size="8.5" font-weight="700" letter-spacing=".08em" fill="#8A95A0">CENTERED</text><text x="'+cx+'" y="'+(cy+14)+'" text-anchor="middle" font-size="14" font-weight="800" fill="#1B3A5C">'+(+center).toFixed(1)+'</text>';
-    else s+='<text x="'+cx+'" y="'+(cy+3)+'" text-anchor="middle" font-size="8.5" font-weight="700" letter-spacing=".08em" fill="#B5BCC3">CENTERED</text>';
-    series.forEach(function(se,si){
-      var p=se.vals.map(function(v,i){ return pt(i,v).map(function(n){return n.toFixed(1);}).join(','); });
-      s+='<polygon points="'+p.join(' ')+'" fill="'+se.color+'" fill-opacity="'+(si===0?0.2:0.14)+'" stroke="'+se.color+'" stroke-width="2.2" stroke-linejoin="round"'+(si>0?' stroke-dasharray="5,3"':'')+'/>';
-      se.vals.forEach(function(v,i){ var q=pt(i,v); s+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="4.2" fill="'+se.color+'" stroke="#fff" stroke-width="1.5"/>'; });
-    });
-    CS.forEach(function(c,i){
-      var a=ang(i), lx=cx+(R+22)*Math.cos(a), ly=cy+(R+22)*Math.sin(a)+4, anchor=Math.cos(a)>0.3?'start':Math.cos(a)<-0.3?'end':'middle';
-      s+='<text x="'+lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" text-anchor="'+anchor+'" font-size="13" font-weight="800" fill="'+CS_GROUP[c.grp].color+'">'+c.name+'</text>';
-      if(series.length===1||showFirst){ s+='<text x="'+lx.toFixed(1)+'" y="'+(ly+13).toFixed(1)+'" text-anchor="'+anchor+'" font-size="11" font-weight="700" fill="#5B6570">'+(+series[0].vals[i]).toFixed(1)+'</text>'; }
-    });
-    return s+'</svg>';
-  }
+  /* Spider graph of the leader's six Cs (radar.js). Heart Cs read green, Bridge gold, Head blue. center = the Centeredness score, shown in the middle. */
+  var AXES=CS.map(function(c){ return {name:c.name,color:CS_GROUP[c.grp].color}; });
   function radarBlock(series,note,center,showFirst){
-    var legend=series.length>1?'<div class="radar-legend">'+series.map(function(se,si){return '<span><i style="display:inline-block;width:14px;height:0;border-top:3px '+(si?'dashed':'solid')+' '+se.color+';vertical-align:middle;margin-right:6px"></i>'+esc(se.label)+'</span>';}).join('')+'</div>':'';
-    return el('<div><div class="matrix-wrap">'+radarSVG(series,center,showFirst)+legend+'</div><p class="hint" style="margin:6px 0 0">'+note+'</p></div>');
+    return el('<div><div class="matrix-wrap">'+radarSVG(AXES,series,{center:center,showFirst:showFirst})+radarLegend(series,esc)+'</div><p class="hint" style="margin:6px 0 0">'+note+'</p></div>');
   }
   var C_NOTE='Heart: Connection, Cheer (green). Character and Craft bridge heart and head (gold). Head: Change, Cause (blue). Centeredness sits where all six meet.';
 

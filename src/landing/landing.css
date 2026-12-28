@@ -55,8 +55,9 @@ thead th:nth-child(2),thead th:nth-child(3),td:nth-child(2),td:nth-child(3){whit
 .lp-q b{display:block;font-size:16px}
 .q-mer{left:0;top:0;width:62.5%;height:37.5%;background:#ECE2D6;color:#5E4E38}
 .q-eli{left:62.5%;top:0;width:37.5%;height:37.5%;background:#DCEBF6;color:#175A87}
-.q-dec{left:0;top:37.5%;width:62.5%;height:62.5%;background:#FBEDED;color:#5E4E38}
+.q-dec{left:0;top:37.5%;width:62.5%;height:62.5%;background:#FBEDED;color:#5E4E38;display:flex;flex-direction:column;justify-content:flex-end}
 .q-sou{left:62.5%;top:37.5%;width:37.5%;height:62.5%;background:#E2F0E3;color:#2C5A33;display:flex;flex-direction:column;justify-content:flex-end}
+.lp-stall{position:absolute;left:25%;bottom:25%;width:37.5%;height:37.5%;box-sizing:border-box;border:1.5px dashed #96732D;border-radius:5px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:13px;font-style:italic;font-weight:700;color:#785514}
 .lp-dot{position:absolute;width:11px;height:11px;margin:0 0 -5.5px -5.5px;border-radius:50%;background:#B98F4A;border:2px solid #fff}
 .lp-dot.big{width:24px;height:24px;margin:0 0 -12px -12px}
 .lp-team{background:#8A5F1A}

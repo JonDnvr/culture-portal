@@ -12,6 +12,9 @@ import { TEAM_SURVEY } from '../src/checks/teamSurvey.js';
 import { QS, CS, HEART_BLOCKS, qIndex } from '../src/checks/cultureQuestions.js';
 import { CULTURE_SURVEY, score, aggregate } from '../src/checks/cultureSurvey.js';
 import { matrixSVG } from '../src/checks/matrix.js';
+import { radarSVG } from '../src/checks/radar.js';
+import { cultureRadar } from '../src/checks/cultureRadar.js';
+import { CS as LEADER_CS, CS_GROUP } from '../src/checks/leaderQuestions.js';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
 import { SIX } from '../src/checks/six.js';
 import { beforeOf, lowestCs, ritualsFor, PACT_RITUALS } from '../src/lib/teamChecks.js';
@@ -306,4 +309,48 @@ test('new organizations show the 6C tags; existing ones are not changed', { skip
   const tags = (id) => val(db, 'select show_categories from organizations where id = $1', [id]);
   assert.equal(await tags(old), false);
   assert.equal(await tags(await organization(db, 'fresh')), true);
+});
+
+/* ------------------------------------------------------------- the graphs */
+
+test('the spider graph draws the six Cs in order, Heart then Head, as one shape or two', () => {
+  const mine = score(QS.map((q, i) => 1 + (i % 5)));
+  const team = score(Array(24).fill(4));
+  const one = cultureRadar([{ label: 'You', of: mine, color: '#A1742C' }], String);
+  const names = [...one.html.matchAll(/font-size="14" font-weight="800" fill="(#\w+)">(\w+)</g)];
+  assert.deepEqual(names.map((m) => m[2]), ['Character', 'Connection', 'Cheer', 'Cause', 'Craft', 'Change']);
+  assert.deepEqual(names.map((m) => m[1]), ['#3A7242', '#3A7242', '#3A7242', '#175A87', '#175A87', '#175A87']);
+  assert.equal(one.html.match(/stroke-width="2.2"/g).length, 1);
+  assert.doesNotMatch(one.html, /stroke-dasharray|CENTERED|radar-legend/);
+  assert.equal(one.note, 'A dent in the shape is a C to work on.');
+  for (const c of CS) assert.ok(one.html.includes(`${c.name} ${mine[c.key].toFixed(1)}`), c.name);
+
+  const two = cultureRadar([{ label: 'My result', of: mine, color: '#1B3A5C' }, { label: 'Latest average (3)', of: team, color: '#A1742C' }], String);
+  assert.equal(two.html.match(/stroke-width="2.2"/g).length, 2);
+  assert.equal(two.html.match(/stroke-width="2.2"[^>]*stroke-dasharray/g).length, 1);
+  assert.match(two.html, /aria-label="[^"]*My result: Character [\d.]+,[^"]*Latest average \(3\): Character 4\.0,[^"]*Change 4\.0\."/);
+  assert.match(two.html, /<tspan fill="#1B3A5C">[\d.]+<\/tspan> \/ <tspan fill="#A1742C">4\.0<\/tspan>/);
+  assert.match(two.html, /dashed #A1742C[^>]*><\/i>Latest average \(3\)/);
+  assert.match(two.note, /^Where the two shapes differ most/);
+});
+
+test('the leadership check’s spider graph is drawn exactly as before the drawing was shared', () => {
+  const axes = LEADER_CS.map((c) => ({ name: c.name, color: CS_GROUP[c.grp].color }));
+  for (const k of JSON.parse(source('scripts/fixtures/leader-radar.json'))) {
+    assert.equal(radarSVG(axes, k.series, { center: k.center, showFirst: k.showFirst }), k.svg);
+  }
+});
+
+test('every Heart by Head graph shows the Stalled zone', () => {
+  const draw = (on) => matrixSVG(TEAM_SURVEY.QUAD, String, [], { heart: 3, head: 3 }, 'Decline', on);
+  for (const svg of [draw(true), draw(false), matrixSVG(TEAM_SURVEY.QUAD, String, [], null, 'Elite', false, null, null, CULTURE_SURVEY.matrixLabels)]) {
+    assert.match(svg, /stroke-dasharray="4,3"\/>/);
+    assert.match(svg, />Stalled<\/text>/);
+    assert.match(svg, />Losing people<\/text>/);
+    assert.match(svg, />and results<\/text>/);
+  }
+  assert.notEqual(draw(true), draw(false));
+  assert.match(source('team-culture.html'), /<div class="lp-stall">Stalled<\/div>/);
+  assert.match(source('team-culture.html'), /aria-label="Example graph\.[^"]*Stalled zone/);
+  assert.match(source('src/landing/landing.css'), /\.lp-stall\{position:absolute;left:25%;bottom:25%;width:37\.5%;height:37\.5%/);
 });
