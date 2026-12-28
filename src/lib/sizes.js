@@ -54,3 +54,7 @@ export function previewNote(prices, people, size) {
   const past = size === 'large' ? SMALL_SIZE : includedIn(prices);
   return `You have ${persons(people)}, so you’d pay the ${choices[at(fit)].short} price now. This is the price once you pass ${past}.`;
 }
+
+/** The last line of a plan when the team is over the included size. */
+export const pastLine = (offer, extra, cycle) =>
+  `Plus $${extra.toLocaleString('en-US')} a ${cycle === 'yearly' ? 'year' : 'month'} for each person past ${offer.included}`;

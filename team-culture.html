@@ -11,7 +11,7 @@
     <meta property="og:description" content="See where your team stands on heart and head, and whether they see it the way you do. 24 questions, about 8 minutes." />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script type="module" src="/src/landing/pages.js"></script>
+    <script type="module" src="/src/landing/teamCulture.js"></script>
   </head>
   <body class="fp">
     <header class="fp-top"><div class="fp-in">
@@ -29,6 +29,11 @@
           <h1>How would your team score your culture?</h1>
           <p class="fp-lede">See where your team stands on heart and head, and whether they see it the way you do. 24 questions, about 8 minutes.</p>
           <div class="fp-go"><a class="fp-btn gold" href="/checks?check=culture&amp;start=1">Take the free survey</a><p class="fp-small">No account needed to see your result.</p></div>
+          <form class="fp-code" id="usecode" novalidate>
+            <label for="survey-code">Have a survey code? Rate your team or a leader.</label>
+            <div class="fp-code-row"><input type="text" id="survey-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" /><button class="fp-btn" type="submit">Use code</button></div>
+            <p class="fp-error" role="alert" hidden></p>
+          </form>
         </div>
         <div class="fp-quad">
           <div class="fp-y">HEAD →</div>

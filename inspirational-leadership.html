@@ -9,40 +9,46 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="How do you inspire people when it’s hard?" />
     <meta property="og:description" content="A free 18-question check of how you inspire: your strongest C, any gap, and how steady you are under pressure." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script type="module" src="/src/landing/inspire.js"></script>
   </head>
-  <body>
-    <header class="lp-top"><div class="lp-in">
-      <a class="hlg-mark" href="https://horizonlinegroup.com/"><img class="hlg-logo" data-logo alt="" /><span>Horizon Line Group</span></a>
-      
+  <body class="fp fp-lead">
+    <header class="fp-top"><div class="fp-in">
+      <a class="fp-mark" href="https://horizonlinegroup.com/"><img data-logo alt="" width="50" height="39" /><span>Horizon Line Group</span></a>
+      <nav class="fp-nav" aria-label="Main">
+        <a href="/team-culture">Free team survey</a>
+        <a href="/build-your-culture">Build your culture</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/">Sign in</a>
+      </nav>
     </div></header>
     <main>
-      <section class="lp-hero lp-sand"><div class="lp-in">
-        <div class="lp-split">
-          <div>
-            <h1>How do you inspire people when it’s hard?</h1>
-            <p class="lp-lede">18 questions, about 7 minutes. See your strongest C, any gap, and how steady you are under pressure.</p>
-            <a class="lp-btn gold" href="/checks?check=inspire">Take the free check</a>
-            <p class="lp-small">No account needed to see your result. You can ask others for feedback too.</p>
-          </div>
-          <div class="lp-hex" id="hex"></div>
+      <section class="fp-hero"><div class="fp-in fp-split">
+        <div>
+          <h1>How do you inspire people when it’s hard?</h1>
+          <p class="fp-lede">18 questions, about 7 minutes. See your strongest C, any gap, and how steady you are under pressure.</p>
+          <div class="fp-go"><a class="fp-btn gold" href="/checks?check=inspire&amp;start=1">Take the free survey</a><p class="fp-small">No account needed to see your result.</p></div>
+          <form class="fp-code" id="usecode" novalidate>
+            <label for="survey-code">Have a survey code? Rate a leader.</label>
+            <div class="fp-code-row"><input type="text" id="survey-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" /><button class="fp-btn" type="submit">Use code</button></div>
+            <p class="fp-error" role="alert" hidden></p>
+          </form>
+        </div>
+        <div class="fp-hex" id="hex"></div>
+      </div></section>
+      <section class="fp-mid fp-measures"><div class="fp-in">
+        <h2>What it measures <span>The six Cs</span></h2>
+        <div class="fp-split" style="align-items:start;gap:4px 56px">
+          <div class="fp-half fp-headside"><ul><li><b>Character</b>Who are we when it costs us?</li><li><b>Connection</b>How do we treat people?</li><li><b>Cheer</b>What brings us joy?</li></ul></div>
+          <div class="fp-half fp-headside"><ul><li><b>Cause</b>Who is this for and why does it matter?</li><li><b>Craft</b>How do we create clarity and build capability?</li><li><b>Change</b>How do we stay significant?</li></ul></div>
         </div>
       </div></section>
-      <section class="lp-band"><div class="lp-in">
-        <h2>The six Cs</h2>
-        <ul class="lp-cols lp-six" id="six"></ul>
-      </div></section>
-      <section class="lp-band lp-navy"><div class="lp-in">
-        <div class="lp-end"><h2>See how you inspire.</h2><a class="lp-btn gold" href="/checks?check=inspire">Take the free check</a></div>
-      </div></section>
-      <section class="lp-quiet"><div class="lp-in">
-        <p>Looking at your team instead? <a href="/team-culture">How would your team score your culture?</a></p>
-      </div></section>
+      <section class="fp-foot fp-how"><div class="fp-in"><ol>
+        <li><b>1. Score yourself</b>You get your result right away.</li>
+        <li><b>2. Ask others to rate you</b>Results show once 3 people answer.</li>
+        <li><b>3. Work on the gap</b>Practice one C at a time, or <a href="/team-culture">score your team</a>.</li>
+      </ol></div></section>
     </main>
   </body>
 </html>

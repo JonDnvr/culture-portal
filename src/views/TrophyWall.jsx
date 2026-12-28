@@ -56,11 +56,11 @@ export default function TrophyWall({ ctx }) {
 
       <div className="tabs">
         <button className="tab" aria-pressed={scope === 'me'} onClick={() => setScope('me')}>Me</button>
+        <button className="tab" aria-pressed={scope === 'org'} onClick={() => setScope('org')}>{org.name}</button>
         {(ctx.myTeams ?? []).map((t) => (
           <button key={t.id} className="tab" aria-pressed={scope === 'team' && team?.id === t.id}
             onClick={() => { ctx.setViewTeam(t.id); setScope('team'); }}>{t.name}</button>
         ))}
-        <button className="tab" aria-pressed={scope === 'org'} onClick={() => setScope('org')}>{org.name}</button>
       </div>
 
       {scope === 'me' ? <MyWall ctx={ctx} setModal={setModal} />
@@ -164,20 +164,6 @@ function MyWall({ ctx, setModal }) {
         {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
       </Section>
 
-      <Section title="Name">
-        {full.map((b) => {
-          const f = badges.fluency[b.id];
-          return (
-            <Trophy key={b.id} art={<FluencyBadge f={f} size={44} />}
-              kicker={<><N n={b.number} /> {b.title}</>} title="Fully Fluent"
-              meta={f.fullBy === 'star' ? 'Earned by a gold star' : 'Earned by a shared story'}
-              onClick={() => setModal({ kind: 'fluency', b, f })} />
-          );
-        })}
-      </Section>
-
-      <ExecuteShelf ctx={ctx} ex={ex} whose="me" setModal={setModal} />
-
       <Section title="Recognize">
         {stars.map((r) => {
           const b = byId[r.behavior_id];
@@ -198,6 +184,20 @@ function MyWall({ ctx, setModal }) {
             meta="Recognition you gave to other people · View the list"
             onClick={() => setModal({ kind: 'given' })} />
         )}
+      </Section>
+
+      <ExecuteShelf ctx={ctx} ex={ex} whose="me" setModal={setModal} />
+
+      <Section title="Name">
+        {full.map((b) => {
+          const f = badges.fluency[b.id];
+          return (
+            <Trophy key={b.id} art={<FluencyBadge f={f} size={44} />}
+              kicker={<><N n={b.number} /> {b.title}</>} title="Fully Fluent"
+              meta={f.fullBy === 'star' ? 'Earned by a gold star' : 'Earned by a shared story'}
+              onClick={() => setModal({ kind: 'fluency', b, f })} />
+          );
+        })}
       </Section>
     </>
   );
@@ -220,7 +220,10 @@ function GroupWall({ ctx, team, setModal }) {
       set: fullSet(behaviors, activity.iterations, sessionId, scope),
       cairn,
       gap: cairn ? gapClosed(activity.pulseSpread ?? [], activity.pulseStatus.round) : { earned: false },
-      events: weeklyEvents(activity.iterations, activity.recognitions, activity.stories, people, scope, Math.max(rw, 4))
+      events: weeklyEvents(activity.iterations, activity.recognitions, activity.stories, people, scope, Math.max(rw, 4)),
+      // Given by this group, over the graph's weeks: who received it doesn't count here.
+      given: weeklyEvents([], activity.recognitions.map((r) => ({ ...r, recipient_user_id: null })), [], people, scope, Math.max(rw, 4))
+        .connection.reduce((a, b) => a + b, 0)
     };
   }, [org, rituals, activity, behaviors, people, scope.kind, scope.teamId]);
 
@@ -234,17 +237,19 @@ function GroupWall({ ctx, team, setModal }) {
         {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
       </Section>
 
-      <Section title="Name">
-        {d.set.earned && (
-          <Trophy art={<Medal size={48} solid><Scroll size={24} /></Medal>} kicker={`All ${ctx.term.Many}`}
-            title="The Full Set"
-            meta={`All ${d.set.total} ${ctx.term.many} discussed and practiced · earned ${fmt(d.set.earnedAt)}`}
-            onClick={() => setModal({ kind: 'info', title: 'The Full Set', kicker: `Name · all ${ctx.term.many}`,
-              art: <Medal size={56} solid><Scroll size={28} /></Medal>,
-              status: `${name} · earned ${fmt(d.set.earnedAt)}`,
-              how: `Every active ${ctx.term.one} has been discussed as ${ctx.term.One} of the Week and practiced through a ritual or a system at least once. It is earned on the day the last one was completed.` })} />
+      <Section title="Recognize">
+        {d.given > 0 && (
+          <Trophy art={<Medal size={44}><Nodes size={22} /></Medal>} kicker="Recognizer"
+            title={`${d.given} recognition${d.given === 1 ? '' : 's'} given`}
+            meta={`By ${name} · last ${d.events.labels.length} weeks`}
+            onClick={() => setModal({ kind: 'info', title: 'Recognitions given', kicker: 'Recognize',
+              art: <Medal size={56}><Nodes size={28} /></Medal>,
+              status: `${d.given} by ${name} in the last ${d.events.labels.length} weeks`,
+              how: 'Every recognition one person gives another is counted here.' })} />
         )}
       </Section>
+
+      <ExecuteShelf ctx={ctx} ex={ex} whose={name} setModal={setModal} />
 
       <Section title="Practice" always after={<HomeBadges ctx={ctx} fixed={team ? 'team' : 'org'} />}>
         {d.streak.seal.tier > 0 && (
@@ -258,7 +263,35 @@ function GroupWall({ ctx, team, setModal }) {
         )}
       </Section>
 
-      <ExecuteShelf ctx={ctx} ex={ex} whose={name} setModal={setModal} />
+      {!d.given && !d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length
+        && !ex.promise.earned && !ex.rocks.length && !ex.issues.earned && (
+        <div className="empty" style={{ marginTop: 20 }}>No awards or badges for {name} yet. Recognize someone on the team, or practice for a month without a gap to earn the first seal.</div>
+      )}
+
+      <section className="wallsection">
+        <div className="sectionhead">
+          <h2 className="small">Practice and recognition events</h2>
+          <span className="note">Last {d.events.labels.length} weeks</span>
+        </div>
+        <div className="panel">
+          <div className="bigstat" style={{ marginTop: 0 }}>
+            <span className="n">{total}</span><span className="cap">events recorded by {name}</span>
+          </div>
+          <EventsChart events={d.events} />
+        </div>
+      </section>
+
+      <Section title="Name">
+        {d.set.earned && (
+          <Trophy art={<Medal size={48} solid><Scroll size={24} /></Medal>} kicker={`All ${ctx.term.Many}`}
+            title="The Full Set"
+            meta={`All ${d.set.total} ${ctx.term.many} discussed and practiced · earned ${fmt(d.set.earnedAt)}`}
+            onClick={() => setModal({ kind: 'info', title: 'The Full Set', kicker: `Name · all ${ctx.term.many}`,
+              art: <Medal size={56} solid><Scroll size={28} /></Medal>,
+              status: `${name} · earned ${fmt(d.set.earnedAt)}`,
+              how: `Every active ${ctx.term.one} has been discussed as ${ctx.term.One} of the Week and practiced through a ritual or a system at least once. It is earned on the day the last one was completed.` })} />
+        )}
+      </Section>
 
       <Section title="Survey">
         {d.cairn?.completed > 0 && (
@@ -279,24 +312,6 @@ function GroupWall({ ctx, team, setModal }) {
               how: `The distance between the highest and lowest survey scores narrowed from one finished round to the next. Spread is the signal: a narrowing gap means people are experiencing the ${ctx.term.many} more alike.` })} />
         )}
       </Section>
-
-      {!d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length
-        && !ex.promise.earned && !ex.rocks.length && !ex.issues.earned && (
-        <div className="empty" style={{ marginTop: 20 }}>No awards or badges for {name} yet. Recognize someone on the team, or practice for a month without a gap to earn the first seal.</div>
-      )}
-
-      <section className="wallsection">
-        <div className="sectionhead">
-          <h2 className="small">Practice and recognition events</h2>
-          <span className="note">Last {d.events.labels.length} weeks</span>
-        </div>
-        <div className="panel">
-          <div className="bigstat" style={{ marginTop: 0 }}>
-            <span className="n">{total}</span><span className="cap">events recorded by {name}</span>
-          </div>
-          <EventsChart events={d.events} />
-        </div>
-      </section>
     </>
   );
 }

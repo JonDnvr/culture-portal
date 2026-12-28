@@ -2,9 +2,14 @@
 // Ported from the website's plugin; the questions, scoring and result pages are unchanged. Everything here is
 // private to the leader. The only thing that can leave is one focus, when they add it to their action items.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
+import { forgetKept, savedFromKept } from './kept.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, nextBoxes, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
+import { inviteForm } from './invite.js';
+import { MINE } from './nav.js';
+import { inviteTitle } from './surveys.js';
+import { startsAtQuestions } from './direct.js';
 import { hexSVG } from './six.js';
 import { radarSVG, radarLegend } from './radar.js';
 
@@ -171,8 +176,9 @@ export function start(root, kind) {
       return supabase.from('check_results').select('*').eq('kind',kind).order('taken_at',{ascending:false}).then(function(x){ CACHE.results=fail(x).map(rowOf); return CACHE.results; });
     },
     saveResult: function(result,note){
+      if(savedFromKept(result.ts)){ CACHE.results=null; return Promise.resolve({id:null}); }
       return supabase.from('check_results').insert({ kind:kind, answers:mine(result), comment:note||'', mix:result.mix||[] }).select('id').single()
-        .then(function(x){ var d=fail(x,'Your result could not be saved. Try again.'); CACHE.results=null; return d; });
+        .then(function(x){ var d=fail(x,'Your result could not be saved. Try again.'); forgetKept(result.ts,S.email); CACHE.results=null; return d; });
     },
     loadRequests: function(){ return rpc('my_checks',{p_kind:kind}).then(function(l){ CACHE.requests=l.map(reqOf); return CACHE.requests; }); },
     createRequest: function(label,code,resultId){ var b=STORE.getResults().filter(function(x){ return String(x.id)===String(resultId); })[0]; return rpc('check_create',{ p_label:label, p_code:code, p_base:b?mine(b):null, p_kind:kind }); },
@@ -301,7 +307,9 @@ export function start(root, kind) {
     var landing=S.screen==='intro';
     var sub = isRater() ? fill('Share your honest view of [Name]’s leadership. It takes about '+MINUTES[CHECK]+' minutes and your answers carry no name.',raterName())
       : !landing ? '' : IS_CEN?'Find out how you inspire and how steady you are under pressure, and where to focus next to grow your impact as a leader.':'Find out where your time and energy actually go, and where to focus next to grow your impact as a leader.';
-    var f=frame(root,{ here:kind, title:CHECK_NAME[CHECK], sub:sub, landing:landing, keep:S.screen==='results'?keepResult:null }), body=f.body;
+    // Someone answering another person's survey by code sees only the simple header.
+    var answering=isRater()&&!(S.rater.info&&S.rater.info.mine);
+    var f=frame(root,{ here:kind, title:CHECK_NAME[CHECK], sub:sub, landing:landing, keep:S.screen==='results'?keepResult:null, answering:answering }), body=f.body;
     var sc=S.screen;
     if(sc==='intro') renderIntro(f.panel,f.more);
     else if(sc==='survey'||sc==='rSurvey') renderSurvey(body);
@@ -354,7 +362,7 @@ export function start(root, kind) {
     var acc=STORE.getAccount();
     if(acc){
       var m=el('<div class="meta"><span>Signed in as '+esc(acc.email)+'.</span><button class="btn-link" id="myacct">Go to your account</button>'+'</div>');
-      m.querySelector('#myacct').onclick=function(){ CACHE.results=null; go('account'); };
+      m.querySelector('#myacct').onclick=function(){ window.location.assign(MINE); };
       body.appendChild(m);
     } else {
       var look=el('<div class="meta"><span>Taken this before?</span><button class="btn-link">Sign in to see your saved results</button></div>');
@@ -381,7 +389,8 @@ export function start(root, kind) {
     var box=el('<div class="save-box"><h3>Your account</h3><p>Sign in to see your saved results. The same account works in every check and in the Culture Portal.</p></div>');
     var host=el('<div></div>'); box.appendChild(host);
     authPanel(host,{ modes:['signin','reset'], mode:S.introAuthMode, onMode:function(m){ S.introAuthMode=m; },
-      onDone:function(user){ adopt(user); S.showAuth=false; CACHE.results=null; go('account'); } });
+      // My surveys, unless this address asked for one survey's results.
+      onDone:function(user){ if(!S.f360){ window.location.assign(MINE); return; } adopt(user); S.showAuth=false; CACHE.results=null; go('f360'); } });
     body.appendChild(box);
   }
 
@@ -487,13 +496,13 @@ export function start(root, kind) {
   }
   function finishSelf(skipMixed){
     if(!skipMixed && mixOf().length){ go('mixed'); return; }
-    S.result=score(S.answers,mixOf()); S.saved=false; S.lastResultId=null;
+    S.result=score(S.answers,mixOf()); S.result.ts=Date.now(); S.saved=false; S.lastResultId=null;
     try{ sessionStorage.removeItem(DRAFT); }catch(e){}
     countCompletion(kind);
     go('results');
     if(S.email) persistResult().then(render);
   }
-  function resetSelf(){ S.answers=blank(); S.order=seqSelf(); S.shuf=shufAll(); S.picks={}; S.mixNotes={}; S.note=''; S.idx=0; S.result=null; S.saved=false; S.lastResultId=null; saveDraft(); }
+  function resetSelf(){ S.fromHistory=false; S.answers=blank(); S.order=seqSelf(); S.shuf=shufAll(); S.picks={}; S.mixNotes={}; S.note=''; S.idx=0; S.result=null; S.saved=false; S.lastResultId=null; saveDraft(); }
   /* One optional follow-up for each Centeredness item where the leader chose both the 1 answer and the 5 answer. */
   function renderMixed(body){
     var mix=mixOf();
@@ -590,37 +599,34 @@ export function start(root, kind) {
   /* ─── RESULTS ──────────────────────────────────────────────────── */
   function renderResults(body){
     var r=S.result; if(!r){ go('intro'); return; }
+    if(S.fromHistory&&S.answers.some(function(v){return v>0;})){ var more=el('<p class="noprint" style="margin-bottom:16px"><button class="btn btn-ghost">Continue your half-finished check</button></p>'); more.querySelector('button').onclick=function(){ S.fromHistory=false; S.idx=firstOpen(); go('survey'); }; body.appendChild(more); }
     renderReport(body,r,{saved:false});
-    renderFocus(body,r);
-    body.appendChild(printBtn());
-    var offer=offerBox(); if(offer) body.appendChild(offer);
     renderCompare(body);
-    renderSaveBox(body);
-    body.appendChild(optinBox(kind));
-    renderShare(body);
+    body.appendChild(printBtn());
+    renderFocus(body,r);
+    var invite=el('<div class="share-box"><h3>'+inviteTitle(kind)+'</h3></div>');
+    inviteForm(invite,{kind:kind,answers:mine(r),keep:keepResult});
+    nextBoxes(body,[saveBox(), offerBox({kind:kind,answers:mine(r)}), invite, optinBox(kind)]);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSelf(); go('intro'); };
     body.appendChild(again);
   }
 
-  function renderSaveBox(body){
+  function saveBox(){
     if(S.saved){
-      var sb=el('<div class="save-box noprint"><div class="saved-note">✓ Saved to your account ('+esc(S.email)+').</div><p style="margin-top:8px">Open your account to see all your saved reports and track how your stage shifts over time.</p></div>');
-      var g=el('<button class="btn btn-p" style="margin-top:12px">Go to your account →</button>');
-      g.onclick=function(){ CACHE.results=null; go('account'); };
-      sb.appendChild(g); body.appendChild(sb); return;
+      return el('<div class="save-box noprint"><h3>Save your result</h3><div class="saved-note">✓ Saved to your account ('+esc(S.email)+').</div><a class="btn btn-ghost" style="margin-top:12px;text-decoration:none" href="/checks?account=1">My surveys</a></div>');
     }
     if(STORE.getAccount()){   // signed in; the save is on its way
-      var sv=el('<div class="save-box noprint">'+(S.saveError?'<div class="err-msg">'+esc(S.saveError)+'</div><button class="btn btn-p" style="margin-top:12px">Try again</button>':'<p style="margin:0">Saving to your account…</p>')+'</div>');
+      var sv=el('<div class="save-box noprint"><h3>Save your result</h3>'+(S.saveError?'<div class="err-msg">'+esc(S.saveError)+'</div><button class="btn btn-p" style="margin-top:12px">Try again</button>':'<p style="margin:0">Saving to your account…</p>')+'</div>');
       if(S.saveError) sv.querySelector('button').onclick=function(){ persistResult().then(render); };
-      body.appendChild(sv); return;
+      return sv;
     }
-    var box=el('<div class="save-box noprint authbox"><h3>Save your result and track your progress</h3><p>Optional. A free account keeps this result, so you can compare it next time. The same account works in the Culture Portal. Already have one? Sign in.</p></div>');
+    var box=el('<div class="save-box noprint authbox"><h3>Save your result</h3><p>Free. Find it any time in My surveys.</p></div>');
     var host=el('<div></div>'); box.appendChild(host);
     authPanel(host,{ modes:['create','signin','reset'], mode:S.authMode, onMode:function(m){ S.authMode=m; },
       createLabel:'Create account and save', signinLabel:'Sign in and save',
       keep:keepResult, onDone:function(){} });
-    body.appendChild(box);
+    return box;
   }
 
   /* ─── INVITE OTHERS: 360 feedback, or just a link ──────────────── */
@@ -1137,7 +1143,7 @@ export function start(root, kind) {
   }
 
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepResult(){ return S.result?{ kind:kind, answers:mine(S.result), comment:S.note||'', mix:S.result.mix||[] }:null; }
+  function keepResult(){ return S.result?{ id:S.result.ts, kind:kind, answers:mine(S.result), comment:S.note||'', mix:S.result.mix||[] }:null; }
 
   /* ─── BOOT ─────────────────────────────────────────────────────── */
   adopt(auth.current());
@@ -1156,12 +1162,21 @@ export function start(root, kind) {
   });
   var fb=qsParam('code').trim().toLowerCase();
   if(qsParam('k')){
-    S.link={ token:qsParam('k'), type:qsParam('kt')==='recovery'?'recovery':'invite', next:function(){ window.history.replaceState(null,'',PAGE[CHECK]); adopt(auth.current()); go('account'); } };
+    S.link={ token:qsParam('k'), type:qsParam('kt')==='recovery'?'recovery':'invite', next:function(){ window.location.replace(MINE); } };
     S.screen='password';
   } else if(fb){
     /* someone answering, from an invitation: ?code=<code>&t=<token> */
     S.rater.code=fb; S.rater.token=qsParam('t'); S.screen='rIntro';
     STORE.publicInfo(fb).then(function(i){ if(elsewhere(i,fb,S.rater.token,true)) return; S.rater.info=i; if(!i.error&&!i.closed&&!i.mine) S.screen='rSurvey'; render(); }).catch(function(){ S.rater.info={error:true}; render(); });
+  } else if(qsParam('results')){
+    S.f360=qsParam('results').trim().toLowerCase(); S.screen=auth.current()?'f360':'signin';
   } else if(qsParam('account')) S.screen=auth.current()?'account':'signin';
+  else if(qsParam('result')==='latest'&&auth.current()){
+    /* a survey's tab: the latest saved result, else its front page. A half-finished check is offered above the result. */
+    S.fromHistory=true;
+    STORE.loadResults().then(function(rows){
+      if(!rows.length){ S.fromHistory=false; return; }
+      S.result=rows[0]; S.saved=true; S.lastResultId=rows[0].id; S.screen='results'; render(); }).catch(function(){ S.fromHistory=false; });
+  } else if(startsAtQuestions(window.location.search)){ S.idx=firstOpen(); S.screen='survey'; }
   render();
 }

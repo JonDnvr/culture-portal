@@ -2,7 +2,11 @@
 // survey (cultureSurvey.js: the six Cs and PACT) and the original one (teamSurvey.js: PACT), which /checks?check=team
 // still opens. A survey says its kind, questions, scoring and texts. Where answers are kept: the 2027-01-06 migration.
 import { supabase, rpc } from './client.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, debriefLink, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
+import { forgetKept, savedFromKept } from './kept.js';
+import { inviteForm } from './invite.js';
+import { MINE } from './nav.js';
+import { inviteTitle } from './surveys.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, nextBoxes, sheet, frame, offerBox, debriefLink, optinBox, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { CHECK_PAGES } from '../lib/checkPages.js';
 import { comparePanel } from './compare.js';
 import { matrixSVG as drawMatrix } from './matrix.js';
@@ -31,7 +35,7 @@ export function start(root, def = TEAM_SURVEY) {
   var codeRow=function(s){ return Object.assign({},s,{count:s.responses}); };
   var API = {
     current:function(){ return auth.current(); },
-    saveResult:function(en){ return supabase.from('check_results').insert({kind:def.kind,answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); }); },
+    saveResult:function(en){ if(savedFromKept(en.ts)) return Promise.resolve(); return supabase.from('check_results').insert({kind:def.kind,answers:en.r.answers,comment:en.comment||''}).then(function(x){ if(x.error) throw new Error('Your result could not be saved. Try again.'); forgetKept(en.ts,auth.current()&&auth.current().email); }); },
     deleteResult:function(id){ return supabase.from('check_results').delete().eq('id',id).then(function(x){ if(x.error) throw new Error(x.error.message); }); },
     loadResults:function(){ if(!auth.current()) return Promise.resolve([]); return supabase.from('check_results').select('*').eq('kind',def.kind).order('taken_at',{ascending:false}).then(function(x){ if(x.error) throw new Error(x.error.message); return x.data.map(function(d){ return Object.assign(entryOf(d),{id:d.id,ts:d.taken_at}); }); }); },
     listCodes:function(){ return rpc('my_checks',{p_kind:def.kind}).then(function(l){ return l.map(codeRow); }); },
@@ -65,7 +69,7 @@ export function start(root, def = TEAM_SURVEY) {
   var CHECKINS = [['none','None'],['1','1'],['2-3','2 to 3'],['4+','4 or more']];
   function startLeader(code,label,first){ S.code=code; S.label=label; S.leaderFirst=first||''; S.asLeader=true; S.answers=blank(); S.comment=''; S.checkin=''; S.idx=0; S.entry=null; saveDraft(); go('survey'); }
   function resetSurvey(keepCode){
-    S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.idx=0; S.entry=null;
+    S.answers=blank(); S.comment=''; S.checkin=''; S.asLeader=false; S.idx=0; S.entry=null; S.fromHistory=false;
     if(!keepCode){ S.code=''; S.label=''; S.codeClosed=false; S.codeError=''; }
     saveDraft();
   }
@@ -80,7 +84,9 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── SHELL / ROUTER ───────────────────────────────────────────── */
   function shell(){
     var landing=S.screen==='intro';
-    return frame(root,{ here:def.kind, title:'Team Culture Check', landing:landing, keep:S.screen==='results'?keepEntry:null,
+    // Someone answering another person's survey by code sees only the simple header.
+    var answering=!!S.code&&!S.asLeader&&!S.fromHistory&&['loading','intro','survey','done','results','failed'].indexOf(S.screen)>=0;
+    return frame(root,{ here:def.kind, title:'Team Culture Check', landing:landing, keep:S.screen==='results'?keepEntry:null, answering:answering,
       sub:landing?def.sub:'' });
   }
   function go(screen){ S.screen=screen; render(); }
@@ -100,9 +106,10 @@ export function start(root, def = TEAM_SURVEY) {
     root.querySelectorAll('.q-link').forEach(function(bn){ if(!bn.onclick) bn.onclick=function(e){ e.stopPropagation(); qPopup(+bn.getAttribute('data-q')); }; });   // any question named in a result opens
     try{ root.scrollIntoView({block:'start'}); }catch(e){}
   }
-  function afterSignIn(){ S.rows=null; S.adminCodes=null; go('account'); }
+  /* After signing in: My surveys, unless this address asked for a particular survey or team. */
+  function afterSignIn(){ if(!qsParam('results')&&!qsParam('team')){ window.location.assign(MINE); return; } S.rows=null; S.adminCodes=null; go('account'); }
   /* a result taken before there was an account, held for whoever confirms the email */
-  function keepEntry(){ var en=S.entry; return en&&!en.leader?{kind:def.kind,answers:en.r.answers,comment:en.comment}:null; }
+  function keepEntry(){ var en=S.entry; return en&&!en.leader?{id:en.ts,kind:def.kind,answers:en.r.answers,comment:en.comment}:null; }
   function backBtn(label,fn){ var b=el('<button class="btn btn-ghost" style="margin-bottom:16px">← '+esc(label)+'</button>'); b.onclick=fn; return b; }
 
   /* ─── INTRO ────────────────────────────────────────────────────── */
@@ -135,7 +142,7 @@ export function start(root, def = TEAM_SURVEY) {
     var acc=API.current();
     if(acc){
       var m=el('<div class="meta"><span>Signed in as '+esc(acc.email)+'.</span><button class="btn-link" id="myacct">Go to your account</button>'+'</div>');
-      m.querySelector('#myacct').onclick=function(){ S.rows=null; go('account'); };
+      m.querySelector('#myacct').onclick=function(){ window.location.assign(MINE); };
       body.appendChild(m);
     } else {
       var m2=el('<div class="meta"><span>Taken this before?</span><button class="btn-link" id="si">Sign in to see your saved results</button></div>');
@@ -486,33 +493,23 @@ export function start(root, def = TEAM_SURVEY) {
   /* ─── RESULTS SCREEN ───────────────────────────────────────────── */
   function renderResults(body){
     var en=S.entry; if(!en){ go('intro'); return; }
+    if(S.fromHistory&&S.answers.some(function(v){return v>0;})){ var more=el('<p class="noprint" style="margin-bottom:16px"><button class="btn btn-ghost">Continue your half-finished check</button></p>'); more.querySelector('button').onclick=function(){ S.fromHistory=false; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; go('survey'); }; body.appendChild(more); }
     if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as '+(memberRun()?'<b>your own view</b>':'the <b>leader’s view</b>')+' for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
     else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+' sees results once 3 people have answered.</div>')); }
-    // Your own view, not an answer to someone's survey: asking the team comes first.
-    var own=!en.leader&&!en.respondent;
-    if(own) body.appendChild(ownNext(en));
     renderReport(body,en.r);
     body.appendChild(printBtn());
-    var offer=en.respondent?null:offerBox({debrief:!own}); if(offer) body.appendChild(offer);
-    if(!en.leader) renderSaveBox(body,en);
-    body.appendChild(optinBox(def.kind,{respondent:en.respondent}));
-    renderShare(body);
+    nextBoxes(body,[en.leader?null:saveBox(en), en.respondent?null:offerBox({kind:def.kind,answers:en.leader?null:en.r.answers}), en.leader?null:inviteBox(en), optinBox(def.kind,{respondent:en.respondent})]);
     var again=el('<div class="noprint" style="margin-top:20px;text-align:center"><button class="btn-link">Retake the check</button></div>');
     again.querySelector('button').onclick=function(){ resetSurvey(false); go('intro'); };
     body.appendChild(again);
   }
-
-  /* ─── WHAT TO DO NEXT ──────────────────────────────────────────── */
-  function toShare(){ var b=root.querySelector('.share-box'); if(b) b.scrollIntoView({block:'start'}); }
-  function ownNext(en){
-    var box=el('<div class="hlg-next noprint"><button class="btn btn-p">Ask my team</button>'+debriefLink('btn-ghost')+'<p class="hint">Asking your team takes a free account, so only you can see the results.</p><div class="msg"></div></div>');
-    box.querySelector('button').onclick=function(){
-      if(!API.current()){ S.asking=true; modal('Create a free account to ask your team',function(b,close){ authPanel(b,{check:def.kind,modes:['create','signin','reset'],mode:'create',createLabel:'Create account and keep my result',keep:keepEntry,onDone:close}); }); return; }
-      if(en.saved){ toShare(); return; }
-      API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); setTimeout(toShare,900); }).catch(function(e){ setMsg(box.querySelector('.msg'),'err-msg',e.message); });
-    };
+  function inviteBox(en){
+    var box=el('<div class="share-box"><h3>'+inviteTitle(def.kind)+'</h3></div>');
+    inviteForm(box,{kind:def.kind,answers:en.r.answers,keep:keepEntry});
     return box;
   }
+
+  /* ─── WHAT TO DO NEXT ──────────────────────────────────────────── */
   /* A team result: into the portal, a new one or theirs. */
   function teamNext(info){
     var acc=API.current(), o=acc.org, lead=!!o&&['leader','admin','champion','owner'].indexOf(o.role)>=0, build=lead||!acc.hasOrg, code=S.adminCode;
@@ -533,22 +530,22 @@ export function start(root, def = TEAM_SURVEY) {
     return box;
   }
 
-  function renderSaveBox(body,en){
+  function saveBox(en){
     var acc=API.current();
     if(acc){
-      var saved=el('<div class="save-box noprint"><div class="saved-note">'+(en.saved?'✓ Saved to your account ('+esc(acc.email)+').':'This result isn’t in your account yet.')+'</div><p style="margin-top:8px">Open your account to see all your saved reports and track how you move on the matrix over time.</p></div>');
-      var g=el('<button class="btn btn-p" style="margin-top:12px">Go to your account →</button>'); g.onclick=function(){ S.rows=null; go('account'); };
-      if(!en.saved){ g.textContent='Save it to your account'; g.onclick=function(){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); }).catch(function(e){ g.textContent=e.message; }); }; }
-      saved.appendChild(g); body.appendChild(saved); return;
+      var saved=el('<div class="save-box noprint"><h3>Save your result</h3><div class="saved-note">'+(en.saved?'✓ Saved to your account ('+esc(acc.email)+').':'This result isn’t in your account yet.')+'</div></div>');
+      var g=el(en.saved?'<a class="btn btn-ghost" style="margin-top:12px;text-decoration:none" href="/checks?account=1">My surveys</a>':'<button class="btn btn-p" style="margin-top:12px">Save it to your account</button>');
+      if(!en.saved) g.onclick=function(){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); }).catch(function(e){ g.textContent=e.message; }); };
+      saved.appendChild(g); return saved;
     }
-    var box=el('<div class="save-box noprint authbox"><h3>Save your result and track your progress</h3><p>Optional and free. An account keeps this result so you can compare it next time, and lets you run the check for your team. The same account works in the Culture Portal.</p></div>');
+    var box=el('<div class="save-box noprint authbox"><h3>Save your result</h3><p>Free. Find it any time in My surveys.</p></div>');
     var host=el('<div></div>'); box.appendChild(host);
     authPanel(host,{
       check:def.kind, modes:['create','signin','reset'], mode:S.authMode, onMode:function(m){ S.authMode=m; },
       createLabel:'Create account and save', signinLabel:'Sign in and save', keep:keepEntry,
       onDone:function(){ S.rows=null; render(); }   // the sign-in listener below saves the result
     });
-    body.appendChild(box);
+    return box;
   }
 
   /* Invite others: a team survey with a code (combined results, tracked invitations) or a plain link. */
@@ -759,17 +756,23 @@ export function start(root, def = TEAM_SURVEY) {
     if(!u && ['account','report','teamResults'].indexOf(S.screen)>=0) S.screen='intro';
     else if(u && S.screen==='adminAuth') S.screen='account';
     var en=S.entry;
-    var asked=function(){ render(); if(u&&S.asking&&S.screen==='results'){ S.asking=false; setTimeout(toShare,900); } };
-    if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; asked(); },asked); return; }
-    asked();
+    if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); },render); return; }
+    render();
   });
   function useCodeInfo(info){ S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.runnerMember=!!info.member; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
   var urlCode=nc(qsParam('code')), me=auth.current();
   S.inviteToken=qsParam('t'); S.newTeam=qsParam('team');
   if(qsParam('k')){
     var toPortal=qsParam('next')==='portal';
-    S.link={ token:qsParam('k'), type:qsParam('kt')==='recovery'?'recovery':'invite', next:function(){ if(toPortal){ window.location.replace(PORTAL); return; } window.history.replaceState(null,'','/checks'); afterSignIn(); } };
+    S.link={ token:qsParam('k'), type:qsParam('kt')==='recovery'?'recovery':'invite', next:function(){ if(toPortal){ window.location.replace(PORTAL); return; } window.location.replace(MINE); } };
     S.screen='password';
+  } else if(qsParam('result')==='latest'&&me){
+    /* a survey's tab: the latest saved result, else its front page. A half-finished check is offered above the result. */
+    S.screen='loading'; S.fromHistory=true;
+    API.loadResults().then(function(rows){
+      if(rows.length){ S.entry={r:rows[0].r,comment:rows[0].comment,saved:true,ts:rows[0].ts,id:rows[0].id}; S.screen='results'; }
+      else { S.fromHistory=false; S.screen='intro'; }
+      render(); }).catch(function(){ S.fromHistory=false; S.screen='intro'; render(); });
   } else if(urlCode){
     /* a team invitation goes straight to the first question; only a closed or unknown code shows the front page */
     if(S.code!==urlCode){ S.answers=blank(); S.comment=''; S.checkin=''; }

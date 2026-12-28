@@ -55,7 +55,7 @@ try {
   const checks = await size('/checks', '#hlg-pact-root');
   // The public pages: each loads, with its heading.
   const missing = [];
-  for (const p of ['/team-culture', '/build-your-culture', '/start', '/pricing', '/inspirational-leadership']) {
+  for (const p of ['/team-culture', '/build-your-culture', '/start', '/pricing', '/inspirational-leadership', '/leadership-maturity']) {
     if (!(await size(p, 'h1'))) missing.push(`${p} has no heading`);
   }
   if (!(await size('/pricing', '#plans'))) missing.push('/pricing shows no plans');

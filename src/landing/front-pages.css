@@ -65,6 +65,9 @@
 .fp-nowrap{white-space:nowrap}
 .fp-card{background:#fff;border-radius:10px;padding:22px 24px;box-shadow:inset 0 0 0 1px var(--hlg-line);scroll-margin-top:12px}
 .fp .fp-card h2{font-size:21px;margin:0 0 12px}
+.fp-pwhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:10px 0 4px}
+.fp .fp-card .fp-pwhead label{margin:0}
+.fp .fp-pwhead .fp-link{font-size:14px}
 .fp .fp-card label{display:block;font-family:inherit;font-size:14px;font-weight:700;color:var(--hlg-soft);margin:10px 0 4px}
 .fp .fp-card > label:first-child,.fp .fp-card form > label:first-child{margin-top:0}
 .fp .fp-card input,.fp .fp-card select{width:100%;min-height:44px;font-size:16px;padding:10px 12px;border:1px solid #A9B5B3;border-radius:6px;background:#fff;color:var(--hlg-ink)}
@@ -118,6 +121,21 @@
 .fp-how ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px 32px}
 .fp-how b{display:block;font-size:16px}
 
+/* the survey code box, and the room it takes: the page still fits 640px high */
+.fp-code{margin-top:10px;max-width:420px}
+.fp .fp-code label{display:block;margin:0 0 4px;font-size:15px;line-height:1.3;font-weight:700;color:var(--hlg-soft)}
+.fp-code-row{display:flex;gap:8px}
+.fp .fp-code input{flex:1;min-width:0;min-height:44px;font-size:16px;padding:9px 12px;border:1px solid #A9B5B3;border-radius:6px;background:#fff;color:var(--hlg-ink)}
+.fp .fp-code .fp-btn{flex:none;font-size:16px;padding:8px 16px}
+.fp .fp-code .fp-error{margin-top:4px;font-size:14px;line-height:1.3;color:var(--hlg-err)}
+@media (min-width:761px){
+  .fp-hero:has(.fp-code){padding:8px 0}
+  .fp .fp-hero:has(.fp-code) h1{font-size:38px}
+  .fp .fp-hero:has(.fp-code) .fp-lede{margin:8px 0 12px}
+  .fp-measures{padding:14px 0}
+  .fp-how{padding:12px 0}
+}
+
 /* the trial page */
 .fp-first{min-height:calc(100vh - 65px);display:flex;flex-direction:column}
 .fp-first .fp-split{gap:28px 44px}
@@ -165,6 +183,8 @@
 .fp-amt small{font-size:15px;font-weight:400;color:var(--hlg-soft)}
 .fp-plan ul{flex:1;margin:8px 0 0;padding-left:18px}
 .fp-plan li{margin:3px 0}
+.fp-plan li.fp-past{font-weight:800;color:var(--hlg-navy)}
+.fp-plan li.fp-past::marker{color:var(--hlg-gold)}
 .fp .fp-plan .fp-btn{align-self:flex-start;margin-top:12px;font-size:14px;border-width:1.5px;padding:8px 14px}
 .fp .fp-price .fp-small{margin-top:10px}
 .fp .fp-band{padding:12px 0}
@@ -215,3 +235,14 @@
   .fp-how{padding:24px 0;font-size:16px}
   .fp .fp-first h1{font-size:48px}
 }
+
+/* the leader survey pages: a picture beside the words */
+.fp-stairs{display:grid;gap:10px}
+.fp-stairs > div{border-radius:10px;padding:14px 20px;color:#fff}
+.fp-stairs b{display:block;font-size:19px}
+.fp-stairs span{font-size:15px}
+.fp-lead3{background:#2C6B45;margin-left:28%}
+.fp-lead2{background:#8A6508;margin:0 14%}
+.fp-lead1{background:#A63A2B;margin-right:28%}
+.fp-hex svg{display:block;width:100%;max-width:420px;max-height:300px;height:auto;margin:0 auto;background:#fff;border-radius:10px}
+@media (min-width:701px){ .fp-lead .fp-half li{grid-template-columns:124px minmax(0,1fr)} }

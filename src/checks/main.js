@@ -3,7 +3,9 @@
 // team check is retired: it opens only for its own codes and ?check=team.
 import '../front.css';
 import './checks.css';
+import '../landing/front-pages.css';
 import { auth, startAll, startUnsubscribe } from './core.js';
+import { landingFor } from './direct.js';
 import { rpc } from './client.js';
 import { captureSource } from '../lib/campaign.js';
 import { isChunkError, mayRecover, recover, UPDATING } from '../lib/reload.js';
@@ -23,14 +25,20 @@ function movedNote() {
   // Each screen scrolls to the top of the app, so leave room for this above it.
   root.style.scrollMarginTop = `${p.offsetHeight + 32}px`;
 }
+const signedIn = auth.start();
 const page = params.has('unsubscribe') ? Promise.resolve(() => { document.title = 'Unsubscribe'; startUnsubscribe(root); })
-  : kind === 'all' ? Promise.resolve(() => { document.title = 'Free culture and leadership checks'; startAll(root); })
+  : kind === 'all' || (!kind && params.has('account') && !['code', 'results', 'team', 'k'].some((k) => params.has(k))) ? signedIn.then(() => (kind === 'all' && !auth.current()
+    ? () => { document.title = 'Free culture and leadership checks'; startAll(root); }
+    : import('./mine.js').then((m) => () => { document.title = 'My surveys'; m.startMine(root); })))
   : ['inspire', 'maturity'].includes(kind)
   ? Promise.all([import('./leader.js'), import('./leader.css')]).then(([m]) => () => { document.title = kind === 'inspire' ? 'Inspirational Leadership Check' : 'Leadership Maturity Check'; m.start(root, kind); })
   : null;
-const signedIn = auth.start();
-Promise.all([page ?? teamPage(), signedIn]).then(([start]) => { movedNote(); return start(); })
-  .catch(failed);
+/** Signed out, a bare survey address goes to its landing page. */
+const landing = signedIn.then(() => (auth.current() ? null : landingFor(window.location.search, window.sessionStorage)));
+landing.then((to) => {
+  if (to) return window.location.replace(to);
+  return Promise.all([page ?? teamPage(), signedIn]).then(([start]) => { movedNote(); return start(); });
+}).catch(failed);
 
 /** The team check's two versions share their screens (team.js). */
 async function teamPage() {

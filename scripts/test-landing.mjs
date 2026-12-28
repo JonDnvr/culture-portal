@@ -14,7 +14,7 @@ import { CHECK_PAGES } from '../src/lib/checkPages.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-01-r11.19-landing.sql';
-const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership', 'start', 'pricing'];
+const PAGES = ['team-culture', 'build-your-culture', 'inspirational-leadership', 'leadership-maturity', 'start', 'pricing'];
 const EVERY = ['small', 'large', 'over'].flatMap((s) => ['monthly', 'yearly'].map((c) => [s, c]));
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
@@ -29,8 +29,8 @@ test('the prices are the bundles, and no price is typed into a page', () => {
     const key = `${size === 'small' ? 'small' : 'large'}_${cycle}`;
     assert.deepEqual(plans(size, cycle).map((p) => [p.name, amount(p.price)]), BUNDLES.map((b) => [b.name, P[b.id][key]]), `${size} ${cycle}`);
   }
-  assert.ok(plans('over', 'monthly')[0].per.includes(`$${P.extra_monthly} a person past ${P.included}`));
-  assert.ok(plans('over', 'yearly')[0].per.includes(`$${P.extra_yearly} a person`));
+  assert.equal(plans('over', 'monthly')[0].past, `Plus $${P.extra_monthly} a month for each person past ${P.included}`);
+  assert.equal(plans('over', 'yearly')[0].past, `Plus $${P.extra_yearly} a year for each person past ${P.included}`);
   assert.equal(sizeLabels.large, `Up to ${P.included}`);
   for (const p of PAGES) assert.doesNotMatch(source(`${p}.html`), /\$\s?\d/, p);
   for (const f of ['src/landing/pricing.js', 'src/landing/start.js', 'src/views/SignIn.jsx']) assert.doesNotMatch(source(f), /\$\d/, f);

@@ -4,7 +4,6 @@ import '../landing/front-pages.css';
 import { PasswordInput } from '../components/ui.jsx';
 import { TRIAL_DAYS } from '../lib/billing.js';
 import { CHECK_PAGES } from '../lib/checkPages.js';
-import { SURVEY_START } from '../checks/direct.js';
 import { signInNext } from '../lib/startLink.js';
 import {
   signIn, signOut, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
@@ -31,6 +30,7 @@ const TOP = FRAMED ? '_top' : undefined;
 
 export default function SignIn({ invite = null }) {
   const [mode, setMode] = useState(startMode);
+  const [typed, setTyped] = useState('');   // the email carried over to "Forgot password"
   const toCard = () => document.getElementById('signin')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   // A link straight to signing in (or asking for access) brings the form into view on a phone.
   useEffect(() => { if (new URLSearchParams(window.location.search).get('mode')) toCard(); }, []);
@@ -68,8 +68,7 @@ export default function SignIn({ invite = null }) {
                   <h2>See where you stand</h2>
                   <p>Score your team on heart and head. 24 questions, about 8 minutes, no account needed.</p>
                   <div className="fp-acts">
-                    <a className="fp-btn gold" href={SURVEY_START} target={TOP}>Take the free survey</a>
-                    <a href="/team-culture" target={TOP}>What it measures</a>
+                    <a className="fp-btn gold" href="/team-culture" target={TOP}>Take the free survey</a>
                   </div>
                 </div>
                 <div className="fp-way">
@@ -96,9 +95,9 @@ export default function SignIn({ invite = null }) {
                 </>
               ) : (
                 <>
-                  {mode === 'signin' && <SignInForm onForgot={() => setMode('forgot')} onRequest={() => setMode('request')} />}
+                  {mode === 'signin' && <SignInForm onForgot={(email) => { setTyped(email); setMode('forgot'); }} onRequest={() => setMode('request')} />}
                   {mode === 'request' && <RequestAccess onDone={() => setMode('signin')} />}
-                  {mode === 'forgot' && <ForgotPassword onDone={() => setMode('signin')} />}
+                  {mode === 'forgot' && <ForgotPassword initial={typed} onDone={() => setMode('signin')} />}
                 </>
               )}
             </div>
@@ -129,11 +128,11 @@ function Field({ label, ...rest }) {
   );
 }
 
-function PasswordField({ label, ...rest }) {
+function PasswordField({ label, aside, ...rest }) {
   const id = useId();
   return (
     <>
-      <label htmlFor={id}>{label}</label>
+      <div className="fp-pwhead"><label htmlFor={id}>{label}</label>{aside}</div>
       <PasswordInput id={id} {...rest} />
     </>
   );
@@ -144,6 +143,8 @@ function SignInForm({ onForgot, onRequest }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+
+  const forgot = <button className="fp-link" type="button" onClick={() => onForgot(email.trim())}>Forgot password?</button>;
 
   async function submit(e) {
     e.preventDefault();
@@ -157,12 +158,11 @@ function SignInForm({ onForgot, onRequest }) {
     <form onSubmit={submit} noValidate>
       <h2>Sign in</h2>
       <Field label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <PasswordField label="Password" aside={forgot} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <div className="fp-actions">
         <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <button className="fp-link" type="button" onClick={onForgot}>Forgot password</button>
       </div>
-      {err && <p className="fp-error" role="alert">{err}</p>}
+      {err && <p className="fp-error" role="alert">{err} {forgot}</p>}
       <p className="fp-ask">Your company has a portal? <button className="fp-link" type="button" onClick={onRequest}>Request access</button></p>
     </form>
   );
@@ -280,76 +280,40 @@ function RequestAccess({ onDone }) {
   );
 }
 
-function ForgotPassword({ onDone }) {
-  const [step, setStep] = useState('email');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+function ForgotPassword({ initial, onDone }) {
+  const [sent, setSent] = useState(false);
+  const [email, setEmail] = useState(initial);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  async function ask() {
+  async function ask(e) {
+    e.preventDefault();
     setBusy(true); setErr(null);
-    try {
-      const res = await requestPasswordReset(email);
-      setStep(res?.hosted ? 'hosted' : 'code');
-    } catch (e) { setErr(e.message); }
-    finally { setBusy(false); }
-  }
-
-  async function finish() {
-    if (password !== confirm) return setErr('Those two passwords do not match.');
-    setBusy(true); setErr(null);
-    try { await resetPassword({ email, code, password }); setStep('done'); }
-    catch (e) { setErr(e.message); }
+    try { await requestPasswordReset(email); setSent(true); }
+    catch (x) { setErr(x.message); }
     finally { setBusy(false); }
   }
 
   const back = <button className="fp-link" type="button" onClick={onDone}>Back to sign in</button>;
   return (
-    <form noValidate onSubmit={(e) => { e.preventDefault(); if (step === 'email') ask(); else if (step === 'code') finish(); }}>
+    <form noValidate onSubmit={ask}>
       <h2>Forgot password</h2>
-      <p className="fp-note">Set a new password for your account.</p>
-      {step === 'email' && (
+      <p className="fp-note">We'll email you a link to set a new password.</p>
+      {sent ? (
+        <>
+          <p role="status">Check your inbox. The link signs you in and lets you set a new password.</p>
+          <div className="fp-actions">{back}</div>
+        </>
+      ) : (
         <>
           <Field label="Your email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <p className="fp-note">
-            We send a six digit code. It works once and expires in thirty minutes. If the address
-            has no account, nothing is sent, and this page says the same thing either way.
-          </p>
+          <p className="fp-note">If the address has no account, nothing is sent, and this page says the same thing either way.</p>
           <div className="fp-actions">
-            <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send the code'}</button>
+            <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me a link'}</button>
             {back}
           </div>
         </>
       )}
-
-      {step === 'hosted' && (
-        <>
-          <p>Check your inbox. The link signs you in and lets you set a new password.</p>
-          <div className="fp-actions">{back}</div>
-        </>
-      )}
-
-      {step === 'code' && (
-        <>
-          <Field label="Code" value={code} onChange={(e) => setCode(e.target.value)} />
-          <PasswordField label="New password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <PasswordField label="Type it again" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          <div className="fp-actions">
-            <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set the password'}</button>
-          </div>
-        </>
-      )}
-
-      {step === 'done' && (
-        <>
-          <p>Done. Sign in with the new password.</p>
-          <div className="fp-actions">{back}</div>
-        </>
-      )}
-
       {err && <p className="fp-error" role="alert">{err}</p>}
     </form>
   );

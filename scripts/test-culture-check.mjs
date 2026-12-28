@@ -260,7 +260,10 @@ test('a culture survey is shared, carried and claimed like a team survey, and co
   // A leader check is still never shared.
   await create(db, owner, 'lead-1', 'inspire', Array(18).fill(3));
   await assert.rejects(call(db, owner, 'check_share', 'lead-1', team), /stays private/);
-  await assert.rejects(call(db, owner, 'check_carry', 'lead-1'), /stays private/);
+  // Carrying one is for its invited people only (R11.23); the claim leaves it where it is.
+  await call(db, owner, 'check_carry', 'lead-1');
+  await call(db, owner, 'check_claim', org);
+  assert.equal(await val(db, `select org_id from check_surveys where code = 'lead-1'`), null);
   for (const f of ['check_carry(text)', 'check_claim(uuid)', 'check_share(text, uuid)', 'team_checks(uuid)', 'check_combined(uuid)']) {
     assert.equal(await val(db, `select has_function_privilege('anon', '${f}', 'execute')`), false, f);
   }

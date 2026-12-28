@@ -32,6 +32,8 @@
   Cache-Control: public, max-age=0, must-revalidate
 /inspirational-leadership
   Cache-Control: public, max-age=0, must-revalidate
+/leadership-maturity
+  Cache-Control: public, max-age=0, must-revalidate
 /start
   Cache-Control: public, max-age=0, must-revalidate
 /pricing

@@ -36,7 +36,7 @@ const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices } from './lib/billing.js';
-import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, listMyTeamChecks, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
+import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
 // Your teams and a live session pull in Practice's screens; they load when opened.
@@ -958,7 +958,7 @@ function App() {
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
           <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
-          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count}
+          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count} inSession={!!(liveId || liveAt?.draft)}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
           <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
@@ -1121,20 +1121,10 @@ const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
  * You, in the header: your picture, then a short menu. The organization
  * switcher lives here for the super admin.
  */
-function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
+function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;
-  // Which Team Culture Check to open, looked up each time the menu opens. Null while unknown.
-  const [check, setCheck] = useState(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    let on = true;
-    setCheck(null);
-    Promise.all([listMyTeamChecks(org.id), import('./lib/teamChecks.js')])
-      .then(([rows, m]) => on && setCheck(m.menuCheckHref(rows))).catch(() => {});
-    return () => { on = false; };
-  }, [open, org.id]);
   // Closed a moment after the click, so the link is still on the page when the browser follows it.
   const followed = () => setTimeout(() => setOpen(false), 0);
 
@@ -1148,6 +1138,8 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
   }, [open]);
 
   const act = (fn) => () => { setOpen(false); fn(); };
+  // My surveys opens in this tab. Leaving a live session would stop it, so then it opens beside it.
+  const beside = inSession ? { target: '_blank', rel: 'noopener' } : {};
   const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
   const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length + unreadTeamPosts(ctx).length;
@@ -1174,8 +1166,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, onPicture, onDrafts, onEma
               Your teams{newTeams ? ` (${newTeams} new)` : ''}
             </button>
           )}
-          <a className="mi" role="menuitem" href={check ?? '/survey?check=team'} target="_blank" rel="noopener" onClick={followed}>Team Culture Check</a>
-          <a className="mi" role="menuitem" href="/checks?check=maturity" target="_blank" rel="noopener" onClick={followed}>Leadership Maturity</a>
+          <a className="mi" role="menuitem" href="/checks?account=1" {...beside} onClick={followed}>My surveys</a>
           <button className="mi" role="menuitem" onClick={act(onPicture)}>Change picture</button>
           <button className="mi" role="menuitem" onClick={act(onPassword)}>Change password</button>
           <button className="mi" role="menuitem" onClick={act(onEmail)}>Email preferences</button>

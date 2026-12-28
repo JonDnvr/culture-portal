@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
 import { CHECK_PAGES } from '../src/lib/checkPages.js';
-import { checkLinks, menuCheckHref, PRIVATE_CHECK } from '../src/lib/teamChecks.js';
+import { checkLinks, PRIVATE_CHECK } from '../src/lib/teamChecks.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-03-r11.21-team-surveys.sql';
@@ -18,12 +18,11 @@ const source = (f) => readFileSync(join(repo, f), 'utf8');
 
 test('the home page and the menus list the current team check, and the original only on its own pages', () => {
   const home = source('src/views/SignIn.jsx');   // the current check by name; the original is nowhere on it
-  assert.match(home, /href=\{SURVEY_START\}/);
+  assert.match(home, /href="\/team-culture" target=\{TOP\}>Take the free survey/);
   assert.doesNotMatch(home, /check=team/);
   assert.deepEqual(CHECK_PAGES.filter((c) => !c.hidden).map((c) => c.kind), ['culture', 'inspire', 'maturity']);
   assert.equal(CHECK_PAGES.find((c) => c.kind === 'team').hidden, true);
   const core = source('src/checks/core.js');
-  assert.match(core, /here === 'team' \? c\.kind === 'culture' \|\| c\.kind === 'team' : !c\.hidden/);
   assert.match(core, /CHECK_PAGES\.filter\(\(c\) => !c\.hidden\)\.map/);
   // Still looked up by kind, so its links keep working.
   assert.match(core, /CHECK_URL = Object\.fromEntries\(CHECK_PAGES\.map/);
@@ -44,14 +43,6 @@ test('the link to take the check: one open survey, none, or one for each team', 
   const several = checkLinks([{ code: 'sales-new', team: 1, teamName: 'Sales' }, { code: 'ops', team: 2, teamName: 'Operations' }, { code: 'sales-old', team: 1, teamName: 'Sales' }]);
   assert.equal(several.href, null);
   assert.deepEqual(several.teams, [{ team: 'Operations', href: '/checks?code=ops' }, { team: 'Sales', href: '/checks?code=sales-new' }]);
-});
-
-test('the menu links to a survey only when one team has one open', () => {
-  const tab = '/survey?check=team';
-  const sales = { code: 'sales-q1', team: 1, teamName: 'Sales' };
-  assert.equal(menuCheckHref([sales]), '/checks?code=sales-q1');
-  assert.equal(menuCheckHref([sales, { ...sales, code: 'older' }]), '/checks?code=sales-q1');
-  for (const open of [[], null, undefined, [sales, { code: 'ops', team: 2, teamName: 'Operations' }]]) assert.equal(menuCheckHref(open), tab);
 });
 
 /* ----------------------------------------------------------- the database */

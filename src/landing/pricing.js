@@ -2,7 +2,7 @@ import './pages.js';
 import { lede, plans, sizeLabels, termLabels, yearlyNote } from './prices.js';
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-let size = 'large';
+let size = 'small';
 let cycle = 'monthly';
 
 function draw() {
@@ -12,7 +12,8 @@ function draw() {
   document.getElementById('plans').replaceChildren(...plans(size, cycle).map((p) => el('div', { className: 'fp-plan' },
     el('h2', { textContent: p.name }),
     el('div', { className: 'fp-amt' }, `${p.price} `, el('small', { textContent: p.per })),
-    el('ul', {}, ...p.bullets.map((t) => el('li', { textContent: t }))),
+    el('ul', {}, ...p.bullets.map((t) => el('li', { textContent: t })),
+      ...(p.past ? [el('li', { className: 'fp-past', textContent: p.past })] : [])),
     el('a', { className: 'fp-btn', href: p.href, textContent: `Choose ${p.name}` }))));
 }
 

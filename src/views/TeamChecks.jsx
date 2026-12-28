@@ -40,8 +40,8 @@ export default function TeamChecks({ ctx }) {
             <a className="btn" href={s.href}>Take it</a>
           </div>
         ))}
-        <div className="btnrow"><a className="btn ghost" href={PRIVATE_CHECK}>Take it yourself</a></div>
-        <p className="meta">A private result is yours alone. It isn't added to a team.</p>
+        <div className="btnrow"><a className="btn ghost" href={PRIVATE_CHECK}>Take it yourself</a><a className="btn ghost" href="/checks?account=1">My surveys</a></div>
+        <p className="meta">A private result is yours alone. It isn't added to a team. Your personal surveys are in My surveys.</p>
       </div>
       <div className="panel">
         <h3>Run it for a team</h3>

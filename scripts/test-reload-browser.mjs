@@ -10,7 +10,12 @@ const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Applica
 if (!chrome) { console.error('No Chrome found; set CHROME_PATH'); process.exit(1); }
 
 const assets = readdirSync('dist/assets');
-const chunk = (name) => assets.find((f) => f.startsWith(`${name}-`) && f.endsWith('.js'));
+const chunk = (name) => {
+  const file = assets.find((f) => f.startsWith(`${name}-`) && f.endsWith('.js'));
+  // A renamed chunk would otherwise break nothing and test nothing.
+  if (!file) throw new Error(`no built chunk is called "${name}": update this test's list`);
+  return file;
+};
 const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html' };
 const OLD = 'public, max-age=31536000, immutable';
 let bad = {};
@@ -63,7 +68,7 @@ const CASES = [
   ['portal, a top chunk', PAGES.portal, 'SignIn'],
   ['portal, a static import of a chunk', PAGES.portal, 'hlg-logo'],
   ['/checks, a top chunk', PAGES.checks, 'team'],
-  ['/checks, a static import of a chunk', PAGES.checks, 'questions']
+  ['/checks, a static import of a chunk', PAGES.checks, 'invite']
 ];
 let failed = 0;
 const run = async (label, fn) => {

@@ -56,7 +56,9 @@ test('the portal’s bare element rules are undone on these pages, and text link
 
 test('the buttons go where the designs say', () => {
   const home = source('src/views/SignIn.jsx');
-  for (const h of ['href={SURVEY_START}', 'href="/team-culture"', 'href="/start"', 'href="/build-your-culture"']) assert.ok(home.includes(h), h);
+  assert.ok(home.includes('<a className="fp-btn gold" href="/team-culture" target={TOP}>Take the free survey</a>'));
+  assert.doesNotMatch(home, /What it measures|SURVEY_START/);
+  for (const h of ['href="/start"', 'href="/build-your-culture"']) assert.ok(home.includes(h), h);
   assert.equal(SURVEY_START, '/checks?check=culture&start=1');
   assert.match(source('team-culture.html'), /href="\/checks\?check=culture&amp;start=1">Take the free survey/);
   assert.equal(source('build-your-culture.html').match(/href="\/start">Start your free trial/g).length, 2);
