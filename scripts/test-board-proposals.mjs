@@ -133,6 +133,8 @@ const cardsOn = (t, board) => t.all('select n.id note, n.card_id card, n.body, n
 
 test('each kind of record: its open proposals become cards, and chosen cards go back to it', { skip }, async () => {
   const t = await world();
+  // Systems that are off are view only (R11.23), so these are on.
+  await t.db.query('update system_categories set held_by_package = false, archived = false where org_id = $1', [t.w.org]);
   for (const kind of Object.keys(RECORDS)) {
     const r = await record(t, kind);
     const open = await propose(t, t.a, r, `<p>Open idea on ${kind}</p>`);

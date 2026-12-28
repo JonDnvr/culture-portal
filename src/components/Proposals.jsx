@@ -168,7 +168,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
     const t = p.totals;
     const isOpen = p.state === 'open';
     return (
-      <div key={p.id} className={`threadprop ${p.state}`} id={`proposal-${p.id}`}>
+      <fieldset key={p.id} className={`plainset threadprop ${p.state}`} id={`proposal-${p.id}`} disabled={!!ctx.viewOnly?.(rec.kind, rec.id)}>
         <div className="threadvotes">
           <button type="button" className="threadvote" aria-pressed={p.mine === 'support'} disabled={!isOpen} onClick={() => vote(p, 'support')} title="Support this proposal" aria-label="Support this proposal">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
@@ -226,7 +226,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
           {isOpen && down?.id === p.id && <TurnDown id={p.id} person={p.user_id !== null} value={down.reason} onChange={(reason) => setDown({ ...down, reason })} onConfirm={turnDown} onCancel={() => setDown(null)} />}
           {choosing?.id === p.id && (isV ? valueForm(p) : isP ? practiceForm(p) : isR ? ritualForm(p) : isB ? adoptForm(p) : chooseForm(p))}
         </div>
-      </div>
+      </fieldset>
     );
   };
 

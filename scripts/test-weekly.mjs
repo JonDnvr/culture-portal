@@ -695,9 +695,14 @@ test('a new time already past on the day: not sent at all, and nothing says othe
   const today = await t.val('select portal_today()::text');
   await t.set({ weekly_day: dowOf(today), weekly_time: '23:59' });
   await insert(t.db, 'weekly_editions', { org_id: t.w.o, on_date: today, period_from: new Date().toISOString(), changed_by: t.w.who.champion });
-  assert.equal((await t.loses(t.w.who.champion, null, null, '00:00')).length, 1);
+  // On the default send day the drafts already made are next week's and stay; on any other day the new day dropped them.
+  const later = () => t.val(`select count(*)::int from weekly_editions where state = 'draft' and on_date > $1`, [today]);
+  const kept = await later();
+  assert.equal(kept, dowOf(today) === dowOf(t.date) ? 3 : 0);
+  assert.deepEqual((await t.loses(t.w.who.champion, null, null, '00:00')).map((x) => x.on_date), [today]);
   await t.set({ weekly_time: '00:00' });
-  assert.equal(await t.count(), 0);
+  assert.equal(await t.val('select count(*)::int from weekly_editions where on_date = $1', [today]), 0, 'today\u2019s is gone');
+  assert.equal(await later(), kept, 'a later week\u2019s still goes');
   const org = await orgRow(t.db, t.w.o);
   assert.equal((await send(t.d, org, today)).kept, 0);
   assert.notEqual(nextSend({ enabled: true, day: org.weekly_day, time: '00:00', every: 'week', anchor: org.weekly_anchor }, mountainNow()), today);

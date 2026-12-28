@@ -168,7 +168,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
     try { if (!(await askIssueClose(ctx, i, state))) return; await saveItem(ctx.org.id, { id: i.id, state }); await ctx.refreshItems?.(); }
     catch (e) { window.alert(e.message); }
   };
-  const canSet = (i) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId;
+  const canSet = (i) => !ctx.viewOnly?.('item', i.id) && (ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId);
   const statePick = (i) => (canSet(i) && !i.archived
     ? <PickBox value={i.state} cls={`sp-${i.state}`} label={`Status of ${i.title}`} onChange={(v) => setState(i, v)}
       options={(STATES[i.kind] ?? []).map(([v, t]) => [v, t, t])} />

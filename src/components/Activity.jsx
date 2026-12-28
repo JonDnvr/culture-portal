@@ -98,7 +98,9 @@ export function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */
 export function SocialBar({ ctx = null, rec, reload, canPropose = false, sub = null, canLead = false, run = null }) {
   const cfg = socialFor(rec.kind, sub);
-  const on = (a) => cfg.actions.includes(a);
+  // View only: read, copy and follow.
+  const locked = !!ctx?.viewOnly?.(rec.kind, rec.id);
+  const on = (a) => cfg.actions.includes(a) && !(locked && ['comment', 'propose', 'raise', 'revisit', 'done', 'react', 'run', 'practice'].includes(a));
   const toast = useToast();
   const [who, setWho] = useState(false);
   const [send, setSend] = useState(false);
@@ -412,7 +414,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   );
 
   return (
-    <Section k="activity" title="Activity" id={`activity-${rec.id}`} className="threadactivity" startsOpen>
+    <Section k="activity" title="Activity" id={`activity-${rec.id}`} className={ctx?.viewOnly?.(rec.kind, rec.id) ? 'threadactivity locked' : 'threadactivity'} startsOpen>
       <div className="threadhead">
         <div className="seg small" role="group" aria-label="Show">
           {[['all', 'All'], ['comments', 'Comments'], ...(isB ? [['seen', 'Seen in action']] : []), ...(canPropose || (rec.proposals ?? []).length ? [['proposals', 'Proposals']] : []), ['history', 'History']].map(([k, l]) => (

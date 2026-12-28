@@ -9,6 +9,7 @@ import {
   saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer, addProposal, addComment
 } from '../lib/api.js';
 import { activeSession, onScreen } from '../lib/sessionScope.js';
+import { meterNote } from '../../supabase/functions/_shared/miles.js';
 import { agendaOf } from '../lib/agenda.js';
 
 // Bands live with the Execute screen's period data; tell it to reload.
@@ -453,7 +454,7 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
     if (window.matchMedia('(max-width:540px)').matches) onClose();
   };
 
-  const left = usage && usage.allowance > 0 ? Math.max(0, 1 - usage.spent / usage.allowance) : null;
+  const meter = meterNote(usage);
 
   return (
     <aside id="miles-panel" className="milespanel" aria-label={name}>
@@ -531,10 +532,10 @@ export default function MilesPanel({ ctx, page, onClose, draft, name = 'Miles' }
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button className="btn" disabled={busy || !text.trim()}>Ask</button>
       </form>
-      {left !== null && left < 0.2 && (
-        <p className="milesmeter">{left === 0 ? "This month's allowance is used up." : "Your organization has used most of this month's allowance."}{' '}
+      {meter && (
+        <p className="milesmeter">{meter}{' '}
           {usage.can_buy
-            ? <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Buy more</button>
+            ? <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>{usage.access === 'trial_ended' ? 'Buy more, or choose a plan' : 'Buy more'}</button>
             : 'Ask your culture champion to buy more.'}</p>
       )}
       <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />

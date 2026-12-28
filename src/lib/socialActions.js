@@ -26,7 +26,8 @@ export function runWays(ctx, kind, id) {
   if (kind === 'rhythm' && !may) return {};
   if (kind !== 'ritual' && !agendaOf(ctx, sys).some((s) => s.part === 'meeting')) return {};
   const go = (way) => () => fire('cp-run', { kind, id, way });
-  return { live: may ? go('live') : null, here: go('here'), async: may ? go('async') : null };
+  const system = sys ? (ctx.allSystems ?? ctx.systems).find((s) => s.id === sys) : null;
+  return { ...(system ? { system } : {}), live: may ? go('live') : null, here: go('here'), async: may ? go('async') : null };
 }
 export const recognizeFor = (behaviorId) => fire('cp-recognize', { seed: { behaviorId } });
 // An issue raised from a session, a measure or a rock starts linked to it.

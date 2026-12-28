@@ -7,12 +7,14 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Switch, CheckOption, Tag, useToast, confirmAction } from '../components/ui.jsx';
 import { RhythmForm } from '../components/lazy.jsx';
 import { getRollout, previewRollout, setRollout, snoozeRollout, setPackagesOffered, listPackages } from '../lib/api.js';
+import { offFeatures } from '../lib/off.js';
+import { BUNDLE } from '../../supabase/functions/_shared/bundles.js';
 
 const PACES = [['faster', 'Faster'], ['steady', 'Steady'], ['slower', 'Slower'], ['hold', 'On hold']];
 const weeksWord = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 
 /** Where the org is, and the two changes that ask first. */
-function useRollout(ctx) {
+export function useRollout(ctx) {
   const toast = useToast();
   const [status, setStatus] = useState(null);
   const [ask, setAsk] = useState(null);           // what is being turned on: { name, stage?, addons? }
@@ -21,7 +23,8 @@ function useRollout(ctx) {
   useEffect(() => { setStatus(null); load(); }, [ctx.org.id]);
   const change = async (fields, said) => {
     try {
-      await setRollout(ctx.org.id, fields);
+      const { note, ...rest } = fields;
+      await setRollout(ctx.org.id, rest);
       await ctx.refreshOrgs();   // Practice may have come on with it
       await ctx.reload();
       await load();
@@ -68,6 +71,7 @@ function TurnOn({ ctx, ask, also, onClose, onTurnOn }) {
         <button type="button" className={p?.systems.length ? 'btn ghost' : 'btn'} disabled={!p || busy} onClick={() => go(null)}>Turn on</button>
         {!!p?.systems.length && <button type="button" className="btn" disabled={busy} onClick={() => go(p.systems[0])}>Turn on and schedule</button>}
       </>}>
+      {ask.note && <p>{ask.note}</p>}
       {also && <p>{ask.name} needs Brainstorm, so this turns Brainstorm on too.</p>}
       {!p ? <p className="quiet">Loading…</p> : (
         <>
@@ -122,10 +126,13 @@ export function HeldNote({ ctx, system, ritual }) {
   // A ritual is held with the system it sits on.
   const key = system ?? (ritual.seeded_from === 'brainstorm' && ritual.filter === 'workshop_board' ? 'brainstorm' : null) ?? (ctx.allSystems ?? []).find((s) => s.held_by_package && (ritual.ritual_systems ?? []).some((x) => x.system_category_id === s.id))?.seeded_from;
   const pkg = all?.find((p) => p.systems.includes(key));
+  const off = offFeatures(ctx.off).find((f) => f.systems?.includes(key));
   return (
     <span className="meta heldnote">
-      {pkg ? `In the ${pkg.name} package, off. ` : 'In a package that is off. '}
-      <button type="button" className="xlink" onClick={() => ctx.openList('packages')}>Packages</button>
+      {off?.how === 'plan' ? `Off. Included in the ${BUNDLE[off.plan].name} plan. ` : pkg ? `Off. In the ${pkg.name} package. ` : 'Off. '}
+      {off && ctx.canLead
+        ? <button type="button" className="xlink" onClick={() => ctx.openOff(off.key)}>Turn it on</button>
+        : <button type="button" className="xlink" onClick={() => ctx.openList('packages')}>Packages</button>}
     </span>
   );
 }
@@ -185,7 +192,7 @@ export default function Packages({ ctx }) {
         {levels.filter((p) => shown.includes(p)).map((p) => (
           <div key={p.key} className="row">
             <div>
-              <div className="t">{p.level}. {p.name} <Tag type={p.on ? 'live' : 'plain'}>{p.on ? 'On' : p.level === stage + 1 ? 'Next' : 'Later'}</Tag>{p.needs_execute && <> <Tag type="warn">Needs Execute</Tag></>}{p.bundle && <> <Tag type="plain">{p.bundle} bundle</Tag></>}</div>
+              <div className="t">{p.level}. {p.name} <Tag type={p.on ? 'live' : 'plain'}>{p.on ? 'On' : p.level === stage + 1 ? 'Next' : 'Later'}</Tag>{p.needs_execute && <> <Tag type="warn">Needs Execute</Tag></>}{p.bundle && <> <Tag type="plain">{p.bundle} plan</Tag></>}</div>
               <div className="s">{p.about}</div>
               {offeredBox(p)}
             </div>
@@ -203,7 +210,7 @@ export default function Packages({ ctx }) {
               <Switch on={p.on} disabled={!p.on && (p.needs_execute || !p.offered || !!p.bundle)} title={p.name}
                 set={(v) => (v ? turnOn({ name: p.name, addons: [...status.addons, p.key] })
                   : turnOff(p))}>
-                {p.about}{p.needs_execute ? ' Needs Execute.' : ''}{p.bundle ? ` Comes with the ${p.bundle} bundle.` : ''}
+                {p.about}{p.needs_execute ? ' Needs Execute.' : ''}{p.bundle ? ` Comes with the ${p.bundle} plan.` : ''}
               </Switch>
               {p.key === 'define_culture' && status.launch_held && <p className="meta">Launch your culture is included with any annual plan, or with Complete.</p>}
               {offeredBox(p)}

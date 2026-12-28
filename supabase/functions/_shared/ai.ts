@@ -10,13 +10,14 @@
 
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import { outForToday, outOfCredit } from './miles.js';
 
 // A user turn can carry a PDF beside its text (R11.2); only Claude reads those.
 export type Msg = { role: 'system' | 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] };
 
 export type Usage = {
   allowance: number; spent: number; mine_today: number; daily_cap: number;
-  enabled: boolean; coach_name: string; can_buy?: boolean;
+  enabled: boolean; coach_name: string; can_buy?: boolean; access?: string;
 };
 
 export class AiError extends Error {
@@ -26,15 +27,13 @@ export class AiError extends Error {
 
 /** Refuses before any call is made when the org or the person is out of allowance. */
 export function checkAllowance(u: Usage) {
+  // No row: not someone who can open the portal now (a member, after a trial).
+  if (!u) throw new AiError("Your account can't use this right now.", 403);
   if (!u.enabled) throw new AiError(`${u.coach_name} is turned off for your organization.`, 403);
-  const more = u.can_buy ? 'You can buy more in Admin, Plan and billing.' : 'Ask your culture champion to buy more.';
-  if (u.allowance <= 0) throw new AiError(`Your plan has no ${u.coach_name} allowance.`, 402);
-  if (u.spent >= u.allowance) {
-    throw new AiError(`Your organization has used this month's ${u.coach_name} allowance. It resets on the 1st. ${more}`, 402);
-  }
-  if (u.daily_cap > 0 && u.mine_today >= u.daily_cap) {
-    throw new AiError(`You've reached today's limit for ${u.coach_name}. It resets tomorrow.`, 429);
-  }
+  const out = outOfCredit(u);
+  if (out) throw new AiError(out, 402);
+  const today = outForToday(u);
+  if (today) throw new AiError(today, 429);
 }
 
 /** Which model does this job, and what it costs per million tokens. */

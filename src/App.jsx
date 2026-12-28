@@ -3,6 +3,11 @@ import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
+import { offFeatures, isViewOnly, hasExecuteWork, oneScreen } from './lib/off.js';
+const ViewOnlyBar = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.ViewOnlyBar })));
+import { getOffState } from './lib/api.js';
+const OffPage = lazy(() => import('./views/Off.jsx'));
+const OffModal = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.OffModal })));
 
 // Screens most people open rarely, or only editors open, load when first
 // needed, which keeps the first page light.
@@ -27,7 +32,7 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading, OneScreen } from './components/ui.jsx';
 import { PREF_TOPICS, word } from '../supabase/functions/_shared/weekly.js';
 import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
@@ -35,7 +40,7 @@ const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => (
 const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
-import { billingNotices } from './lib/billing.js';
+import { billingNotices, accessState } from './lib/billing.js';
 import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
@@ -155,6 +160,7 @@ function ShareHost({ ctx }) {
       const ritual = all.find((r) => r.applies_to_all && /week/i.test(r.name)) ?? all.find((r) => r.applies_to_all) ?? all.find((r) => (b?.rituals ?? []).some((y) => y.id === r.id));
       if (!ritual) { toast('No ritual practices this yet. Add one on Practice, Systems.'); return; }
       const behaviorIds = [e.detail.behaviorId];
+      if (e.detail.way !== 'here' && c.oneScreen()) { c.openOff('live'); return; }
       if (e.detail.way === 'async') { setOpen({ kind: 'async-start', ritual, behaviorIds }); return; }
       try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ritual, here: e.detail.way !== 'live', behaviorIds }); } catch (err) { toast(err.message); }
     };
@@ -169,6 +175,7 @@ function ShareHost({ ctx }) {
         system: kind === 'ritual' ? null : (c.allSystems ?? c.systems).find((s) => s.id === (rhythm?.system_category_id ?? id)),
         date: rhythm ? nextOccurrence(rhythm, undefined, c.activity?.iterations ?? []) ?? null : null };
       if (!what.ritual && !what.system) return;
+      if (way !== 'here' && c.oneScreen(what.system)) { c.openOff('live'); return; }
       if (way === 'async') { setOpen({ kind: 'async-start', ...what }); return; }
       try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
     };
@@ -466,6 +473,14 @@ function App() {
   const [error, setError] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [milesOpen, setMilesOpen] = useState(false);
+  // What is off here (R11.23), read again when the organization's systems change.
+  const [off, setOff] = useState(null);
+  const [offKey, setOffKey] = useState(null);
+  useEffect(() => {
+    let live = true;
+    if (org?.id) getOffState(org.id).then((s) => { if (live) setOff(s ? { ...s, org: org.id } : null); }).catch(() => {});
+    return () => { live = false; };
+  }, [org?.id, org?.execute_enabled, data?.systems, data?.rhythms]);
   // Full screen: the side menu can fold to its icons.
   const [railMin, setRailMin] = useState(() => { try { return localStorage.getItem('cp.railmin') === '1'; } catch { return false; } });
   const toggleRail = () => setRailMin((v) => { try { localStorage.setItem('cp.railmin', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
@@ -785,7 +800,13 @@ function App() {
   // Nothing is deleted. Miles is always on.
   const r8 = !!org.execute_enabled;
   setSocialOrg(org);
-  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || r8));
+  // Off and offered: leaders and up still see Execute, marked Off.
+  const offState = off?.org === org.id ? off : null;
+  const offExecute = !r8 && (role !== 'member' || isSuper) && offFeatures(offState).some((f) => f.key === 'execute');
+  // What was built before Execute went off stays, view only, for whoever could see it.
+  const oldWork = !!offState?.execute_view && hasExecuteWork(data);
+  const showExecute = r8 || oldWork;
+  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute)).map((n) => (n.id === 'execute' && !r8 ? { ...n, off: true } : n));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
@@ -814,7 +835,7 @@ function App() {
         : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
           : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, ...data, measures: r8 ? data.measures : [], reload: load, refreshActivity, ensure, term, backLabel,
+    org, role, isSuper, off: offState, openOff: setOffKey, oneScreen: (system) => oneScreen(offState, system), ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
@@ -853,7 +874,7 @@ function App() {
     },
     // A tie chip (value, behavior, theme, team, rock, measure): everything tied to it.
     openTied: (tie) => {
-      if (tie.kind === 'measure' && !r8) { ctx.goto('home'); return; }
+      if (tie.kind === 'measure' && !showExecute) { ctx.goto('home'); return; }
       setHistory((h) => [...h, here()]);
       setDetail({ kind: 'tied', id: `${tie.kind}:${tie.id}`, tie }); setView('record'); window.scrollTo(0, 0);
     },
@@ -865,7 +886,7 @@ function App() {
     },
     goto: (to, hint) => {
       // With Execute off there is no Execute: action items have their own page.
-      const v = !r8 && to === 'execute' ? (hint?.execute?.tab === 'commitment' ? 'mine' : 'home') : to;
+      const v = !showExecute && !offExecute && to === 'execute' ? (hint?.execute?.tab === 'commitment' ? 'mine' : 'home') : to;
       setHistory([]); setBehaviorId(null); setDetail(null); setView(v); setNavN((n) => n + 1);
       window.dispatchEvent(new Event('cp-nav'));
       window.__cpAdminTab = hint?.tab ?? null;
@@ -941,6 +962,7 @@ function App() {
   const owed = owedCount(data.items, userId);
 
   return (
+    <OneScreen.Provider value={ctx.oneScreen}>
     <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C', '--on-accent': textOn(org.accent || '#9C7A3C') }}>
       <header className="topbar">
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
@@ -991,7 +1013,9 @@ function App() {
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
             {view === 'inbox' && <InboxPage key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
-            {view === 'execute' && <Execute key={navN} ctx={ctx} />}
+            {view === 'execute' && (offExecute && !oldWork ? <OffPage ctx={ctx} featureKey="execute" /> : <><ViewOnlyBar ctx={ctx} kind="execute" /><Execute key={navN} ctx={ctx} /></>)}
+            {view === 'record' && detail && <ViewOnlyBar ctx={ctx} kind={detail.tie?.kind ?? detail.kind} id={detail.tie?.id ?? detail.id} />}
+            {offKey && <Suspense fallback={null}><OffModal ctx={ctx} featureKey={offKey} onClose={() => setOffKey(null)} /></Suspense>}
             {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
@@ -1030,6 +1054,7 @@ function App() {
       <OpenLink ctx={ctx} />
       <Jump ctx={ctx} />
     </div>
+    </OneScreen.Provider>
   );
 }
 
@@ -1247,10 +1272,10 @@ function useBackGuard(active, navRef) {
 /** A section in the rail, with its icon in the organization's highlight color. */
 function NavButton({ n, term, current, onGo, accent }) {
   return (
-    <button className="navitem" aria-current={current ? 'page' : undefined} onClick={() => onGo(n.id)} title={n.label}>
+    <button className={n.off ? 'navitem off' : 'navitem'} aria-current={current ? 'page' : undefined} onClick={() => onGo(n.id)} title={n.label}>
       <span className="navicon" style={{ color: accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
       <span className="navtext">
-        <span className="full">{n.label}</span><span className="short">{n.short}</span>
+        <span className="full">{n.label}</span><span className="short">{n.short}</span>{n.off && <span className="tag offmark">Off</span>}
         {n.sub && <small>{typeof n.sub === 'function' ? n.sub(term) : n.sub}</small>}
       </span>
     </button>
@@ -1288,13 +1313,20 @@ function ChooseOrg({ orgs, onPick }) {
  */
 function BillingBanner({ ctx }) {
   const { org, goto } = ctx;
-  const urgent = billingNotices(org, billingToday()).filter((n) => n.level === 'warn');
+  const [dismissed, dismiss] = useDismissed();
+  const today = billingToday();
+  const urgent = billingNotices(org, today).filter((n) => n.level === 'warn');
   if (!urgent.length) return null;
+  const { kind } = urgent[0];
+  const trial = kind.startsWith('trial');
+  // A trial reminder can be put away until the next sign-in; it is back for the last two days.
+  const id = trial && kind !== 'trial-ended' ? (accessState(org, today).daysLeft <= 2 ? 'billing-trial-last' : 'billing-trial') : null;
+  if (id && dismissed.includes(id)) return null;
   return (
     <div className="billbanner" role="status">
       <span>{urgent[0].text}</span>
-      {urgent[0].kind.startsWith('trial') && <button className="btn ghost small" onClick={() => { window.__cpHandout = true; goto('home'); }}>Print or save your culture</button>}
-      <button className="btn small" onClick={() => goto('admin', { tab: 'billing' })}>Plan and billing</button>
+      <button className="btn small" onClick={() => goto('admin', { tab: 'billing' })}>{trial ? 'Choose a plan' : 'Plan and billing'}</button>
+      {id && <button type="button" className="dismissx" aria-label="Dismiss this trial reminder until you next sign in" title="Dismiss until you next sign in" onClick={() => dismiss(id)}>×</button>}
     </div>
   );
 }

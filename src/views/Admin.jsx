@@ -790,7 +790,7 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
           <h2>All organizations</h2>
           <span className="note"><button type="button" className="capadd" onClick={() => setNewOrg(true)}>+ Organization</button></span>
         </div>
-        <p className="meta">Miles spending is counted from every reply at the model's price per token. Allowances reset on the 1st.</p>
+        <p className="meta">Miles spending is counted from every reply at the model's price per token. Allowances reset on the 1st; a trial’s is one amount for the whole trial.</p>
         <div className="rowlist">
           {allOrgs.map((o) => {
             const st = accessState(o, today);
@@ -809,7 +809,9 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
                     {o.has_example_content && <Tag type="plain">Example content</Tag>}
                   </div>
                   {spend[o.id] && (
-                    <div className="s">Miles this month: {usd(spend[o.id].spent)} of {usd(spend[o.id].allowance)}, {usd(Math.max(0, spend[o.id].allowance - spend[o.id].spent))} left</div>
+                    <div className="s">{spend[o.id].access === 'trial_ended'
+                      ? `Miles: trial ended, no included credit. Bought credit left, at cost: ${usd(Math.max(0, spend[o.id].allowance - spend[o.id].spent))}`
+                      : `Miles ${spend[o.id].access === 'trial' ? 'this trial' : 'this month'}: ${usd(spend[o.id].spent)} of ${usd(spend[o.id].allowance)}, ${usd(Math.max(0, spend[o.id].allowance - spend[o.id].spent))} left`}</div>
                   )}
                 </div>
                 <div className="rowactions">
@@ -914,7 +916,7 @@ export function DefaultBundles({ toast }) {
   const allow = (plan) => (n) => setMilesAllowance(plan, n).then(() => { setMiles({ ...miles, [plan]: n }); toast('Allowance saved.'); }).catch((e) => toast(e.message));
   return (
     <section>
-      <div className="sectionhead"><h2>Bundles</h2><span className="note">Everyone without their own price</span></div>
+      <div className="sectionhead"><h2>Plans</h2><span className="note">Everyone without their own price</span></div>
       <div className="settinggrid">
         {BUNDLES.map((b) => (
           <div key={b.id} className="panel">
@@ -936,7 +938,7 @@ export function DefaultBundles({ toast }) {
           {field('Each added person, a month', p.extra_monthly, (n) => save({ ...p, extra_monthly: n }))}
           {field('Each added person, a year', p.extra_yearly, (n) => save({ ...p, extra_yearly: n }))}
           {field('Extra Miles: price ÷ our cost', p.credit_multiplier, (n) => n > 0 && save({ ...p, credit_multiplier: n }))}
-          {field('Miles in a trial, $ at cost', miles.trial, allow('trial'))}
+          {field('Miles for a whole trial, $ at cost', miles.trial, allow('trial'))}
         </div>
       </div>
       <p className="meta">A new price reaches a subscriber only when they next change their plan.</p>

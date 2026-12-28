@@ -113,6 +113,8 @@ export const setRsvp = (...a) => impl.setRsvp(...a);
 export const seedSystem = (...a) => impl.seedSystem(...a);
 export const archiveSystem = (...a) => impl.archiveSystem(...a);
 export const getRollout = (...a) => impl.getRollout(...a);
+export const getOffState = (...a) => impl.getOffState(...a);
+export const askFeature = (...a) => impl.askFeature(...a);
 export const trialState = (...a) => impl.trialState(...a);
 export const trialTips = (...a) => impl.trialTips(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);

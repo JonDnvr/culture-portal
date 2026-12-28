@@ -659,9 +659,13 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
 async function packagesContext(db: any, orgId: string) {
   const { data } = await db.rpc('rollout_status', { o: orgId });
   const off = (data?.packages ?? []).filter((p: any) => !p.on);
-  if (!off.length) return '';
+  const { data: plan } = await db.rpc('off_state', { o: orgId });
+  const screen = plan?.live_off
+    ? '\n\nSESSIONS: on this plan they run on one screen (Run It Here). Don’t suggest starting one live or on everyone’s own time; that comes with the Practice plan.'
+    : '';
+  if (!off.length) return screen;
   const name = (p: any) => (p.kind === 'level' ? `${p.name} (stage ${p.level})` : p.name);
-  return `\n\nPACKAGES: the organization is at stage ${data.stage} of 4. Not turned on: ${off.map(name).join(', ')}. If you suggest a system or ritual from one of these, say which package it is in (Practice, Packages).`;
+  return `\n\nPACKAGES: the organization is at stage ${data.stage} of 4. Not turned on: ${off.map(name).join(', ')}. If you suggest a system or ritual from one of these, say which package it is in (Practice, Packages).${screen}`;
 }
 
 /** The org's history matching a few words, as the person asking can see it. */

@@ -107,6 +107,11 @@ Deno.serve(async (req) => {
     if (action === 'choose-bundle') return json(await subs.change(cfg, orgId, { bundle, cycle, proration_date, by }));
     if (action === 'keep-plan') return json(await subs.keepPlan(cfg, orgId, { by }));
     if (action === 'people-quote') return json(await subs.peopleQuote(cfg, orgId, Number(adding) || 1));
+    if (action === 'buy-miles') {
+      // Not while lapsed or ended: the credit couldn't be used.
+      const { data: usage } = await asUser.rpc('ai_usage', { p_org: orgId });
+      if (!usage?.can_buy) return json({ error: 'You can buy Miles credit once your plan is current.' }, 403);
+    }
     if (action === 'buy-miles') return json(await subs.milesCheckout(cfg, orgId, { pack, email: user.email, returnUrl }));
 
     const { data: orgBilling } = await admin.from('org_billing').select('*').eq('org_id', orgId).maybeSingle();

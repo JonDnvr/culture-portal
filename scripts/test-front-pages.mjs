@@ -184,7 +184,7 @@ test('the spider graph and the Stalled zone don’t call a member who runs a sur
 
 test('the plans are shown as Essentials, Practice, Execute and Complete, with the same ids', () => {
   assert.deepEqual(BUNDLES.map((b) => [b.id, b.name]), [['practice', 'Essentials'], ['rhythm', 'Practice'], ['execute', 'Execute'], ['complete', 'Complete']]);
-  assert.equal(BUNDLES[1].adds[0], 'Running interactive meetings');
+  assert.equal(BUNDLES[1].adds[0], 'Running interactive meetings, live or async');
   assert.match(ANNUAL_EXTRAS, /annual culture review/);
   assert.equal(plans('large', 'monthly')[1].bullets[0], 'Everything in Essentials');
 });

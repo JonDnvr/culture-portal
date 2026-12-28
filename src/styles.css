@@ -2205,3 +2205,12 @@ td .rowlink + .pickit{margin-left:8px}
 .trialnext{margin-left:8px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
 .trialnote{display:block;margin:0 0 0 1.4em}
 .trialoff{font-size:13px}
+
+/* Features that are off (R11.23). */
+.navitem.off{color:#A9BCB5}
+.offmark{display:inline-block;margin-left:6px;color:inherit;border-color:currentColor}
+.offgroup{margin-top:24px}
+.offgroup h3{margin-bottom:8px}
+.viewonlybar{margin-bottom:14px}
+.locked .threadcompose,.locked .threadc.compose,.locked .threadreply,.locked .threadtools,.locked .threadib,.locked .btnrow .btn{display:none}
+fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0}

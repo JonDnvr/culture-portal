@@ -15,6 +15,7 @@ import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
 import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName, DECISION_RIGHTS, rightName, canSetRight } from '../lib/itemCore.js';
+import { ViewOnlyBar } from '../views/Off.jsx';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
@@ -199,7 +200,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
   const themeOf = (initId) => initiatives.find((i) => i.id === initId)?.theme_id;
   // With Execute off for the org, only action items can be made here.
-  const NEW_KINDS = !ctx.org?.execute_enabled ? ['commitment'] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
+  const NEW_KINDS = !ctx.org?.execute_enabled || ctx.viewOnly?.('execute') ? ['commitment'] : [...(ctx.canLead ? ['theme', 'measure'] : []), ...KIND_ORDER];
   const kindTabs = isNew && (
     <div className="tabs sub" role="group" aria-label="Kind">
       {NEW_KINDS.map((k) => (
@@ -487,7 +488,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     } catch (e) { showToast(e.message); }
   };
   // The (...) menu. Its owner, its creator and editors can change an item; only editors delete (R8.10).
-  const canChange = ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead);
+  const locked = !!ctx.viewOnly?.('item', item.id);   // view only after a plan change
+  const canChange = !locked && (ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead));
   const [checking, setChecking] = useState(false);
   const showCheck = f.kind === 'decision' && canChange && !item.archived && (checking || checkDue({ ...item, ...f }));
   const mark = (state) => {
@@ -502,14 +504,14 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
     { label: 'Copy link', onClick: () => copyLink(link) },
     { label: 'Email me a reminder', href: `mailto:${me?.email ?? ''}?subject=${encodeURIComponent(`Reminder: ${f.title}`)}&body=${encodeURIComponent(link)}` },
     canChange && { label: item.archived ? 'Restore' : 'Archive', onClick: () => archive(!item.archived) },
-    ctx.canEdit && { label: 'Delete', danger: true, onClick: remove }
+    !locked && ctx.canEdit && { label: 'Delete', danger: true, onClick: remove }
   ];
   const row = (key, label, view, control) => (
     <React.Fragment key={key}>
       <span className="meta">{label}</span>
-      {ed === key && control
+      {ed === key && control && !locked
         ? <span onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setEd(null); }}>{control}</span>
-        : <button type="button" className="threadval" onClick={() => control && setEd(key)} disabled={!control}>{view}</button>}
+        : <button type="button" className="threadval" onClick={() => control && !locked && setEd(key)} disabled={!control || locked}>{view}</button>}
     </React.Fragment>
   );
   const sel = (id, value, opts, onPick) => (
@@ -576,12 +578,12 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
           <div className="itemnav">
             <Crumbs back={onClose} backLabel={`Back to Execute › ${labels[f.kind]?.many ?? KIND_WHERE[f.kind] ?? L.many}`} marker={team || null} title={f.title} />
             <span className="btnrow itemacts" style={{ position: 'relative' }}>
-              {!editing && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
-              {shared?.round && (
+              {!editing && !locked && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
+              {shared?.round && !locked && (
                 <RoundMenu ctx={ctx} rec={shared} reload={reloadShared}
                   onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
               )}
-              {!shared?.round && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
+              {!shared?.round && !locked && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
                 <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date; the owner then chooses"
                   onClick={() => { setEditing(false); setTimeout(() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: 'item', id: item.id } })), 0); }}>
                   Ask for proposals
@@ -595,6 +597,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
             <span className="tagrow itempills"><StateChip item={f} />{f.due_on && <Tag type={open && f.due_on < today() ? 'warn' : 'plain'}>Due {fmtDay(f.due_on)}</Tag>}{f.kind === 'issue' && <Tag type="warn">{ISSUE_TYPE[f.issue_type ?? 'blocker']}</Tag>}{item.archived && <Tag type="warn">Archived</Tag>}</span>
           </h2>
         </div>
+        {!editing && <ViewOnlyBar ctx={ctx} kind="item" id={item.id} />}
         {editing && (
           <div className="threadedit">
             {formBody}
@@ -615,7 +618,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
         {!editing && (
           <div className="recorddesc">
             {f.body ? <div className="shellbody threaddesc"><Rich text={f.body} /></div>
-              : <p className="quiet">{ctx.canEdit || f.owner_id === ctx.userId ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
+              : <p className="quiet">{!locked && (ctx.canEdit || f.owner_id === ctx.userId) ? 'No description yet. Choose Edit to add one.' : 'No description.'}</p>}
             {f.done_means && <p className="donemeans"><b>{f.decision_right ? 'What good looks like' : 'Done means'}:</b> {f.done_means}</p>}
           </div>
         )}
@@ -632,7 +635,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
               </div>
             )}
             {shared && <Activity ctx={away} rec={shared} reload={reloadShared} onItemChanged={() => onSaved?.()} onGone={() => { onSaved?.(null); onClose(); }} canPropose={canProposeOn(ctx, shared)} />}
-            {f.kind === 'issue' && ctx.org?.execute_enabled && (
+            {f.kind === 'issue' && ctx.org?.execute_enabled && !locked && (
               <StepsOnPage key={item.id} ctx={away} item={{ ...item, ...((ctx.items ?? []).find((x) => x.id === item.id) ?? {}), state: f.state, title: f.title, body: f.body }}
                 onChanged={(r) => { setF((x) => ({ ...x, title: r.title, body: r.body, state: r.state, work: r.work })); onSaved?.(r); if (r.state !== f.state) reloadShared(); }} />
             )}

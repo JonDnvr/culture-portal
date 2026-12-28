@@ -83,6 +83,7 @@ export function InboxPage({ ctx }) {
   function go(i) {
     if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
     if (i.kind === 'weekly' || i.kind === 'weekly_preview') { ctx.openRecord(i.kind === 'weekly' ? 'weekly' : 'weeklydesk', i.record_id); return; }
+    if (i.kind === 'feature_ask') { ctx.openOff?.(i.record_kind.split(':')[1]); return; }
     if (i.kind === 'recommend') { window.dispatchEvent(new CustomEvent('cp-target', { detail: 'recommend' })); return; }
     // Opens the record at the comment it is about (R10.10).
     const action = i.comment_id ? `comment:${i.comment_id}` : ['asked', 'miles_added', 'declined'].includes(i.kind) ? 'proposals' : null;
@@ -126,7 +127,7 @@ export function InboxPage({ ctx }) {
             <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
               <span className="t">{i.kind === 'weekly' ? <><b>Your weekly email</b> · {i.title}</>
                 : i.kind === 'weekly_preview' ? <><b>To look over</b> · {i.title}</>
-                  : i.kind === 'recommend' ? <b>{i.title}</b>
+                  : i.kind === 'recommend' || i.kind === 'feature_ask' ? <b>{i.title}</b>
                   : i.kind === 'miles_added' ? <><b>Miles</b> added to your proposal on {i.title || 'a record'}</>
                   : <><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</>}</span>
               {i.text && <span className="meta inboxtext">{i.text}</span>}

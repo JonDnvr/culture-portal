@@ -48,8 +48,9 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     return mine ? { ...base, ...mine } : base;
   };
 
-  const canValue = (m) => open && v.status === 'current' && (ctx.canLead || m.owner_id === ctx.userId);
-  const canBands = open && ctx.canLead;
+  const locked = !!ctx.viewOnly?.('execute');
+  const canValue = (m) => !locked && open && v.status === 'current' && (ctx.canLead || m.owner_id === ctx.userId);
+  const canBands = !locked && open && ctx.canLead;
   const saveBand = async (m, field, val) => {
     const g = goalOf(m) ?? {};
     const next = { threshold: g.threshold ?? null, target: g.target ?? null, stretch: g.stretch ?? null, [field]: val };
@@ -138,7 +139,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     ? <>{versionName(ver, ctx.org, null, { withDate: false })}<span className="thdate">{caption}</span></>
     : caption);
   const SUM_WORD = { avg: 'avg', sum: 'sum', last: 'last' };
-  const ownerCell = (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={(ctx.canLead || r.owner_id === ctx.userId) && r.active !== false} label={`Owner of ${r.name}`}
+  const ownerCell = (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={!locked && (ctx.canLead || r.owner_id === ctx.userId) && r.active !== false} label={`Owner of ${r.name}`}
     onChange={async (o) => { try { await updateMeasure(r.id, { owner_id: o }); await ctx.refreshItems(); } catch (e) { toast(e.message); } }} />;
   const cut30 = (t) => (String(t ?? '').length > 30 ? `${String(t).slice(0, 30).trimEnd()}…` : t);
   const bandsBad = (r) => { const g = r._.goal; return g && g.threshold != null && g.target != null && g.stretch != null && !bandsValid(g, r.direction); };

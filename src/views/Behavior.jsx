@@ -166,7 +166,7 @@ export default function Behavior({ ctx, id }) {
             <div className="btnrow">
               <button className="btn ghost small" onClick={() => ctx.openRecord('system', s.id)}>Open</button>
               {launchHeld(ctx, { system: s }) && <LaunchNote ctx={ctx} />}
-              {canStart(ctx, { system: s }) && !s.archived && <RunMenu live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
+              {canStart(ctx, { system: s }) && !s.archived && <RunMenu system={s} live={() => goLive(ctx, { system: s }).catch((e) => toast(e.message))} here={() => goLive(ctx, { system: s, here: true })} async={() => setModal({ kind: 'async', system: s })} />}
             </div>
           </div>
         )) : <div className="empty">None of its rituals is on a system's agenda yet. On Practice, Playbook, open a system and choose Edit to add one.</div>}

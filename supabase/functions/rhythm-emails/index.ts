@@ -326,7 +326,7 @@ async function ownedBy(orgId: string, ids: string[]) {
   for (const w of weeks ?? []) code[w.item_id] ??= w.code;
   // With Execute off, nothing mentions a measure.
   const { data: org } = await admin.from('organizations').select('execute_enabled').eq('id', orgId).single();
-  const { data: measures } = org?.execute_enabled ? await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true) : { data: [] };
+  const { data: measures } = org?.execute_enabled && !await viewOnly('measures', { org_id: orgId }) ? await admin.from('measures').select('id, name, unit, owner_id').eq('org_id', orgId).in('owner_id', ids).eq('active', true) : { data: [] };
   for (const id of ids) {
     by[id] = {
       items: open.filter((i: Row) => i.owner_id === id).map((i: Row) => ({ ...i, code: code[i.id] ?? null })),
@@ -546,12 +546,15 @@ function replyBox(keys: (string | undefined)[], execute: boolean) {
   return `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Or just reply to this email</b>, in your own words. Miles reads it and can ${can.join(', ')}. You get an email back listing every change, each with Undo and Edit.</p>`;
 }
 
-/** Is Miles on for the org, with allowance left this month? */
-const aiRoom = async (orgId: string) => !!(await admin.rpc('ai_org_room', { p_org: orgId })).data;
+/**
+ * Is Miles on for the org, with credit left? `asker` is who asked for it now, and
+ * null on a schedule: after a trial only the champion's asking spends bought credit.
+ */
+const aiRoom = async (orgId: string, asker: string | null) => !!(await admin.rpc('ai_room_for', { p_org: orgId, p_user: asker })).data;
 
 /** One short piece of writing by Miles, metered to the org; null when there's no allowance or it fails. */
-async function milesWrites(orgId: string, job: string, system: string, user: string, maxTokens = 600) {
-  if (!(await aiRoom(orgId))) return null;
+async function milesWrites(orgId: string, job: string, system: string, user: string, maxTokens = 600, asker: string | null = null) {
+  if (!(await aiRoom(orgId, asker))) return null;
   const m = await modelFor(admin, job).catch(() => null);
   if (!m) return null;
   try {
@@ -875,7 +878,7 @@ async function teamCard(org: Row, team: Row, month: string, by: string | null = 
   if (!rec.now.sessions && (rec.now.follow_through?.due ?? 0) < 3) return null;
   const text = await milesWrites(org.id, 'team_card',
     `You are Miles, writing "What the record says" for one team's month: exactly three patterns and one suggestion, from its record. A pattern is something the numbers show, especially a change from the month before or between two numbers (for example sessions running over plan while issues stay open). Each pattern is one or two sentences with the numbers in it. The suggestion is one concrete thing the team could try next month, tied to a pattern. About the team only: never name, rank or single out a person. If the record is thin, say so in a pattern rather than stretch. ${WRITE_RULES} Reply with JSON only: {"patterns":["...","...","..."],"suggestion":"..."}`,
-    `TEAM: ${team.name}${team.purpose ? ` (${team.purpose})` : ''}\nMONTH: ${monthWord(month)}\nRECORD (JSON; "before" is the month before; attendance and follow-through are percentages and counts; rocks_now are its people's open rocks by this week's code):\n${JSON.stringify(rec)}`, 700);
+    `TEAM: ${team.name}${team.purpose ? ` (${team.purpose})` : ''}\nMONTH: ${monthWord(month)}\nRECORD (JSON; "before" is the month before; attendance and follow-through are percentages and counts; rocks_now are its people's open rocks by this week's code):\n${JSON.stringify(rec)}`, 700, by);
   if (!text) return null;
   let j: Row;
   try { j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return null; }
@@ -1001,11 +1004,11 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
 }
 
 /** Miles's summary of the comments, for the owner. */
-async function commentSummary(org: Row, item: Row, answers: Row[], who: Record<string, string>) {
+async function commentSummary(org: Row, item: Row, answers: Row[], who: Record<string, string>, asker: string | null = null) {
   if (!answers.length) return null;
   return milesWrites(org.id, 'decide',
     `You are Miles, helping the owner of a ${kindWord(org, item.kind).toLowerCase()} ${item.kind === 'issue' ? 'decide it' : 'take in what people said'}. Summarize everyone's comments in two to four short sentences: where people agree, each concern, and any open question. Name a person only where it helps the owner answer their concern. Don't recommend a decision. ${WRITE_RULES}`,
-    `${kindWord(org, item.kind).toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 4000) || '(none)'}\nCOMMENTS:\n${answers.map((a) => `- ${who[a.user_id] ?? 'Someone'}: ${String(a.answer).slice(0, 2000)}`).join('\n')}`, 400);
+    `${kindWord(org, item.kind).toUpperCase()}: ${item.title}\nDESCRIPTION:\n${plain(item.body).slice(0, 4000) || '(none)'}\nCOMMENTS:\n${answers.map((a) => `- ${who[a.user_id] ?? 'Someone'}: ${String(a.answer).slice(0, 2000)}`).join('\n')}`, 400, asker);
 }
 
 /**
@@ -1118,7 +1121,7 @@ async function decidePromptsFor(org: Row, item: Row, me: string, part: string | 
       : 'Input wanted: what input is wanted? So far: what has been tried or decided?';
     const j = parse(await milesWrites(org.id, 'decide',
       `You are Miles. Someone is asking for written input on a ${kind}. Write up to five short prompts for what its description is missing, so the people asked can give useful input. Use these, keeping their words, and skip any the description already covers: ${want} Each prompt is a short label, a colon, then the question. ${WRITE_RULES} Reply with JSON only: {"prompts":["Label: question"]}`,
-      about, 250));
+      about, 250, me || null));
     if (!j) return null;
     return (Array.isArray(j.prompts) ? j.prompts : []).filter((x: unknown) => typeof x === 'string' && x.trim()).slice(0, 5).map((x: string) => x.trim().slice(0, 240))
       // The cost question is always worded the same way.
@@ -1140,7 +1143,7 @@ async function decidePromptsFor(org: Row, item: Row, me: string, part: string | 
     });
     const j = parse(await milesWrites(org.id, 'decide',
       `You are Miles. Someone is asking for written input on a ${kind}${item.kind === 'issue' ? ' so its owner can decide it' : ''}. From PEOPLE, pick up to six whose input is needed: those whose teams or work it touches. Use only the numbers in the list. ${WRITE_RULES} Reply with JSON only: {"people":[1,2],"why":"one sentence on who you picked"}`,
-      `${about}\nPEOPLE (number | name | role | teams | owns):\n${list.map((x) => x.line).join('\n')}`, 150));
+      `${about}\nPEOPLE (number | name | role | teams | owns):\n${list.map((x) => x.line).join('\n')}`, 150, me || null));
     if (!j) return null;
     return {
       people: (Array.isArray(j.people) ? j.people : []).map((n: unknown) => list[Number(n) - 1]?.id).filter(Boolean).slice(0, 6),
@@ -1157,7 +1160,7 @@ async function decidePromptsFor(org: Row, item: Row, me: string, part: string | 
  * The agenda goes out Monday morning." Miles picks from the org's own systems,
  * teams and people by number; only what was said is returned.
  */
-async function readRhythm(org: Row, text: string) {
+async function readRhythm(org: Row, text: string, asker: string | null = null) {
   const [{ data: systems }, { data: teams }, { data: ms }] = await Promise.all([
     admin.from('system_categories').select('id, name').eq('org_id', org.id).eq('archived', false).order('position'),
     admin.from('teams').select('id, name').eq('org_id', org.id).eq('archived', false),
@@ -1167,7 +1170,7 @@ async function readRhythm(org: Row, text: string) {
   const today = nowMountain().slice(0, 10);
   const out = await milesWrites(org.id, 'summary',
     `You are Miles, filling in a form to schedule a recurring meeting (a rhythm) from one sentence. Today is ${today} (${new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}), Mountain time. Use only what the sentence says; leave out anything it doesn't. Pick the system, team and people by their numbers in the lists; a team name like "Ops" can match "Operations". "The agenda goes out Monday morning" for a Tuesday meeting means before_days 1. Reply with JSON only: {"system":1,"team":2,"people":[3],"repeats":"daily|weekdays|weekly|biweekly|monthly|quarterly|yearly","weekday":0-6 with 0 Sunday,"week_of_month":1-4 or -1 for last (only for "the 2nd Tuesday"),"day_of_month":1-31,"starts_on":"YYYY-MM-DD","starts_at":"HH:MM","ends_at":"HH:MM","before_days":1,"after_days":0,"name":"only if they named it"}`,
-    `SENTENCE: ${text}\nSYSTEMS:\n${list(systems ?? [], 'name')}\nTEAMS:\n${list(teams ?? [], 'name')}\nPEOPLE:\n${list(ms ?? [], 'display_name')}`, 250);
+    `SENTENCE: ${text}\nSYSTEMS:\n${list(systems ?? [], 'name')}\nTEAMS:\n${list(teams ?? [], 'name')}\nPEOPLE:\n${list(ms ?? [], 'display_name')}`, 250, asker);
   if (!out) return { off: true };
   let v: Row;
   try { v = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)); } catch { return { off: true }; }
@@ -1390,6 +1393,12 @@ async function answeredConcerns(item: Row, since: string) {
   return `<p style="margin:14px 0 4px"><b>${v.length === 1 ? 'The concern raised, and the answer' : 'The concerns raised, and the answers'}</b></p><ul>${v.map((x: Row) => `<li style="margin:0 0 8px">${esc(x.change_mind)}<br><span style="color:#3E4A46"><b>Answer:</b> ${esc(x.answer)}</span></li>`).join('')}</ul>`;
 }
 
+/** Whether the database holds this as view only. False until it has the rule. */
+async function viewOnly(table: string, row: Record<string, unknown>): Promise<boolean> {
+  const { data } = await admin.rpc('view_only_row', { p_table: table, r: row });
+  return data === true;
+}
+
 async function sweep(orgId: string | null, event: { rhythmId: string; onDate: string } | null, preview = false, at: string | null = null) {
   // A preview can ask as of another moment, to check what a morning will send.
   const now = preview && at ? at : nowMountain();
@@ -1401,6 +1410,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
   // Keep only what was approved, plus short quotes: raw transcripts go after three days.
   if (!preview && !event) { const { data: n } = await admin.rpc('purge_transcripts'); if (n) done.push(`purged ${n} raw transcript${n === 1 ? '' : 's'}`); }
   for (const org of orgs ?? []) {
+    // Execute view only (R11.23): nothing reminds anyone of a measure.
+    if (await viewOnly('measures', { org_id: org.id })) org.execute_enabled = false;
     if (!event) done.push(...await asyncSweep(org, preview));
     if (!event) done.push(...await reminders(org, now, preview));
     if (!event) done.push(...await digest(org, now, preview));
@@ -1409,6 +1420,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
     if (event) rq = rq.eq('id', event.rhythmId);
     const { data: rhythms } = await rq;
     for (const r of rhythms ?? []) {
+      // No meeting reminders for what is off.
+      if (await viewOnly('rhythms', { org_id: org.id, system_category_id: r.system_category_id })) continue;
       const due = await dueFor(r, org, now, event ? { onDate: event.onDate } : null);
       if (!due.length) continue;
       const replyTo = r.facilitator_id ? (await admin.from('memberships').select('email').eq('org_id', org.id).eq('user_id', r.facilitator_id).maybeSingle()).data?.email : null;
@@ -1427,6 +1440,8 @@ async function sweep(orgId: string | null, event: { rhythmId: string; onDate: st
 
 const weeklyDeps: weekly.Deps = { admin, from: FROM, link, write: milesWrites, deliver, replyToken };
 const recommendDeps: recommend.Deps = { admin, write: milesWrites };
+// The same writer, for something this person asked for just now.
+const writesFor = (asker: string) => (orgId: string, job: string, system: string, user: string, maxTokens?: number) => milesWrites(orgId, job, system, user, maxTokens, asker);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -1491,13 +1506,13 @@ Deno.serve(async (req) => {
   if (recommendLook) {
     const { data: may } = await asUser.rpc('can_edit', { p_org: recommendLook });
     if (!may) return json({ error: 'Only a champion or admin can ask Miles to look.' }, 403);
-    try { const r = await recommend.lookNow(recommendDeps, String(recommendLook), nowMountain().slice(0, 10)); return json(r, r.error ? 400 : 200); }
+    try { const r = await recommend.lookNow({ ...recommendDeps, write: writesFor(user.id) }, String(recommendLook), nowMountain().slice(0, 10)); return json(r, r.error ? 400 : 200); }
     catch (e) { console.error('recommendLook', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
   if (weeklyPreview) {
     const { data: may } = await asUser.rpc('can_edit', { p_org: weeklyPreview });
     if (!may) return json({ error: 'Only a champion or admin can preview the weekly email.' }, 403);
-    try { return json(await weekly.preview(weeklyDeps, String(weeklyPreview), user, nowMountain(), !!test)); }
+    try { return json(await weekly.preview({ ...weeklyDeps, write: writesFor(user.id) }, String(weeklyPreview), user, nowMountain(), !!test)); }
     catch (e) { console.error('weeklyPreview', e); return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
   if (captureFor) {
@@ -1510,7 +1525,7 @@ Deno.serve(async (req) => {
     const { data: me } = await asUser.from('memberships').select('user_id').eq('org_id', forOrg).eq('user_id', user.id).maybeSingle();
     if (!me) return json({ error: "That isn't your organization." }, 403);
     const { data: org } = await admin.from('organizations').select('*').eq('id', forOrg).single();
-    return json(await readRhythm(org, String(parseRhythm).slice(0, 600)));
+    return json(await readRhythm(org, String(parseRhythm).slice(0, 600), user.id));
   }
   if (decidePrompts) {
     // Decide Async: Miles's prompts for the write-up, and who to ask. Only for an item the caller can see.
@@ -1529,7 +1544,7 @@ Deno.serve(async (req) => {
     const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
     if (decideSummary) {
       const { data: answers } = await admin.from('session_answers').select('user_id, answer').eq('iteration_id', it.id).order('answered_at');
-      const summary = await commentSummary(org, item, answers ?? [], await names(org.id, (answers ?? []).map((a: Row) => a.user_id)));
+      const summary = await commentSummary(org, item, answers ?? [], await names(org.id, (answers ?? []).map((a: Row) => a.user_id)), user.id);
       if (summary) await admin.from('iterations').update({ ai_summary: summary }).eq('id', it.id);
       return json({ summary });
     }

@@ -687,8 +687,8 @@ export function PlacementPage({ ctx, id }) {
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker="System" title={sys?.name ?? p.system}
         actions={<>
           <RunMenu here={() => setModal('run')} />
-          {ctx.canEdit && <button className="btn ghost small" onClick={() => setModal('edit')}><Icon name="pencil" size={14} /> Edit</button>}
-          <MoreMenu items={[ctx.canEdit && { label: 'Remove', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
+          {ctx.canEdit && !ctx.viewOnly?.('system', p.systemId) && <button className="btn ghost small" onClick={() => setModal('edit')}><Icon name="pencil" size={14} /> Edit</button>}
+          <MoreMenu items={[ctx.canEdit && !ctx.viewOnly?.('system', p.systemId) && { label: 'Remove', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
         </>} />
       <p className="recordbody">{p.artifact}</p>
       <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>

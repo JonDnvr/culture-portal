@@ -152,6 +152,8 @@ test('notes save the old way and with a group, and a group note keeps to its sha
   const session = await val(`insert into iterations (org_id, system_category_id, recorded_by)
      select $1, id, $2 from system_categories where org_id = $1 and seeded_from = 'strategy_annual' returning id`, [org, user]);
   const theme = await val(`insert into themes (org_id, title) values ($1, 'Grow') returning id`, [org]);
+  // The refresh is on: an off system's sessions are view only (R11.23).
+  await db.query("update system_categories set held_by_package = false, archived = false where org_id = $1", [org]);
   const old = (q, body, was = '', th = null) => as(db, user, () => val(
     'select save_council_note(p_iteration => $1, p_theme => $2, p_question => $3, p_body => $4, p_was => $5)', [session, th, q, body, was]));
   const grouped = (topic, q, body, was = '', th = null) => as(db, user, () => val(

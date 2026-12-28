@@ -114,7 +114,8 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived, view, right }) {
   const weeks = versionWeeks(v, ctx.org);
   // Any rock in an open version can be coded, unless it was carried forward.
-  const canCode = (r) => v.status === 'current' && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
+  const locked = !!ctx.viewOnly?.('execute');
+  const canCode = (r) => !locked && v.status === 'current' && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
   // Weeks off: every Y or R week, plus every week left blank once a code has
   // been entered. Blanks before the first code don't count, and a Complete
   // or Dropped code stops the count.
@@ -146,7 +147,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, mine: (r) => r.owner_id === ctx.userId,
-      show: (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={(ctx.canLead || r.owner_id === ctx.userId) && !r.archived && v.status !== 'closed'} label={`Owner of ${r.title}`}
+      show: (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={!locked && (ctx.canLead || r.owner_id === ctx.userId) && !r.archived && v.status !== 'closed'} label={`Owner of ${r.title}`}
         onChange={async (o) => { try { await saveItem(ctx.org.id, { id: r.id, owner_id: o }); await ctx.refreshItems(); } catch (e) { window.alert(e.message); } }} /> },
     { key: 'status', label: 'Status', value: (r) => rockStatus(r, v)[1], filter: true, sort: (r) => { const c = r.status_code; return c ? CODE_ORDER.indexOf(c) : 9; },
       show: (r) => { const [tone, label] = rockStatus(r, v); return <StatusChip tone={tone}>{label}</StatusChip>; } },
@@ -246,7 +247,7 @@ function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, fil
 
   const cols = [
     { key: 'title', label: labels.initiative.one, value: (i) => i.title, th: 'sticky', td: 'sticky name',
-      show: (i) => <>{i.none ? <i>{i.title}</i> : ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
+      show: (i) => <>{i.none ? <i>{i.title}</i> : !locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
     { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
     { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id), filter: true, mine: (i) => i.owner_id === ctx.userId, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
     ...(showNow ? [] : [{ key: 'status', label: v.status === 'closed' ? 'Final' : 'Status', value: (i) => label(statusOf(i)) || STATE_WORD[i.state] || '', filter: true,
@@ -267,7 +268,7 @@ function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, fil
     <DataTable cols={cols} rows={rows} noun={labels.initiative.many.toLowerCase()} filters={filters?.theme ? { theme: filters.theme } : {}}
       search={(i) => [i.title, i.done_means, themeOf(ctx, i.theme_id)?.title].join(' ')} initialSort={{ key: 'theme', dir: 1 }}
       empty={`No ${labels.initiative.many.toLowerCase()} in ${versionName(v, ctx.org)}.`}
-      extra={ctx.canLead && v.status !== 'closed' && <button className="xlink" onClick={() => onEdit('initiatives', { version_id: v.id, theme_id: (ctx.strategy?.themes ?? []).find((t) => t.active)?.id, title: '' })}>+ {labels.initiative.one}</button>} />
+      extra={!locked && ctx.canLead && v.status !== 'closed' && <button className="xlink" onClick={() => onEdit('initiatives', { version_id: v.id, theme_id: (ctx.strategy?.themes ?? []).find((t) => t.active)?.id, title: '' })}>+ {labels.initiative.one}</button>} />
   );
 }
 
@@ -313,7 +314,7 @@ function ThreeYearView({ ctx, whose = () => true, labels, v, data, onEdit, onCou
 
   const cols = [
     { key: 'title', label: labels.theme.one, value: (t) => t.title, th: 'sticky', td: 'sticky name',
-      show: (t) => (ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('themes', t)}>{t.title}</button> : <b>{t.title}</b>) },
+      show: (t) => (!locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('themes', t)}>{t.title}</button> : <b>{t.title}</b>) },
     { key: 'owner', label: 'Owner', value: (t) => personName(ctx, fin[t.id]?.owner_id ?? t.owner_id), filter: true, show: (t) => <Owner8 ctx={ctx} id={fin[t.id]?.owner_id ?? t.owner_id} /> },
     ...(showNow ? [] : [{ key: 'status', label: v.status === 'closed' ? 'Final' : 'Status', value: (t) => label(statusOf(t)), filter: true,
       show: (t) => (statusOf(t) ? <StatusChip tone={INIT_STATUS[statusOf(t)]?.tone ?? 'muted'}>{label(statusOf(t))}</StatusChip> : <span className="gap">&mdash;</span>) }]),
