@@ -6,7 +6,7 @@ export function planChoice(x) {
   if (typeof x?.plan !== 'string' || !Object.hasOwn(BUNDLE, x.plan)) return null;
   return {
     plan: x.plan,
-    ...(['small', 'large'].includes(x.people) ? { people: x.people } : {}),
+    ...(['small', 'large', 'over'].includes(x.people) ? { people: x.people } : {}),
     ...(['monthly', 'yearly'].includes(x.billing) ? { billing: x.billing } : {})
   };
 }

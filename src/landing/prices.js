@@ -13,7 +13,6 @@ export const yearlyNote = `Every annual plan includes ${ANNUAL_EXTRAS.replace('B
 
 /** The four plans for a size (small, large or over) and a billing cycle (monthly or yearly). */
 export function plans(size, cycle) {
-  const people = size === 'small' ? 'small' : 'large';
   return BUNDLES.map((b, i) => {
     const { total, extra } = sizePrice(P, b.id, cycle, size);
     const past = size === 'over' ? `, plus ${money(extra)} a person past ${P.included}` : '';
@@ -23,7 +22,7 @@ export function plans(size, cycle) {
     price: money(total),
     per: `${cycle === 'yearly' ? 'a year' : 'a month'}${past}`,
     bullets: [...(i ? [`Everything in ${BUNDLES[i - 1].name}`] : []), ...b.adds],
-    href: `/start?plan=${b.id}&people=${people}&billing=${cycle}`
+    href: `/start?plan=${b.id}&people=${size}&billing=${cycle}`
     };
   });
 }

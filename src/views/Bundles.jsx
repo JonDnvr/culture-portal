@@ -7,7 +7,7 @@ import { quoteBundle, chooseBundle, keepPlan, addPaymentMethod, buyMiles, superS
 import { money, longDate } from '../lib/billing.js';
 import { confirmAction } from '../components/ui.jsx';
 import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, turnsOff } from '../../supabase/functions/_shared/bundles.js';
-import { TERMS, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
+import { TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
 
 /** What to call the plan, or null to keep the older plans' names. */
 export function planName(billing) {
@@ -51,7 +51,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
             ? `${price} Nothing is charged today; first charge ${longDate(q.first_charge)}. Applies at once.${off}`
             : `${money(q.due)} is charged now${q.tax ? `, ${money(q.tax)} tax included` : ''}, for the rest of this period. Then ${price} Applies at once.`;
       const ok = await confirmAction({
-        title: `${q.when === 'period_end' ? 'Change to' : 'Choose'} ${BUNDLE[id].name}, billed ${cycle}?`,
+        title: `${q.when === 'period_end' ? 'Change to' : 'Choose'} ${BUNDLE[id].name}, billed ${billed(cycle)}?`,
         action: q.when === 'period_end' ? 'Schedule the change' : q.when === 'checkout' ? 'Continue to payment' : 'Confirm', danger: false, body
       });
       if (!ok) return;
@@ -74,7 +74,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
       </div>
       {b.pending_bundle && (
         <div className="notice infonotice cardline">
-          <span>Changes to {BUNDLE[b.pending_bundle]?.name}, billed {b.pending_cycle}, on {longDate(b.pending_on)}.</span>
+          <span>Changes to {BUNDLE[b.pending_bundle]?.name}, billed {billed(b.pending_cycle)}, on {longDate(b.pending_on)}.</span>
           {canAct && <button className="btn ghost small" onClick={async () => {
             try { await keepPlan(org.id); await after('Your plan stays as it is.'); } catch (e) { toast(e.message); }
           }}>Keep my current plan</button>}
@@ -94,7 +94,7 @@ export function BundlePlans({ ctx, billing, canAct, after, toast }) {
           <button key={t.id} className={cycle === t.id ? 'btn small chosen' : 'btn ghost small'} aria-pressed={cycle === t.id} onClick={() => setCycle(t.id)}>{t.label}</button>
         ))}
       </div>
-      <p className="meta">Every yearly plan also includes {ANNUAL_EXTRAS}.</p>
+      <p className={cycle === 'yearly' ? 'meta annualnote' : 'meta'}>Every annual plan also includes {ANNUAL_EXTRAS}.</p>
       {preview && <p className="notice infonotice" role="status">{preview}</p>}
       <div className="plangrid bundlegrid">
         {BUNDLES.map((x) => {

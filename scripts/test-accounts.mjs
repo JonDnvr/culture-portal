@@ -162,6 +162,13 @@ test('a plan chosen on /pricing travels with the emailed link, and the portal op
   assert.equal((await q(`select * from organizations where name = 'Acme'`))[0].stripe_subscription_id ?? null, null, 'nothing is charged or started');
 });
 
+test('More than 75 travels with the emailed link too', { skip }, async () => {
+  const { call } = await fresh();
+  await call('signup', { ...FORM, choice: { plan: 'complete', people: 'over', billing: 'monthly' } });
+  const opened = await call('signup', { action: 'link-open', token: tokenOf(world.mail[0]), password: 'chosen-pass' });
+  assert.equal(opened.next, '/?open=billing:complete:over:monthly', opened.error);
+});
+
 test('an unknown plan is ignored on the server', { skip }, async () => {
   const { val, call } = await fresh();
   await call('signup', { ...FORM, choice: { plan: 'platinum', people: 'large', billing: 'yearly' } });

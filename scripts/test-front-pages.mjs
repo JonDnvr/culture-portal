@@ -12,7 +12,7 @@ import { startAddress, signedInAddress, signInNext } from '../src/lib/startLink.
 import { startsAtQuestions, SURVEY_START } from '../src/checks/direct.js';
 import { submitTrial } from '../src/landing/trialForm.js';
 import { plans } from '../src/landing/prices.js';
-import { sizeFor, sizeChoices, TERMS } from '../src/lib/sizes.js';
+import { sizeFor, sizeChoices, previewNote, billed, TERMS } from '../src/lib/sizes.js';
 import { DEFAULT_BUNDLE_PRICES } from '../supabase/functions/_shared/bundles.js';
 import { cultureRadar } from '../src/checks/cultureRadar.js';
 import { matrixSVG } from '../src/checks/matrix.js';
@@ -114,7 +114,7 @@ test('the plan choice is checked, and anything unknown is dropped', () => {
   assert.equal(signInNext('/'), '/?mode=signin');
   // Every button on /pricing carries a choice the server takes.
   for (const size of ['small', 'large', 'over']) for (const cycle of ['monthly', 'yearly']) for (const p of plans(size, cycle)) {
-    assert.deepEqual(choiceFrom(p.href.slice(p.href.indexOf('?'))), { plan: p.id, people: size === 'small' ? 'small' : 'large', billing: cycle });
+    assert.deepEqual(choiceFrom(p.href.slice(p.href.indexOf('?'))), { plan: p.id, people: size, billing: cycle });
   }
 });
 
@@ -141,6 +141,27 @@ test('the People and Billing buttons start on the carried choice, else on the re
     assert.ok(TERMS.some((t) => t.id === c.billing));
   }
   assert.doesNotMatch(screen, /useEffect\([^\n]*pick\(/, 'nothing is bought by itself');
+});
+
+test('More than 75 is carried as over, previews only, and no people count goes to checkout', () => {
+  assert.deepEqual(choiceFrom('?plan=execute&people=over&billing=yearly'), { plan: 'execute', people: 'over', billing: 'yearly' });
+  assert.equal(planScreen({ plan: 'execute', people: 'over', billing: 'yearly' }), '/?open=billing:execute:over:yearly');
+  assert.equal(plans('over', 'monthly')[2].href, '/start?plan=execute&people=over&billing=monthly');
+  assert.match(previewNote(DEFAULT_BUNDLE_PRICES, 5, 'over'), /pay the Up to 9 price now.*once you pass 75/);
+  const screen = source('src/views/Bundles.jsx');
+  assert.match(screen, /quoteBundle\(org\.id, id, cycle\)/);
+  assert.match(screen, /chooseBundle\(org\.id, \{ bundle: id, cycle, proration_date: q\.proration_date \}\)/);
+});
+
+test('plan screens say annual, and the annual sentence stands out only when Annual is chosen', () => {
+  const screen = source('src/views/Bundles.jsx');
+  assert.match(screen, /<p className=\{cycle === 'yearly' \? 'meta annualnote' : 'meta'\}>Every annual plan also includes /);
+  assert.match(source('src/styles.css'), /\.meta\.annualnote\{[^}]*border:1px solid var\(--gold-bright\)[^}]*font-weight:700/);
+  assert.equal(billed('yearly'), 'annually');
+  assert.equal(billed('monthly'), 'monthly');
+  for (const f of ['src/views/Bundles.jsx', 'src/views/Billing.jsx', 'supabase/functions/_shared/bundles.js']) {
+    assert.doesNotMatch(source(f), /Every yearly|>Yearly, |billed \$?\{(b\.pending_cycle|billing\.cycle|cycle)\}/, f);
+  }
 });
 
 /* ------------------------------------------------- the graphs, member runs */

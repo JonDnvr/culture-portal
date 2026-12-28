@@ -9,6 +9,9 @@ export const includedIn = (prices) => Math.max(Number(prices?.included ?? 75), S
 /** The two ways to pay, as both sets of Billing buttons name them. */
 export const TERMS = [{ id: 'monthly', label: 'Monthly' }, { id: 'yearly', label: 'Annual, 2 months free' }];
 
+/** How a plan's billing reads in a sentence. The stored value stays `yearly`. */
+export const billed = (cycle) => (cycle === 'yearly' ? 'annually' : cycle);
+
 /** The size that fits this many people. */
 export const sizeFor = (prices, people) => (people <= SMALL_SIZE ? 'small' : people <= includedIn(prices) ? 'large' : 'over');
 

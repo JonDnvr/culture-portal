@@ -11,6 +11,7 @@ import { BUNDLE } from '../../supabase/functions/_shared/bundles.js';
 import { Tag, confirmAction, Switch } from '../components/ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { BundlePlans, MilesCredit, SuperBundle, planName } from './Bundles.jsx';
+import { billed } from '../lib/sizes.js';
 
 
 const EVENT_LABEL = {
@@ -68,7 +69,7 @@ function StatusLine({ billing }) {
   const plan = bundled ?? PLAN_INFO[s.plan]?.name ?? s.plan;
   let line = '';
   if (s.status === 'override') line = `${OVERRIDE_LABEL[s.kind] ?? 'Arranged'} through ${longDate(s.until)}`;
-  else if (s.status === 'trial') line = `Free trial through ${longDate(s.until)}${billing.cycle ? `; keeping ${BUNDLE[billing.bundles?.bundle]?.name ?? PLAN_INFO[billing.plan]?.name}, billed ${billing.cycle}` : '; no plan picked yet'}${s.card ? ', card on file' : ''}`;
+  else if (s.status === 'trial') line = `Free trial through ${longDate(s.until)}${billing.cycle ? `; keeping ${BUNDLE[billing.bundles?.bundle]?.name ?? PLAN_INFO[billing.plan]?.name}, billed ${billed(billing.cycle)}` : '; no plan picked yet'}${s.card ? ', card on file' : ''}`;
   else if (s.status === 'active') line = `Paid through ${longDate(s.until)}, renews ${longDate(addDays(s.until, 1))}`;
   else if (s.status === 'cancelling') line = `Paid through ${longDate(s.until)}, then ends`;
   else if (s.status === 'grace') line = `Payment overdue, grace period to ${longDate(s.until)}`;
@@ -78,7 +79,7 @@ function StatusLine({ billing }) {
   return (
     <div className="billstate">
       <span className="big">{s.full ? plan : 'Champion only'}</span>
-      {billing.cycle && s.status !== 'override' && s.full && <span className="meta">Billed {billing.cycle}</span>}
+      {billing.cycle && s.status !== 'override' && s.full && <span className="meta">Billed {billed(billing.cycle)}</span>}
       <Tag type={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Tag>
       <span className="meta">{line}</span>
     </div>
@@ -112,7 +113,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
       ? ` ${over} ${over === 1 ? 'person' : 'people'} will be inactivated ${inTrial ? 'when the trial ends and the plan starts' : 'right away'}, most recently added first. You can reactivate them by moving to Unlimited.`
       : '';
     const ok = await confirmAction({
-      title: `Choose ${PLAN_INFO[plan].name}, billed ${cycle}?`,
+      title: `Choose ${PLAN_INFO[plan].name}, billed ${billed(cycle)}?`,
       action: over ? `Choose it, inactivate ${over}` : 'Choose this plan', danger: !!over,
       body: (inTrial
         ? `You keep the unlimited plan until the trial ends ${longDate(s.until)}. Then ${price} a ${per}, plus any tax, once you add a payment method.`
@@ -195,7 +196,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
           )}
           <div className="termrow" role="group" aria-label="Billing term">
             <button className={cycle === 'monthly' ? 'btn small chosen' : 'btn ghost small'} onClick={() => setCycle('monthly')}>Monthly</button>
-            <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} onClick={() => setCycle('yearly')}>Yearly, w Discount</button>
+            <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} onClick={() => setCycle('yearly')}>Annual, w Discount</button>
           </div>
           <div className="plangrid">
             {['small', 'unlimited'].map((p) => {
