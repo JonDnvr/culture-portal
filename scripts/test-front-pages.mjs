@@ -34,6 +34,21 @@ test('every public page has the shared menu, with itself marked', () => {
   assert.match(home, /className="fp-phone" href="#signin"/);
 });
 
+test('the portal’s bare element rules are undone on these pages, and text links add no height', () => {
+  const css = source('src/landing/front-pages.css');
+  // styles.css styles these bare elements for the signed-in screens, and the home page loads it.
+  for (const el of ['nav', 'main', 'section']) {
+    assert.match(source('src/styles.css'), new RegExp(`^\\s*${el}\\{`, 'm'), el);
+    assert.match(css, new RegExp(`\\.fp :where\\(${el}\\)\\{[^}]*margin:0`), el);
+  }
+  assert.match(css, /:where\(nav\)\{[^}]*flex-direction:row[^}]*gap:0[^}]*overflow:visible[^}]*padding:0/);
+  assert.match(css, /:where\(main\)\{[^}]*padding:0/);
+  assert.match(css, /\.fp button,\.fp input,\.fp select\{font-family:inherit\}/);
+  assert.doesNotMatch(css, /\.fp-(inline|acts a|link)[^{}]*\{[^}]*min-height:44px/);
+  assert.match(css, /\.fp \.fp-btn\{[^}]*min-height:44px/);
+  assert.match(css, /\.fp-nav a\{[^}]*min-height:44px/);
+});
+
 test('the buttons go where the designs say', () => {
   const home = source('src/views/SignIn.jsx');
   for (const h of ['href={SURVEY_START}', 'href="/team-culture"', 'href="/start"', 'href="/build-your-culture"']) assert.ok(home.includes(h), h);

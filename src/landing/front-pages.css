@@ -6,6 +6,12 @@
   font:400 17px/1.5 system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 #root .fp,#root .fp *{font-family:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 .fp *{box-sizing:border-box}
+/* The home page also loads the portal's styles.css, whose rules for bare nav, main and section are for the signed-in
+   screens. Undone here at every width: these beat a bare element and give way to the classes below. */
+.fp :where(nav){display:block;flex-direction:row;flex-wrap:wrap;gap:0;overflow:visible;margin:0;padding:0}
+.fp :where(main){min-width:0;margin:0;padding:0}
+.fp :where(section){margin:0}
+.fp button,.fp input,.fp select{font-family:inherit}
 .fp a{color:var(--hlg-navy)}
 .fp a:focus-visible,.fp button:focus-visible,.fp input:focus-visible,.fp select:focus-visible{outline:3px solid #175A87;outline-offset:2px}
 .fp h1,.fp h2,.fp h3,.fp p,.fp figure{margin:0}
@@ -35,7 +41,7 @@
 .fp .fp-btn.navy{background:var(--hlg-navy);color:#fff}
 .fp .fp-btn:hover{filter:brightness(1.05)}
 .fp .fp-btn:disabled{opacity:.6;cursor:default}
-.fp .fp-link{border:0;background:none;padding:0;min-height:44px;font:inherit;color:var(--hlg-navy);text-decoration:underline;cursor:pointer}
+.fp .fp-link{border:0;background:none;padding:0;font:inherit;line-height:inherit;color:var(--hlg-navy);text-decoration:underline;cursor:pointer}
 .fp-lede{font-size:18px;color:var(--hlg-soft);margin:12px 0 18px;max-width:62ch}
 .fp .fp-lede{margin:12px 0 18px}
 .fp-small{font-size:15px;color:var(--hlg-soft)}
@@ -55,7 +61,6 @@
 .fp .fp-way h2{font-size:20px;margin:0 0 6px}
 .fp .fp-way p{flex:1;margin-bottom:14px}
 .fp-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
-.fp-acts a:not(.fp-btn),.fp-inline{display:inline-flex;align-items:center;min-height:44px}
 .fp .fp-way .fp-btn{padding:9px 18px;font-size:16px}
 .fp-nowrap{white-space:nowrap}
 .fp-card{background:#fff;border-radius:10px;padding:22px 24px;box-shadow:inset 0 0 0 1px var(--hlg-line);scroll-margin-top:12px}
@@ -76,6 +81,17 @@
 .fp-nx li,.fp-steps li{position:relative;padding-left:44px;font-size:16px;line-height:1.4;color:var(--hlg-soft)}
 .fp-nx b,.fp-steps b{display:block;font-size:17px;color:var(--hlg-navy)}
 .fp-nx i,.fp-steps i{position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--hlg-navy);color:#fff;font-style:normal;font-weight:700;font-size:15px;display:grid;place-items:center}
+
+/* sign-up: even columns, so the card's words wrap less and the page fits 640px high */
+@media (min-width:761px){
+  .fp-begin .fp-home{padding:18px 0}
+  .fp-begin .fp-home-grid{grid-template-columns:minmax(0,1fr) minmax(340px,1fr)}
+  .fp.fp-begin .fp-home h1{font-size:40px}
+  .fp-begin .fp-card{padding:18px 24px}
+  .fp.fp-begin .fp-card label{margin-top:8px}
+  .fp.fp-begin .fp-card form > label:first-of-type{margin-top:0}
+  .fp.fp-begin .fp-invite{padding:8px 14px;margin-bottom:10px}
+}
 
 /* the survey page */
 .fp-hero{flex:1;display:flex;align-items:center;padding:22px 0;background:var(--hlg-sand)}
@@ -133,7 +149,7 @@
 .fp .fp-close h2{font-size:24px}
 
 /* pricing */
-.fp-price{flex:1;background:var(--hlg-sand);padding:18px 0;display:flex;align-items:center}
+.fp-price{flex:1;background:var(--hlg-sand);padding:12px 0;display:flex;align-items:center}
 .fp .fp-price h1{font-size:38px}
 .fp .fp-price .fp-lede{margin:6px 0 14px;max-width:none}
 .fp-pick{display:flex;flex-wrap:wrap;gap:10px 40px;margin-bottom:14px}
@@ -157,6 +173,9 @@
 .fp .fp-band .fp-btn,.fp .fp-close .fp-btn{color:var(--hlg-on-gold)}
 
 @media (max-width:760px){
+  /* text links: a taller tap area that doesn't move the lines around it */
+  .fp main a:not(.fp-btn){padding:3px 0}
+  .fp .fp-link{min-height:24px;padding:2px 0;margin:-2px 0}
   .fp-home-grid,.fp-two{grid-template-columns:minmax(0,1fr)}
   .fp .fp-home h1{font-size:34px}
   .fp .fp-nav a.fp-phone{display:inline-flex}
