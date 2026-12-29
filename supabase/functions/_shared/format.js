@@ -6,6 +6,7 @@
  *   a blank line          starts a new paragraph
  *   **bold**  *italic*    emphasis
  *   - item                a bullet list (every line of the paragraph)
+ *   1. item               a numbered list (every line of the paragraph)
  *   [words](https://…)    a link; a bare https:// address links itself too
  *
  * renderRich turns that into HTML. Everything is escaped first, so the only
@@ -18,6 +19,7 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 const BULLET = /^\s*[-*•]\s+/;
+const NUMBER = /^\s*(\d{1,2})[.)]\s+/;
 
 /** Inline styles for email, where class names do nothing. Empty in the portal. */
 const attr = (style) => (style ? ` style="${style}"` : '');
@@ -51,6 +53,11 @@ export function renderRich(text, styles = {}) {
     if (lines.length && lines.every((l) => BULLET.test(l))) {
       const items = lines.map((l) => `<li${attr(st.li)}>${inline(esc(l.replace(BULLET, '')), st)}</li>`).join('');
       return `<ul${attr(st.ul)}>${items}</ul>`;
+    }
+    if (lines.length && lines.every((l) => NUMBER.test(l))) {
+      const from = Number(lines[0].match(NUMBER)[1]);
+      const items = lines.map((l) => `<li${attr(st.li)}>${inline(esc(l.replace(NUMBER, '')), st)}</li>`).join('');
+      return `<ol${from === 1 ? '' : ` start="${from}"`}${attr(st.ol ?? st.ul)}>${items}</ol>`;
     }
     return `<p${attr(st.p)}>${lines.map((l) => inline(esc(l), st)).join('<br>')}</p>`;
   }).join('');

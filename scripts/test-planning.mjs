@@ -101,6 +101,12 @@ const snapshot = async (db) => Object.fromEntries(await Promise.all(SNAPSHOT.map
   [t, (await db.query(`select to_jsonb(x)::text j from ${t} x order by 1`)).rows.map((r) => r.j)])));
 
 const ANNUAL = ['Recognize', 'Three-year context', 'Vision and scorecard', 'Theme review', 'Annual goal review', 'Annual rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
+// What a new organization is given since R11.24; the older migrations still make the earlier names.
+const NOW = { 'Three-year context': 'Scan the three-year context', 'Vision and scorecard': 'Review the vision and scorecard', 'Theme review': 'Keep, renew, or close each theme',
+  'Quarterly goal review': "Close the quarter's goals and set the next", 'Annual goal review': "Close the year's goals and set the next",
+  'Quarterly rock review': "Close the quarter's rocks and set the next", 'Annual rock review': "Close the year's initiatives and set the next",
+  "Quarter's focus": "Choose the quarter's one focus", Context: 'Review our direction', 'Progress, relevance and mood': 'Progress, relevance, and mood' };
+const renamed = (names) => names.map((n) => NOW[n] ?? n);
 
 test('organizations already here get it once, after Recognize, and a second run changes nothing', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < R119);
@@ -136,11 +142,11 @@ test('a new organization has it on the annual refresh', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const { val } = helpers(db);
   const { org, user } = await makeOrg(db);
-  assert.deepEqual(await agenda(db, org), ANNUAL);
+  assert.deepEqual(await agenda(db, org), renamed(ANNUAL));
   // Added by hand in an org that lacks the system.
   const bare = await makeOrg(db, 'Bare', { seed: false });
   await as(db, bare.user, () => db.query(`select seed_system($1, 'strategy_annual')`, [bare.org]));
-  assert.deepEqual(await agenda(db, bare.org), ANNUAL);
+  assert.deepEqual(await agenda(db, bare.org), renamed(ANNUAL));
   assert.equal(await val(`select has_function_privilege('anon', 'seed_system(uuid, text)', 'execute')`), false);
   assert.ok(user);
 });

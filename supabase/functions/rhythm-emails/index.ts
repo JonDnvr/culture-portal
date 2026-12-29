@@ -24,7 +24,7 @@
 import { confirmedOnly } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
-import { renderRich } from '../_shared/format.js';
+import { renderRich, plainText } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
@@ -353,7 +353,7 @@ async function asyncRituals(it: Row) {
 }
 
 const firstPara = (s: string | null) => {
-  const t = String(s ?? '').replace(/<[^>]+>/g, ' ').split(/\n\s*\n|\n/).map((x) => x.trim()).find(Boolean) ?? '';
+  const t = plainText(String(s ?? '').replace(/<[^>]+>/g, ' ')).split(/\n\s*\n|\n/).map((x) => x.trim()).find(Boolean) ?? '';
   return t.length > 260 ? `${t.slice(0, 260).trimEnd()}…` : t;
 };
 

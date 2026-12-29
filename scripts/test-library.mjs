@@ -52,6 +52,12 @@ const snapshot = async (db) => Object.fromEntries(await Promise.all(SNAPSHOT.map
 
 const QUARTERLY = ['Recognize', 'Vision and scorecard', 'Quarterly goal review', 'Quarterly rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
 const ANNUAL = ['Recognize', 'Three-year context', 'Vision and scorecard', 'Theme review', 'Annual goal review', 'Annual rock review', "Quarter's focus", 'Solve the top issues', 'Wrap-up'];
+// What a new organization is given since R11.24; the older migrations still make the earlier names.
+const NOW = { 'Three-year context': 'Scan the three-year context', 'Vision and scorecard': 'Review the vision and scorecard', 'Theme review': 'Keep, renew, or close each theme',
+  'Quarterly goal review': "Close the quarter's goals and set the next", 'Annual goal review': "Close the year's goals and set the next",
+  'Quarterly rock review': "Close the quarter's rocks and set the next", 'Annual rock review': "Close the year's initiatives and set the next",
+  "Quarter's focus": "Choose the quarter's one focus", Context: 'Review our direction', 'Progress, relevance and mood': 'Progress, relevance, and mood' };
+const renamed = (names) => names.map((n) => NOW[n] ?? n);
 
 test('a new organization gets the new systems and agendas', { skip }, async () => {
   const db = await replay(PGlite, repo);
@@ -60,11 +66,11 @@ test('a new organization gets the new systems and agendas', { skip }, async () =
   const { org } = await makeOrg(db);
   assert.deepEqual((await all('select name from system_categories where org_id = $1 order by name', [org])).map((x) => x.name), [
     'Annual Strategy Refresh', 'Leadership Council', 'Leadership Team Meeting', 'Lightweight check-in', 'PACT one-to-one', 'Quarterly Strategy Refresh', 'Same Page Meeting', 'Standup', 'Team Council', 'Thinking time']);
-  assert.deepEqual(await agenda(db, org, 'strategy_refresh'), QUARTERLY);
-  assert.deepEqual(await agenda(db, org, 'strategy_annual'), ANNUAL);
+  assert.deepEqual(await agenda(db, org, 'strategy_refresh'), renamed(QUARTERLY));
+  assert.deepEqual(await agenda(db, org, 'strategy_annual'), renamed(ANNUAL));
   assert.deepEqual(await minutes(db, org, 'strategy_annual'), {
-    Recognize: 30, 'Three-year context': 40, 'Vision and scorecard': 90, 'Theme review': 60, 'Annual goal review': 90, 'Annual rock review': 90, "Quarter's focus": 30, 'Solve the top issues': 120, 'Wrap-up': 15 });
-  assert.deepEqual(await agenda(db, org, 'team_council'), ['Context', 'Progress, relevance and mood', 'Closure']);
+    Recognize: 30, [NOW['Three-year context']]: 40, [NOW['Vision and scorecard']]: 90, [NOW['Theme review']]: 60, [NOW['Annual goal review']]: 90, [NOW['Annual rock review']]: 90, [NOW["Quarter's focus"]]: 30, 'Solve the top issues': 120, 'Wrap-up': 15 });
+  assert.deepEqual(await agenda(db, org, 'team_council'), renamed(['Context', 'Progress, relevance and mood', 'Closure']));
   assert.deepEqual(await agenda(db, org, 'team_council', 'after'), ['Closure']);
   assert.deepEqual(await agenda(db, org, 'leadership_team', 'after'), ['Wrap-up']);
   assert.deepEqual(await minutes(db, org, 'same_page'), { 'Check-in': 20, Accountability: 15, 'Key milestones': 15, Coaching: 40, 'Transparent feedback': 20, 'Issue resolution': 60, 'Wrap-up': 10 });
@@ -72,7 +78,7 @@ test('a new organization gets the new systems and agendas', { skip }, async () =
   assert.equal((await slot(db, org, 'same_page', 'Check-in')).prompts.length, 4);
   assert.match((await slot(db, org, 'same_page', 'Coaching')).practice, /business as a whole/);
   assert.equal((await slot(db, org, 'pact', 'Transparent feedback')).prompts.length, 3);
-  assert.equal((await slot(db, org, 'strategy_annual', 'Pre-work', 'before')).prompts[0], 'What went well last year');
+  assert.equal((await slot(db, org, 'strategy_annual', 'Prepare for the refresh', 'before')).prompts[0], 'What went well last year');
   const names = (await all('select name from rituals where org_id = $1', [org])).map((x) => x.name);
   assert.ok(names.includes('Attendance log') && names.includes('Highlights'));
   for (const gone of ['Rewards', 'Warm-up', 'New items owned', 'Same page check-in', 'Progress check', 'Quarterly review']) assert.ok(!names.includes(gone), gone);

@@ -50,7 +50,7 @@ const snapshot = async (db) => Object.fromEntries(await Promise.all(SNAPSHOT.map
   [t, (await db.query(`select to_jsonb(x)::text j from ${t} x order by 1`)).rows.map((r) => r.j)])));
 
 test('a new organization has both', { skip }, async () => {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, (f) => f < '2027-02-12');   // re-running this one would put later wording back
   const { one, val } = helpers(db);
   const { org, sys, rit } = await makeOrg(db, 'New Org');
   assert.deepEqual(await agenda(db, await sys('pact')), PACT);
