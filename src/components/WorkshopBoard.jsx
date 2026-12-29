@@ -12,6 +12,7 @@ import { labelsFor } from '../lib/itemCore.js';
 import { SendProposals } from './Brainstorm.jsx';
 import PracticeCard from './PracticeCard.jsx';
 import './workshop.css';
+import { dragged, dragOf, dropOn, tile } from './dragGroups.js';
 
 /*
  * The Idea board (R11.13): one filter, one step per ritual. A session has its
@@ -358,6 +359,13 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
     </select>
   );
   if (!names.length) return <p className="meta">This board has no areas to check.</p>;
+  const sortInto = async (ids, to) => {
+    for (const id of ids) {
+      const n = notes.find((x) => x.id === id);
+      if (n && (n.category ?? null) !== to && !(await act('board_category', { p_note: id, p_category: to }))) return;
+    }
+  };
+  const row = (n) => <li key={n.id} className="wb-row wb-drag" {...dragOf([n.id], !closed)}><span className="wb-grow">{n.body}</span>{kind(n)}</li>;
   return (
     <>
       <p>{board.thin
@@ -378,7 +386,7 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
       )}
       {!closed && !board.thin && notes.length > un.length && <p><button type="button" className="btn ghost small" onClick={() => act('board_count')}>Show what looks thin</button></p>}
       {thin.map((c) => (
-        <div key={c} className="wb-box">
+        <div key={c} className="wb-box" {...dropOn((ids) => sortInto(ids, c), !closed)}>
           <div className="wb-row"><b className="wb-grow">{c} {mark(c)}</b><span className="meta">{pl(by[c].length, 'note')}</span></div>
           <p className="wb-question">{cq[c]}</p>
           {board.fine.includes(c)
@@ -391,29 +399,19 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
       ))}
       <p className="partlabel">All areas</p>
       {names.map((c) => (
-        <div key={c}>
+        <div key={c} {...dropOn((ids) => sortInto(ids, c), !closed)}>
           <button type="button" className="xlink wb-fold" aria-expanded={!!open[c]} onClick={() => setOpen((o) => ({ ...o, [c]: !o[c] }))}>{open[c] ? '▾' : '▸'} {c} · {by[c].length}</button> {mark(c)}
-          {open[c] && <ul className="wb-plain">{by[c].map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>}
+          {open[c] && <ul className="wb-plain">{by[c].map(row)}</ul>}
         </div>
       ))}
-      {un.length > 0 && <>
-        <p className="meta">{pl(un.length, 'note')} not sorted.</p>
-        <ul className="wb-plain">{un.map((n) => <li key={n.id} className="wb-row"><span className="wb-grow">{n.body}</span>{kind(n)}</li>)}</ul>
-      </>}
+      <div className={un.length ? undefined : 'wb-drop'} {...dropOn((ids) => sortInto(ids, null), !closed)}>
+        <p className="meta">{un.length ? `${pl(un.length, 'note')} not sorted.` : 'Drop a note here to take it out of its area.'}</p>
+        {un.length > 0 && <ul className="wb-plain">{un.map(row)}</ul>}
+      </div>
       {lead && !closed && board.thin && <p><button type="button" className="xlink" onClick={() => act('board_count', { p_again: true })}>Count again</button></p>}
     </>
   );
 }
-
-/** Drag, or tap and Move to…: the same pieces for groups and for values. */
-const dragOf = (ids) => ({ draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', JSON.stringify(ids)); e.stopPropagation(); } });
-const dropOn = (fn) => ({
-  onDragOver: (e) => e.preventDefault(),
-  onDrop: (e) => {
-    e.preventDefault(); e.stopPropagation();
-    try { const ids = JSON.parse(e.dataTransfer.getData('text/plain')); if (Array.isArray(ids)) fn(ids); } catch { /* something else was dropped */ }
-  }
-});
 
 function Moves({ moves, nameOf, undo }) {
   if (!moves.length) return null;
@@ -449,12 +447,12 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
   const move = async (ids, to, title) => { if (await shift(ids, to, title)) setSel([]); };
   const undo = () => act('board_undo', { p_move: data.moves[0].id });
   const chip = (n, inGroup) => (
-    <button key={n.id} type="button" className="wb-note" aria-pressed={chosen.includes(n.id)} disabled={locked} {...dragOf([n.id])}
-      {...(inGroup ? {} : dropOn((ids) => { if (!ids.includes(n.id)) move([...ids, n.id]); }))}
-      onClick={() => setSel((s) => (s.includes(n.id) ? s.filter((x) => x !== n.id) : [...s, n.id]))}>
+    <div key={n.id} className="wb-note" {...dragOf(dragged(n.id, chosen), !locked)}
+      {...(inGroup ? {} : dropOn((ids) => { if (!ids.includes(n.id)) move([...ids, n.id]); }, !locked))}
+      {...tile(() => setSel((s) => (s.includes(n.id) ? s.filter((x) => x !== n.id) : [...s, n.id])), locked, chosen.includes(n.id))}>
       {n.body}
       <span className="meta">{!inGroup && n.by && nameOf(n.by)}{n.moved_by && n.moved_by !== ctx.userId && <span className="wb-tag">{nameOf(n.moved_by)} moved this</span>}</span>
-    </button>
+    </div>
   );
   // Suggestions that still name cards on the board.
   const byId = new Map(cards.map((c) => [c.id, c]));
@@ -496,7 +494,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
       {said && <p className="meta" role="status">{said}</p>}
       <div className="wb-cards">
         {groups.map((c) => (
-          <div key={c.id} className="wb-stack" role="group" aria-label={label(c)} {...dropOn((ids) => move(ids, c.id))}>
+          <div key={c.id} className="wb-stack" role="group" aria-label={label(c)} {...dropOn((ids) => move(ids, c.id), !locked)}>
             <Title key={label(c)} value={label(c)} disabled={locked} save={(t) => act('board_title', { p_card: c.id, p_title: t })} label="Group wording" />
             {byCard.get(c.id).map((n) => chip(n, true))}
           </div>
@@ -508,7 +506,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
           {[null, ...sorts].map((q) => <button key={q ?? ''} type="button" className="pill small wb-pill" aria-pressed={filter === q} onClick={() => setFilter(q)}>{q ?? 'All'}</button>)}
         </div>}
       </div>
-      <div className="wb-cards wb-drop" {...dropOn((ids) => move(ids))}>
+      <div className="wb-cards wb-drop" {...dropOn((ids) => move(ids), !locked)}>
         {loose.map((n) => chip(n, false))}
         {!loose.length && <span className="meta">Drop a note here to take it out of its group.</span>}
       </div>
@@ -799,12 +797,18 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
   const free = list.filter((c) => !c.value);
   const chosen = sel.filter((id) => list.some((c) => c.id === id));
   const place = async (ids, value = null) => { if (!locked && await act('board_place', { p_cards: ids, p_value: value })) setSel([]); };
+  // Dropping one unplaced behavior on another starts a value holding both.
+  const start = async (ids) => {
+    const id = !locked && await act('board_value', { p_id: null, p_name: '' });
+    if (id) await place(ids, id);
+  };
   const card = (c) => (
-    <button key={c.id} type="button" className="wb-note" aria-pressed={chosen.includes(c.id)} disabled={locked} {...dragOf([c.id])}
-      onClick={() => setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))}>
+    <div key={c.id} className="wb-note" {...dragOf(dragged(c.id, chosen), !locked)}
+      {...dropOn((ids) => { if (!ids.includes(c.id)) start([...ids, c.id]); }, !locked && !c.value && values.length < 7)}
+      {...tile(() => setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id])), locked, chosen.includes(c.id))}>
       {c.draft_title}
       {c.moved_by && c.moved_by !== ctx.userId && <span className="meta"><span className="wb-tag">{nameOf(c.moved_by)} moved this</span></span>}
-    </button>
+    </div>
   );
   if (!list.length) return <p>Choose some behaviors first, then make the drafts.</p>;
   const sugg = (miles.got?.values ?? []);
@@ -847,7 +851,7 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
         {values.map((v) => {
           const inIt = list.filter((c) => c.value === v.id);
           return (
-            <div key={v.id} className="wb-stack" role="group" aria-label={v.name || 'A new value'} {...dropOn((ids) => place(ids, v.id))}>
+            <div key={v.id} className="wb-stack" role="group" aria-label={v.name || 'A new value'} {...dropOn((ids) => place(ids, v.id), !locked)}>
               <Title key={v.name} value={v.name} disabled={locked} label="Value name" save={(t) => act('board_value', { p_id: v.id, p_name: t })} />
               <div className="wb-row"><span className="wb-grow meta">{pl(inIt.length, 'behavior')}{inIt.length > 8 ? ' · split it?' : ''}</span>
                 {!locked && <button type="button" className="xlink" aria-label={`Remove ${v.name || 'value'}`} onClick={() => act('board_value', { p_id: v.id, p_name: null })}>Remove</button>}</div>
@@ -858,7 +862,7 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
         })}
       </div>
       <p className="partlabel">Not placed · {free.length}</p>
-      <div className="wb-cards wb-drop" {...dropOn((ids) => place(ids))}>{free.map(card)}</div>
+      <div className="wb-cards wb-drop" {...dropOn((ids) => place(ids), !locked)}>{free.map(card)}</div>
       <div className="wb-act wb-row">
         <span className="wb-grow">{chosen.length ? `${chosen.length} chosen` : free.length ? `${free.length} to place` : 'All placed'}</span>
         {chosen.length > 0 && !locked && <>

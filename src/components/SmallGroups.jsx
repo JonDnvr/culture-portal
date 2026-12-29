@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { dragOf, dropOn } from './dragGroups.js';
 import { boardCall, getPulse, joinLive, setWeeklyBehavior, subscribeSg, updateBehavior } from '../lib/api.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
@@ -228,15 +229,16 @@ function YourGroup({ d, nameOf }) {
 
 /** Whoever leads: every group, moving one person, shuffling before the first answer. */
 function Groups({ d, act, nameOf }) {
+  const move = (ids, g) => ids.forEach((u) => { if (!g.people.includes(u)) act('sg_move', { p_user: u, p_grp: g.g }); });
   return (
     <details className="sg-edit">
       <summary>Groups ({d.groups.length})</summary>
       {d.groups.map((g, i) => (
-        <div key={g.g} className="sg-group">
+        <div key={g.g} className="sg-group" {...dropOn((ids) => move(ids, g), d.groups.length > 1)}>
           <b>Group {g.g}</b>
           <ul className="plainlist">
             {g.people.map((u) => (
-              <li key={u} className="sg-row">
+              <li key={u} className={d.groups.length > 1 ? 'sg-row wb-drag' : 'sg-row'} {...dragOf([u], d.groups.length > 1)}>
                 <span className="sg-grow">{nameOf(u)}</span>
                 {d.groups.length > 1 && (
                   <select className="field inline" value={g.g} aria-label={`Group for ${nameOf(u)}`} onChange={(e) => act('sg_move', { p_user: u, p_grp: Number(e.target.value) })}>
