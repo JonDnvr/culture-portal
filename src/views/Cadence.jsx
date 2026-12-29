@@ -1074,7 +1074,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               ]} />
             </>}>
             {() => (program ? (
-              <Section k="system.agenda" title="Steps">
+              <Section k="system.steps" title="Steps" startsOpen>
                 {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} system={s} />}
               </Section>
             ) : <>

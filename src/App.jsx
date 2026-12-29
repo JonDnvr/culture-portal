@@ -808,7 +808,7 @@ function App() {
   // What was built before Execute went off stays, view only, for whoever could see it.
   const oldWork = !!offState?.execute_view && hasExecuteWork(data);
   const showExecute = r8 || oldWork;
-  const practiceOff = !org.rhythms_enabled && (role !== 'member' || isSuper || hasPracticeWork(data));
+  const practiceOff = !!offState?.practice_view && (role !== 'member' || isSuper || hasPracticeWork(data));
   const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute))
     .map((n) => ((n.id === 'execute' && !r8) || (n.id === 'cadence' && practiceOff) ? { ...n, off: true } : n));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));

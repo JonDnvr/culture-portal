@@ -122,7 +122,7 @@
 .fp-how b{display:block;font-size:16px}
 
 /* the survey code box, and the room it takes: the page still fits 640px high */
-.fp-code{margin-top:10px;max-width:420px}
+.fp-code{margin-top:6px;max-width:420px}
 .fp .fp-code label{display:block;margin:0 0 4px;font-size:15px;line-height:1.3;font-weight:700;color:var(--hlg-soft)}
 .fp-code-row{display:flex;gap:8px}
 .fp .fp-code input{flex:1;min-width:0;min-height:44px;font-size:16px;padding:9px 12px;border:1px solid #A9B5B3;border-radius:6px;background:#fff;color:var(--hlg-ink)}

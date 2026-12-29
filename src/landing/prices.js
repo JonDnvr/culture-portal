@@ -10,7 +10,7 @@ export const sizeLabels = sizeLabelsFor(P);
 export const termLabels = Object.fromEntries(TERMS.map((t) => [t.id, t.label]));
 export const ledeFor = (prices) => `One price for the whole team, up to ${prices.included} people. Every plan includes Miles, your AI culture coach.`;
 export const lede = ledeFor(P);
-export const yearlyNote = `Every annual plan includes ${ANNUAL_EXTRAS.replace('Build your culture, ', '')}.`;
+export const yearlyNote = `Every annual plan includes ${ANNUAL_EXTRAS.replace('Build your culture, ', '').replace(', and', ' and')}.`;
 
 /** The four plans for a size (small, large or over) and a billing cycle (monthly or yearly). */
 export function plans(size, cycle, prices = P) {

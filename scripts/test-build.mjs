@@ -72,7 +72,7 @@ test('every new text is in the migration, word for word, and formats cleanly', (
 });
 
 test('what each plan contains is unchanged, and the Off offer says Launch’s rule', () => {
-  assert.equal(ANNUAL_EXTRAS, 'Build your culture, Launch your culture and the annual culture review');
+  assert.equal(ANNUAL_EXTRAS, 'Build your culture, Launch your culture, and the annual culture review');
   assert.ok(!BUNDLES[0].adds.includes('Build your culture'));
   assert.deepEqual([FEATURE.build.rank, FEATURE.launch.rank, FEATURE.review.rank], [4, 4, 4]);
   const state = { build_off: true, no_plan: true, offer: DEFAULT_BUNDLE_PRICES, people: 5 };

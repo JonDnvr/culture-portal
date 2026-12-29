@@ -274,7 +274,7 @@ export default function Admin({ ctx }) {
     <>
       <div className="dateline">{isSuper ? 'Super user, all organizations' : `Culture champion, ${org.name}`}</div>
       <h1 className="pagetitle">Admin</h1>
-      <p className="lede">About us, people, the plan and settings for {org.name}. {term.Many} and rituals are managed from Practice.</p>
+      <p className="lede">About us, people, the plan, and settings for {org.name}. {term.Many} and rituals are managed from Practice.</p>
 
       <AdminTabs tab={tab} setTab={setTab} orgName={org.name} isSuper={isSuper} />
 
