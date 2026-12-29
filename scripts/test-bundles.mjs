@@ -6,8 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { DEFAULT_BUNDLE_PRICES, priceAt, mergePrices, changeKind, turnsOff } from '../supabase/functions/_shared/bundles.js';
-import { sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../src/lib/sizes.js';
+import { readFileSync } from 'node:fs';
+import { BUNDLES, DEFAULT_BUNDLE_PRICES, priceAt, mergePrices, changeKind, turnsOff } from '../supabase/functions/_shared/bundles.js';
+import { money } from '../supabase/functions/_shared/billing.js';
+import { livePrices, plans, sizeLabelsFor, validPrices } from '../src/landing/prices.js';
+import { sizeFor, sizeChoices, sizePrice, disabledNote, previewNote, boxed, dollars, pastLine } from '../src/lib/sizes.js';
 import * as subs from '../supabase/functions/_shared/subscriptions.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -64,8 +67,8 @@ test('two sizes, each person past 75, and a year at ten months', () => {
   assert.equal(priceAt(p, 'practice', 'monthly', 9), 15);
   assert.equal(priceAt(p, 'practice', 'monthly', 10), 49);
   assert.equal(priceAt(p, 'practice', 'monthly', 75), 49);
-  assert.equal(priceAt(p, 'practice', 'monthly', 76), 52);
-  assert.equal(priceAt(p, 'complete', 'yearly', 76), 3020);
+  assert.equal(priceAt(p, 'practice', 'monthly', 76), 50.5);
+  assert.equal(priceAt(p, 'complete', 'yearly', 76), 3005);
   for (const b of ['practice', 'rhythm', 'execute', 'complete']) {
     for (const s of ['small', 'large']) assert.equal(p[b][`${s}_yearly`], 10 * p[b][`${s}_monthly`]);
   }
@@ -82,7 +85,7 @@ test('the People choice: the size that fits, the ones too small, and each price'
       assert.equal(sizePrice(p, 'rhythm', cycle, fit, people).total, priceAt(p, 'rhythm', cycle, people), `${people} ${cycle}`);
     }
   }
-  for (const [cycle, small, large, extra] of [['monthly', 15, 49, 3], ['yearly', 150, 490, 30]]) {
+  for (const [cycle, small, large, extra] of [['monthly', 15, 49, 1.5], ['yearly', 150, 490, 15]]) {
     assert.equal(sizePrice(p, 'practice', cycle, 'small', 1).total, small);
     assert.equal(sizePrice(p, 'practice', cycle, 'large', 1).total, large);
     const over = sizePrice(p, 'practice', cycle, 'over', 1);
@@ -229,14 +232,14 @@ test('person 76 is not added until the champion agrees to the price', { skip }, 
   await call(db, w.champion, 'approve_people', w.org, 75);
   for (let i = 9; i < 75; i += 1) await member(db, w.org, 'member');
   const quoted = await call(db, w.champion, 'seat_quote', w.org, 1);
-  assert.deepEqual([quoted.raises, Number(quoted.was), Number(quoted.now)], [true, 49, 52]);
-  await assert.rejects(member(db, w.org, 'member'), /to \$52/);
+  assert.deepEqual([quoted.raises, Number(quoted.was), Number(quoted.now)], [true, 49, 50.5]);
+  await assert.rejects(member(db, w.org, 'member'), /to \$50\.50 a month/);
   await call(db, w.champion, 'approve_people', w.org, 76);
   const extra = await member(db, w.org, 'member');
   // Leaving takes the agreement down, so coming back asks again.
   await db.query('delete from memberships where user_id = $1', [extra]);
   assert.equal(await val(db, 'select approved_people from org_billing where org_id = $1', [w.org]), 75);
-  await assert.rejects(member(db, w.org, 'member'), /to \$52/);
+  await assert.rejects(member(db, w.org, 'member'), /to \$50\.50 a month/);
   // Invoiced outside Stripe: nothing to agree to.
   await set(db, w, 'organizations', { override_kind: 'invoiced', override_until: '2999-01-01' });
   await member(db, w.org, 'member');
@@ -457,7 +460,7 @@ test('Stripe follows the head count: charged when added, credited when removed',
   await call(t.db, t.w.champion, 'approve_people', t.w.org, 76);
   const extra = await member(t.db, t.w.org, 'member');
   await subs.syncPeople(t.cfg, t.w.org);
-  assert.deepEqual(t.items(), ['practice:49x1', 'practice:3x1']);
+  assert.deepEqual(t.items(), ['practice:49x1', 'practice:1.5x1']);
   assert.equal(t.f.calls.at(-1)[1].proration_behavior, 'always_invoice');
   t.f.calls.length = 0;
   assert.equal((await subs.syncPeople(t.cfg, t.w.org)).changed, false);
@@ -495,4 +498,232 @@ test('credit is added once per payment, and taken back on refund or dispute', { 
   assert.equal(await credit(), 2.5);
   assert.equal(await subs.reverseCredit(t.cfg, { payment_intent: 'pi_other' }), false);
   await assert.rejects(subs.reverseCredit(t.cfg, { payment_intent: 'pi_2', metadata: { kind: 'miles' } }), /not recorded/);
+});
+
+/* ------------------------------------------------- R11.24: plans and prices */
+
+const PLANS = '2027-02-09-r11.24-plans.sql';
+const num = async (db, sql, args) => Number(await val(db, sql, args));
+const monthly = (db, w) => num(db, 'select miles_monthly($1)', [w.org]);
+const crowd = async (db, w, n) => { for (let i = 0; i < n; i += 1) await member(db, w.org, 'member'); };
+const spend = (db, w, usd) => db.query(`insert into ai_runs (org_id, job, provider, model, cost_usd) values ($1, 'coach', 'p', 'm', $2)`, [w.org, usd]);
+const bundlesNow = (db) => val(db, 'select bundles from platform_settings where id = 1');
+const boss = async (db) => {
+  const id = await val(db, `insert into auth.users (email) values ('boss@x.test') returning id`);
+  await db.query('insert into platform_admins (user_id) values ($1)', [id]);
+  return id;
+};
+
+test('money is never "$1.5", and the price per person is written one way', () => {
+  assert.equal(dollars(1.5), '$1.50');
+  assert.equal(dollars(15), '$15');
+  assert.equal(dollars(1990), '$1,990');
+  assert.equal(money(50.5), '$50.50');
+  assert.equal(boxed(1.5), '1.50');
+  assert.equal(boxed(3), 3);
+  assert.equal(boxed(1.505), 1.505);
+  assert.equal(pastLine({ included: 75 }, 1.5, 'monthly'), '$1.50/mo per user after 75');
+  assert.equal(pastLine({ included: 100 }, 15, 'yearly'), '$15/yr per user after 100');
+  assert.equal(BUNDLES[0].adds.includes('Practice culture rituals'), true);
+});
+
+test('/pricing takes the live prices, and the ones in code when they are late, broken, or missing', async () => {
+  const live = { ...DEFAULT_BUNDLE_PRICES, extra_monthly: 2.25, included: 60, practice: { small_monthly: 17, large_monthly: 51, small_yearly: 170, large_yearly: 510 } };
+  const answer = (body, ok = true) => async (url, opts) => {
+    assert.equal(url, 'https://x.test/rest/v1/rpc/get_bundle_pricing');
+    assert.equal(opts.headers.apikey, 'k');
+    return { ok, json: async () => body };
+  };
+  const ask = (fetchFn, more) => livePrices({ url: 'https://x.test', key: 'k', fetchFn, ...more });
+  const got = await ask(answer(live));
+  assert.equal(got, live);
+  assert.equal(plans('small', 'monthly', got)[0].price, '$17');
+  assert.equal(plans('over', 'monthly', got)[0].past, '$2.25/mo per user after 60');
+  assert.equal(sizeLabelsFor(got).large, 'Up to 60');
+  for (const bad of [null, {}, { ...live, practice: {} }, { ...live, included: '75' }, { ...live, extra_yearly: -1 }]) assert.equal(validPrices(bad), null);
+  assert.equal(await ask(answer({})), DEFAULT_BUNDLE_PRICES);
+  assert.equal(await ask(answer(live, false)), DEFAULT_BUNDLE_PRICES);
+  assert.equal(await ask(async () => { throw new Error('offline'); }), DEFAULT_BUNDLE_PRICES);
+  assert.equal(await ask(() => new Promise(() => {}), { timeout: 20 }), DEFAULT_BUNDLE_PRICES);
+  assert.equal(await livePrices({}), DEFAULT_BUNDLE_PRICES);
+});
+
+test('the server refuses the older plans, and sends no list price from code', () => {
+  const read = (f) => readFileSync(`${repo}/supabase/functions/${f}`, 'utf8');
+  assert.match(read('billing/index.ts'), /action === 'choose-plan' \|\| action === 'start-trial'\) return json\(\{ error: 'Pick one of the four plans\.' \}, 400\)/);
+  assert.doesNotMatch(read('billing/index.ts'), /rate_|priceFor\(org/);
+  assert.doesNotMatch(read('signup/index.ts'), /rate_small|platform_settings'\)\.select\('rates'\)/);
+  assert.match(read('billing-notices/index.ts'), /plans_from = priceAt\(mergePrices\(global, own\)/);
+});
+
+test('the migration: the new person price, organizations arranged once, legacy features kept', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < PLANS);
+  const file = `${repo}/supabase/migrations/${PLANS}`;
+  const old = await makeOrg(db, 'old', { trial: false });
+  const noted = await makeOrg(db, 'noted');
+  const later = await makeOrg(db, 'later');
+  await db.query(`update organizations set created_at = '2026-06-01' where id in ($1, $2)`, [old.org, noted.org]);
+  await db.query(`update organizations set created_at = '2026-12-29' where id = $1`, [later.org]);
+  await set(db, noted, 'organizations', { override_note: 'Invoice 7' });
+  await db.query('insert into org_billing (org_id, legacy) values ($1, true) on conflict (org_id) do nothing', [old.org]);
+  const features = () => Promise.all(['select bundle_off($1) v', 'select systems_off($1) v', 'select execute_enabled v from organizations where id = $1', 'select rhythms_enabled v from organizations where id = $1']
+    .map((s) => val(db, s, [old.org])));
+  const had = await features();
+  await applyFile(db, file);
+  let p = await bundlesNow(db);
+  assert.deepEqual([p.extra_monthly, p.extra_yearly, p.miles_large_multiplier], [1.5, 15, 2]);
+  const arranged = (w) => all(db, 'select override_kind k, override_plan p, override_until::text u, override_note n from organizations where id = $1', [w.org]).then((r) => r[0]);
+  assert.deepEqual(await arranged(old), { k: 'invoiced', p: 'unlimited', u: '2027-12-12', n: null });
+  assert.equal((await arranged(noted)).n, 'Invoice 7');
+  assert.equal((await arranged(later)).k, null);
+  const events = () => num(db, `select count(*) from billing_events where kind = 'override-set'`);
+  assert.equal(await events(), 2);
+  assert.deepEqual(await features(), had);
+  // Twice is once: nothing set since is touched.
+  await set(db, old, 'organizations', { override_kind: null, override_until: null, override_plan: null });
+  await db.query(`update platform_settings set bundles = bundles || '{"extra_monthly": 4, "extra_yearly": 40, "miles_large_multiplier": 3}' where id = 1`);
+  await applyFile(db, file);
+  p = await bundlesNow(db);
+  assert.deepEqual([p.extra_monthly, p.extra_yearly, p.miles_large_multiplier], [4, 40, 3]);
+  assert.equal((await arranged(old)).k, null);
+  assert.equal(await events(), 2);
+  // When the arrangement ends, the standard plans are what there is to choose.
+  const status = await call(db, old.champion, 'bundle_status', old.org);
+  assert.equal(status.offer.practice.small_monthly, 15);
+});
+
+test('the public prices: readable signed out, without our Miles factors; the older plans’ are gone', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await db.exec('set role anon');
+  const p = await val(db, 'select get_bundle_pricing()');
+  await db.exec('reset role');
+  assert.equal(p.extra_monthly, 1.5);
+  assert.equal(p.credit_multiplier, undefined);
+  assert.equal(p.miles_large_multiplier, undefined);
+  assert.ok(validPrices(p));
+  assert.equal(await val(db, `select count(*)::int from pg_proc where proname = 'get_platform_pricing'`), 0);
+});
+
+test('Miles double past 9 people, never a trial, never an allowance set for one organization', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await makeOrg(db, 'd');
+  await choose(db, w, 'practice');
+  await set(db, w, 'org_billing', { approved_people: 999 });
+  await crowd(db, w, 8);
+  assert.equal(await monthly(db, w), 2.5);
+  await crowd(db, w, 1);
+  assert.equal(await monthly(db, w), 2.5, 'a trial is one amount at any size');
+  await paid(db, w);
+  for (const [bundle, usd] of [['practice', 3], ['rhythm', 6], ['execute', 12], ['complete', 18]]) {
+    await set(db, w, 'org_billing', { bundle });
+    assert.equal(await monthly(db, w), usd, bundle);
+  }
+  await db.query(`delete from memberships where id = (select id from memberships where org_id = $1 and role = 'member' limit 1)`, [w.org]);
+  assert.equal(await monthly(db, w), 9, '9 people is not large');
+  // The arrangement's size says, not the head count.
+  await set(db, w, 'organizations', { override_kind: 'invoiced', override_until: '2999-01-01', override_plan: 'large' });
+  assert.equal(await monthly(db, w), 18);
+  await set(db, w, 'organizations', { override_plan: 'unlimited' });
+  assert.equal(await monthly(db, w), 18);
+  await crowd(db, w, 5);
+  await set(db, w, 'organizations', { override_plan: 'small' });
+  assert.equal(await monthly(db, w), 9);
+  await set(db, w, 'organizations', { override_plan: 'large' });
+  await db.query(`update platform_settings set bundles = jsonb_set(bundles, '{miles_large_multiplier}', '3') where id = 1`);
+  assert.equal(await monthly(db, w), 27);
+  await set(db, w, 'org_billing', { miles_allowance: 4 });
+  assert.equal(await monthly(db, w), 4);
+});
+
+test('Miles: plan credit ends with the month, bought and added credit behave', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await makeOrg(db, 'c', { trial: false });
+  await choose(db, w, 'practice');
+  await paid(db, w);
+  const credit = () => num(db, 'select miles_credit($1)', [w.org]);
+  const left = async () => { const u = await call(db, w.champion, 'ai_usage', w.org); return Math.round((u.allowance - u.spent) * 100) / 100; };
+  const nextMonth = () => db.query(`update ai_runs set at = at - interval '40 days'`);
+  await db.query(`insert into miles_purchases (id, org_id, pack_usd, paid_usd, multiplier, credit_usd) values ('cs_1', $1, 10, 10, 2, 5)`, [w.org]);
+  await db.query(`insert into ai_settings (org_id, addon_usd, addon_month) values ($1, 2, date_trunc('month', now())::date)
+    on conflict (org_id) do update set addon_usd = 2, addon_month = excluded.addon_month`, [w.org]);
+  assert.equal(await monthly(db, w), 3.5);
+  await spend(db, w, 1);
+  assert.equal(await credit(), 5, 'bought credit waits while the plan has some');
+  assert.equal(await left(), 7.5);
+  // The 1st: what the plan and the added amount left unused is gone.
+  await nextMonth();
+  await db.query(`update ai_settings set addon_month = (date_trunc('month', now()) - interval '1 month')::date where org_id = $1`, [w.org]);
+  assert.equal(await monthly(db, w), 1.5);
+  assert.equal(await left(), 6.5);
+  assert.equal(await credit(), 5);
+  await spend(db, w, 2);
+  assert.equal(await credit(), 4.5, 'only what went past the plan');
+  await nextMonth();
+  assert.equal(await credit(), 4.5);
+  assert.equal(await left(), 6);
+});
+
+test('Up to 75 people: 75 fit, the 76th is refused, and Miles has an allowance', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await makeOrg(db, 'l', { trial: false });
+  await set(db, w, 'organizations', { paid_through: null, override_kind: 'invoiced', override_until: '2999-01-01', override_plan: 'large' });
+  assert.equal(await val(db, 'select effective_plan($1)', [w.org]), 'large');
+  assert.equal(await num(db, `select plan_seats('large')`), 75);
+  assert.equal((await call(db, w.champion, 'billing_status', w.org)).seats_allowed, 75);
+  assert.ok(await monthly(db, w) > 0);
+  await crowd(db, w, 74);
+  await db.query(`select set_config('test.uid', $1, false)`, [w.champion]);
+  await assert.rejects(member(db, w.org, 'member'), /covers 75 people and 75 are in use/);
+  await db.query(`select set_config('test.uid', '', false)`);
+  await assert.rejects(set(db, w, 'organizations', { override_plan: 'huge' }), /override_plan_check/);
+  await assert.rejects(q(db, w.champion, `update organizations set override_plan = 'unlimited' where id = $1`, [w.org]), /Billing is set/);
+});
+
+test('Standard Plans are what Stripe is sent; an organization’s own wins; a subscriber keeps their price', { skip }, async () => {
+  const t = await world(12);
+  const su = await boss(t.db);
+  const price = (path, v) => q(t.db, su, `update platform_settings set bundles = jsonb_set(bundles, $1, $2) where id = 1`, [path, JSON.stringify(v)]);
+  await price(['rhythm', 'large_monthly'], 111);
+  await price(['execute', 'large_monthly'], 222);
+  await subs.change(t.cfg, t.w.org, { bundle: 'rhythm', cycle: 'monthly' });
+  // Checkout: the Standard Plans, what was locked, then their own.
+  const checkout = async () => {
+    const b = await t.billing();
+    const prices = mergePrices(await t.cfg.store.globalPrices(), b.locked_prices, b.prices);
+    const lines = await subs.linesFor(t.cfg, t.w.org, prices, 'rhythm', 'monthly', 12);
+    return lines.map((l) => t.f.prices.find((p) => p.id === l.price).unit_amount / 100);
+  };
+  assert.deepEqual(await checkout(), [111]);
+  assert.equal((await subs.quote(t.cfg, t.w.org, { bundle: 'execute', cycle: 'monthly' })).price, 222);
+  const sub = t.f.subscribe('sub_1', await subs.linesFor(t.cfg, t.w.org, await t.cfg.store.globalPrices(), 'rhythm', 'monthly', 12));
+  await set(t.db, t.w, 'organizations', { stripe_subscription_id: 'sub_1', stripe_customer_id: 'cus_1', subscription_status: 'active', paid_through: '2999-01-01' });
+  await set(t.db, t.w, 'org_billing', { approved_people: 12, billed_people: 12 });
+  // Renewal and the head count: what they locked in, whatever is standard now.
+  await price(['rhythm', 'large_monthly'], 999);
+  assert.equal((await subs.syncPeople(t.cfg, t.w.org)).changed, false);
+  assert.deepEqual(t.items(), ['rhythm:111x1']);
+  assert.equal((await val(t.db, 'select bundle_prices($1)', [t.w.org])).rhythm.large_monthly, 111);
+  // A change takes today's, and their own wins over it.
+  await subs.change(t.cfg, t.w.org, { bundle: 'execute', cycle: 'monthly' });
+  assert.deepEqual(t.items(), ['execute:222x1']);
+  await call(t.db, su, 'super_set_bundle', t.w.org, { prices: { complete: { large_monthly: 77 } } });
+  await subs.change(t.cfg, t.w.org, { bundle: 'complete', cycle: 'monthly' });
+  assert.deepEqual(t.items(), ['complete:77x1']);
+  assert.ok(sub);
+  // A Miles pack's factor is the Standard Plans' too.
+  await price(['credit_multiplier'], 4);
+  await subs.milesCheckout(t.cfg, t.w.org, { pack: 10, email: 'a@x.test', returnUrl: 'https://x.test' });
+  assert.equal(t.f.calls.at(-1)[1].metadata.multiplier, '4');
+});
+
+test('a seat approval is priced from Standard Plans', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await makeOrg(db, 'seat', { trial: false });
+  await db.query(`update platform_settings set bundles = bundles || '{"included": 10, "extra_monthly": 2.5}' where id = 1`);
+  await choose(db, w, 'practice');
+  await set(db, w, 'org_billing', { approved_people: 10 });
+  await crowd(db, w, 9);
+  const s = await call(db, w.champion, 'seat_quote', w.org, 1);
+  assert.deepEqual([Number(s.was), Number(s.now)], [49, 51.5]);
+  await assert.rejects(member(db, w.org, 'member'), /from \$49 to \$51\.50 a month/);
 });

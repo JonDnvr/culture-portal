@@ -1,18 +1,17 @@
 // supabase/functions/billing/index.ts
-// Everything the culture champion does with the plan: choose it (the first
-// time starts the 30-day trial), add a card through Stripe Checkout, open
-// Stripe's customer page, cancel and resume.
+// Everything the culture champion does with the plan: choose it, add a card
+// through Stripe Checkout, open Stripe's customer page, cancel and resume.
 //
 //   supabase functions deploy billing
 //   supabase secrets set STRIPE_SECRET_KEY=sk_test_... STRIPE_WEBHOOK_SECRET=whsec_...
 //
-// Rates are per organization, so each organization gets its own Stripe
-// price, found again by lookup key rather than created every time. Stripe
-// Tax works out the tax from the billing address Checkout collects.
+// Prices are the Standard Plans, or the organization's own; subscriptions.js
+// makes each Stripe price. Stripe Tax works out the tax from the billing
+// address Checkout collects.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@14?target=deno';
-import { TRIAL_DAYS, PLAN_INFO, accessState, addDays, isoDay } from '../_shared/billing.js';
+import { accessState, addDays, isoDay } from '../_shared/billing.js';
 import { mergePrices } from '../_shared/bundles.js';
 import { supabaseStore } from '../_shared/store.js';
 import * as subs from '../_shared/subscriptions.js';
@@ -34,34 +33,6 @@ const admin = createClient(
   Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false } }
 );
-
-/** One product per plan, shared by every organization. */
-async function productFor(plan: string) {
-  const id = `culture-portal-${plan}`;
-  try { return await stripe.products.retrieve(id); }
-  catch {
-    return await stripe.products.create({
-      id, name: `Culture Portal, ${PLAN_INFO[plan].name.toLowerCase()}`, tax_code: TAX_CODE
-    });
-  }
-}
-
-/** This organization's price for a plan and term, created once and reused. */
-async function priceFor(org: any, plan: string, cycle: string) {
-  const amount = Number(org[`rate_${plan}_${cycle}`] ?? 0);
-  if (!amount) throw new Error('No rate is set for that plan. Ask Horizon Line to set one.');
-  const cents = Math.round(amount * 100);
-  const lookup_key = `cp_${org.id}_${plan}_${cycle}_${cents}`;
-  const found = await stripe.prices.list({ lookup_keys: [lookup_key], limit: 1 });
-  if (found.data[0]) return found.data[0];
-  const product = await productFor(plan);
-  return await stripe.prices.create({
-    product: product.id, currency: 'usd', unit_amount: cents, lookup_key,
-    tax_behavior: 'exclusive',
-    recurring: { interval: cycle === 'yearly' ? 'year' : 'month' },
-    metadata: { org_id: org.id, plan, cycle }
-  });
-}
 
 async function log(orgId: string, kind: string, detail: unknown, stripeId?: string) {
   await admin.from('billing_events').insert({ org_id: orgId, kind, detail, stripe_id: stripeId ?? null });
@@ -116,58 +87,18 @@ Deno.serve(async (req) => {
 
     const { data: orgBilling } = await admin.from('org_billing').select('*').eq('org_id', orgId).maybeSingle();
 
-    /* ------------------------------------------------ choose a plan and term */
-    if (action === 'choose-plan') {
-      // The two older plans stay only for organizations that already had them.
-      if (!orgBilling?.legacy || orgBilling.bundle) return json({ error: 'Pick one of the four bundles.' }, 400);
-      if (!['small', 'unlimited'].includes(plan)) return json({ error: 'Pick one of the two plans.' }, 400);
-      if (!['monthly', 'yearly'].includes(cycle)) return json({ error: 'Pick monthly or yearly.' }, 400);
-      // Picking a smaller plan is allowed with too many people; the newest go
-      // inactive when the plan applies (now, or at the end of the trial).
-      const update: Record<string, unknown> = { plan, billing_cycle: cycle, cancel_at_period_end: false };
-      const trialStarted = false;
-
-      // With a subscription already running, Stripe moves it to the new price
-      // and credits unused time on the old one.
-      if (org.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(org.subscription_status ?? '')) {
-        const sub = await stripe.subscriptions.retrieve(org.stripe_subscription_id);
-        const price = await priceFor(org, plan, cycle);
-        await stripe.subscriptions.update(sub.id, {
-          items: [{ id: sub.items.data[0].id, price: price.id }],
-          proration_behavior: 'create_prorations',
-          cancel_at_period_end: false,
-          metadata: { org_id: orgId, plan, cycle }
-        });
-      }
-
-      await admin.from('organizations').update(update).eq('id', orgId);
-      await log(orgId, 'plan-selected', { plan, cycle, by });
-      const { data: seats } = await admin.rpc('enforce_seats', { p_org: orgId });
-      return json({ trialStarted, trial_ends_at: org.trial_ends_at, ...(seats ?? {}) });
-    }
-
-    /* ------------------------------ a trial for an org that never had one */
-    if (action === 'start-trial') {
-      if (org.trial_used) return json({ error: 'This organization has already had its free trial.' }, 400);
-      const until = addDays(today, TRIAL_DAYS - 1);
-      await admin.from('organizations').update({
-        plan: 'unlimited', billing_cycle: null, trial_used: true, trial_ends_at: until
-      }).eq('id', orgId);
-      await admin.rpc('enforce_seats', { p_org: orgId });
-      await log(orgId, 'trial-started', { plan: 'unlimited', until, by });
-      return json({ trial_ends_at: until });
-    }
+    // The two older plans can't be chosen any more (R11.24).
+    if (action === 'choose-plan' || action === 'start-trial') return json({ error: 'Pick one of the four plans.' }, 400);
 
     /* --------------------------------- add a card: Stripe Checkout, with tax */
     if (action === 'checkout') {
       const chosen = orgBilling?.bundle;
-      if (!org.plan || org.plan === 'free' || !org.billing_cycle || (!chosen && !orgBilling?.legacy)) return json({ error: 'Choose a plan first.' }, 400);
-
       // A running subscription already has a card; change it on Stripe's page.
       if (org.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(org.subscription_status ?? '')) {
         const portal = await stripe.billingPortal.sessions.create({ customer: org.stripe_customer_id, return_url: returnUrl });
         return json({ url: portal.url });
       }
+      if (!chosen || !org.plan || org.plan === 'free' || !org.billing_cycle) return json({ error: 'Choose a plan first.' }, 400);
 
       let customerId = org.stripe_customer_id;
       if (!customerId) {
@@ -176,17 +107,11 @@ Deno.serve(async (req) => {
         await admin.from('organizations').update({ stripe_customer_id: customerId }).eq('id', orgId);
       }
 
-      let lineItems;
-      let metadata: Record<string, string> = { org_id: orgId, plan: org.plan, cycle: org.billing_cycle };
-      if (chosen) {
-        const prices = mergePrices(await cfg.store.globalPrices(), orgBilling.locked_prices, orgBilling.prices);
-        const people = await cfg.store.people(orgId);
-        lineItems = await subs.linesFor(cfg, orgId, prices, chosen, org.billing_cycle, people);
-        metadata = { org_id: orgId, bundle: chosen, cycle: org.billing_cycle };
-        await cfg.store.updateBilling(orgId, { approved_people: people, billed_people: people });
-      } else {
-        lineItems = [{ price: (await priceFor(org, org.plan, org.billing_cycle)).id, quantity: 1 }];
-      }
+      const prices = mergePrices(await cfg.store.globalPrices(), orgBilling.locked_prices, orgBilling.prices);
+      const people = await cfg.store.people(orgId);
+      const lineItems = await subs.linesFor(cfg, orgId, prices, chosen, org.billing_cycle, people);
+      const metadata: Record<string, string> = { org_id: orgId, bundle: chosen, cycle: org.billing_cycle };
+      await cfg.store.updateBilling(orgId, { approved_people: people, billed_people: people });
       const state = accessState(org, today);
       // Billing waits for the trial to end. Stripe needs the trial end at
       // least two days out; closer than that, billing starts today.

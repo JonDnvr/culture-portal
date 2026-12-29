@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
-  choosePlan, startTrial, addPaymentMethod, manageBilling, cancelSubscription, resumeSubscription,
-  setOverride, setBillingStatus, setBillingRates, updateOrganization
+  addPaymentMethod, manageBilling, cancelSubscription, resumeSubscription,
+  setOverride, setBillingStatus, updateOrganization
 } from '../lib/api.js';
 import {
   billingNotices, PLAN_INFO, STATUS_LABEL, STATUS_TONE, OVERRIDE_LABEL,
@@ -91,47 +91,13 @@ function StatusLine({ billing }) {
  */
 export function ChampionBilling({ ctx, billing, events, reload, toast }) {
   const { org, role, isSuper, refreshOrgs } = ctx;
-  const [cycle, setCycle] = useState(billing.cycle ?? 'monthly');
   const canAct = role === 'champion' || isSuper;
   const s = billing.state;
   const notices = billingNotices(billing.org ?? org, billing.today);
   const override = s.status === 'override';
-  const rates = billing.rates;
-  // The two older plans stay only for organizations that already had them.
-  const legacy = !billing.bundles || (billing.bundles.legacy && !billing.bundles.bundle);
+  // A card is added for a chosen plan; the older plans can't be chosen any more.
+  const ready = !!billing.bundles?.bundle && !!billing.cycle;
   const after = async (msg) => { if (msg) toast(msg); await refreshOrgs(); reload(); };
-
-  async function pick(plan) {
-    const price = money(rates[plan][cycle]);
-    const per = cycle === 'yearly' ? 'year' : 'month';
-    const same = plan === billing.plan && cycle === billing.cycle;
-    if (same && billing.cycle) return toast('That is already your plan.');
-    const inTrial = s.status === 'trial';
-    const people = billing.total_people ?? billing.seats_used;
-    const over = plan === 'small' ? Math.max(0, people - 9) : 0;
-    const warning = over
-      ? ` ${over} ${over === 1 ? 'person' : 'people'} will be inactivated ${inTrial ? 'when the trial ends and the plan starts' : 'right away'}, most recently added first. You can reactivate them by moving to Unlimited.`
-      : '';
-    const ok = await confirmAction({
-      title: `Choose ${PLAN_INFO[plan].name}, billed ${billed(cycle)}?`,
-      action: over ? `Choose it, inactivate ${over}` : 'Choose this plan', danger: !!over,
-      body: (inTrial
-        ? `You keep the unlimited plan until the trial ends ${longDate(s.until)}. Then ${price} a ${per}, plus any tax, once you add a payment method.`
-        : `${price} a ${per}, plus any tax, from your next charge. Stripe credits any unused time on the old plan.`) + warning
-    });
-    if (!ok) return;
-    try {
-      const res = await choosePlan(org.id, { plan, cycle });
-      await after(res?.inactivated ? `Plan set. ${res.inactivated} inactivated.` : inTrial ? 'Plan picked. Add a payment method to keep it after the trial.' : 'Plan changed.');
-    } catch (e) { toast(e.message); }
-  }
-
-  async function beginTrial() {
-    try {
-      const res = await startTrial(org.id);
-      await after(`Trial started. It runs through ${longDate(res.trial_ends_at)}.`);
-    } catch (e) { toast(e.message); }
-  }
 
   async function payment() {
     try { await addPaymentMethod(org.id); } catch (e) { toast(e.message); }
@@ -171,7 +137,7 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
             <li>Every portal starts with a {TRIAL_DAYS}-day free trial with everything but Launch your culture. No card, no choice to make.</li>
             <li>Before it ends, pick the plan you want to keep and add a payment method. Stripe takes the card and billing address and works out any sales tax.</li>
             <li>Billing starts the day after the trial and renews automatically. You get a reminder before each renewal and a receipt after each payment.</li>
-            <li>No card by the end of the trial, or a payment that fails for {GRACE_DAYS} days, and access narrows to the culture champion. Nothing is ever deleted; adding a card brings everyone back.</li>
+            <li>No card by the end of the trial, or a payment that fails for {GRACE_DAYS} days, and access narrows to the culture champion, who can still edit the purpose, values, and behaviors, and run and track the behavior of the week. Nothing is ever deleted; adding a card brings everyone back.</li>
           </ol>
         </section>
       )}
@@ -181,51 +147,6 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
       )}
 
       {billing.bundles && <MilesCredit ctx={ctx} billing={billing} canAct={canAct} toast={toast} />}
-
-      {!override && legacy && (
-        <section>
-          <div className="sectionhead">
-            <h2>Options</h2>
-            <span className="note">Your current plans. Both include everything</span>
-          </div>
-          {!billing.trial_used && billing.plan === 'free' && canAct && (
-            <div className="notice infonotice cardline">
-              <span>Start a {TRIAL_DAYS}-day free trial. No card and no plan to pick yet.</span>
-              <button className="btn small" onClick={beginTrial}>Start the free trial</button>
-            </div>
-          )}
-          <div className="termrow" role="group" aria-label="Billing term">
-            <button className={cycle === 'monthly' ? 'btn small chosen' : 'btn ghost small'} onClick={() => setCycle('monthly')}>Monthly</button>
-            <button className={cycle === 'yearly' ? 'btn small chosen' : 'btn ghost small'} onClick={() => setCycle('yearly')}>Annual, w Discount</button>
-          </div>
-          <div className="plangrid">
-            {['small', 'unlimited'].map((p) => {
-              const mine = billing.plan === p && !!billing.cycle && (s.full || s.status === 'trial');
-              return (
-                <div key={p} className={mine ? 'plancard chosenplan' : 'plancard'}>
-                  <h4>{PLAN_INFO[p].name}</h4>
-                  <div className="planprices">
-                    <div><span className="pp">{money(rates[p][cycle])}</span><span className="pl">per {cycle === 'yearly' ? 'year' : 'month'}, plus tax</span></div>
-                  </div>
-                  <ul className="feat">
-                    {p === 'small'
-                      ? <><li>Up to 9 people, you included</li><li>Right for a leadership team or a small company</li><li>Move up to Unlimited any time</li></>
-                      : <><li>Everyone in the organization</li><li>Teams, team streaks and team awards at any size</li><li>The same price however many join</li></>}
-                  </ul>
-                  <div className="btnrow">
-                    {canAct && (
-                      <button className={mine && billing.cycle === cycle ? 'btn small chosen' : 'btn small'}
-                        disabled={mine && billing.cycle === cycle} onClick={() => pick(p)}>
-                        {mine && billing.cycle === cycle ? 'Your plan' : 'Choose this plan'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {!override && (billing.plan !== 'free' || billing.trial_used) && (
         <section>
@@ -239,14 +160,14 @@ export function ChampionBilling({ ctx, billing, events, reload, toast }) {
                     ? (s.status === 'trial'
                       ? `First charge ${longDate(addDays(s.until, 1))}: ${money(rateFor(billing.org ?? org))}, plus any tax.`
                       : s.status === 'active' ? `Next charge ${longDate(addDays(s.until, 1))}: ${money(rateFor(billing.org ?? org))}, plus any tax.` : 'Stripe retries automatically.')
-                    : !billing.cycle ? 'Pick the plan you want to keep above, then add a payment method.'
+                    : !ready ? 'Pick the plan you want above, then add a payment method.'
                       : s.status === 'trial' ? `Add one before ${longDate(s.until)} to keep everyone's access.` : 'Add one to bring everyone back.'}
                 </div>
               </div>
               <div className="rowactions">
                 {canAct && (
-                  <button className="btn small" onClick={payment} disabled={!billing.cycle}
-                    title={billing.cycle ? undefined : 'Pick the plan you want to keep first'}>
+                  <button className="btn small" onClick={payment} disabled={!ready && !billing.has_payment_method}
+                    title={ready || billing.has_payment_method ? undefined : 'Pick a plan first'}>
                     {billing.has_payment_method ? 'Update card' : 'Add a payment method'}
                   </button>
                 )}
@@ -306,8 +227,8 @@ function BillingHistory({ events }) {
 }
 
 /**
- * The super user's controls for one organization: its rates, any field of
- * its billing, and an arrangement that wins over Stripe.
+ * The super user's controls for one organization: its custom plan, any field
+ * of its billing, and an arrangement that wins over Stripe.
  */
 export function SuperBilling({ ctx, billing, events, reload, toast }) {
   const { org, refreshOrgs } = ctx;
@@ -325,10 +246,6 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
     try { await updateOrganization(org.id, { [field]: on }); await after(`${name} ${on ? 'on' : 'off'} for this organization.`); }
     catch (e) { toast(e.message); }
   };
-  const rate = async (fields) => {
-    try { await setBillingRates(org.id, fields); await after('Rate saved.'); } catch (e) { toast(e.message); }
-  };
-
   return (
     <>
       <section>
@@ -344,10 +261,10 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
         <div className="sectionhead"><h2>Arrangement</h2><span className="note">Features, and what overrides Stripe</span></div>
         <div className="panel">
           <Switch on={!!org.execute_enabled} set={(v) => toggle('execute_enabled', v, 'Execute is')} title="Execute">
-            Themes, measures, rocks, issues and decisions. Off, the organization keeps its action items and sees none of these. Miles is always on.
+            Themes, measures, rocks, issues, and decisions. Off, the organization keeps its action items and sees none of these. Miles is always on.
           </Switch>
           <Switch on={!!org.rhythms_enabled} set={(v) => toggle('rhythms_enabled', v, 'Practice is')} title="Practice">
-            Teams, Calendar and Playbook: team pages and notices, rhythms, and sessions run live, here or async. Off, Practice shows This Week alone.
+            Teams, Calendar, and Playbook: team pages and notices, rhythms, and sessions run live, here, or async. Off, Practice shows This Week alone.
           </Switch>
           <Switch on={!!org.rhythm_emails_enabled} disabled={!org.rhythms_enabled} set={(v) => toggle('rhythm_emails_enabled', v, 'Rhythm emails are')} title="Rhythm emails">
             Each rhythm emails its Before and After rituals on the days it sets, and async runs get their reminder. Off, emails go only when someone presses Email it or Send me a test. Needs Practice on.
@@ -365,6 +282,7 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
               <label className="fl">Plan while it lasts</label>
               <select className="field" value={ov.plan} disabled={!ov.kind} onChange={(e) => setOv({ ...ov, plan: e.target.value })}>
                 <option value="small">Up to 9 people</option>
+                <option value="large">Up to 75 people</option>
                 <option value="unlimited">Unlimited people</option>
               </select>
             </div>
@@ -390,39 +308,16 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
       <SuperBundle ctx={ctx} billing={billing} after={after} toast={toast} />
 
       <section>
-        <div className="sectionhead"><h2>Rates</h2><span className="note">The two older plans, for this organization</span></div>
-        <div className="settinggrid">
-          {['small', 'unlimited'].map((p) => (
-            <div key={p} className="panel">
-              <h4 className="paneltitle">{PLAN_INFO[p].name}</h4>
-              <div className="tworow">
-                <div>
-                  <label className="fl">Monthly</label>
-                  <input type="text" defaultValue={billing.rates[p].monthly} onBlur={(e) => rate({ [`rate_${p}_monthly`]: Number(e.target.value) })} />
-                </div>
-                <div>
-                  <label className="fl">Yearly</label>
-                  <input type="text" defaultValue={billing.rates[p].yearly} onBlur={(e) => rate({ [`rate_${p}_yearly`]: Number(e.target.value) })} />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="meta">A new rate applies from the next charge. Stripe is sent the price at checkout and on each plan change.</p>
-      </section>
-
-      <section>
         <div className="sectionhead"><h2>Payment terms</h2><span className="note">Set any field by hand</span></div>
         <div className="settinggrid">
           <div className="panel">
-            <label className="fl">Plan</label>
-            <select className="field" value={o.plan ?? 'free'} onChange={(e) => setField({ plan: e.target.value }, 'Plan set.')}>
-              <option value="free">None, champion only</option>
-              <option value="small">Up to 9 people</option>
-              <option value="unlimited">Unlimited people</option>
+            <label className="fl" htmlFor="term-plan">Plan</label>
+            <select id="term-plan" className="field" value={o.plan && o.plan !== 'free' ? 'unlimited' : 'free'} onChange={(e) => setField({ plan: e.target.value }, 'Plan set.')}>
+              <option value="free">No plan</option>
+              <option value="unlimited">Has a plan</option>
             </select>
             <label className="fl">Billed</label>
-            <select className="field" value={o.billing_cycle ?? ''} onChange={(e) => setField({ billing_cycle: e.target.value || null }, 'Term set.')}>
+            <select className="field" aria-label="Billed" value={o.billing_cycle ?? ''} onChange={(e) => setField({ billing_cycle: e.target.value || null }, 'Term set.')}>
               <option value="">Not set</option>
               <option value="monthly">Monthly</option>
               <option value="yearly">Yearly</option>

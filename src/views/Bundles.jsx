@@ -8,7 +8,7 @@ import { money, longDate } from '../lib/billing.js';
 import { confirmAction } from '../components/ui.jsx';
 import { BUNDLES, BUNDLE, ANNUAL_EXTRAS, MILES_PACKS, turnsOff } from '../../supabase/functions/_shared/bundles.js';
 import { TRIAL_USED, TRIAL_OVER } from '../../supabase/functions/_shared/miles.js';
-import { pastLine, TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
+import { boxed, pastLine, TERMS, billed, includedIn, sizeFor, sizeChoices, sizePrice, disabledNote, previewNote } from '../lib/sizes.js';
 
 /** What to call the plan, or null to keep the older plans' names. */
 export function planName(billing) {
@@ -147,12 +147,13 @@ export function MilesCredit({ ctx, billing, canAct, toast }) {
         {now}
         {Number(b.credit_left) > 0 && ` Extra credit: ${money(b.credit_left)} of what you bought is left${full || over ? '' : ', kept until your plan is current'}.`}
       </p>
+      {!trial && !over && <p className="meta">Your plan’s Miles credit starts fresh on the 1st and doesn’t carry over. Credit you buy does.</p>}
       {canAct && b.can_buy_miles && (
         <>
           <p className="meta">
             {trial ? 'Extra Miles are used after the trial’s credit, and are still yours after the trial.'
               : over ? 'Extra Miles are yours until you use them.'
-                : 'Extra Miles are used after the month’s allowance, and carry over month to month.'}
+                : 'Extra Miles are used after the month’s allowance.'}
           </p>
           <div className="btnrow">
             {MILES_PACKS.map((n) => (
@@ -171,7 +172,7 @@ function Own({ label, value, hint, onSave }) {
   return (
     <div>
       <label className="fl">{label}
-        <input type="text" inputMode="decimal" defaultValue={value ?? ''} key={String(value)} placeholder={String(hint ?? '')}
+        <input type="text" inputMode="decimal" defaultValue={boxed(value) ?? ''} key={String(value)} placeholder={String(boxed(hint) ?? '')}
           onBlur={(e) => {
             const v = e.target.value.trim();
             const n = v === '' ? null : Number(v);
@@ -199,7 +200,8 @@ export function SuperBundle({ ctx, billing, after, toast }) {
 
   return (
     <section>
-      <div className="sectionhead"><h2>Plan</h2><span className="note">Wins over the plan they pay for, and over Stripe</span></div>
+      <div className="sectionhead"><h2>Custom Plan</h2></div>
+      <p className="meta">For this organization only. Anything left empty follows Standard Plans.</p>
       <div className="panel">
         <p className="meta">Pays for: {BUNDLE[b.bundle]?.name ?? (b.legacy ? 'an older plan' : 'nothing yet')}.</p>
         <label className="fl">Features of
@@ -223,7 +225,7 @@ export function SuperBundle({ ctx, billing, after, toast }) {
         <Own label={billing.state.status === 'trial' ? 'Miles for the whole trial, $ at cost' : 'Miles a month, $ at cost'} value={b.miles_allowance}
           hint={billing.state.status === 'trial' ? 'As the trial' : 'As the plan'} onSave={(n) => save({ miles_allowance: n })} />
       </div>
-      <p className="meta">Their own plan prices. Empty boxes follow the price for everyone. Stripe takes a new price from the next charge.</p>
+      <p className="meta">Their own plan prices, which win over what they locked in. Stripe takes a new price from the next charge. A Miles allowance set here is used exactly, never doubled.</p>
       <div className="settinggrid">
         {BUNDLES.map((x) => (
           <div key={x.id} className="panel">

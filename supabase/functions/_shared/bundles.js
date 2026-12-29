@@ -6,10 +6,10 @@
 
 export const BUNDLES = [
   { id: 'practice', rank: 1, name: 'Essentials',
-    adds: ['Behavior of the week, commitments and recognition', 'Stories, awards, highlights and tracking', 'Talk and culture rituals', 'Run It Here: sessions on one screen'] },
+    adds: ['Behavior of the week, commitments, and recognition', 'Stories, awards, highlights, and tracking', 'Practice culture rituals', 'Run It Here: sessions on one screen'] },
   { id: 'rhythm', rank: 2, name: 'Practice', adds: ['Running interactive meetings, live or async', 'Standup', 'One-to-ones', 'Thinking time'] },
   { id: 'execute', rank: 3, name: 'Execute',
-    adds: ['Rocks, measures, issues and decisions', 'Leadership Team Meeting', 'Quarterly Strategy Refresh'] },
+    adds: ['Rocks, measures, issues, and decisions', 'Leadership Team Meeting', 'Quarterly Strategy Refresh'] },
   { id: 'complete', rank: 4, name: 'Complete',
     adds: ['Brainstorm and Councils', 'Three-year context', 'Same Page Meeting', 'Annual Strategy Refresh', 'Launch your culture and the annual culture review'] }
 ];
@@ -24,7 +24,7 @@ export const DEFAULT_BUNDLE_PRICES = {
   rhythm: { small_monthly: 29, large_monthly: 99, small_yearly: 290, large_yearly: 990 },
   execute: { small_monthly: 69, large_monthly: 199, small_yearly: 690, large_yearly: 1990 },
   complete: { small_monthly: 99, large_monthly: 299, small_yearly: 990, large_yearly: 2990 },
-  extra_monthly: 3, extra_yearly: 30, included: 75, credit_multiplier: 2
+  extra_monthly: 1.5, extra_yearly: 15, included: 75, credit_multiplier: 2, miles_large_multiplier: 2
 };
 
 /** Layers of prices, later ones winning, key by key inside a bundle. */

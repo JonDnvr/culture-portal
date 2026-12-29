@@ -17,22 +17,18 @@
 
 export const TRIAL_DAYS = 30;
 /** What a trial that isn't kept leaves behind: said on sign-up, in the notices and in the emails. */
-export const KEEP_PROMISE = 'Nothing is deleted: the culture champion can still sign in and keep refining the purpose, values and behaviors. Teammates lose access.';
+const KEEPS = 'keep refining the purpose, values, and behaviors, and run and track the behavior of the week';
+export const KEEP_PROMISE = `Nothing is deleted: the culture champion can still sign in, ${KEEPS}. Teammates lose access.`;
 export const GRACE_DAYS = 7;
 const TRIAL_WARN_DAYS = 7;
 const TRIAL_LAST_DAYS = 2;
 const daysWord = (n) => `${n} day${n === 1 ? '' : 's'}`;
 const leftWords = (n) => (n <= 0 ? 'Your free trial ends today' : `${daysWord(n)} left in your free trial`);
 
-/** What a new organization is quoted until the super user sets its own rates. */
-export const DEFAULT_RATES = {
-  small: { monthly: 15, yearly: 159 },
-  unlimited: { monthly: 49, yearly: 499 }
-};
-
 export const PLAN_INFO = {
   free: { id: 'free', name: 'Champion only', seats: 1 },
   small: { id: 'small', name: 'Up to 9 people', seats: 9 },
+  large: { id: 'large', name: 'Up to 75 people', seats: 75 },
   unlimited: { id: 'unlimited', name: 'Unlimited people', seats: Infinity }
 };
 
@@ -134,10 +130,10 @@ export function billingNotices(org, today) {
   if (s.status === 'trial') {
     if (!org.billing_cycle) {
       out.push({ level: s.daysLeft <= TRIAL_WARN_DAYS ? 'warn' : 'info', kind: 'trial-pick', text:
-        `${leftWords(s.daysLeft)}, through ${longDate(s.until)}. Choose a plan and add a payment method to keep your team's access. You can still sign in and keep refining your culture.` });
+        `${leftWords(s.daysLeft)}, through ${longDate(s.until)}. Choose a plan and add a payment method to keep your team's access. You can still sign in, ${KEEPS}.` });
     } else if (!s.card && s.daysLeft <= TRIAL_WARN_DAYS) {
       out.push({ level: 'warn', kind: 'trial-ending', text:
-        `${leftWords(s.daysLeft)}, through ${longDate(s.until)}. Add a payment method to keep your team's access. You can still sign in and keep refining your culture.` });
+        `${leftWords(s.daysLeft)}, through ${longDate(s.until)}. Add a payment method to keep your team's access. You can still sign in, ${KEEPS}.` });
     } else if (!s.card) {
       out.push({ level: 'info', kind: 'trial', text:
         `${leftWords(s.daysLeft)}, through ${longDate(s.until)}. Add a payment method any time before then; you are not charged until the trial ends.` });
@@ -148,7 +144,7 @@ export function billingNotices(org, today) {
   }
   if (s.status === 'trial_ended') {
     out.push({ level: 'warn', kind: 'trial-ended', text:
-      `The free trial ended ${longDate(s.since)}. Only the culture champion has access now. Add a payment method to bring everyone back. Nothing was deleted: the champion can still sign in and keep refining it.` });
+      `The free trial ended ${longDate(s.since)}. Only the culture champion has access now. Add a payment method to bring everyone back. Nothing was deleted: the champion can still sign in, ${KEEPS}.` });
   }
   if (s.status === 'active') {
     const left = daysBetween(today, s.until);
@@ -168,7 +164,7 @@ export function billingNotices(org, today) {
   }
   if (s.status === 'lapsed' || s.status === 'ended') {
     out.push({ level: 'warn', kind: s.status, text:
-      'The subscription is not current. Only the culture champion has access. Choose a plan and add a payment method to bring everyone back; nothing was deleted.' });
+      `The subscription is not current. Only the culture champion has access, and can ${KEEPS}. Choose a plan and add a payment method to bring everyone back; nothing was deleted.` });
   }
   return out;
 }
@@ -218,15 +214,15 @@ export function noticeEmail(kind, org, today) {
   const map = {
     trial: s.status === 'trial' ? trialWarning(kind, org, s) : null,
     'trial-ended': [`${org.name}: your free trial has ended`,
-      `The trial ended ${longDate(s.since)}. Only you, the culture champion, can sign in now; your teammates have lost access.\n\nNothing is deleted. You can still sign in and keep refining your purpose, values and behaviors. You can still buy Miles credit.\n\nAdd a payment method to bring everyone back.`],
+      `The trial ended ${longDate(s.since)}. Only you, the culture champion, can sign in now; your teammates have lost access.\n\nNothing is deleted. You can still sign in, ${KEEPS}. You can still buy Miles credit.\n\nAdd a payment method to bring everyone back.`],
     renewal: [`${org.name}: your plan renews ${longDate(addDays(s.until ?? today, 1))}`,
       `Your ${org.bundle_name ?? PLAN_INFO[s.plan]?.name ?? ''} plan renews ${longDate(addDays(s.until ?? today, 1))} for ${price} a ${cycleWord}, plus any tax, charged to the card on file.\n\nTo change the plan or the card, or to cancel, use Plan and billing.`],
     expiring: [`${org.name}: access ends ${longDate(s.until)}`,
-      `Your subscription was cancelled and runs through ${longDate(s.until)}. After that only the culture champion can sign in.\n\nResume any time before then to keep everyone's access.`],
+      `Your subscription was cancelled and runs through ${longDate(s.until)}. After that only the culture champion can sign in, and can ${KEEPS}.\n\nResume any time before then to keep everyone's access.`],
     grace: [`${org.name}: payment did not go through`,
       `The payment due ${longDate(addDays(s.since ?? today, 1))} did not go through. Update the card by ${longDate(s.until)} to keep everyone's access.`],
     locked: [`${org.name}: access is limited to the culture champion`,
-      `The subscription is no longer current, so only the culture champion can sign in. Nothing was deleted.\n\nChoose a plan and add a payment method to bring everyone back.`]
+      `The subscription is no longer current, so only the culture champion can sign in. Nothing was deleted, and the champion can ${KEEPS}.\n\nChoose a plan and add a payment method to bring everyone back.`]
   };
   const [subject, body] = map[base] ?? [`${org.name}: billing notice`, 'There is a change to your plan.'];
   return { subject, body: body + sign, action: { label: ACTION[base] ?? 'Open Plan and billing', path: '?open=billing' }, also: null };
@@ -243,15 +239,15 @@ function trialWarning(kind, org, s) {
   const weekday = new Date(s.until + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   if (kind === 'trial-2') {
     return [`${org.name}: your trial ends ${weekday}`,
-      `Your free trial ends ${weekday}, ${longDate(s.until)}.\n\n${n === 0 ? 'Nobody else has been added yet.' : `Without a plan, ${mates} ${n === 1 ? 'loses' : 'lose'} access.`} Nothing is deleted. Your culture stays in the portal, live and yours to edit.`];
+      `Your free trial ends ${weekday}, ${longDate(s.until)}.\n\n${n === 0 ? 'Nobody else has been added yet.' : `Without a plan, ${mates} ${n === 1 ? 'loses' : 'lose'} access.`} Nothing is deleted. The culture champion can still ${KEEPS}.`];
   }
   const done = [[built.behaviors, 'published behavior'], [built.sessions, 'practice session'], [built.recognitions, 'recognition']]
     .filter(([c]) => c > 0).map(([c, word]) => `${c} ${word}${c === 1 ? '' : 's'}`);
-  const from = Number(org.plans_from ?? org.rate_small_monthly ?? 0);
+  const from = Number(org.plans_from ?? 0);
   return [`${org.name}: ${s.daysLeft === 0 ? 'your trial ends today' : `${daysWord(s.daysLeft)} left, here's what you've built`}`,
     [`Your free trial ends ${longDate(s.until)}.`,
       done.length ? `So far: ${done.join(', ')}.` : `A good next step: ${(org.next_step ?? 'Run Gather with your team').replace(/\.$/, '')}.`,
-      'You can still sign in afterwards. Your values and behaviors stay in the portal, live and yours to edit.',
+      `Afterwards the culture champion can still ${KEEPS}.`,
       `Without a plan, ${n === 0 ? 'teammates you add' : mates} ${n === 1 ? 'loses' : 'lose'} access, and the included Miles credit ends. You can still buy more.`,
       from > 0 ? `Plans start at ${money(from)} a month for up to 9 people.` : null].filter(Boolean).join('\n\n')];
 }

@@ -76,19 +76,14 @@ export const listTeamEmails = (...a) => impl.listTeamEmails(...a);
 
 /* billing */
 export const getBilling = (...a) => impl.getBilling(...a);
-export const setBillingRates = (...a) => impl.setBillingRates(...a);
 export const setBillingStatus = (...a) => impl.setBillingStatus(...a);
 export const cancelSubscription = (...a) => impl.cancelSubscription(...a);
 export const resumeSubscription = (...a) => impl.resumeSubscription(...a);
 export const listBillingEvents = (...a) => impl.listBillingEvents(...a);
-export const choosePlan = (...a) => impl.choosePlan(...a);
-export const startTrial = (...a) => impl.startTrial(...a);
 export const addPaymentMethod = (...a) => impl.addPaymentMethod(...a);
 export const manageBilling = (...a) => impl.manageBilling(...a);
 export const setOverride = (...a) => impl.setOverride(...a);
 export const setOrgLogo = (...a) => impl.setOrgLogo(...a);
-export const getPlatformPricing = (...a) => impl.getPlatformPricing(...a);
-export const setPlatformPricing = (...a) => impl.setPlatformPricing(...a);
 export const getCampaignCounts = (...a) => impl.getCampaignCounts(...a);
 export const getCampaignList = (...a) => impl.getCampaignList(...a);
 export const setMemberActive = (...a) => impl.setMemberActive(...a);
