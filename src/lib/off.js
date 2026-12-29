@@ -3,6 +3,7 @@
  * The database says what is off (off_state); this only words it.
  */
 import { BUNDLE, BUNDLES, priceAt } from '../../supabase/functions/_shared/bundles.js';
+import { money } from '../../supabase/functions/_shared/billing.js';
 
 export const LAUNCH_NOTE = 'Included with any annual plan, or with Complete.';
 
@@ -29,7 +30,6 @@ export const FEATURE = Object.fromEntries(FEATURES.map((f) => [f.key, f]));
 /** The feature a held system or ritual belongs to. */
 export const featureOfSystem = (k) => FEATURES.find((f) => f.systems?.includes(k))?.key ?? null;
 
-const money = (n) => `$${Number(n).toLocaleString('en-US')}`;
 const offered = (s, pkg) => !s.not_offered?.includes(pkg) && !s.refused?.includes(pkg);
 
 /** One feature: null when on or not offered here, else { ...feature, how: 'plan'|'switch', plan }. */

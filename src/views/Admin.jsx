@@ -10,10 +10,11 @@ import {
   sendWelcomeEmail, unconfirmedMembers,
   listBillingEvents, listAccessRequests, approveRequest, declineRequest,
   setAutoAdvance,
-  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getPlatformPricing, setPlatformPricing, getCampaignCounts, getCampaignList,
+  createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getCampaignCounts, getCampaignList,
   getPulseStatus, setPulseClosePct, closePulseRound, syncPeople, getAllBundlePricing, setBundlePricing, getMilesAllowances, setMilesAllowance
 } from '../lib/api.js';
 import { agreeToSeats } from '../lib/seats.js';
+import { boxed } from '../lib/sizes.js';
 import { BUNDLES } from '../../supabase/functions/_shared/bundles.js';
 import { planName } from './Bundles.jsx';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
@@ -783,7 +784,6 @@ function SuperAdmin({ ctx, billing, billingEvents, allOrgs, reloadBilling, toast
 
       <DefaultBundles toast={toast} />
 
-      <DefaultPrices toast={toast} />
 
       <section>
         <div className="sectionhead">
@@ -889,6 +889,7 @@ function TipsList() {
 const PLAN_LABEL = {
   free: 'Champion only, free tier',
   small: 'Up to 9 people',
+  large: 'Up to 75 people',
   unlimited: 'Unlimited people'
 };
 
@@ -899,7 +900,7 @@ function staleWeek(org) {
   return days > 7 ? days : null;
 }
 
-/** Super user: the four bundles for everyone who has no price or allowance of their own. */
+/** Super user: the standard plans, for everyone who has no price or allowance of their own. */
 export function DefaultBundles({ toast }) {
   const [p, setP] = useState(null);
   const [miles, setMiles] = useState(null);
@@ -910,13 +911,14 @@ export function DefaultBundles({ toast }) {
   if (!p || !miles) return null;
   const save = async (next) => { setP(next); try { await setBundlePricing(next); toast('Price saved.'); } catch (e) { toast(e.message); } };
   const field = (label, value, onSave) => (
-    <div><label className="fl">{label}<input type="text" inputMode="decimal" defaultValue={value}
+    <div><label className="fl">{label}<input type="text" inputMode="decimal" defaultValue={boxed(value)}
       onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0 && n !== Number(value)) onSave(n); }} /></label></div>
   );
   const allow = (plan) => (n) => setMilesAllowance(plan, n).then(() => { setMiles({ ...miles, [plan]: n }); toast('Allowance saved.'); }).catch((e) => toast(e.message));
   return (
     <section>
-      <div className="sectionhead"><h2>Plans</h2><span className="note">Everyone without their own price</span></div>
+      <div className="sectionhead"><h2>Standard Plans</h2></div>
+      <p className="meta">Used for everyone without a custom plan, on the pricing page, and in Stripe.</p>
       <div className="settinggrid">
         {BUNDLES.map((b) => (
           <div key={b.id} className="panel">
@@ -929,51 +931,20 @@ export function DefaultBundles({ toast }) {
                 ))}
               </div>
             ))}
-            {field('Miles a month, $ at cost', miles[b.id], allow(b.id))}
+            {field('Miles a month, $ at cost, up to 9 people', miles[b.id], allow(b.id))}
           </div>
         ))}
         <div className="panel">
-          <h4 className="paneltitle">All bundles</h4>
+          <h4 className="paneltitle">All plans</h4>
           {field('People covered by the larger price', p.included, (n) => save({ ...p, included: n }))}
           {field('Each added person, a month', p.extra_monthly, (n) => save({ ...p, extra_monthly: n }))}
           {field('Each added person, a year', p.extra_yearly, (n) => save({ ...p, extra_yearly: n }))}
+          {field('Miles for 10 people or more: times the plan’s', p.miles_large_multiplier ?? 2, (n) => n > 0 && save({ ...p, miles_large_multiplier: n }))}
           {field('Extra Miles: price ÷ our cost', p.credit_multiplier, (n) => n > 0 && save({ ...p, credit_multiplier: n }))}
           {field('Miles for a whole trial, $ at cost', miles.trial, allow('trial'))}
         </div>
       </div>
       <p className="meta">A new price reaches a subscriber only when they next change their plan.</p>
-    </section>
-  );
-}
-
-/**
- * Super user: the prices quoted on the sign-in page and copied onto each new
- * organization. Each organization's own prices are set separately, above.
- */
-function DefaultPrices({ toast }) {
-  const [r, setR] = useState(null);
-  useEffect(() => { getPlatformPricing().then(setR).catch(() => setR(null)); }, []);
-  if (!r) return null;
-  const set = (plan, cycle) => async (e) => {
-    const next = { ...r, [plan]: { ...r[plan], [cycle]: Number(e.target.value) || 0 } };
-    setR(next);
-    try { await setPlatformPricing(next); toast('Default price saved.'); } catch (err) { toast(err.message); }
-  };
-  return (
-    <section>
-      <div className="sectionhead"><h2>Older plans’ prices</h2><span className="note">Copied onto new organizations</span></div>
-      <div className="settinggrid">
-        {[['small', 'Up to 9 people'], ['unlimited', 'Unlimited people']].map(([p, name]) => (
-          <div key={p} className="panel">
-            <h4 className="paneltitle">{name}</h4>
-            <div className="tworow">
-              <div><label className="fl">Monthly</label><input type="text" defaultValue={r[p].monthly} onBlur={set(p, 'monthly')} /></div>
-              <div><label className="fl">Yearly</label><input type="text" defaultValue={r[p].yearly} onBlur={set(p, 'yearly')} /></div>
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="meta">Changing these does not change any existing organization's prices. Set those under Rates for each organization.</p>
     </section>
   );
 }

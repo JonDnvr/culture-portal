@@ -134,14 +134,14 @@ test('what the warnings say', () => {
   assert.equal(seven.subject, "Acme: 7 days left, here's what you've built");
   assert.match(seven.body, /So far: 2 published behaviors, 1 recognition\./);
   assert.doesNotMatch(seven.body, /0 |practice session/);
-  assert.match(seven.body, /live and yours to edit[\s\S]*4 teammates lose access[\s\S]*Miles credit ends\. You can still buy more[\s\S]*Plans start at \$15 a month for up to 9 people/);
+  assert.match(seven.body, /can still keep refining the purpose, values, and behaviors, and run and track the behavior of the week[\s\S]*4 teammates lose access[\s\S]*Miles credit ends\. You can still buy more[\s\S]*Plans start at \$15 a month for up to 9 people/);
   const none = noticeEmail('trial-7', { ...org, built: { behaviors: 0, sessions: 0, recognitions: 0, teammates: 1 } }, '2027-02-21');
   assert.match(none.subject, /5 days left/);
   assert.match(none.body, /A good next step: Run Gather with your team\./);
   assert.match(none.body, /1 teammate loses access/);
   const two = noticeEmail('trial-2', org, '2027-02-24');
   assert.equal(two.subject, 'Acme: your trial ends Friday');
-  assert.match(two.body, /February 26, 2027[\s\S]*4 teammates lose access\. Nothing is deleted[\s\S]*live and yours to edit/);
+  assert.match(two.body, /February 26, 2027[\s\S]*4 teammates lose access\. Nothing is deleted[\s\S]*run and track the behavior of the week/);
   assert.equal(two.action.label, 'Choose a plan');
   for (const [kind, day] of [['trial-7', '2027-02-19'], ['trial-2', '2027-02-24'], ['trial-ended', '2027-02-28']]) {
     const m = noticeEmail(kind, org, day);

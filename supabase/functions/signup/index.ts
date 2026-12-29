@@ -248,13 +248,10 @@ Deno.serve(async (req) => {
     // emailed link is used (accounts.ts).
     const openPortal = async ({ orgName, subtitle, championName, email, password, source, account }: { orgName: string; subtitle?: string; championName: string; email: string; password?: string; source?: unknown; account?: NonNullable<typeof caller> }) => {
       // R4: every new portal starts a 30-day trial of the unlimited plan, with
-      // no card and no plan to pick. Its prices come from the platform defaults.
+      // no card and no plan to pick. Its prices are the Standard Plans.
       const plan = 'unlimited';
       const cycle = null;
       const trialEnds = trialEndsOn(Date.now());   // the portal opens now, so the 30 days start now
-      const { data: platform } = await admin.from('platform_settings').select('rates').eq('id', 1).maybeSingle();
-      const r = platform?.rates;
-
       const { data: org, error: orgErr } = await admin.from('organizations').insert({
         slug: `${orgName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID().slice(0, 6)}`,
         name: orgName.trim(),
@@ -264,10 +261,6 @@ Deno.serve(async (req) => {
         vision: 'Write the vision with your team. This line is an example until you change it.',
         creed: 'We name the behavior, practice it weekly, and build it into how we already run.',
         plan, billing_cycle: cycle, trial_ends_at: trialEnds, trial_used: true,
-        ...(r ? {
-          rate_small_monthly: r.small.monthly, rate_small_yearly: r.small.yearly,
-          rate_unlimited_monthly: r.unlimited.monthly, rate_unlimited_yearly: r.unlimited.yearly
-        } : {}),
         has_example_content: true, weekly_set_at: new Date().toISOString()
       }).select().single();
       if (orgErr) return { error: orgErr.message as string };

@@ -55,6 +55,16 @@ export function previewNote(prices, people, size) {
   return `You have ${persons(people)}, so you’d pay the ${choices[at(fit)].short} price now. This is the price once you pass ${past}.`;
 }
 
-/** The last line of a plan when the team is over the included size. */
+/** Dollars as people read them: "$49", "$1.50", "$1,990". Never "$1.5". */
+export const dollars = (n) =>
+  `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+/** A price as an input box shows it: 1.50, not 1.5. Anything finer than cents is left as it is. */
+export const boxed = (n) => {
+  const x = Number(n);
+  return n === null || n === undefined || n === '' || Number.isInteger(x) || Math.round(x * 100) / 100 !== x ? n : x.toFixed(2);
+};
+
+/** The bullet of a plan when the team is over the included size. */
 export const pastLine = (offer, extra, cycle) =>
-  `Plus $${extra.toLocaleString('en-US')} a ${cycle === 'yearly' ? 'year' : 'month'} for each person past ${offer.included}`;
+  `${dollars(extra)}/${cycle === 'yearly' ? 'yr' : 'mo'} per user after ${offer.included}`;

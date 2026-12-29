@@ -23,14 +23,14 @@ const admin = createClient(
   { auth: { persistSession: false } }
 );
 
-async function forWarning(org: any, global: any) {
+async function forWarning(org: any, global: any, own: any) {
   const { data: built } = await admin.rpc('trial_built', { o: org.id });
   org.built = built ?? undefined;
   const { data: champ } = await admin.from('memberships').select('user_id').eq('org_id', org.id).eq('role', 'champion').maybeSingle();
   const { data: facts } = champ ? await admin.rpc('trial_facts', { o: org.id, u: champ.user_id }) : { data: null };
   const next = facts ? nextStep(facts) : null;
   org.next_step = stepList().find(([k]) => k === next)?.[1];
-  org.plans_from = org.bundles ? priceAt(mergePrices(global), 'practice', 'monthly', 1) : org.rate_small_monthly;
+  org.plans_from = priceAt(mergePrices(global, own), 'practice', 'monthly', 1);
 }
 
 /** One person, one notice, at most: trialTips.js decides which and when. Never calls Miles. */
@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
       if (already) continue;
       const to = await championEmail(admin, org.id);
       // The trial warnings say what has been built, the next step, and the lowest price.
-      if (n.kind === 'trial-7' || n.kind === 'trial-2') await forWarning(org, global);
+      if (n.kind === 'trial-7' || n.kind === 'trial-2') await forWarning(org, global, (await store.billing(org.id))?.prices);
       const m = noticeEmail(n.kind, org, today);
       try {
         if (to) await sendBillingEmail([to], m.subject, m.body, m.action, m.also);

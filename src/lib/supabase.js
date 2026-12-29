@@ -1710,12 +1710,6 @@ export async function getBilling(orgId) {
   };
 }
 
-/** Super user: what this organization is charged. The trigger refuses anyone else. */
-export async function setBillingRates(orgId, rates) {
-  const { error } = await supabase.from('organizations').update(rates).eq('id', orgId);
-  if (error) throw error;
-}
-
 /** Super user: set any billing field by hand. */
 export async function setBillingStatus(orgId, fields) {
   const clean = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v === '' ? null : v]));
@@ -1735,11 +1729,6 @@ export async function setOverride(orgId, { kind, plan, until, note }) {
   await supabase.from('billing_events').insert({
     org_id: orgId, kind: kind ? 'override-set' : 'override-cleared', detail: row
   });
-}
-
-/** The champion picks a plan and term; the first time, it starts the 30-day trial. */
-export async function choosePlan(orgId, { plan, cycle }) {
-  return invokeFunction('billing', { action: 'choose-plan', orgId, plan, cycle });
 }
 
 /**
@@ -1763,18 +1752,6 @@ export async function manageBilling(orgId) {
   return data;
 }
 
-
-/** A 30-day trial of the unlimited plan, for an organization that never had one. */
-export async function startTrial(orgId) {
-  return invokeFunction('billing', { action: 'start-trial', orgId });
-}
-
-/** Prices on the sign-in page and for new organizations. Readable signed out. */
-export async function getPlatformPricing() {
-  const { data, error } = await supabase.rpc('get_platform_pricing');
-  if (error) throw error;
-  return data;
-}
 
 /* Bundles (R11.18). */
 
@@ -1815,11 +1792,6 @@ export async function getMilesAllowances() {
 }
 export async function setMilesAllowance(plan, usd) {
   const { error } = await supabase.from('ai_plan_limits').update({ monthly_allowance_usd: usd }).eq('plan', plan);
-  if (error) throw error;
-}
-
-export async function setPlatformPricing(rates) {
-  const { error } = await supabase.from('platform_settings').update({ rates }).eq('id', 1);
   if (error) throw error;
 }
 

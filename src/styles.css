@@ -828,8 +828,6 @@ td.ccell,.answers th.ccell{text-align:center}
 .plancard .feat{list-style:none;margin:10px 0 0;padding:0;font-size:14.5px;color:var(--ink-soft)}
 .plancard .feat li{padding:3px 0 3px 18px;position:relative}
 .plancard .feat li::before{content:"";position:absolute;left:2px;top:.72em;width:8px;height:2px;background:var(--accent)}
-.plancard .feat li.past{font-weight:700;color:var(--ink)}
-.plancard .feat li.past::before{background:var(--gold);height:8px;top:.5em;border-radius:50%}
 .plancard.chosenplan{border-color:var(--accent);border-width:2px}
 .termrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .meta.annualnote{margin-top:12px;padding:8px 12px;border:1px solid var(--gold-bright);border-radius:6px;font-weight:700;color:var(--ink)}

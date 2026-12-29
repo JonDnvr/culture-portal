@@ -84,7 +84,7 @@ test('/pricing opens on Up to 9, and past the included people the person price i
   assert.match(source('pricing.html'), /data-people="small" aria-pressed="true"/);
   assert.match(source('pricing.html'), /data-people="large" aria-pressed="false"/);
   assert.match(source('src/landing/pricing.js'), /let size = 'small';/);
-  for (const [cycle, a, extra] of [['monthly', 'a month', `Plus $${P.extra_monthly} a month for each person past ${P.included}`], ['yearly', 'a year', `Plus $${P.extra_yearly} a year for each person past ${P.included}`]]) {
+  for (const [cycle, a, extra] of [['monthly', 'a month', `$1.50/mo per user after ${P.included}`], ['yearly', 'a year', `$15/yr per user after ${P.included}`]]) {
     for (const p of plans('over', cycle)) { assert.equal(p.per, a); assert.equal(p.past, extra); assert.ok(p.href.includes('people=over')); }
     for (const size of ['small', 'large']) assert.ok(plans(size, cycle).every((p) => p.past === null));
   }
@@ -96,7 +96,7 @@ test('the plan cards in the portal say it the same way, with the sum when there 
   const cards = (people) => b.renderToStaticMarkup(b.createElement(b.BundlePlans, {
     ctx: { org: { id: 'o' } }, canAct: false, billing: { cycle: 'monthly', state: { full: true }, bundles: { bundle: 'execute', people, offer: P } }
   }));
-  const line = `Plus $${P.extra_monthly} a month for each person past ${P.included}`;
+  const line = `$1.50/mo per user after ${P.included}`;
   const few = cards(10);
   assert.equal(few.split(`<li class="past">${line}</li></ul>`).length - 1, 4);
   const many = cards(P.included + 12);
