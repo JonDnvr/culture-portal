@@ -238,7 +238,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
             shows={[{ label: 'Mine', on: mineOnly, set: setMineOnly, hidden: ctx.isSuper }, { label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
             rows shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
-        {!all.length && <Empty action={!ctx.isSuper && !ctx.readOnly && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
+        {!all.length && <Empty action={!ctx.isSuper && !ctx.readOnly && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items, and sessions.</Empty>}
         {all.length > 0 && !teams.length && <Empty match onClear={() => { setTq(''); setShowArchived(false); }} />}
         <div className="teamgrid">
           {teams.map((t) => {
@@ -1142,14 +1142,14 @@ export const SYSTEM_LIBRARY = [
   { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 55 minutes. The direct report leads.' },
-  { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
-  { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
+  { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights, and one or two topics.' },
+  { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress, and relevance.' },
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
-  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year and set the next one.' },
+  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year, and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
   { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },
-  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote and choose.' }
+  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote, and choose.' }
 ];
 
 /** Whether Brainstorm is off here: the Idea board isn't offered then. */
@@ -1351,7 +1351,7 @@ export function PlacementForm({ ctx, system, placement, behavior, toast, onClose
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function save() {
-    if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim()) return toast('Owner, cadence and what happens are all required.');
+    if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim()) return toast('Owner, cadence, and what happens are all required.');
     try { await updatePlacement(placement.id, { ...f, template: f.template.trim() || null }); toast('System placement saved.'); onDone(); }
     catch (e) { toast(e.message); }
   }
@@ -1366,7 +1366,7 @@ export function PlacementForm({ ctx, system, placement, behavior, toast, onClose
       <input type="text" value={f.artifact} onChange={set('artifact')} />
       <label className="fl">Template, optional</label>
       <textarea rows={8} value={f.template} onChange={set('template')}
-        placeholder="The questions, checklist or script people follow when they run it." />
+        placeholder="The questions, checklist, or script people follow when they run it." />
     </Modal>
   );
 }
@@ -1557,7 +1557,7 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
         <>
           <label className="fl" htmlFor="flt-q">Only rows that mention, optional</label>
           <input id="flt-q" type="text" value={f.settings.view?.q ?? ''} onChange={(e) => setting('view', { ...(f.settings.view ?? {}), q: e.target.value })} />
-          <p className="meta">"Save as ritual" on an Execute list saves the whole view: search, dropdown filters and sort.</p>
+          <p className="meta">"Save as ritual" on an Execute list saves the whole view: search, dropdown filters, and sort.</p>
         </>
       )}
       {using.length > 0 && <p className="meta">Used by {using.map((r) => r.name).join(', ')}. Saving changes it for each.</p>}
@@ -1680,7 +1680,7 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
     return (
       <>
         <label className="fl" htmlFor="rit-tell">Who usually needs to hear, optional</label>
-        <input id="rit-tell" type="text" value={st.tell ?? ''} onChange={(e) => setting('tell', e.target.value)} placeholder="The name of a team, a rhythm or a system" />
+        <input id="rit-tell" type="text" value={st.tell ?? ''} onChange={(e) => setting('tell', e.target.value)} placeholder="The name of a team, a rhythm, or a system" />
       </>
     );
   }
@@ -1934,7 +1934,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
     // A session can name no behaviors; a ritual run says which it covered,
     // unless the ritual carries none (a seeded invite or RSVP).
     if (!isSession && options.length && !ids.length) return toast(`Pick the ${term.many} this run covered.`);
-    if (askWho && !practiced.org && !practiced.teams.length && !practiced.people.length) return toast('Say who was there: the org, a team or people.');
+    if (askWho && !practiced.org && !practiced.teams.length && !practiced.people.length) return toast('Say who was there: the org, a team, or people.');
     setBusy(true);
     try {
       if (initial) {

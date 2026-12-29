@@ -1181,7 +1181,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDr
     <div className="memenu" ref={box}>
       <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
         aria-current={hasAdmin && section === 'admin' ? 'page' : undefined}
-        title={hasAdmin ? 'Admin, your picture, password and sign out' : 'Your picture, password and sign out'}>
+        title={hasAdmin ? 'Admin, your picture, password, and sign out' : 'Your picture, password, and sign out'}>
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {newTeams > 0 && (
@@ -1389,10 +1389,10 @@ function EmailPrefs({ org, onClose }) {
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.
       </Switch>
       <Switch on={digest} set={setDigest} title="Items I follow">
-        When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
+        When you follow an item, a record, a theme, or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
       <Switch on={week} set={setWeek} title="Weekly email">
-        A brief with the organization's news, your teams and what's waiting on you. A copy goes to your portal Inbox.
+        A brief with the organization's news, your teams, and what's waiting on you. A copy goes to your portal Inbox.
       </Switch>
       {/* What the email covers belongs to the switch above; off keeps the choices for next time. */}
       <div className="weeklyprefs" role="group" aria-label="Weekly email">

@@ -81,7 +81,7 @@ function Prework({ ctx, ritual, live }) {
       <p className="meta">One idea on each line. Only you see your answers until someone starts a {form.system ? `${form.system} session` : 'session'}. Then each line goes on that session’s board{named ? ', with your name' : ', without your name'}. A team or one-to-one session takes only its own people’s.</p>
       {form.gap && <>
         {box('gap', 'Optional', form.gap, form.gap_body, form.gap_closed)}
-        <p className="meta">{form.gap_closed ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Only leaders, champions and admins see the answers, without names, once three or more people have answered and the session has started.</p>
+        <p className="meta">{form.gap_closed ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Only leaders, champions, and admins see the answers, without names, once three or more people have answered and the session has started.</p>
       </>}
     </div>
   );
@@ -321,7 +321,7 @@ function Survey({ records, board }) {
   useEffect(() => {
     if (records) boardCall('gap_answers', { b: board.id }).then(setGaps).catch(() => setGaps(null));
   }, [records, board.id, board.seq]);
-  if (!records) return <p className="meta">A leader, champion or admin sees the private answers and can share what they said.</p>;
+  if (!records) return <p className="meta">A leader, champion, or admin sees the private answers and can share what they said.</p>;
   return (
     <>
       <p className="partlabel">Where is the biggest gap?</p>
@@ -692,7 +692,7 @@ function MakeDrafts({ ctx, n, act, cards, records }) {
   const made = chosenOf(cards).length;
   const todo = n - made;
   if (!todo) return <p className="meta">{made ? `${pl(made, 'draft')} saved in Name.` : ''}</p>;
-  if (!records) return <p className="meta">A leader, champion or admin makes the drafts.</p>;
+  if (!records) return <p className="meta">A leader, champion, or admin makes the drafts.</p>;
   return (
     <div className="wb-act wb-row">
       <span className="wb-grow">{pl(n, 'behavior')}</span>
@@ -873,7 +873,7 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
           </select>
           <button type="button" className="btn ghost small" onClick={() => setSel([])}>Clear</button>
         </>}
-        {!records && !closed && <span className="meta">A leader, champion or admin saves the values.</span>}
+        {!records && !closed && <span className="meta">A leader, champion, or admin saves the values.</span>}
         {records && !closed && !chosen.length && <button type="button" className="btn small" disabled={!ready} onClick={() => act('board_save_values').then((ok) => ok && ctx.reload())}>{used.length && used.every((v) => v.saved) ? 'Save the values again' : 'Save the values to Name'}</button>}
       </div>
     </>
@@ -960,7 +960,7 @@ function Practice({ ctx, cards, coach }) {
             ? <PracticeCard key={sel.b.id} ctx={ctx} action={drafts[sel.b.id].card} onChange={(card) => setDrafts((d) => ({ ...d, [sel.b.id]: { card } }))} />
             : <div className="wb-box">
               <h4 className="wb-h">{sel.b.title}</h4>
-              <p className="meta">{done(sel.b) ? 'This one has its practice. Open it to change it.' : 'Try this, the rule, when we miss, coaching tips, teaching points and discussion questions.'}</p>
+              <p className="meta">{done(sel.b) ? 'This one has its practice. Open it to change it.' : 'Try this, the rule, when we miss, coaching tips, teaching points, and discussion questions.'}</p>
               {done(sel.b)
                 ? <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: 'behavior', id: sel.b.id } }))}>Open</button>
                 : coach && <button type="button" className="btn small" disabled={running || drafts[sel.b.id]?.busy} onClick={() => one(sel.b)}>Draft this one</button>}

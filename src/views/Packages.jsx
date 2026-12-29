@@ -40,7 +40,7 @@ export function useRollout(ctx) {
     const hidden = [...p.hidden_systems, ...p.hidden_rituals];
     if (await confirmAction({ title, action, danger: false,
       body: [note, hidden.length ? `Hidden: ${hidden.join(', ')}.` : 'Nothing is hidden.', p.paused.length ? `These rhythms pause: ${p.paused.join(', ')}.` : '',
-        'Sessions, awards and your edits are kept.'].filter(Boolean).join(' ') })) await change(fields, 'Done.');
+        'Sessions, awards, and your edits are kept.'].filter(Boolean).join(' ') })) await change(fields, 'Done.');
   };
   const dialogs = (
     <>

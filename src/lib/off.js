@@ -13,16 +13,16 @@ export const FEATURES = [
   { key: 'standup', name: 'Standup', rank: 2, pkg: 'team_rhythm', systems: ['standup'], line: 'A short team check-in, met or written.' },
   { key: 'one_to_ones', name: 'One-to-ones', rank: 2, pkg: 'one_to_ones', systems: ['light_check_in', 'pact'], line: 'A manager and one person, on a set day.' },
   { key: 'thinking_time', name: 'Thinking time', rank: 2, pkg: 'thinking_time', systems: ['thinking_time'], line: 'Time set aside to think, on your own.' },
-  { key: 'leadership_team', name: 'Leadership Team Meeting', rank: 3, pkg: 'leadership', systems: ['leadership_team'], line: 'The weekly meeting on the scorecard, rocks and issues.' },
+  { key: 'leadership_team', name: 'Leadership Team Meeting', rank: 3, pkg: 'leadership', systems: ['leadership_team'], line: 'The weekly meeting on the scorecard, rocks, and issues.' },
   { key: 'strategy', name: 'Quarterly Strategy Refresh', rank: 3, pkg: 'strategy', systems: ['strategy_refresh'], line: 'Close the quarter and set the next one.' },
-  { key: 'annual_strategy', name: 'Annual Strategy Refresh', rank: 4, pkg: 'strategy', systems: ['strategy_annual'], line: 'Renew the vision, close the year and set the next one.' },
-  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write ideas first, then group, vote and choose.' },
+  { key: 'annual_strategy', name: 'Annual Strategy Refresh', rank: 4, pkg: 'strategy', systems: ['strategy_annual'], line: 'Renew the vision, close the year, and set the next one.' },
+  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write ideas first, then group, vote, and choose.' },
   { key: 'councils', name: 'Councils', rank: 4, pkg: 'councils', systems: ['leadership_council', 'team_council'], line: 'A monthly hour for context and one or two topics.' },
   { key: 'same_page', name: 'Same Page Meeting', rank: 4, pkg: 'leadership', systems: ['same_page'], line: 'A monthly meeting for the visionary and the integrator.' },
   { key: 'context', name: 'Three-year context', rank: 4, line: 'Where you are headed in three years, kept beside your work.' },
   { key: 'build', name: 'Build your culture', rank: 4, pkg: 'define_culture', systems: ['culture_gather', 'culture_refine'], line: 'Gather what people see, then write your behaviors.' },
   { key: 'launch', name: 'Launch your culture', rank: 4, pkg: 'define_culture', systems: ['culture_launch'], line: 'One session to read the behaviors and start one.' },
-  { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword or retire each behavior.' }
+  { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword, or retire each behavior.' }
 ];
 export const FEATURE = Object.fromEntries(FEATURES.map((f) => [f.key, f]));
 
