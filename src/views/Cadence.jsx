@@ -27,6 +27,7 @@ import { linkItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { BuildProgram } from '../components/TrialGuide.jsx';
+import { offFeatures, LAUNCH_NOTE } from '../lib/off.js';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { tagWord } from '../lib/drafts.js';
@@ -1058,7 +1059,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             </>}>
             {() => (program ? (
               <Section k="system.agenda" title="Steps">
-                {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} />}
+                {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} system={s} />}
               </Section>
             ) : <>
               <Section k="system.agenda" title="Agenda">{body}</Section>
@@ -1178,7 +1179,9 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
           return (
             <div key={item.key} className="row">
               <div><div className="t">{item.name}</div><div className="s">{item.about}</div></div>
-              {s?.held_by_package ? <HeldNote ctx={ctx} system={item.key} /> : s && !s.archived
+              {item.key === 'build_culture' && ctx.off?.build_off && offFeatures(ctx.off).some((f) => f.key === 'build') ? (
+                <span className="meta">Off. {LAUNCH_NOTE} {ctx.canLead && <button type="button" className="xlink" onClick={() => { onClose(); ctx.openOff('build'); }}>See the plans</button>}</span>
+              ) : s?.held_by_package ? <HeldNote ctx={ctx} system={item.key} /> : s && !s.archived
                 ? <span className="meta">On Systems</span>
                 : <button className="btn small" disabled={busy === item.key} onClick={() => add(item)}>{s?.archived ? 'Restore' : 'Add'}</button>}
             </div>

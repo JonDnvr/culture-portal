@@ -83,6 +83,7 @@ export default function TrialGuide({ ctx, tips }) {
         </p>
       )
     },
+    input: { act: button('Open Refine', go.refine) },
     launch: f.launch_held
       ? { note: `Optional for now. ${LAUNCH_NOTE}`, act: button('See the plans', () => goto('admin', { tab: 'billing' })) }
       : { act: button('Open Launch', go.launch) },
@@ -137,7 +138,7 @@ const ROUND = [
 ];
 
 /** Build your culture as a system: where the current round stands, and (for whoever leads) the way on for each step. */
-export function BuildProgram({ ctx }) {
+export function BuildProgram({ ctx, system }) {
   const { org, openRecord, openBehavior, goto, canLead, canEdit, term } = ctx;
   const [f, setF] = useState(null);
   const [surveys, setSurveys] = useState([]);
@@ -151,6 +152,9 @@ export function BuildProgram({ ctx }) {
     return () => { live = false; };
   }, [org.id, turn]);
   if (!f) return <p className="meta">Loading…</p>;
+  if (f.on_home) return <p>Your steps are on Home, in your 30-day guide. <button type="button" className="xlink" onClick={() => goto('home')}>Go to Home</button></p>;
+  // Not on their plan: what was built is here to read.
+  const off = !f.allowed || !!ctx.viewOnly?.('system', system.id);
   const button = (label, onClick) => <button type="button" className="btn ghost small" disabled={busy} onClick={onClick}>{label}</button>;
   const run = async (work, said) => {
     setBusy(true);
@@ -180,7 +184,7 @@ export function BuildProgram({ ctx }) {
   const rows = ROUND.map(([key, text, week]) => ({
     key, text, week, done: !!f[key], next: key === next, optional: optional(key),
     note: key === 'launch' && optional(key) ? `${LAUNCH_NOTE} Practice can go ahead without it.` : null,
-    act: canLead ? acts[key] : null
+    act: canLead && !off ? acts[key] : null
   }));
   const counted = rows.filter((r) => !r.optional);
   const again = async () => {
@@ -189,10 +193,13 @@ export function BuildProgram({ ctx }) {
   };
   return (
     <div className="trialguide program">
+      {off && (
+        <p className="meta">Off. {LAUNCH_NOTE} Nothing was deleted.{canLead && <> <button type="button" className="xlink" onClick={() => ctx.openOff('build')}>See the plans</button></>}</p>
+      )}
       {f.since && <p className="meta">Round {f.round}, started {longDate(String(f.since).slice(0, 10))}.</p>}
       <Progress done={counted.filter((r) => r.done).length} of={counted.length} />
       <WeekSteps steps={rows} />
-      {canLead && <div className="btnrow">{button('Start a new round', again)}</div>}
+      {canLead && !off && <div className="btnrow">{button('Start a new round', again)}</div>}
     </div>
   );
 }

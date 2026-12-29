@@ -1,5 +1,6 @@
 -- R11.24 Build your culture: the new ritual texts, a key so a renamed ritual is never made twice, "Build your culture"
--- as a system with steps by week and rounds, Gather and Refine on every plan, and Launch in the 30 days.
+-- as a system with steps by week and rounds (on a trial, and on any plan that allows all of it, Launch included), and
+-- Launch in the 30 days. What each plan contains does not change.
 -- Safe to run twice. Runs after r11.24 words and off, and changes their functions in place rather than replacing them.
 
 -- A function changed where it stands: `was` becomes `now_`. Skipped when already there; fails loudly when neither is.
@@ -14,28 +15,10 @@ begin
   execute replace(d, was, now_);
 end $$;
 
-/* ------------------------------------------------------- which plan */
+/* ------------------------------------------------- the board steps stay */
 
--- Gather and Refine come with every plan. Launch and the annual review keep their rule (Complete, or any annual plan
--- through the culture_ exemption in bundle_off): their rank is this one line.
-create or replace function system_rank(k text)
-returns int language sql immutable set search_path = public as $$
-  select case
-    when k in ('standup', 'light_check_in', 'pact', 'thinking_time') then 2
-    when k in ('leadership_team', 'strategy_refresh') then 3
-    when k in ('strategy_annual', 'leadership_council', 'team_council', 'brainstorm', 'same_page') then 4
-    when k in ('culture_launch', 'culture_refresh') then 4   -- Launch your culture and the annual review
-    else 1 end;
-$$;
-
--- The culture systems everyone keeps, on every plan and after a trial.
-create or replace function culture_open(k text)
-returns boolean language sql immutable set search_path = public as $$
-  select coalesce(k in ('culture_gather', 'culture_refine'), false);
-$$;
-revoke execute on function culture_open(text) from public, anon, authenticated;
-
--- A ritual that sits on a culture system in use: its board steps stay though Brainstorm is off.
+-- A ritual that sits on a culture system in use: its board steps stay though Brainstorm is off (a year of a smaller
+-- plan has Build your culture and not Brainstorm).
 create or replace function culture_ritual(p_ritual uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
@@ -52,31 +35,7 @@ select pg_temp.patch('held_guard()',
   $a$if new.seeded_from = 'brainstorm' and new.filter = 'workshop_board' and$a$,
   $a$if new.seeded_from = 'brainstorm' and new.filter = 'workshop_board' and not culture_ritual(new.id) and$a$);
 
--- With no plan, Gather and Refine and their boards stay changeable.
-select pg_temp.patch('session_view(uuid, uuid, uuid)',
-  $a$coalesce(f in ('workshop_board', 'small_groups', 'context_review'), false)$a$,
-  $a$(coalesce(f in ('workshop_board', 'small_groups', 'context_review'), false) and not culture_open(k))$a$);
-select pg_temp.patch('board_locked(uuid, uuid)',
-  $a$feature_no_plan(o) or $a$,
-  $a$(feature_no_plan(o) and not culture_open((select seeded_from from system_categories where id = p_system))) or $a$);
-select pg_temp.patch('view_only_row(text, jsonb)',
-  $a$return board_locked(o, null);$a$,
-  $a$return coalesce(r ->> 'scope', '') <> 'culture' and board_locked(o, null);$a$);
--- One of their Gather or Refine rituals run on its own keeps every way of running it.
-select pg_temp.patch('live_guard()',
-  $a$if k is null and annual_plan(new.org_id) and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%') then$a$,
-  $a$if k is null and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%'
-       and (culture_open(seeded_from) or annual_plan(new.org_id))) then$a$);
-
-/* ------------------------------------------------- offered to everyone */
-
--- Build your culture is offered everywhere, and on only when someone adds it.
-select pg_temp.patch('rollout_row(uuid)',
-  $a$where starts_off order by position$a$, $a$where starts_off and key <> 'define_culture' order by position$a$);
-select pg_temp.patch('rollout_status(uuid)',
-  $a$where starts_off order by position$a$, $a$where starts_off and key <> 'define_culture' order by position$a$);
-select pg_temp.patch('off_state(uuid)',
-  $a$from packages where starts_off))$a$, $a$from packages where starts_off and key <> 'define_culture'))$a$);
+/* ------------------------------------------------- package blurbs */
 
 update packages set about = 'Gather what people see and want, write your behaviors and values, launch them, and look again each year.'
  where key = 'define_culture';
@@ -424,9 +383,6 @@ begin
      where l.key = r.library_key and n.key = l.key and trim(replace(r.practice, E'\r', '')) = trim(l.practice);
     update ritual_library l set name = n.name, practice = n.practice from r1124_new n where n.key = l.key;
 
-    -- Offered to every organization, those it was not offered to included.
-    update rollouts set not_offered = array_remove(not_offered, 'define_culture') where 'define_culture' = any (not_offered);
-
     -- System blurbs, where still the standard one.
     update system_categories s set description = v.now_ from (values
       ('leadership_team', 'Weekly, 90 minutes: the scorecard, rocks, to-dos and issues.', 'Weekly, 90 minutes: the scorecard, rocks, to-dos, and issues.'),
@@ -489,8 +445,28 @@ revoke execute on function seed_ritual(uuid, text, text) from public, anon, auth
 
 /* ------------------------------------------- Build your culture, a system */
 
--- A program of steps by week: no agenda of its own. Adding it turns the package on and brings Gather, Refine, and,
--- where the plan includes it, Launch. Turning a package on is for admins and up; leaders add it once it is on.
+-- Who has it: nobody with no plan, and otherwise only where none of the sessions it contains is off or held, so the
+-- rule is Launch's (any annual plan, Complete, or everything by arrangement). A trial has it too, with Launch held.
+create or replace function build_allowed(o uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(not feature_no_plan(o)
+    and not (array['culture_gather', 'culture_refine', 'culture_launch'] && bundle_off(o))
+    and (access_status(o) = 'trial' or not launch_held(o)), false);
+$$;
+revoke execute on function build_allowed(uuid) from public, anon, authenticated;
+grant execute on function build_allowed(uuid) to service_role;
+
+-- Where it isn't included, one built before is view only, and nothing can be added to it or run on it.
+select pg_temp.patch('session_view(uuid, uuid, uuid)',
+  $a$if feature_no_plan(o) then$a$,
+  $a$if k = 'build_culture' then return not build_allowed(o); end if;
+  if feature_no_plan(o) then$a$);
+select pg_temp.patch('off_state(uuid)',
+  $a$'launch_held', launch_held(o),$a$,
+  $a$'launch_held', launch_held(o), 'build_off', not build_allowed(o),$a$);
+
+-- A program of steps by week: no agenda of its own. Adding it turns the package on and brings Gather, Refine, and
+-- Launch. Turning a package on is for admins and up; leaders add it once it is on.
 create or replace function seed_build(o uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare r rollouts; sys uuid; was text := coalesce(current_setting('cp.seeding', true), ''); ad text[];
@@ -500,6 +476,9 @@ begin
   if 'define_culture' = any (r.not_offered)
      or coalesce((select not (features ->> 'define_culture')::boolean from org_billing where org_id = o), false) then
     raise exception 'Build your culture isn''t offered to your organization.';
+  end if;
+  if auth.uid() is not null and not build_allowed(o) then
+    raise exception 'Build your culture is included with any annual plan, or with Complete.';
   end if;
   if not ('define_culture' = any (r.addons)) then
     if auth.uid() is not null and not (can_edit(o) or is_platform_admin()) then
@@ -528,7 +507,7 @@ begin
   perform set_config('cp.seeding', was, true);
   perform seed_system(o, 'culture_gather');
   perform seed_system(o, 'culture_refine');
-  if not ('culture_launch' = any (bundle_off(o))) then perform seed_system(o, 'culture_launch'); end if;
+  perform seed_system(o, 'culture_launch');
   perform apply_rollout(o);
   return sys;
 end $$;
@@ -568,6 +547,7 @@ begin
   if not exists (select 1 from system_categories where org_id = o and seeded_from = 'build_culture' and not archived) then
     raise exception 'Add Build your culture first.';
   end if;
+  if not build_allowed(o) then raise exception 'Build your culture is included with any annual plan, or with Complete.'; end if;
   insert into culture_rounds (org_id, started_by) values (o, auth.uid()) returning started_at into at;
   return at;
 end $$;
@@ -587,7 +567,12 @@ begin
      where i.org_id = o and not i.is_draft and not i.archived and not coalesce(i.is_example, false)
        and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now() and i.held_at >= coalesce(since, '-infinity'))
   select jsonb_build_object(
-    'round', n + 1, 'since', since,
+    'round', n + 1, 'since', since, 'allowed', build_allowed(o),
+    -- The champion's 30-day guide is these steps: during a trial it shows on Home, and only there.
+    'on_home', coalesce(access_status(o) = 'trial', false)
+      and exists (select 1 from rollouts where org_id = o and trial_path)
+      and exists (select 1 from memberships where org_id = o and user_id = auth.uid() and role = 'champion')
+      and not exists (select 1 from notice_dismissals where user_id = auth.uid() and key = 'trialguide:' || o),
     'survey', exists (select 1 from check_results where user_id = auth.uid() and kind in ('team', 'culture') and taken_at >= coalesce(since, '-infinity'))
       or exists (select 1 from check_surveys s where s.org_id = o and s.kind in ('team', 'culture') and s.created_at >= coalesce(since, '-infinity')
         and (select count(*) from check_answers a where a.survey_id = s.id) >= 3),
@@ -601,7 +586,9 @@ begin
     'input', exists (select 1 from ran where library_key = 'dyc_review'),
     'launch', exists (select 1 from ran where seeded_from = 'culture_launch'),
     'practice', exists (select 1 from ran where applies_to_all),
+    -- On a trial, the same fact as the guide's: the champion's own recognition.
     'recognize', exists (select 1 from recognitions where org_id = o and not coalesce(is_example, false) and not is_draft
+      and (coalesce(access_status(o), '') <> 'trial' or author_id in (select user_id from memberships where org_id = o and role = 'champion'))
       and created_at >= coalesce(since, '-infinity')),
     'launch_held', launch_held(o),
     'behavior', (select id from behaviors where org_id = o and not coalesce(is_example, false) and not is_draft
@@ -618,10 +605,35 @@ grant execute on function culture_program(uuid) to authenticated;
 select pg_temp.patch('trial_facts(uuid, uuid)',
   $a$'practice', practiced,$a$,
   $a$'practice', practiced,
+    'input', exists (select 1 from iterations i join rituals r on r.id = i.ritual_id
+      where i.org_id = o and r.library_key = 'dyc_review' and not i.is_draft and not i.archived
+        and not coalesce(i.is_example, false) and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now()),
     'launch', exists (select 1 from iterations i join system_categories s on s.id = i.system_category_id
       where i.org_id = o and s.seeded_from = 'culture_launch' and not i.is_draft and not i.archived
         and not coalesce(i.is_example, false) and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now()),
     'launch_held', launch_held(o),
     'launch_system', (select id from system_categories where org_id = o and seeded_from = 'culture_launch' and not archived limit 1),$a$);
+
+/* ------------------------------------------------- a trial has it from day one */
+
+select pg_temp.patch('seed_r9_systems(uuid)',
+  $a$'culture_launch','culture_refresh'] loop
+      perform seed_system(o, k);
+    end loop;$a$,
+  $a$'culture_launch','culture_refresh'] loop
+      perform seed_system(o, k);
+    end loop;
+    perform seed_system(o, 'build_culture');$a$);
+
+-- A trial already under way gets it once.
+do $do$
+declare o uuid;
+begin
+  if exists (select 1 from data_marks where mark = 'r11.24-build-trials') then return; end if;
+  for o in select org_id from rollouts where trial_path and access_status(org_id) = 'trial' loop
+    perform seed_system(o, 'build_culture');
+  end loop;
+  insert into data_marks (mark) values ('r11.24-build-trials');
+end $do$;
 
 notify pgrst, 'reload schema';

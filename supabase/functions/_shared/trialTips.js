@@ -5,7 +5,7 @@
 
 const DAY = 86400000;
 /** These come back 3 days after the ×. Every other one is gone for good. */
-export const COMES_BACK = ['gather', 'refine', 'drafts', 'launch', 'practice', 'resume'];
+export const COMES_BACK = ['gather', 'refine', 'drafts', 'input', 'launch', 'practice', 'resume'];
 
 export function hidden(f, id, now) {
   const at = f.dismissed?.[id];
@@ -19,13 +19,14 @@ export const stepList = (many = 'behaviors') => [
   ['gather', 'Run Gather with your team', 1],
   ['survey', 'Take the survey and invite your team', 1],
   ['refine', `Turn it into values and ${many}`, 2],
+  ['input', "Get the team's input", 2],
   ['launch', 'Launch your culture', 3],
   ['practice', 'Practice one in a meeting you already have', 4],
   ['recognize', 'Recognize someone you saw living it', 4],
   ['decide', 'Decide whether to keep going', 4]
 ];
 export const stepsDone = (f) => ({
-  gather: !!f.gather, survey: !!f.surveyed, refine: f.published > 0 && !f.old_drafts, launch: !!f.launch,
+  gather: !!f.gather, survey: !!f.surveyed, refine: f.published > 0 && !f.old_drafts, launch: !!f.launch, input: !!f.input,
   practice: !!f.practice, recognize: !!f.recognized, decide: !!f.plan
 });
 /** A step they can't do on their plan (Launch, on a trial) is optional: never counted, never the next one. */
@@ -59,6 +60,8 @@ function words(id, f, t, low) {
       path: f.refine_system ? `?open=system:${f.refine_system}` : '?open=home' }),
     drafts: () => ({ title: `You have ${count(f.drafts, { one: 'draft', many: 'drafts' })}`, text: 'Publish them so your team can see them.',
       miles: { label: 'Tighten the wording', ask: `Tighten the wording of our draft ${t.many}.` }, plain: { label: 'See the drafts', go: 'behaviors' }, path: '?open=name' }),
+    input: () => ({ title: "Get the team's input on the drafts", text: 'People support what they help shape. Give them about a week.',
+      plain: { label: 'Open Refine', go: 'refine' }, path: f.refine_system ? `?open=system:${f.refine_system}` : '?open=home' }),
     launch: () => ({ title: 'Launch your culture', text: `One session to read the ${t.many} together and start one.`,
       plain: { label: 'Open Launch', go: 'launch' }, path: f.launch_system ? `?open=system:${f.launch_system}` : '?open=home' }),
     practice: () => ({ title: 'Practice one this week', text: 'Use a meeting you already have. Five minutes is enough.',
@@ -89,7 +92,7 @@ export function tipFor(f, { now = Date.now(), term = TERM, low = null } = {}) {
   }
   const open = [
     ['content', f.example], ['source', !f.real], ['gather', !f.gather], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
-    ['drafts', f.old_drafts], ['launch', f.published > 0 && f.launch_held === false && !f.launch && !f.practice], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
+    ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false && !f.practice], ['launch', f.published > 0 && f.launch_held === false && !f.launch && !f.practice], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
   ].filter(([id, applies]) => applies && !hidden(f, id, now)).map(([id]) => id);
   if (!open.length) return null;
   const idle = f.left > 7 && f.last_at && now - new Date(f.last_at).getTime() >= 5 * DAY;
