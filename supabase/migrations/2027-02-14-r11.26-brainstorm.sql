@@ -672,82 +672,10 @@ begin
   end loop;
 end $$;
 
--- Folds one run into another (a ritual's run into its session, or one step's run into another's) and deletes it.
--- Everything that points at it moves along. Only an exact duplicate is dropped; anything else that would collide stops
--- the migration.
-create or replace function pg_temp.fold_run(p_from uuid, p_to uuid, p_seconds boolean) returns void language plpgsql as $$
-declare a iterations; z iterations; nm text; t record; row_ record; same boolean;
-begin
-  select * into a from iterations where id = p_from;
-  select * into z from iterations where id = p_to;
-  select name into nm from rituals where id = a.ritual_id;
-
-  update iterations set
-    notes = case when btrim(coalesce(a.notes, '')) = '' then notes
-                 else concat_ws(E'\n\n', nullif(notes, ''), '**' || coalesce(nm, 'Ritual') || ':**' || E'\n' || a.notes) end,
-    ai_summary = case when btrim(coalesce(a.ai_summary, '')) = '' then ai_summary
-                      else concat_ws(E'\n\n', nullif(ai_summary, ''), a.ai_summary) end,
-    behavior_ids = array(select distinct u from unnest(coalesce(behavior_ids, '{}') || coalesce(a.behavior_ids, '{}')) u),
-    practiced_user_ids = case when a.practiced_user_ids is null then practiced_user_ids
-      else array(select distinct u from unnest(coalesce(practiced_user_ids, '{}') || a.practiced_user_ids) u) end,
-    practiced_team_ids = case when a.practiced_team_ids is null then practiced_team_ids
-      else array(select distinct u from unnest(coalesce(practiced_team_ids, '{}') || a.practiced_team_ids) u) end,
-    practiced_org = case when a.practiced_org then true else practiced_org end,
-    run_seconds = case when p_seconds and (run_seconds is not null or a.run_seconds is not null)
-                       then coalesce(run_seconds, 0) + coalesce(a.run_seconds, 0) else run_seconds end
-   where id = p_to;
-
-  -- Comments typed in the run: one row per person and ritual, so two are joined.
-  for row_ in select * from session_answers where iteration_id = p_from loop
-    update session_answers set answer = case when answer = row_.answer then answer else concat_ws(E'\n', nullif(answer, ''), row_.answer) end
-     where iteration_id = p_to and ritual_id = row_.ritual_id and user_id = row_.user_id;
-    if found then delete from session_answers where id = row_.id;
-    else update session_answers set iteration_id = p_to where id = row_.id; end if;
-  end loop;
-  -- One attendance and one rating a person: the session's own stands, and a different comment is kept in the notes.
-  delete from session_people x where x.iteration_id = p_from
-     and exists (select 1 from session_people y where y.iteration_id = p_to and y.user_id = x.user_id);
-  for row_ in select x.* from session_ratings x join session_ratings y on y.iteration_id = p_to and y.user_id = x.user_id
-                where x.iteration_id = p_from loop
-    if btrim(coalesce(row_.comment, '')) <> '' then
-      update session_ratings set comment = case when comment = row_.comment then comment else concat_ws(E'\n', nullif(comment, ''), row_.comment) end
-       where iteration_id = p_to and user_id = row_.user_id;
-    end if;
-    delete from session_ratings where iteration_id = p_from and user_id = row_.user_id;
-  end loop;
-  -- An emailed link is only a way in: the session's own is enough.
-  delete from reply_tokens x where x.iteration_id = p_from
-     and exists (select 1 from reply_tokens y where y.iteration_id = p_to and y.user_id = x.user_id and y.kind = x.kind);
-  delete from board_sessions x where x.iteration_id = p_from
-     and exists (select 1 from board_sessions y where y.iteration_id = p_to and y.board_id = x.board_id);
-
-  -- Everything else with a key to the run.
-  for t in select c.conrelid::regclass::text tbl, k.attname col from pg_constraint c
-      join pg_attribute k on k.attrelid = c.conrelid and k.attnum = c.conkey[1]
-     where c.contype = 'f' and c.confrelid = 'iterations'::regclass and c.conrelid <> 'iterations'::regclass loop
-    execute format('update %s set %I = $1 where %I = $2', t.tbl, t.col, t.col) using p_to, p_from;
-  end loop;
-  -- And what names it by kind and id.
-  for t in select c.table_name tbl, k.column_name col from information_schema.columns c
-      join information_schema.columns k on k.table_schema = c.table_schema and k.table_name = c.table_name and k.column_name in ('kind', 'record_kind')
-      join information_schema.tables b on b.table_schema = c.table_schema and b.table_name = c.table_name and b.table_type = 'BASE TABLE'
-     where c.table_schema = 'public' and c.column_name = 'record_id' loop
-    for row_ in execute format('select ctid c from %I where %I = ''iteration'' and record_id = $1', t.tbl, t.col) using p_from loop
-      begin
-        execute format('update %I set record_id = $1 where ctid = $2', t.tbl) using p_to, row_.c;
-      exception when unique_violation then
-        -- Following or reacting twice says nothing more.
-        execute format('delete from %I where ctid = $1', t.tbl) using row_.c;
-      end;
-    end loop;
-  end loop;
-  delete from iterations where id = p_from;
-end $$;
-
 create or replace function pg_temp.move_brainstorm(p_sys uuid) returns void language plpgsql as $$
 declare
   s system_categories; o uuid; bid uuid; steps uuid[]; gone uuid[]; swap uuid[]; its uuid[]; rh uuid[]; brds uuid[];
-  keep boolean; lent uuid; lib ritual_library; r record; t record; row_ record; i iterations; blocks jsonb; extra text := '';
+  keep boolean; lib ritual_library; r record; t record; row_ record; i iterations; blocks jsonb; extra text := '';
   qs jsonb; st jsonb; pos int; ahead boolean; held_off boolean;
 begin
   select * into s from system_categories where id = p_sys;
@@ -806,54 +734,6 @@ begin
                 and coalesce(x.library_key, '') not in ('session_invite', 'wrap_up'));
   rh := array(select id from rhythms where system_category_id = p_sys);
 
-  -- The agenda.
-  held_off := s.held_by_package;
-  if keep then
-    select min(position) into pos from ritual_systems where system_category_id = p_sys and ritual_id = any (steps) and part = 'meeting';
-    ahead := exists (select 1 from ritual_systems y join rituals x on x.id = y.ritual_id
-      where y.system_category_id = p_sys and x.id = any (steps) and x.settings ->> 'step' = 'prework');
-    delete from ritual_systems where system_category_id = p_sys and ritual_id = any (steps);
-    insert into ritual_systems (ritual_id, system_category_id, part, position) values (bid, p_sys, 'meeting', coalesce(pos, 0))
-      on conflict (ritual_id, system_category_id, part) do nothing;
-    if ahead then
-      insert into ritual_systems (ritual_id, system_category_id, part, position, delay_minutes, settings)
-      values (bid, p_sys, 'before', 1, -2880, '{"practice":"Write your ideas before the session. One on each line. Only you see them until everyone shares."}')
-      on conflict (ritual_id, system_category_id, part) do nothing;
-    end if;
-    update system_categories set seeded_from = null, board_scope = null, held_by_package = false, archived = (s.archived or held_off),
-      name = case when name = 'Brainstorm' then 'Brainstorm session' else name end where id = p_sys;
-    update rhythms set held_by_package = false where system_category_id = p_sys;
-  end if;
-
-  -- The ritual takes over the records, then the system and the step rituals nothing else uses go.
-  -- A finished session holds a run for each ritual that ran. Without its system it can hold none, so they fold into it.
-  if not keep then
-    for i in select * from iterations where org_id = o and system_category_id = p_sys loop
-      ahead := i.run_seconds is null;
-      for r in select c.id from iterations c left join rituals x on x.id = c.ritual_id where c.parent_id = i.id
-                order by array_position(array['prework', 'collect', 'group', 'vote', 'choose'], x.settings ->> 'step'), c.created_at, c.id loop
-        perform pg_temp.fold_run(r.id, i.id, ahead);
-      end loop;
-    end loop;
-  end if;
-  -- In a session that keeps its system, the steps' runs become one run of the ritual.
-  for i in select * from iterations x where x.org_id = o and x.system_category_id is not null
-      and exists (select 1 from iterations c where c.parent_id = x.id
-                   and c.ritual_id = any (case when x.system_category_id = p_sys then steps else gone end)) loop
-    swap := array(select c.id from iterations c join rituals x on x.id = c.ritual_id
-                   where c.parent_id = i.id and c.ritual_id = any (case when i.system_category_id = p_sys then steps else gone end)
-                   order by array_position(array['prework', 'collect', 'group', 'vote', 'choose'], x.settings ->> 'step'), c.created_at, c.id);
-    for n in 2 .. cardinality(swap) loop
-      perform pg_temp.fold_run(swap[n], swap[1], true);
-    end loop;
-    -- The run is only taken where the agenda lists the ritual; elsewhere it is listed for this one change.
-    lent := null;
-    insert into ritual_systems (ritual_id, system_category_id, part, position) values (bid, i.system_category_id, 'meeting', 999)
-      on conflict (ritual_id, system_category_id, part) do nothing returning id into lent;
-    update iterations set ritual_id = bid where id = swap[1];
-    delete from ritual_systems where id = lent;
-  end loop;
-
   its := array(with top as (select id from iterations where org_id = o and (system_category_id = p_sys or ritual_id = any (gone)))
     select id from top union select id from iterations where parent_id in (select id from top));
 
@@ -865,14 +745,10 @@ begin
     if jsonb_typeof(i.live_blocks) = 'array' then
       -- The five step blocks become one Brainstorm block, where the first of them was.
       select coalesce(jsonb_agg(z.k order by z.ord), '[]') into blocks from (
-        select case when q.is_step then (q.k - 'ritual_id' - 'min' - 'system_id' - 'seconds' - 'skipped') || jsonb_build_object('ritual_id', bid, 'min', lib.minutes)
-                      || case when q.secs is null then '{}'::jsonb else jsonb_build_object('seconds', q.secs) end
-                      || case when q.skipped then '{"skipped":true}'::jsonb else '{}'::jsonb end
+        select case when q.is_step then (q.k - 'ritual_id' - 'min' - 'system_id') || jsonb_build_object('ritual_id', bid, 'min', lib.minutes)
                       || case when keep and q.k ? 'system_id' then jsonb_build_object('system_id', q.k -> 'system_id') else '{}'::jsonb end
                     when not keep and q.k ->> 'system_id' = p_sys::text then q.k - 'system_id' else q.k end k, q.ord
           from (select k, ord, coalesce(k ->> 'ritual_id' = any (swap::text[]), false) is_step,
-                  sum((k ->> 'seconds')::numeric) over (partition by coalesce(k ->> 'ritual_id' = any (swap::text[]), false)) secs,
-                  bool_and(coalesce((k ->> 'skipped')::boolean, false)) over (partition by coalesce(k ->> 'ritual_id' = any (swap::text[]), false)) skipped,
                   row_number() over (partition by coalesce(k ->> 'ritual_id' = any (swap::text[]), false) order by ord) rn
                   from jsonb_array_elements(i.live_blocks) with ordinality as e(k, ord)) q
          where not (q.is_step and q.rn > 1)) z;
@@ -953,6 +829,26 @@ begin
     end loop;
   end loop;
 
+  -- The agenda.
+  held_off := s.held_by_package;
+  if keep then
+    select min(position) into pos from ritual_systems where system_category_id = p_sys and ritual_id = any (steps) and part = 'meeting';
+    ahead := exists (select 1 from ritual_systems y join rituals x on x.id = y.ritual_id
+      where y.system_category_id = p_sys and x.id = any (steps) and x.settings ->> 'step' = 'prework');
+    delete from ritual_systems where system_category_id = p_sys and ritual_id = any (steps);
+    insert into ritual_systems (ritual_id, system_category_id, part, position) values (bid, p_sys, 'meeting', coalesce(pos, 0))
+      on conflict (ritual_id, system_category_id, part) do nothing;
+    if ahead then
+      insert into ritual_systems (ritual_id, system_category_id, part, position, delay_minutes, settings)
+      values (bid, p_sys, 'before', 1, -2880, '{"practice":"Write your ideas before the session. One on each line. Only you see them until everyone shares."}')
+      on conflict (ritual_id, system_category_id, part) do nothing;
+    end if;
+    update system_categories set seeded_from = null, board_scope = null, held_by_package = false, archived = (s.archived or held_off),
+      name = case when name = 'Brainstorm' then 'Brainstorm session' else name end where id = p_sys;
+    update rhythms set held_by_package = false where system_category_id = p_sys;
+  end if;
+
+  -- The ritual takes over the records, then the system and the step rituals nothing else uses go.
   perform pg_temp.repoint('ritual', u, bid) from unnest(gone) u;
   if not keep then
     if exists (select 1 from iterations where system_category_id = p_sys) then raise exception 'Sessions still on the Brainstorm system %', p_sys; end if;
