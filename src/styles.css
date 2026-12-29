@@ -5,6 +5,8 @@
   --line:#D4DAD6; --spruce:#3F5951; --spruce-soft:#4F6E63; --accent:#9C7A3C;
   --accent-soft:#F1E6D2; --flag:#8E3B2F; --ok:#2F6B4F; --rail:#2E403A; --rail-ink:#DEE7E3;
   --c-character:#6E5A8C; --c-connection:#2F6B6B; --c-craft:#8A5A2B; --c-cause:#3A6B45; --c-change:#8A3B52;
+  /* Filled controls: the navy of the landing and survey pages. Fixed, so an organization's accent can't make them unreadable. */
+  --btn:#0E3A52; --btn-ink:#FFFFFF; --btn-hover:#0A2C3F;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
@@ -13,10 +15,12 @@
     --line:#26332E; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
     --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
     --c-character:#B6A0D0; --c-connection:#6FB3B3; --c-craft:#C99A63; --c-cause:#7FB48C; --c-change:#D0899C;
+    --btn:initial; --btn-ink:initial; --btn-hover:initial;
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
+  --btn:initial; --btn-ink:initial; --btn-hover:initial;
   --paper:#0F1614; --card:#161F1C; --ink:#E7EDEA; --ink-soft:#BBC7C3; --muted:#8B9A95;
   --line:#26332E; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
   --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
@@ -78,10 +82,10 @@ section{margin-top:36px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 4px}
 .tab{font-family:"Archivo";font-size:13px;border:1px solid var(--line);background:var(--card);
   border-radius:4px;padding:7px 13px;cursor:pointer;color:var(--ink-soft)}
-.tab[aria-pressed="true"]{background:var(--spruce);border-color:var(--spruce);color:var(--paper);font-weight:600}
+.tab[aria-pressed="true"]{background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}
 .pill{font-family:"Archivo";font-size:12px;border:1px solid var(--line);background:transparent;
   border-radius:999px;padding:4px 11px;cursor:pointer;color:var(--ink-soft)}
-.pill[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.pill[aria-pressed="true"]{background:var(--btn,var(--accent));border-color:var(--btn,var(--accent));color:var(--btn-ink,var(--on-accent,#fff));font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:14px}
 .fcard{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:15px 17px;
   text-align:left;display:flex;flex-direction:column;gap:8px;width:100%}
@@ -108,8 +112,8 @@ section{margin-top:36px}
 .panel li strong{font-family:"Archivo";font-size:13.5px;font-weight:600;display:block;margin-bottom:2px}
 .panel li span{font-size:15.5px;color:var(--ink-soft)}
 .btn{font-family:"Archivo";font-size:13.5px;font-weight:600;border-radius:4px;padding:9px 15px;
-  border:1px solid var(--spruce);background:var(--spruce);color:var(--paper);cursor:pointer}
-.btn:hover{background:var(--spruce-soft);border-color:var(--spruce-soft)}
+  border:1px solid var(--btn,var(--spruce));background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));cursor:pointer}
+.btn:hover{background:var(--btn-hover,var(--spruce-soft));border-color:var(--btn-hover,var(--spruce-soft))}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--spruce-soft)}
 .btn:disabled{opacity:.55;cursor:default}
@@ -438,7 +442,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   font-size:inherit;font-weight:700}
 /* a behavior number inside other text: always bold */
 .bn{font-weight:700}
-.btn.chosen{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.chosen{background:var(--btn,var(--accent));border-color:var(--btn,var(--accent));color:var(--btn-ink,var(--on-accent,#fff))}
 
 /* the rating signal stays on small screens; it wraps instead of disappearing */
 @media (max-width:880px){
@@ -572,7 +576,7 @@ html,body{overflow-x:clip;max-width:100%}
 .steprow.top{border-top:1px solid var(--line);border-bottom:0;margin-top:6px}
 .steprow .st{font-family:"Archivo";font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .tick{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;flex:none}
-.tick.on{background:var(--spruce);border-color:var(--spruce)}
+.tick.on{background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}
 .tick.gold{background:var(--gold-bright);border-color:var(--gold)}
 .linkbtn2{background:none;border:0;padding:0;color:var(--gold);font:inherit;text-decoration:underline;cursor:pointer}
 .marksline{display:flex;gap:10px;align-items:center;color:var(--gold);margin-bottom:10px}
@@ -1029,7 +1033,7 @@ span.codecell{cursor:default}
 .codecell.c-G{color:var(--ok);border-color:var(--ok)}
 .codecell.c-Y{color:#B07A1E;border-color:#B07A1E}
 .codecell.c-R{color:#fff;background:var(--flag);border-color:var(--flag)}
-.codecell.c-C{color:var(--paper);background:var(--spruce);border-color:var(--spruce)}
+.codecell.c-C{color:var(--btn-ink,var(--paper));background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}
 .statechip.tone-good{color:var(--ok);border-color:currentColor}
 .statechip.tone-warn,.statechip.st-warn{color:#B07A1E;border-color:currentColor}
 .statechip.tone-bad{color:var(--flag);border-color:currentColor}
@@ -1049,7 +1053,7 @@ span.codecell{cursor:default}
 .codesel.c-G{color:var(--ok);border-color:var(--ok)}
 .codesel.c-Y{color:#B07A1E;border-color:#B07A1E}
 .codesel.c-R{color:#fff;background:var(--flag);border-color:var(--flag)}
-.codesel.c-C{color:var(--paper);background:var(--spruce);border-color:var(--spruce)}
+.codesel.c-C{color:var(--btn-ink,var(--paper));background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}
 .codesel option{color:var(--ink);background:var(--card);font-weight:400}
 tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 /* Item tables and the item form (R8.3) */
@@ -1066,7 +1070,7 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .modalfoot{align-items:center}
 .modalfoot .footerr{margin:0 auto 0 0;font-size:13px;align-self:center;max-width:60%}
 .modalfoot .footgap{margin-right:auto}
-.topbtn.milesbtn.draftmiles{margin-left:auto;background:var(--rail);color:#fff;font-size:13px;padding:5px 10px}
+.topbtn.milesbtn.draftmiles{margin-left:auto;background:var(--btn,var(--rail));color:var(--btn-ink,#fff);font-size:13px;padding:5px 10px}
 .topbtn.milesbtn.draftmiles:hover{filter:brightness(1.15)}
 .milesdraftnote{margin:0;padding:8px 16px;font-family:"Archivo";font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--paper)}
 @media (min-width:541px){body.miles-open .scrim{right:min(360px,100vw)}}
@@ -1128,7 +1132,7 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .filtertiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:5px;margin:4px 0 6px}
 .filtertiles .tg{grid-column:1 / -1;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:4px}
 .ftile{font-size:12px;text-align:left;border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:var(--card);color:var(--ink);cursor:pointer}
-.ftile[aria-pressed="true"]{background:var(--spruce);border-color:var(--spruce);color:var(--paper);font-weight:600}
+.ftile[aria-pressed="true"]{background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}
 .pact.firstline p{margin:0}
 .agendapart{margin:8px 0 4px}
 .partlabel{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 0 4px}
@@ -1426,7 +1430,7 @@ body.in-session .milespanel{top:0;z-index:53}
 .switchtext b{font-weight:600;color:var(--ink)}
 .switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:36px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;margin-top:2px;transition:background .15s}
 .switch::before{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
-.switch:checked{background:var(--accent)}
+.switch:checked{background:var(--btn,var(--accent))}
 .switch:checked::before{left:18px}
 .switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Form options: a plain checkbox and a sentence, applied when the form's button is pressed. */
@@ -1986,7 +1990,7 @@ td .rowlink + .pickit{margin-left:8px}
 .stepsbar li.done button{color:var(--ink)}
 .stepsbar li.done .n{border-color:var(--ok);color:var(--ok)}
 .stepsbar li.cur button{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
-.stepsbar li.cur .n{background:var(--accent);border-color:var(--accent);color:#fff}
+.stepsbar li.cur .n{background:var(--btn,var(--accent));border-color:var(--btn,var(--accent));color:var(--btn-ink,var(--on-accent,#fff))}
 .stepsbar li.skip:not(.cur) .t{text-decoration:line-through}
 .srword{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .stepbody{padding-top:12px}
@@ -2086,8 +2090,8 @@ td .rowlink + .pickit{margin-left:8px}
 .view .record.recordshell{max-width:none}
 
 /* Back: filled with the organization's colour, so it reads as a button in light and dark. */
-.backlink,.crumbs button.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 12px 1px 9px;line-height:18px;min-height:0;opacity:.5;font-family:"Archivo";font-size:12px;font-weight:600;color:var(--on-accent,#fff);cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18)}
-.backlink:hover,.crumbs button.backlink:hover{background:var(--accent);color:var(--on-accent,#fff);filter:brightness(1.1);opacity:1;text-decoration:none}
+.backlink,.crumbs button.backlink{display:inline-flex;align-items:center;gap:6px;background:var(--btn,var(--accent));border:1px solid var(--btn,var(--accent));border-radius:999px;padding:1px 12px 1px 9px;line-height:18px;min-height:0;opacity:.5;font-family:"Archivo";font-size:12px;font-weight:600;color:var(--btn-ink,var(--on-accent,#fff));cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.backlink:hover,.crumbs button.backlink:hover{background:var(--btn-hover,var(--accent));color:var(--btn-ink,var(--on-accent,#fff));filter:brightness(1.1);opacity:1;text-decoration:none}
 .backlink:focus-visible,.crumbs button.backlink:focus-visible{opacity:1}
 
 /* R11.8.1: drafts */

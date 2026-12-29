@@ -20,7 +20,7 @@ export const FOCUS = {
 export const ADVICE = {
   character: 'Who are we when it costs us? Trust rests on what the team does when the right thing is hard. Name your values as behaviors you can see, check hard decisions against them before you act, and own your misses out loud.',
   connection: 'How do we treat people? People speak up and give their best when they are known and heard. Open with the person before the work, listen to understand before you respond, and thank the person who raises the hard issue.',
-  cheer: 'What brings us joy? Energy runs down when good work goes unmarked. Celebrate something that went well each day, thank people specifically when you catch them doing something right, and protect what recharges you the way you would protect a client meeting.',
+  cheer: 'How do we celebrate and recharge? Energy runs down when good work goes unmarked. Celebrate something that went well each day, thank people specifically when you catch them doing something right, and protect what recharges you the way you would protect a client meeting.',
   cause: 'Who is this for and why does it matter? Effort holds when people can see who their work helps. Show each person how their work reaches the customer or the mission, ask “Who did your work help this week?”, and repeat the strategy until people can say it back.',
   craft: 'How do we create clarity and build capability? People do their best work when good is clear and they\'re growing toward it. Say what good looks like before work starts, ask “What would you do?” before you answer, and delegate with each person\'s growth in mind.',
   change: 'How do we stay significant? Teams stall when hard truths arrive late and nobody owns the next step. Name what is true, let go of what can\'t be fixed, then give one person ownership of a bold next step.'
@@ -113,7 +113,7 @@ export const MATRIX_LABELS = {
 export const CULTURE_SURVEY = {
   kind: 'culture', QS, draftKey: 'hlg_cc_draft_v1',
   sub: 'An inspirational culture combines heart and head. Find out where your team stands on each, and where to focus next.',
-  lede: 'An inspirational culture combines heart and head. <strong>Heart</strong> is how it feels to be on this team: Character, Connection and Cheer. <strong>Head</strong> is how the team gets things done: Cause, Craft and Change.',
+  lede: 'An inspirational culture combines heart and head. <strong>Heart</strong> is how it feels to be on this team: Character, Connection, and Cheer. <strong>Head</strong> is how the team gets things done: Cause, Craft, and Change.',
   QUAD, STALL, FOCUS, ADVICE, matrixLabels: MATRIX_LABELS, score, aggregate, summary, withTeamNote,
   qIndex, isHeart, groupOf: (q) => q.c, order: CS.map((c) => c.key),
   dim: (k) => C[k], dimLabel: (k) => C[k].name, chipLabel: (k) => C[k].name, deltaLabel: (k) => C[k].name,

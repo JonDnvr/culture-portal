@@ -297,7 +297,7 @@ export function offerBox({ debrief = true, kind, answers } = {}) {
   const trial = !u?.hasOrg;
   if (!trial && !(debrief && DEBRIEF_URL)) return null;
   const box = el(`<div class="save-box noprint hlg-offer"><h3>Put this to work with your team</h3>
-    <p>${trial ? 'Turn your values into behaviors your team names, practices and recognizes. Free for 30 days.' : 'Talk through what your result means and where to start.'}</p>
+    <p>${trial ? 'Turn your values into behaviors your team names, practices, and recognizes. Free for 30 days.' : 'Talk through what your result means and where to start.'}</p>
     <div class="hlg-offer-btns">${trial ? `<a class="btn btn-p" href="${PORTAL}start">Start your free trial</a>` : ''}${debrief ? debriefLink(trial ? 'btn-ghost' : 'btn-p') : ''}</div></div>`);
   if (trial && u && kind && answers) {
     rpc('my_checks', { p_kind: kind }).then((list) => {
@@ -399,7 +399,7 @@ export function invitePanel(host, { code, onState }) {
       ${st.closed ? '<div class="hlg-inv-closed">This survey is closed. New answers aren’t accepted.</div>' : ''}
       <div class="hlg-inv-sum"><b>${st.responses}</b> ${st.responses === 1 ? 'person has' : 'people have'} answered${inv.length ? ` · <b>${inv.length}</b> invited by email` : ''}</div>
       ${st.closed ? '' : `${st.team ? `<div class="hlg-inv-actions"><button class="btn btn-p" data-a="team">Invite everyone on ${esc(st.teamName ?? 'the team')}</button></div>` : ''}
-      <div class="hlg-fg"><label for="hi_emails"><b>Invite by email.</b> Separate addresses with commas, spaces or new lines.</label><textarea id="hi_emails" rows="3" placeholder="name@company.com, name2@company.com"></textarea></div>
+      <div class="hlg-fg"><label for="hi_emails"><b>Invite by email.</b> Separate addresses with commas, spaces, or new lines.</label><textarea id="hi_emails" rows="3" placeholder="name@company.com, name2@company.com"></textarea></div>
       <div class="hlg-inv-actions"><button class="btn ${st.team ? 'btn-ghost' : 'btn-p'}" data-a="send">Send invitations</button></div>`}
       <div class="hlg-inv-msg">${note}</div>
       ${inv.length ? `<details class="hlg-inv-d"><summary>People invited (${inv.length})</summary><p>${inv.map((i) => esc(i.email)).join('<br>')}</p><p class="hlg-hint">We don’t show who has answered. It could be matched to an answer.</p></details>` : ''}

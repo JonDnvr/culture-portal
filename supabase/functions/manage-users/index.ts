@@ -46,8 +46,8 @@ async function sendWelcome(orgName: string, to: string, name: string, role: stri
   <p><strong>What you will find</strong></p>
   <ul style="font-size:15px;color:#3E4A46">
     <li><strong>Home</strong>: the purpose, the values, and the behavior being practised this week.</li>
-    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points and discussion questions.</li>
-    <li><strong>Practice</strong>: the weekly practice session, the rotation, the rituals and the systems.</li>
+    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points, and discussion questions.</li>
+    <li><strong>Practice</strong>: the weekly practice session, the rotation, the rituals, and the systems.</li>
     <li><strong>Recognize</strong>: recognize someone by name, and add stories of the behaviors happening.</li>
   </ul>
   <p style="font-size:15px;color:#3E4A46">
@@ -142,41 +142,7 @@ Deno.serve(async (req) => {
       // No password is set or sent: the emailed link proves the address and they choose their own.
       const r = await addPerson(invites, { orgId, orgName: org?.name ?? 'your organization', email: clean, name: plain(name) || clean.split('@')[0],
         role: role ?? 'member', send: wantWelcome, userId: has?.id ?? null });
-      if (r.status === 200) await admin.from('access_requests').update({ status: 'cancelled' }).eq('user_id', r.body.id as string).eq('status', 'pending');
       return json(r.body, r.status);
-    }
-
-    if (action === 'approve-request') {
-      const { requestId, role } = body;
-      const { data: reqRow } = await admin
-        .from('access_requests').select('*').eq('id', requestId).maybeSingle();
-      if (!reqRow) return json({ error: 'No such request' }, 404);
-      assertCanManage(reqRow.org_id);
-      if (role === 'champion') return json({ error: 'Approve as an admin, then hand over the champion role' }, 400);
-
-      // The account already exists, without a membership; approving gives it one.
-      let userId = reqRow.user_id;
-      if (!userId) {
-        userId = ((await admin.rpc('account_by_email', { p_email: reqRow.email })).data ?? [])[0]?.id ?? null;
-      }
-      if (!userId) return json({ error: 'That account no longer exists' }, 404);
-      const { data: already } = await admin.from('memberships').select('org_id').eq('user_id', userId).maybeSingle();
-      if (already) return json({ error: 'They have since joined an organization. A person can be in one at a time.' }, 400);
-
-      const { error: memErr } = await admin.from('memberships').insert({
-        org_id: reqRow.org_id, user_id: userId, role: role ?? 'member',
-        display_name: reqRow.name, email: reqRow.email
-      });
-      if (memErr) return json({ error: memErr.message }, 400);
-
-      await admin.from('access_requests').update({ status: 'approved' }).eq('id', requestId);
-
-      const { data: org } = await admin.from('organizations').select('name').eq('id', reqRow.org_id).single();
-      // Approved before they opened the link from their request: send one that confirms them.
-      const welcome = await isConfirmed(invites, userId)
-        ? await sendWelcome(org?.name ?? 'the', reqRow.email, reqRow.name, role ?? 'member')
-        : await sendInvite(invites, { userId, orgId: reqRow.org_id, email: reqRow.email, name: reqRow.name, orgName: org?.name ?? 'your organization', role: role ?? 'member' });
-      return json({ ok: true, id: userId, welcome });
     }
 
     if (action === 'send-welcome') {

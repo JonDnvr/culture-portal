@@ -6,8 +6,7 @@ import { TRIAL_DAYS } from '../lib/billing.js';
 import { CHECK_PAGES } from '../lib/checkPages.js';
 import { signInNext } from '../lib/startLink.js';
 import {
-  signIn, signOut, linkInfo, openLink, renewLink, requestAccess, requestPasswordReset, resetPassword,
-  listOrganizationNames
+  signIn, signOut, linkInfo, openLink, renewLink, requestPasswordReset, resetPassword
 } from '../lib/api.js';
 
 /**
@@ -22,7 +21,7 @@ import {
 const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const startMode = () => {
   const m = new URLSearchParams(window.location.search).get('mode');
-  return ['signin', 'request', 'forgot'].includes(m) ? m : 'signin';
+  return ['signin', 'forgot'].includes(m) ? m : 'signin';
 };
 const fullUrl = (mode) => `${window.location.origin}${window.location.pathname}?mode=${mode}`;
 const leaderPage = (kind) => CHECK_PAGES.find((c) => c.kind === kind);
@@ -32,7 +31,7 @@ export default function SignIn({ invite = null }) {
   const [mode, setMode] = useState(startMode);
   const [typed, setTyped] = useState('');   // the email carried over to "Forgot password"
   const toCard = () => document.getElementById('signin')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  // A link straight to signing in (or asking for access) brings the form into view on a phone.
+  // A link straight to signing in brings the form into view on a phone.
   useEffect(() => { if (new URLSearchParams(window.location.search).get('mode')) toCard(); }, []);
 
   return (
@@ -41,7 +40,7 @@ export default function SignIn({ invite = null }) {
         <div className="fp-in">
           <a className="fp-mark" href="https://horizonlinegroup.com" target="_top" rel="noopener">
             <img src={hlgLogo} alt="" width="50" height="39" />
-            <span>Horizon Line Group</span>
+            <span>Horizon Line Business Systems</span>
           </a>
           <nav className="fp-nav" aria-label="Main">
             <a href="/team-culture" target={TOP}>Free team survey</a>
@@ -91,12 +90,10 @@ export default function SignIn({ invite = null }) {
                   <h2>Sign in</h2>
                   <p className="fp-note">It opens full size, so you can work in it comfortably.</p>
                   <div className="fp-actions"><a className="fp-btn navy" href={fullUrl('signin')} target="_top">Sign in</a></div>
-                  <p className="fp-ask">Your company has a portal? <a className="fp-inline" href={fullUrl('request')} target="_top">Request access</a></p>
                 </>
               ) : (
                 <>
-                  {mode === 'signin' && <SignInForm onForgot={(email) => { setTyped(email); setMode('forgot'); }} onRequest={() => setMode('request')} />}
-                  {mode === 'request' && <RequestAccess onDone={() => setMode('signin')} />}
+                  {mode === 'signin' && <SignInForm onForgot={(email) => { setTyped(email); setMode('forgot'); }} />}
                   {mode === 'forgot' && <ForgotPassword initial={typed} onDone={() => setMode('signin')} />}
                 </>
               )}
@@ -138,7 +135,7 @@ function PasswordField({ label, aside, ...rest }) {
   );
 }
 
-function SignInForm({ onForgot, onRequest }) {
+function SignInForm({ onForgot }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -163,7 +160,6 @@ function SignInForm({ onForgot, onRequest }) {
         <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </div>
       {err && <p className="fp-error" role="alert">{err} {forgot}</p>}
-      <p className="fp-ask">Your company has a portal? <button className="fp-link" type="button" onClick={onRequest}>Request access</button></p>
     </form>
   );
 }
@@ -211,72 +207,12 @@ export function EmailLink({ token }) {
             <label className="fl">Choose a password</label>
             <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !busy && submit()} />
-            <p className="meta">At least eight characters.{info.kind === 'trial' ? ` Your ${TRIAL_DAYS}-day free trial starts when you press the button.` : info.kind === 'join' ? ' An admin still has to approve your request.' : ''}</p>
+            <p className="meta">At least eight characters.{info.kind === 'trial' ? ` Your ${TRIAL_DAYS}-day free trial starts when you press the button.` : info.kind === 'join' ? ' Then ask your culture champion to invite you.' : ''}</p>
             <div className="btnrow"><button className="btn" onClick={submit} disabled={busy}>{busy ? 'One moment…' : 'Confirm my email'}</button></div>
             {err && <p className="err" role="alert">{err}</p>}
           </>}
       </div>
     </div>
-  );
-}
-
-function RequestAccess({ onDone }) {
-  const [f, setF] = useState({ name: '', email: '', orgName: '', note: '' });
-  const [orgs, setOrgs] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const [sent, setSent] = useState(null);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const orgId = useId();
-
-  useEffect(() => { listOrganizationNames().then(setOrgs).catch(() => setOrgs([])); }, []);
-
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true); setErr(null);
-    try {
-      const res = await requestAccess(f);
-      setSent(res?.org ?? f.orgName);
-    } catch (x) { setErr(x.message); }
-    finally { setBusy(false); }
-  }
-
-  if (sent) {
-    return (
-      <>
-        <h2>Your request has gone to {sent}.</h2>
-        <p>
-          Check your inbox now for a link that confirms your email and lets you choose a password. An
-          admin there still has to approve you, and you get a welcome email when they do.
-        </p>
-        <div className="fp-actions"><button className="fp-link" type="button" onClick={onDone}>Back to sign in</button></div>
-      </>
-    );
-  }
-
-  return (
-    <form onSubmit={submit} noValidate>
-      <h2>Request access</h2>
-      <p className="fp-note">Ask to join an organization already using the portal.</p>
-      <Field label="Your name" value={f.name} onChange={set('name')} />
-      <Field label="Your email" type="email" autoComplete="username" value={f.email} onChange={set('email')} />
-      <label htmlFor={orgId}>Organization</label>
-      {orgs.length ? (
-        <select id={orgId} value={f.orgName} onChange={set('orgName')}>
-          <option value="">Choose one</option>
-          {orgs.map((o) => <option key={o.id ?? o.name} value={o.name}>{o.name}</option>)}
-        </select>
-      ) : (
-        <input id={orgId} type="text" value={f.orgName} onChange={set('orgName')}
-          placeholder="Type the name as your champion gave it to you" />
-      )}
-      <Field label="Anything they should know, optional" value={f.note} onChange={set('note')} />
-      <div className="fp-actions">
-        <button className="fp-btn navy" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Request access'}</button>
-        <button className="fp-link" type="button" onClick={onDone}>Back to sign in</button>
-      </div>
-      {err && <p className="fp-error" role="alert">{err}</p>}
-    </form>
   );
 }
 

@@ -348,7 +348,7 @@ export function start(root, kind) {
     var started=S.answers.some(function(v){return v>0;});
     more.appendChild(el('<h2 class="hlg-youget">What it shows</h2>'));
     if(IS_CEN){
-      more.appendChild(el('<div class="insp">'+hexSVG()+'<div><h3>Six Cs, one steady center</h3><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
+      more.appendChild(el('<div class="insp">'+hexSVG()+'<div><h3>Six Cs, one steady center</h3><p>People follow leaders who inspire. Six Cs describe how: Character, Connection, Cheer, Craft, Change, and Cause.</p><p><b>Centeredness</b> is what holds them together. When all six are present, leaders inspire with steady presence and responses.</p></div></div>'));
       more.appendChild(el('<p class="lede">This check shows how you inspire today: your strongest C, any gap to shore up, and how steady you are when pressure hits. It ends with where to focus to grow your impact most.</p>'));
     } else {
       more.appendChild(el('<div class="insp">'+matLogo()+'<div><h3>Doing, managing, leading</h3><p>The more of your time goes to setting direction and developing others, the more the business can run without you.</p></div></div>'));
@@ -519,11 +519,11 @@ export function start(root, kind) {
     body.appendChild(nav);
   }
 
-  /* The ten maturity questions as bars, lowest first. A bar opens to show the 1, 3 and 5 answers and which one was chosen. */
+  /* The ten maturity questions as bars, lowest first. A bar opens to show the 1, 3, and 5 answers and which one was chosen. */
   function renderItemBars(body,r){
     if(!r.answers||r.answers.length!==NM) return;
     body.appendChild(el('<div class="section-h">Your ten items</div>'));
-    body.appendChild(el('<p class="hint" style="margin:0 0 14px">Each bar is one question, lowest first. Select a bar to see the 1, 3 and 5 answers and which one you chose. Start with the lowest few: they show where your time is going to work others could own.</p>'));
+    body.appendChild(el('<p class="hint" style="margin:0 0 14px">Each bar is one question, lowest first. Select a bar to see the 1, 3, and 5 answers and which one you chose. Start with the lowest few: they show where your time is going to work others could own.</p>'));
     QS.map(function(q,i){ return {q:q,i:i,v:r.answers[i]||0}; }).sort(function(a,b){return a.v-b.v||a.i-b.i;}).forEach(function(x){
       var st=stageOfVal(x.v), sm=STAGE_META[st], pct=Math.max(6,Math.round(x.v/5*100));
       var an=function(k){ var on=Math.round(x.v)===k||(x.v%1&&Math.abs(x.v-k)<=0.5&&false); return '<p style="margin:4px 0;'+(Math.round(x.v)===k?'font-weight:700':'color:#7B8590')+'"><b>'+k+'</b> '+esc(x.q['a'+k])+(Math.round(x.v)===k?' \u2190 you':'')+'</p>'; };

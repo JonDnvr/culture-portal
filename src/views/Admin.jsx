@@ -8,7 +8,7 @@ import {
   createValue, updateValue, deleteValue,
   getBilling,
   sendWelcomeEmail, unconfirmedMembers,
-  listBillingEvents, listAccessRequests, approveRequest, declineRequest,
+  listBillingEvents,
   setAutoAdvance,
   createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getCampaignCounts, getCampaignList,
   getPulseStatus, setPulseClosePct, closePulseRound, syncPeople, getAllBundlePricing, setBundlePricing, getMilesAllowances, setMilesAllowance
@@ -194,13 +194,11 @@ export default function Admin({ ctx }) {
   useEffect(() => { loadBilling(); }, [org.id]);
 
 
-  const [requests, setRequests] = useState([]);
 
   const [unconfirmed, setUnconfirmed] = useState(() => new Set());
   const loadMembers = () => {
     listMembers(org.id).then(setMembers).catch((e) => toast(e.message));
     unconfirmedMembers(org.id).then((ids) => setUnconfirmed(new Set(ids))).catch(() => setUnconfirmed(new Set()));
-    listAccessRequests(org.id).then(setRequests).catch(() => setRequests([]));
   };
   useEffect(() => { loadMembers(); }, [org.id]);
   useEffect(() => {
@@ -454,53 +452,6 @@ export default function Admin({ ctx }) {
       {tab === 'people' && (
       <>
       <PlanSummary ctx={ctx} billing={billing} onOpen={() => { setTab('billing'); window.scrollTo(0, 0); }} />
-
-      {requests.length > 0 && (
-        <section>
-          <div className="sectionhead">
-            <h2>Tentative members</h2>
-            <span className="note">Requests ({requests.length})</span>
-          </div>
-          <div className="rowlist">
-            {requests.map((r) => (
-              <div key={r.id} className="row">
-                <div>
-                  <div className="t">{r.name}</div>
-                  <div className="s">
-                    {r.email} / asked {fmtDay(r.at)}
-                    {r.note ? ` / ${r.note}` : ''}
-                  </div>
-                </div>
-                <div className="rowactions">
-                  <select className="field inline" defaultValue="member" id={`role-${r.id}`}>
-                    {ROLES.filter((x) => x.id !== 'champion').map((x) => (
-                      <option key={x.id} value={x.id}>{x.label}</option>
-                    ))}
-                  </select>
-                  <button className="btn small" onClick={async () => {
-                    const role = document.getElementById(`role-${r.id}`)?.value ?? 'member';
-                    try {
-                      if (!(await agreeToSeats(ctx.org.id, 1))) return;
-                      const res = await approveRequest(r.id, role);
-                      syncPeople(ctx.org.id);
-                      const w = res?.welcome;
-                      toast(!w || w.sent
-                        ? `${r.name} is active, and the welcome email is on its way.`
-                        : `${r.name} is active, but the welcome email did not go out: ${w.reason}`, w && !w.sent ? 9000 : 3500);
-                      loadMembers();
-                    } catch (e) { toast(e.message); }
-                  }}>Make active</button>
-                  <button className="btn ghost small" onClick={async () => {
-                    if (!(await confirmAction({ title: `Decline ${r.name}?`, body: 'Their request is removed.', action: 'Decline' }))) return;
-                    try { await declineRequest(r.id); toast('Request declined.'); loadMembers(); }
-                    catch (e) { toast(e.message); }
-                  }}>Decline</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       <section>
         <div className="sectionhead">

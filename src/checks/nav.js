@@ -28,7 +28,7 @@ function portalBar(user) {
 }
 
 function publicBar(user, kind, { logo, home }) {
-  const mark = `<a class="fp-mark" href="${home}"><img src="${logo}" alt="" width="50" height="39" /><span>Horizon Line Group</span></a>`;
+  const mark = `<a class="fp-mark" href="${home}"><img src="${logo}" alt="" width="50" height="39" /><span>Horizon Line Business Systems</span></a>`;
   const nav = kind === 'simple' ? '' : `<nav class="fp-nav" aria-label="Main"><a href="/build-your-culture">Build your culture</a><a href="/pricing">Pricing</a>${kind === 'out'
     ? '<button type="button" class="fp-link" data-signin>Sign in</button>'
     : `<span class="chk-who">${esc(user.name || user.email)}</span><button type="button" class="fp-link" data-signout>Sign out</button>`}</nav>`;

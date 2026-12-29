@@ -7,7 +7,7 @@ export const CS_GROUP = { heart: { label: 'Heart', color: '#4E9055' }, bridge: {
 export const SIX = [
   { key: 'character', name: 'Character', ask: 'Who are we when it costs us?', grp: 'bridge' },
   { key: 'connection', name: 'Connection', ask: 'How do we treat people?', grp: 'heart' },
-  { key: 'cheer', name: 'Cheer', ask: 'What brings us joy?', grp: 'heart' },
+  { key: 'cheer', name: 'Cheer', ask: 'How do we celebrate and recharge?', grp: 'heart' },
   { key: 'craft', name: 'Craft', ask: 'How do we create clarity and build capability?', grp: 'bridge' },
   { key: 'change', name: 'Change', ask: 'How do we stay significant?', grp: 'head' },
   { key: 'cause', name: 'Cause', ask: 'Who is this for and why does it matter?', grp: 'head' }

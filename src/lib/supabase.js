@@ -1392,26 +1392,7 @@ export async function openLink(token, password) {
   return data;
 }
 
-export async function listOrganizationNames() {
-  const { data, error } = await supabase.rpc('organization_names');
-  if (error) throw error;
-  return data ?? [];
-}
-
-export async function requestAccess(fields) {
-  const data = await invokeFunction('signup', { action: 'request-access', ...fields });
-  return data;
-}
-
-/** My own request to join an organization, while it waits. */
-export async function getMyRequest() {
-  const { data: { user } } = await supabase.auth.getUser();
-  const { data, error } = await supabase.from('access_requests').select('id, org_id').eq('user_id', user?.id).eq('status', 'pending').limit(1);
-  if (error) throw error;
-  return data[0] ?? null;
-}
 const rpcOrThrow = async (name, args) => { const { data, error } = await supabase.rpc(name, args); if (error) throw error; return data; };
-export const cancelMyRequest = () => rpcOrThrow('cancel_my_request');
 export const orgInviteInfo = (token) => rpcOrThrow('org_invite_info', { p_token: token });
 export const acceptOrgInvite = (token) => rpcOrThrow('accept_org_invite', { p_token: token });
 /** Combined Team Culture Check results in this organization: every team's for leaders and admins, your own surveys for a member. */
@@ -1421,25 +1402,6 @@ export const listMyTeamChecks = (orgId) => rpcOrThrow('my_team_checks', { p_org:
 /** Surveys carried from before this organization existed; only its champion's own. */
 export const claimTeamChecks = (orgId) => rpcOrThrow('check_claim', { p_org: orgId });
 export const listInvitedPeople = (orgId) => rpcOrThrow('check_invited', { p_org: orgId });
-
-export async function listAccessRequests(orgId) {
-  const { data, error } = await supabase
-    .from('access_requests').select('*').eq('org_id', orgId).eq('status', 'pending')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data.map((r) => ({ ...r, at: r.created_at }));
-}
-
-export async function approveRequest(requestId, role = 'member') {
-  const data = await invokeFunction('manage-users', { action: 'approve-request', requestId, role });
-  return data;
-}
-
-export async function declineRequest(requestId) {
-  const { error } = await supabase
-    .from('access_requests').update({ status: 'declined' }).eq('id', requestId);
-  if (error) throw error;
-}
 
 /** Supabase sends its own reset mail; the app just asks for it. */
 export async function requestPasswordReset(email) {

@@ -1,20 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { getMyRequest, cancelMyRequest, requestAccess, createPortal, listOrganizationNames, signOut } from '../lib/api.js';
+import React, { useState } from 'react';
+import { createPortal, signOut } from '../lib/api.js';
 import { TRIAL_DAYS } from '../lib/billing.js';
 import { choiceFrom, planScreen } from '../../supabase/functions/_shared/planChoice.js';
 
 /** For someone signed in who belongs to no organization: join one, start one, or carry on with the surveys. */
 export default function NoOrg({ email, name, onJoined }) {
-  const [asked, setAsked] = useState(undefined);
-  const [orgs, setOrgs] = useState([]);
-  const [pick, setPick] = useState('');
-  const [note, setNote] = useState('');
   const [f, setF] = useState({ orgName: '', championName: name ?? '' });
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState({});
-  const load = () => getMyRequest().then(setAsked).catch(() => setAsked(null));
-  useEffect(() => { load(); listOrganizationNames().then(setOrgs).catch(() => {}); }, []);
-
   const run = async (what, fn) => {
     setBusy(what); setErr({});
     try { await fn(); } catch (e) { setErr({ [what]: e.message }); } finally { setBusy(''); }
@@ -25,27 +18,8 @@ export default function NoOrg({ email, name, onJoined }) {
   const join = (
     <div className="panel">
       <h2>Join your organization</h2>
-      {asked ? (
-        <>
-          <p>Your request to join {orgs.find((o) => o.id === asked.org_id)?.name ?? 'your organization'} is waiting for an admin there.</p>
-          <div className="btnrow">
-            <button className="btn" onClick={() => run('join', onJoined)} disabled={!!busy}>Check again</button>
-            <button className="btn ghost" disabled={!!busy} onClick={() => run('join', async () => { await cancelMyRequest(); setAsked(null); })}>Cancel the request</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <label className="fl" htmlFor="noOrgPick">Organization</label>
-          <select id="noOrgPick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">Choose one</option>
-            {orgs.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
-          </select>
-          <label className="fl" htmlFor="noOrgNote">Anything they should know, optional</label>
-          <input id="noOrgNote" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
-          <div className="btnrow"><button className="btn" disabled={!pick || !!busy || asked === undefined}
-            onClick={() => run('join', async () => { await requestAccess({ orgName: pick, note, name }); await load(); })}>{busy === 'join' ? 'Sending…' : 'Request access'}</button></div>
-        </>
-      )}
+      <p>Ask your culture champion to invite you, or start a free trial.</p>
+      <div className="btnrow"><button className="btn ghost" disabled={!!busy} onClick={() => run('join', onJoined)}>Check again</button></div>
       {err.join && <p className="err" role="alert">{err.join}</p>}
     </div>
   );
