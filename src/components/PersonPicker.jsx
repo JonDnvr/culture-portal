@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Avatar } from './ui.jsx';
+import { Combo } from './SearchPick.jsx';
 
 /** Everyone in the organization who can be picked, by name. */
 /** Each team with the people on it now, for a picker that can add a whole team. */
@@ -29,64 +30,32 @@ export default function PersonPicker({
   ctx, people = null, value = null, onChange, onPick, exclude = null, noneLabel = null, placeholder = 'Find someone…',
   note = null, blocked = null, onFree = null, teams = null, onTeam = null, freeTest = null, id, label, compact = false, disabled = false, autoFocus = false
 }) {
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
-  const input = useRef(null);
+  const [typed, setTyped] = useState('');
   // Closed, a picker only needs its chosen person; the list is built when it opens
   // (a table can have one picker per row).
   const chosen = value ? (people ?? ctx.people ?? []).find((p) => p.user_id === value) ?? (ctx.people ?? []).find((p) => p.user_id === value) : null;
-  const all = open ? (people ?? pickablePeople(ctx)) : [];
-  const skip = exclude instanceof Set ? exclude : new Set(exclude ?? []);
-  const words = q.trim().toLowerCase();
-  const list = all.filter((p) => !skip.has(p.user_id) && (!words || `${p.display_name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(words))).slice(0, 30);
-  const teamList = open && onTeam ? (teams ?? []).filter((t) => t.ids.some((u) => !skip.has(u)) && (!words || String(t.name).toLowerCase().includes(words))).slice(0, 10) : [];
-  const free = onFree && q.trim() && (!freeTest || freeTest(q.trim())) && !list.some((p) => String(p.email ?? '').toLowerCase() === words) ? q.trim() : null;
-  const pick = (p) => {
-    if (blocked?.(p)) return;
-    if (onPick) { onPick(p); setQ(''); input.current?.focus(); return; }
-    onChange?.(p ? p.user_id : '');
-    setQ(''); setOpen(false);
+  const options = (words, raw) => {
+    const skip = exclude instanceof Set ? exclude : new Set(exclude ?? []);
+    const list = (people ?? pickablePeople(ctx)).filter((p) => !skip.has(p.user_id) && (!words || `${p.display_name ?? ''} ${p.email ?? ''}`.toLowerCase().includes(words))).slice(0, 30);
+    const rows = [];
+    if (noneLabel && !onPick && !words) rows.push({ key: 'none', selected: !value, pick: () => onChange?.(''), content: <span className="meta">{noneLabel}</span> });
+    (onTeam ? teams ?? [] : []).filter((t) => t.ids.some((u) => !skip.has(u)) && (!words || String(t.name).toLowerCase().includes(words))).slice(0, 10).forEach((t) => {
+      const n = t.ids.filter((u) => !skip.has(u)).length;
+      rows.push({ key: `t:${t.id}`, pick: () => onTeam(t), content: <><span className="who2"><span className="teamdot" aria-hidden="true">◆</span>{t.name}</span><span className="meta">team · {n} {n === 1 ? 'person' : 'people'}</span></> });
+    });
+    list.forEach((p) => rows.push({
+      key: p.user_id, selected: p.user_id === value, disabled: !!blocked?.(p), pick: () => (onPick ? onPick(p) : onChange?.(p.user_id)),
+      content: <><span className="who2"><Avatar person={p} name={p.display_name} size={18} />{p.display_name}</span>{(blocked?.(p) || note?.(p)) && <span className="meta">{blocked?.(p) || note?.(p)}</span>}</>
+    }));
+    if (onFree && raw && (!freeTest || freeTest(raw)) && !list.some((p) => String(p.email ?? '').toLowerCase() === words)) {
+      rows.push({ key: 'free', pick: () => onFree(raw), content: <><span>Add {raw}</span><span className="meta">not in the portal</span></> });
+    }
+    return rows;
   };
-  const shown = open ? q : (onPick ? q : chosen?.display_name ?? '');
+  const face = !onPick && chosen ? <span className="pickface"><Avatar person={chosen} name={chosen.display_name} size={compact ? 16 : 20} /></span> : null;
   return (
-    <div className={`picker personpicker${compact ? ' compact' : ''}`} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { setOpen(false); setQ(''); } }}>
-      {!onPick && chosen && !open && <span className="pickface"><Avatar person={chosen} name={chosen.display_name} size={compact ? 16 : 20} /></span>}
-      <input ref={input} id={id} type="search" className={`field inline${!onPick && chosen && !open ? ' haschosen' : ''}`} aria-label={label ?? placeholder}
-        placeholder={chosen && !onPick ? chosen.display_name : placeholder} value={shown} disabled={disabled} autoFocus={autoFocus}
-        onFocus={() => { setOpen(true); setQ(''); }} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); const p = list.find((x) => !blocked?.(x)); if (words && p) pick(p); else if (free) { onFree(free); setQ(''); } }
-          if (e.key === 'Escape') { setOpen(false); setQ(''); e.currentTarget.blur(); }
-        }} />
-      {open && (
-        <div className="pickerlist" role="listbox">
-          {noneLabel && !onPick && (
-            <button type="button" role="option" aria-selected={!value} className="pickeropt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(null)}>
-              <span className="meta">{noneLabel}</span>
-            </button>
-          )}
-          {teamList.map((t) => (
-            <button key={`t:${t.id}`} type="button" role="option" aria-selected="false" className="pickeropt"
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { onTeam(t); setQ(''); input.current?.focus(); }}>
-              <span className="who2"><span className="teamdot" aria-hidden="true">◆</span>{t.name}</span>
-              <span className="meta">team · {t.ids.filter((u) => !skip.has(u)).length} {t.ids.filter((u) => !skip.has(u)).length === 1 ? 'person' : 'people'}</span>
-            </button>
-          ))}
-          {list.map((p) => (
-            <button key={p.user_id} type="button" role="option" aria-selected={p.user_id === value} className="pickeropt" disabled={!!blocked?.(p)}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
-              <span className="who2"><Avatar person={p} name={p.display_name} size={18} />{p.display_name}</span>
-              {(blocked?.(p) || note?.(p)) && <span className="meta">{blocked?.(p) || note?.(p)}</span>}
-            </button>
-          ))}
-          {free && (
-            <button type="button" role="option" aria-selected="false" className="pickeropt" onMouseDown={(e) => e.preventDefault()} onClick={() => { onFree(free); setQ(''); }}>
-              <span>Add {free}</span><span className="meta">not in the portal</span>
-            </button>
-          )}
-          {!list.length && !teamList.length && !free && <p className="meta" style={{ margin: 6 }}>{words ? 'Nobody by that name.' : 'Nobody left to add.'}</p>}
-        </div>
-      )}
-    </div>
+    <Combo options={options} shown={onPick ? '' : chosen?.display_name ?? ''} placeholder={placeholder} label={label} id={id} face={face}
+      className={`personpicker${compact ? ' compact' : ''}`} inputClass={face ? 'haschosen' : ''} keep={!!(onPick || onTeam)} disabled={disabled} autoFocus={autoFocus}
+      empty={typed.trim() ? 'Nobody by that name.' : 'Nobody left to add.'} onQuery={setTyped} />
   );
 }

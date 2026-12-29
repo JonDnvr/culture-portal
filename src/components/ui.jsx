@@ -259,6 +259,12 @@ export function Modal({ title, children, footer, onClose, wide, asksOnLeave = tr
     return () => window.removeEventListener('keydown', esc);
   }, [leave]);
 
+  useEffect(() => {
+    const el = scrim.current, picked = () => { dirty.current = true; };
+    el?.addEventListener('cp-changed', picked);
+    return () => el?.removeEventListener('cp-changed', picked);
+  }, []);
+
   // Typing, picking from a list, choosing a file, or pressing a pill or
   // toggle counts as a change. Showing a password does not.
   const changed = (e) => { dirty.current = true; if (e.target?.type === 'file' && e.target.files?.length) filed.current = true; };

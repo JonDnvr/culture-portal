@@ -18,6 +18,7 @@ import {
 import OpenItem from '../components/OpenItem.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 import { RhythmList } from '../components/lazy.jsx';
+import SearchPick from '../components/SearchPick.jsx';
 
 const fmt = fmtDay;
 
@@ -234,11 +235,9 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
           {(me || ctx.canLead) && !team.archived && current.length > 0 && (
             <div className="dripick">
               <label className="fl" htmlFor="team-dri" title="Directly responsible individual">DRI</label>
-              <select id="team-dri" className="field" value={team.dri_id ?? ''} disabled={busy}
-                onChange={(e) => { const uid = e.target.value || null; run(() => setTeamDri(team.id, uid), uid ? `${nameOf(uid)} is ${team.name}'s DRI now.` : `${team.name} has no DRI now.`); }}>
-                <option value="">No DRI</option>
-                {current.map((m) => <option key={m.id} value={m.user_id}>{nameOf(m.user_id)}</option>)}
-              </select>
+              <PersonPicker ctx={ctx} id="team-dri" label="DRI" disabled={busy} value={team.dri_id ?? ''} noneLabel="No DRI" placeholder="No DRI"
+                people={current.map((m) => ctx.people.find((p) => p.user_id === m.user_id) ?? { user_id: m.user_id, display_name: nameOf(m.user_id) })}
+                onChange={(v) => { const uid = v || null; run(() => setTeamDri(team.id, uid), uid ? `${nameOf(uid)} is ${team.name}'s DRI now.` : `${team.name} has no DRI now.`); }} />
               <p className="meta">The directly responsible individual has a say in what the weekly email shares about {team.name}.</p>
             </div>
           )}
@@ -379,9 +378,7 @@ function TeamArchive({ ctx, team, openCount, toast, onClose, onDone }) {
             <option value="keep">Leave them on this team</option>
           </select>
           {move === 'team' && (
-            <select className="field" style={{ marginTop: 8 }} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Which team">
-              {others.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            <SearchPick value={to} onChange={setTo} label="Which team" items={others.map((t) => ({ id: t.id, name: t.name }))} />
           )}
         </>
       ) : <p className="meta">It has no open items.</p>}

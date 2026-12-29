@@ -4,6 +4,7 @@ import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasu
 import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
 import { AskForInputButton, measureAsItem, themeAsItem } from './DecideAsync.jsx';
 import { formatMoney, parseMoney } from '../lib/money.js';
+import SearchPick from './SearchPick.jsx';
 
 /**
  * Add or edit a theme, initiative or outcome; and define a measure. Leaders,
@@ -196,10 +197,8 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
         </div>
         <div>
           <label className="fl" htmlFor="ms-theme">{labels.theme.one}</label>
-          <select id="ms-theme" className="field" value={f.theme_id ?? ''} onChange={set('theme_id')}>
-            <option value="">None yet</option>
-            {(strategy?.themes ?? []).filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-          </select>
+          <SearchPick id="ms-theme" value={f.theme_id ?? ''} onChange={(v) => setF({ ...f, theme_id: v })} noneLabel="None yet" label={labels.theme.one}
+            items={(strategy?.themes ?? []).filter((t) => t.active).map((t) => ({ id: t.id, name: t.title }))} />
         </div>
       </div>
       <div className="grid3">

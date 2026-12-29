@@ -45,6 +45,7 @@ import { CaptureBar } from '../components/CaptureBar.jsx';
 import { dropPlacement } from '../components/dropThings.js';
 import LaunchNote from '../components/LaunchNote.jsx';
 import { OffGroup, OffIntro, PracticeOff } from './Off.jsx';
+import SearchPick from '../components/SearchPick.jsx';
 import { hasPracticeWork, readOnly } from '../lib/off.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
@@ -305,12 +306,9 @@ function StartNow({ ctx, teamId = null, onClose }) {
         <button className="btn" disabled={!pick} onClick={() => (way === 'live' ? live() : way === 'here' ? start(false) : setOwn(picked()))}>Run</button></>}>
       <p className="meta">Run a system or a single ritual now.{teamId ? ` It starts with everyone on ${(ctx.teams ?? []).find((t) => t.id === teamId)?.name ?? 'the team'}.` : ''}</p>
       <label className="fl" htmlFor="sn-pick">What you're running</label>
-      <select id="sn-pick" className="field" value={pick} onChange={(e) => setPick(e.target.value)}>
-        <option value="">Pick a system or a ritual</option>
-        <optgroup label="Systems">{runnable.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}</option>)}</optgroup>
-        {byCulture(ctx, [...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => list.length > 0 && (
-          <optgroup key={i} label={i ? CULTURE : 'Rituals'}>{list.map((r) => <option key={r.id} value={`r:${r.id}`}>{r.name}</option>)}</optgroup>))}
-      </select>
+      <SearchPick id="sn-pick" value={pick} onChange={setPick} label="What you're running" placeholder="Pick a system or a ritual"
+        items={[...runnable.map((s) => ({ id: `s:${s.id}`, name: s.name, group: 'Systems' })),
+          ...byCulture(ctx, [...ctx.rituals].sort((a, b) => a.name.localeCompare(b.name))).flatMap((list, i) => list.map((r) => ({ id: `r:${r.id}`, name: r.name, group: i ? CULTURE : 'Rituals' })))]} />
       <label className="fl">How to run it</label>
       {Object.entries(RUN_WAYS).filter(([k]) => k === 'here' || !oneScreen).map(([k, [name, what]]) => (
         <label key={k} className="runway"><input type="radio" name="sn-way" checked={way === k} onChange={() => setWay(k)} /> <span><b>{name}</b><small>{what}</small></span></label>
@@ -1213,31 +1211,12 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
 
 /** Pick a ritual by typing part of its name, its filter or its practice. */
 function RitualPicker({ ctx, value, onPick }) {
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState(false);
   const all = [...(ctx.rituals ?? [])].sort((a, b) => a.name.localeCompare(b.name));
-  const chosen = all.find((r) => r.id === value);
-  const list = byCulture(ctx, all.filter((r) => matches(q, [r.name, filterOf(ctx, r).name, r.practice].join(' ')))).flat().slice(0, 40);
-  const firstCulture = list.find((r) => isCulture(ctx, r))?.id;
-  return (
-    <div className="picker" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-      <input type="search" className="field inline" aria-label="Find a ritual to add" placeholder="Find a ritual to add…"
-        value={open ? q : (chosen ? chosen.name : q)} onFocus={() => { setOpen(true); setQ(''); }}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); onPick(list[0].id); setOpen(false); } if (e.key === 'Escape') setOpen(false); }} />
-      {open && (
-        <div className="pickerlist" role="listbox">
-          {list.length ? list.map((r) => (<React.Fragment key={r.id}>
-            {r.id === firstCulture && <p className="partlabel" role="presentation">{CULTURE}</p>}
-            <button type="button" role="option" aria-selected={r.id === value} className="pickeropt"
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { onPick(r.id); setOpen(false); }}>
-              <span>{r.name}</span><span className="meta">{filterOf(ctx, r).name}{r.minutes ? ` · ${r.minutes} min` : ''}</span>
-            </button>
-          </React.Fragment>)) : <p className="meta" style={{ margin: 6 }}>No ritual matches.</p>}
-        </div>
-      )}
-    </div>
-  );
+  const items = byCulture(ctx, all).flat().map((r) => ({
+    id: r.id, name: r.name, group: isCulture(ctx, r) ? CULTURE : null, search: `${filterOf(ctx, r).name} ${r.practice ?? ''}`,
+    note: `${filterOf(ctx, r).name}${r.minutes ? ` · ${r.minutes} min` : ''}`
+  }));
+  return <SearchPick items={items} value={value} onChange={onPick} label="Find a ritual to add" placeholder="Find a ritual to add…" empty="No ritual matches." />;
 }
 
 /**
@@ -1588,10 +1567,8 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
   );
   const themes = (ctx?.strategy?.themes ?? []).filter((t) => t.active || t.id === st.theme_id);
   const theme = themes.length > 0 && (
-    <select className="field inline" value={st.theme_id ?? ''} onChange={(e) => setting('theme_id', e.target.value || null)} aria-label={labels.theme.one}>
-      <option value="">Every {labels.theme.one.toLowerCase()}</option>
-      {themes.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-    </select>
+    <SearchPick value={st.theme_id ?? ''} onChange={(v) => setting('theme_id', v || null)} label={labels.theme.one} noneLabel={`Every ${labels.theme.one.toLowerCase()}`}
+      items={themes.map((t) => ({ id: t.id, name: t.title }))} />
   );
   const prompts = (
     <>

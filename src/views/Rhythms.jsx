@@ -30,6 +30,7 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import OpenItem from '../components/OpenItem.jsx';
 import { goLive as startLiveSession, AsyncStart } from '../components/startSession.jsx';
 import { RecordIteration } from '../components/lazy.jsx';
+import SearchPick from '../components/SearchPick.jsx';
 
 const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
@@ -858,9 +859,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
       <div className="tworow">
         <div>
           <label className="fl" htmlFor="rh-sys">System</label>
-          <select id="rh-sys" className="field" value={f.system_category_id} onChange={(e) => pickSystem(e.target.value)} disabled={!!initial}>
-            {systems.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SearchPick id="rh-sys" value={f.system_category_id} onChange={pickSystem} disabled={!!initial} label="System" items={systems.map((s) => ({ id: s.id, name: s.name }))} />
         </div>
         <div>
           <label className="fl" htmlFor="rh-name">Name</label>
@@ -909,10 +908,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
       <div className="tagrow">{FOR.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.audience === v} onClick={() => set('audience', v)}>{t}</button>)}</div>
       {f.audience === 'team' && (
         <>
-          <select className="field" style={{ marginTop: 6 }} value={f.team_id} onChange={(e) => set('team_id', e.target.value)} aria-label="Which team">
-            <option value="">Pick the team</option>
-            {ctx.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <SearchPick value={f.team_id ?? ''} onChange={(v) => set('team_id', v)} label="Which team" placeholder="Pick the team" items={ctx.teams.map((t) => ({ id: t.id, name: t.name }))} />
           <p className="meta">Whoever is on the team is invited, from the day they join. {attendees.length ? `Now: ${attendees.map((p) => p.display_name).join(', ')}.` : 'Nobody is on it yet.'}</p>
         </>
       )}

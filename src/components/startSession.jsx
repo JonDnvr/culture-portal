@@ -4,6 +4,7 @@ import { agendaOf } from '../lib/agenda.js';
 import { liveAudience } from '../lib/teams.js';
 import { startLive, startAsync } from '../lib/api.js';
 import { LIVE_OFF } from '../lib/off.js';
+import SearchPick from './SearchPick.jsx';
 
 // Starting a session, live or on everyone's own time. The session screen itself is views/LiveSession.jsx,
 // which only loads once one is open.
@@ -113,10 +114,8 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
       {pickTeam && (
         <>
           <label className="fl" htmlFor="as-team">Who is it for?</label>
-          <select id="as-team" className="field" value={forTeam} onChange={(e) => setForTeam(e.target.value)}>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            <option value="">Only people I invite once it opens</option>
-          </select>
+          <SearchPick id="as-team" value={forTeam} onChange={setForTeam} label="Who is it for?" noneLabel="Only people I invite once it opens"
+            items={teams.map((t) => ({ id: t.id, name: t.name }))} />
         </>
       )}
       <label className="fl" htmlFor="as-until">It closes</label>

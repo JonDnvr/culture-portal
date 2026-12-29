@@ -2218,3 +2218,16 @@ fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0
 /* R11.24: the explanation at the top of a page that is off. */
 .offintro { margin-bottom: 18px; }
 .offintro h3 { margin-top: 0; }
+
+/* R11.24: SearchPick. The list hangs from the page, over any dialog. */
+.pickerlist.floating { position: fixed; z-index: 200; right: auto; min-width: 0; max-height: none; }
+.pickerlist.floating .pickeropt.active { background: var(--paper); outline: 1px solid var(--line); }
+.pickerlist.floating .pickeropt:disabled { opacity: .55; cursor: default; }
+.pickerlist.floating .pickeropt > span:first-child { overflow-wrap: anywhere; }
+.pickerlist.floating .partlabel { margin: 6px 8px 2px; }
+.pickernote { margin: 6px; }
+.searchpick { min-width: 0; max-width: 100%; width: 260px; }
+.field.searchpick, .form .searchpick { width: 100%; }
+.searchpick.compact { width: 160px; }
+.searchpick input.field { width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+.searchpick.compact input { font-size: 12px; padding: 2px 6px; }

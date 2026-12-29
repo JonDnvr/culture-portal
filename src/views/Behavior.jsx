@@ -24,6 +24,7 @@ import { RecordIteration, PlacementForm, RitualForm } from '../components/lazy.j
 import { systemsHolding, canStart, launchHeld } from '../lib/agenda.js';
 import LaunchNote from '../components/LaunchNote.jsx';
 import { byCulture, CULTURE } from '../lib/filters.js';
+import SearchPick from '../components/SearchPick.jsx';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -516,9 +517,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
       {available.length ? (
         <>
           <label className="fl">System category</label>
-          <select className="field" value={f.systemId} onChange={(e) => setF({ ...f, systemId: e.target.value })}>
-            {available.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SearchPick value={f.systemId ?? ''} onChange={(v) => setF({ ...f, systemId: v })} label="System category" items={available.map((s) => ({ id: s.id, name: s.name }))} />
           <label className="fl">Owner</label>
           <input type="text" placeholder="Chair, hiring manager, accountability role"
             value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
@@ -557,12 +556,8 @@ function ApplyRitualForm({ ctx, behavior, rituals, onDone, onClose, toast, term 
       {available.length ? (
         <>
           <label className="fl">Ritual</label>
-          <select className="field" value={id} onChange={(e) => setId(e.target.value)}>
-            {byCulture(ctx, available).map((list, i) => {
-              const options = list.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.cadence}</option>);
-              return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
-            })}
-          </select>
+          <SearchPick value={id ?? ''} onChange={setId} label="Ritual"
+            items={byCulture(ctx, available).flatMap((list, i) => list.map((r) => ({ id: r.id, name: r.name, note: r.cadence, group: i ? CULTURE : null })))} />
         </>
       ) : <div className="empty">Every ritual is already applied here. Use + Ritual to write another.</div>}
     </Modal>
