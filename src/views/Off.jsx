@@ -13,7 +13,7 @@ const championOf = (ctx) => ctx.people?.find((p) => p.role === 'champion')?.disp
 /** Who to ask about something only Horizon Line's switch, or the champion, can change. */
 export function AskLine({ ctx }) {
   const { who, email } = askWho(ctx);
-  if (who === 'super') return <p>Turn it on in <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Admin, Plan and billing</button>.</p>;
+  if (who === 'super') return <p>Turn it on in <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'super' })}>Admin, Super admin</button>.</p>;
   if (who === 'choose') return <p>Choose a plan in <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Admin, Plan and billing</button> to turn this on.</p>;
   if (who === 'horizon') return <p>{CONTACT_HORIZON}</p>;
   return <p>Request access from your culture champion{email ? <>: <a href={`mailto:${email}`}>{email}</a></> : ''}.</p>;

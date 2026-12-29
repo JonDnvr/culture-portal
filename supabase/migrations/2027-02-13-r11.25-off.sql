@@ -18,7 +18,7 @@ end $$;
 create or replace function ask_line(o uuid) returns text
 language sql stable security definer set search_path = public as $$
   select case
-    when is_platform_admin() then 'Turn it on in Admin, Plan and billing.'
+    when is_platform_admin() then 'Turn it on in Admin, Super admin.'
     when exists (select 1 from memberships where org_id = o and user_id = auth.uid() and role = 'champion') then 'Contact Horizon Line to turn this on.'
     else 'Request access from your culture champion'
       || coalesce(': ' || (select nullif(email, '') from memberships where org_id = o and role = 'champion' and not coalesce(inactive, false)
@@ -119,6 +119,42 @@ select pg_temp.patch('view_only_row(text, jsonb)',
     when p_table = 'ritual_filters' then
       return practice_view(o);$a$);
 
+-- Whether only a package stage holds what this row belongs to: the plan has it, and nothing else is off.
+create or replace function package_only(p_table text, r jsonb) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare o uuid; s uuid; t uuid; it uuid; rec record; x system_categories; y rituals; off text[];
+begin
+  s := coalesce(r ->> 'system_category_id', case when p_table = 'system_categories' then r ->> 'id' when p_table = 'boards' then r ->> 'system_id' end)::uuid;
+  t := coalesce(r ->> 'ritual_id', case when p_table = 'rituals' then r ->> 'id' end)::uuid;
+  it := (r ->> 'iteration_id')::uuid;
+  if r ? 'run_id' then select iteration_id into it from sg_runs where id = (r ->> 'run_id')::uuid; end if;
+  if r ? 'board_id' then select system_id into s from boards where id = (r ->> 'board_id')::uuid; end if;
+  if r ? 'rhythm_id' then select system_category_id into s from rhythms where id = (r ->> 'rhythm_id')::uuid; end if;
+  if p_table in ('record_comments', 'proposals', 'proposal_votes') then
+    if p_table = 'proposal_votes' then select kind, record_id into rec from proposals where id = (r ->> 'proposal_id')::uuid;
+    else select r ->> 'kind' as kind, (r ->> 'record_id')::uuid as record_id into rec; end if;
+    if rec.kind = 'system' then s := rec.record_id;
+    elsif rec.kind = 'ritual' then t := rec.record_id;
+    elsif rec.kind = 'iteration' then it := rec.record_id;
+    elsif rec.kind = 'rhythm' then select system_category_id into s from rhythms where id = rec.record_id;
+    end if;
+  end if;
+  if it is not null then select system_category_id, ritual_id into s, t from iterations where id = it; end if;
+  select * into x from system_categories where id = s;
+  select * into y from rituals where id = t;
+  o := coalesce(x.org_id, y.org_id);
+  if o is null or feature_no_plan(o) or practice_view(o) then return false; end if;
+  off := bundle_off(o);
+  if coalesce(x.seeded_from = any (off), false) or coalesce(y.seeded_from = any (off), false)
+     or (y.id is not null and exists (select 1 from ritual_systems z join system_categories c on c.id = z.system_category_id
+                                       where z.ritual_id = y.id and c.seeded_from = any (off)))
+     or coalesce(y.filter = 'context_review' and context_off(o), false) then
+    return false;
+  end if;
+  return coalesce(x.held_by_package, false) or coalesce(ritual_held(y.id), false);
+end $$;
+revoke execute on function package_only(text, jsonb) from public, anon, authenticated;
+
 create or replace function view_only_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare r jsonb; o uuid; made boolean := false;
@@ -144,6 +180,9 @@ begin
         (select org_id from rituals where id = (r ->> 'ritual_id')::uuid),
         (select org_id from proposals where id = (r ->> 'proposal_id')::uuid),
         (select i.org_id from sg_runs s join iterations i on i.id = s.iteration_id where s.id = (r ->> 'run_id')::uuid));
+      if package_only(tg_table_name, r) then
+        raise exception 'View only. This package is off, and nothing was deleted. An admin can turn it on in Admin, Packages.' using detail = tg_op || ' ' || tg_table_name;
+      end if;
       if not feature_no_plan(o) and not coalesce(execute_held(o) and bundle_rank(effective_bundle(o)) < 3, false)
          and (execute_view(o) or practice_view(o)) then
         raise exception 'View only. This is switched off for your organization, and nothing was deleted. %', ask_line(o) using detail = tg_op || ' ' || tg_table_name;

@@ -516,9 +516,21 @@ test('Execute switched off refuses every role, and names who to ask', { skip }, 
   const email = await val(db, `select email from memberships where org_id = $1 and role = 'champion'`, [w.org]);
   await assert.rejects(rename(db, w, w.issue), /Contact Horizon Line to turn this on\./);
   await assert.rejects(rename(db, w, w.issue, w.admin), new RegExp(`Request access from your culture champion: ${email.replace(/\./g, '\\.')}\\.`));
-  await assert.rejects(rename(db, w, w.issue, w.super), /Turn it on in Admin, Plan and billing\./);
+  await assert.rejects(rename(db, w, w.issue, w.super), /Turn it on in Admin, Super admin\./);
   await db.query(`update memberships set email = null where org_id = $1 and role = 'champion'`, [w.org]);
   await assert.rejects(rename(db, w, w.issue, w.admin), /your culture champion\./);
+});
+
+test('a package stage names Packages; a plan that lacks it names the plan', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  for (const [way, words] of [['held by package stage', /This package is off, and nothing was deleted\. An admin can turn it on in Admin, Packages\./],
+    ['not in the plan', /This is off on your plan/], ['no plan', /This is off on your plan/]]) {
+    const w = await offWorld(db);
+    await WAYS_OFF[way](db, w);
+    for (const [sql, id] of [[`update rituals set name = 'x' where id = $1`, w.own], [`update system_categories set name = 'x' where id = $1`, w.system]]) {
+      await assert.rejects(q(db, w.champion, sql, [id]), words, `${way}: ${sql}`);
+    }
+  }
 });
 
 test('a plan ending that puts Practice back off makes work view only, and locks nobody who never had it', { skip }, async () => {
