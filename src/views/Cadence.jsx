@@ -26,6 +26,7 @@ import { openThread } from '../lib/socialKinds.js';
 import { linkItem } from '../lib/api.js';
 import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
+import { BuildProgram } from '../components/TrialGuide.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
 import { tagWord } from '../lib/drafts.js';
@@ -895,6 +896,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         const mins = slots.filter((x) => x.part === 'meeting').reduce((a, x) => a + (x.min ?? 0), 0);
         const runs = sessionsOf(s.id);
         const canRunIt = !s.archived && slots.some((x) => x.part === 'meeting');
+        const program = s.seeded_from === 'build_culture';   // steps by week, not an agenda
         // On Playbook, each system is a card like a ritual's; its name and Open go to its own page.
         if (embedded && !single) {
           const carries = carried(s);
@@ -908,6 +910,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               </div>
               {s.description && <div className="pact firstline">{String(s.description).split(/\n\s*\n/)[0]}</div>}
               <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="system" id={s.id} title={s.name} /></div>
+              {program ? <div className="tagrow"><Tag type="system">Four weeks of steps</Tag></div> : <>
               <div className="tagrow">
                 <Tag type="system">{slots.filter((x) => x.part === 'meeting').length} in the session{mins ? `, ${mins} min` : ''}</Tag>
                 {['before', 'after'].map((part) => {
@@ -927,6 +930,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                   ? <Tag type="plain" onClick={() => ctx.openRecord('iteration', runs[0].id)}>Last run {fmtDay(runs[0].held_at)}</Tag>
                   : <Tag type="warn">Never run</Tag>}
               </div>
+              </>}
               <div className="btnrow">
                 <button className="btn ghost small" onClick={open}>Open</button>
                 {canRunIt && runSystem(s)}
@@ -938,7 +942,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         const head = single ? (rec, rel) => (
               <ItemHead back={onBack ?? ctx.back} backLabel={onBack ? 'Back to Practice' : ctx.backLabel} marker="Playbook" title={s.name}
                 pills={<>
-                  <Tag type="plain">{slots.length} {slots.length === 1 ? 'ritual' : 'rituals'}{mins ? ` · ${mins} min` : ''}</Tag>
+                  <Tag type="plain">{program ? 'Four weeks' : `${slots.length} ${slots.length === 1 ? 'ritual' : 'rituals'}${mins ? ` · ${mins} min` : ''}`}</Tag>
                   {s.archived && <Tag type="warn">Archived</Tag>}
                   {launchHeld(ctx, { system: s }) && <Tag type="plain">Included when you subscribe</Tag>}
                   {s.held_by_package && <HeldNote ctx={ctx} system={s.seeded_from} />}
@@ -946,7 +950,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 actions={<>
                   {canRunIt && runSystem(s)}
                   <AskButton ctx={ctx} rec={rec} reload={rel} />
-                  {canEditSys(s) && !s.archived && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
+                  {canEditSys(s) && !s.archived && !program && <button className="btn ghost small" onClick={() => setModal({ kind: 'agenda', s })}><Icon name="pencil" size={14} /> Edit</button>}
                   <MoreMenu items={[
                     !s.archived && slots.some((x) => x.part === 'meeting') && ctx.canLead && !launchHeld(ctx, { system: s }) && { label: 'Schedule Rhythm', onClick: () => setModal({ kind: 'schedule', system: s }) },
                     { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/system/${s.id}`) },
@@ -1043,19 +1047,23 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
               <SideBox title="Details" rows={[
                 ['Owner', personName(ctx, s.owner_id) || 'Nobody'],
                 s.created_by && ['Added by', personName(ctx, s.created_by)],
-                ['Rituals', slots.length],
+                !program && ['Rituals', slots.length],
                 mins && ['In the session', `${mins} min`],
-                ['Sessions', runs.length]
+                !program && ['Sessions', runs.length]
               ]} />
               <TiedBox links={[
                 ...sysRhythms.map((r) => ({ word: 'Rhythm', id: r.id, name: r.name, open: () => ctx.openRecord('rhythm', r.id) })),
                 ...carriedBs.slice(0, 8).map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
-            {() => <>
-            <Section k="system.agenda" title="Agenda">{body}</Section>
-            <SystemSessions ctx={ctx} runs={runs} />
-            </>}
+            {() => (program ? (
+              <Section k="system.agenda" title="Steps">
+                {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} />}
+              </Section>
+            ) : <>
+              <Section k="system.agenda" title="Agenda">{body}</Section>
+              <SystemSessions ctx={ctx} runs={runs} />
+            </>)}
           </PracticeFrame>
         );
       })}
@@ -1123,17 +1131,18 @@ function SlotWords({ ctx, row, ritual, filter, onChange }) {
 const minWords = (m) => (m ? `${m} min` : '');
 /** The seeded systems, from the Rhythm Meeting Cheat Sheets. */
 export const SYSTEM_LIBRARY = [
-  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos and issues.' },
+  { key: 'build_culture', name: 'Build your culture', about: 'Four weeks: gather what people see, write your values and behaviors, launch them, and start to practice.' },
+  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos, and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 55 minutes. The direct report leads.' },
-  { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights and one or two topics.' },
-  { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress and relevance.' },
+  { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights, and one or two topics.' },
+  { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress, and relevance.' },
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
-  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year and set the next one.' },
+  { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year, and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
   { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },
-  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote and choose.' }
+  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote, and choose.' }
 ];
 
 /** Whether Brainstorm is off here: the Idea board isn't offered then. */

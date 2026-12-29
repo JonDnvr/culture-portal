@@ -678,7 +678,11 @@ const SYSTEM_DEFAULTS = {
   strategy_annual: { repeats: 'yearly', minutes: 480 },
   same_page: { repeats: 'monthly', minutes: 180 },
   light_check_in: { repeats: 'weekly', minutes: 15 },
-  thinking_time: { repeats: 'weekly', minutes: 120 }
+  thinking_time: { repeats: 'weekly', minutes: 120 },
+  // Build your culture's sessions are run once each, when the team is ready.
+  culture_gather: { repeats: 'none', minutes: 105 },
+  culture_refine: { repeats: 'none', minutes: 110 },
+  culture_launch: { repeats: 'none', minutes: 135 }
 };
 /** A system's usual length: its seed's, or its session rituals' minutes. */
 function systemMinutes(ctx, sys) {
@@ -704,7 +708,8 @@ const plusMinutes = (hhmm, min) => {
  * system card's Schedule Rhythm; `fill` from Miles or a calendar invite.
  */
 export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSystemId = null, fill = null, toast, onClose, onDone }) {
-  const systems = ctx.systems ?? [];
+  // Build your culture is steps by week, with nothing of its own to schedule.
+  const systems = (ctx.systems ?? []).filter((s) => s.seeded_from !== 'build_culture');
   const everyone = people(ctx);
   const firstSys = systems.find((s) => s.id === (initial?.system_category_id ?? presetSystemId)) ?? systems[0];
   const [f, setF] = useState(() => ({

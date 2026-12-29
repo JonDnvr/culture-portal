@@ -487,4 +487,130 @@ begin
 end $$;
 revoke execute on function seed_ritual(uuid, text, text) from public, anon, authenticated;
 
+/* ------------------------------------------- Build your culture, a system */
+
+-- A program of steps by week: no agenda of its own. Adding it turns the package on and brings Gather, Refine, and,
+-- where the plan includes it, Launch. Turning a package on is for admins and up; leaders add it once it is on.
+create or replace function seed_build(o uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare r rollouts; sys uuid; was text := coalesce(current_setting('cp.seeding', true), ''); ad text[];
+begin
+  if auth.uid() is not null and not can_roll_out(o) then raise exception 'Only leaders, champions and admins add systems.'; end if;
+  r := rollout_row(o);
+  if 'define_culture' = any (r.not_offered)
+     or coalesce((select not (features ->> 'define_culture')::boolean from org_billing where org_id = o), false) then
+    raise exception 'Build your culture isn''t offered to your organization.';
+  end if;
+  if not ('define_culture' = any (r.addons)) then
+    if auth.uid() is not null and not (can_edit(o) or is_platform_admin()) then
+      raise exception 'Ask your culture champion or an admin to add Build your culture.';
+    end if;
+    ad := array(select key from packages where kind = 'addon' and key = any (addons_fit(r.addons, r.addons || 'define_culture'::text)) order by position);
+    update rollouts set addons = ad, changed_by = auth.uid(), changed_at = now() where org_id = o;
+    insert into rollout_events (org_id, by, from_stage, to_stage, from_addons, to_addons)
+    values (o, auth.uid(), r.stage, r.stage, r.addons, ad);
+    perform apply_rollout(o);
+  end if;
+  perform set_config('cp.seeding', 'on', true);
+  select id into sys from system_categories where org_id = o and seeded_from = 'build_culture' limit 1;
+  if sys is null then
+    select id into sys from system_categories where org_id = o and lower(trim(name)) = 'build your culture' and seeded_from is null limit 1;
+    if sys is null then
+      insert into system_categories (org_id, name, description, seeded_from, position, created_by)
+      values (o, 'Build your culture', 'Four weeks: gather what people see, write your values and behaviors, launch them, and start to practice.', 'build_culture', 40, null)
+      returning id into sys;
+    else
+      update system_categories set seeded_from = 'build_culture', archived = false where id = sys;
+    end if;
+  else
+    update system_categories set archived = false where id = sys and not held_by_package;
+  end if;
+  perform set_config('cp.seeding', was, true);
+  perform seed_system(o, 'culture_gather');
+  perform seed_system(o, 'culture_refine');
+  if not ('culture_launch' = any (bundle_off(o))) then perform seed_system(o, 'culture_launch'); end if;
+  perform apply_rollout(o);
+  return sys;
+end $$;
+revoke execute on function seed_build(uuid) from public, anon, authenticated;
+
+select pg_temp.patch('seed_system(uuid, text)',
+  $a$if auth.uid() is not null and k = any (systems_off(o)) then$a$,
+  $a$if k = 'build_culture' then return seed_build(o); end if;
+  if auth.uid() is not null and k = any (systems_off(o)) then$a$);
+select pg_temp.patch('seed_system(uuid, text)', 'rocks, to-dos and issues.', 'rocks, to-dos, and issues.');
+select pg_temp.patch('seed_system(uuid, text)', 'headlines, insights and one or two topics.', 'headlines, insights, and one or two topics.');
+select pg_temp.patch('seed_system(uuid, text)', 'context, progress and relevance.', 'context, progress, and relevance.');
+select pg_temp.patch('seed_system(uuid, text)', 'renew the vision, close the year and set the next one.', 'renew the vision, close the year, and set the next one.');
+select pg_temp.patch('seed_system(uuid, text)', 'then collect, group, vote and choose.', 'then collect, group, vote, and choose.');
+select pg_temp.patch('seed_system(uuid, text)', 'group, vote and write.', 'group, vote, and write.');
+select pg_temp.patch('seed_system(uuid, text)', 'talk them through and start one.', 'talk them through, and start one.');
+select pg_temp.patch('seed_system(uuid, text)', 'keep, reword or retire each behavior.', 'keep, reword, or retire each behavior.');
+
+/* ------------------------------------------------- rounds and where it stands */
+
+-- A round starts when someone starts it. Nothing earlier is deleted; the steps count what happened since.
+create table if not exists culture_rounds (
+  id         uuid primary key default gen_random_uuid(),
+  org_id     uuid not null references organizations(id) on delete cascade,
+  started_by uuid,
+  started_at timestamptz not null default now()
+);
+create index if not exists culture_rounds_org on culture_rounds (org_id, started_at desc);
+alter table culture_rounds enable row level security;
+revoke all on culture_rounds from public, anon, authenticated;
+
+create or replace function start_culture_round(o uuid)
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare at timestamptz;
+begin
+  if not coalesce(can_lead(o), false) then raise exception 'Only leaders and admins start a new round.'; end if;
+  if not exists (select 1 from system_categories where org_id = o and seeded_from = 'build_culture' and not archived) then
+    raise exception 'Add Build your culture first.';
+  end if;
+  insert into culture_rounds (org_id, started_by) values (o, auth.uid()) returning started_at into at;
+  return at;
+end $$;
+revoke execute on function start_culture_round(uuid) from public, anon;
+grant execute on function start_culture_round(uuid) to authenticated;
+
+-- Where the current round stands, for any member. The same facts as the 30-day guide, for the whole organization.
+create or replace function culture_program(o uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare since timestamptz; n int; res jsonb;
+begin
+  if not (coalesce(is_member(o), false) or is_platform_admin()) then raise exception 'Not a member of this organization.'; end if;
+  select max(started_at), count(*) into since, n from culture_rounds where org_id = o;
+  with ran as (
+    select s.seeded_from, r.applies_to_all, r.library_key
+      from iterations i left join system_categories s on s.id = i.system_category_id left join rituals r on r.id = i.ritual_id
+     where i.org_id = o and not i.is_draft and not i.archived and not coalesce(i.is_example, false)
+       and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now() and i.held_at >= coalesce(since, '-infinity'))
+  select jsonb_build_object(
+    'round', n + 1, 'since', since,
+    'survey', exists (select 1 from check_results where user_id = auth.uid() and kind in ('team', 'culture') and taken_at >= coalesce(since, '-infinity'))
+      or exists (select 1 from check_surveys s where s.org_id = o and s.kind in ('team', 'culture') and s.created_at >= coalesce(since, '-infinity')
+        and (select count(*) from check_answers a where a.survey_id = s.id) >= 3),
+    'gather', exists (select 1 from ran where seeded_from = 'culture_gather'),
+    -- The first round counts what is written; a later one needs Refine run again.
+    'refine', case when since is null then
+        exists (select 1 from behaviors where org_id = o and not coalesce(is_example, false) and not is_draft and not coalesce(archived, false))
+        and not exists (select 1 from behaviors where org_id = o and not coalesce(is_example, false) and is_draft and not coalesce(archived, false)
+          and created_at < now() - interval '3 days')
+      else exists (select 1 from ran where seeded_from = 'culture_refine') end,
+    'input', exists (select 1 from ran where library_key = 'dyc_review'),
+    'launch', exists (select 1 from ran where seeded_from = 'culture_launch'),
+    'practice', exists (select 1 from ran where applies_to_all),
+    'recognize', exists (select 1 from recognitions where org_id = o and not coalesce(is_example, false) and not is_draft
+      and created_at >= coalesce(since, '-infinity')),
+    'launch_held', launch_held(o),
+    'behavior', (select id from behaviors where org_id = o and not coalesce(is_example, false) and not is_draft
+      and not coalesce(archived, false) order by number limit 1),
+    'input_ritual', (select id from rituals where org_id = o and library_key = 'dyc_review' and not archived limit 1))
+    into res;
+  return res;
+end $$;
+revoke execute on function culture_program(uuid) from public, anon;
+grant execute on function culture_program(uuid) to authenticated;
+
 notify pgrst, 'reload schema';

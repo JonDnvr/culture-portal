@@ -117,6 +117,8 @@ export const getOffState = (...a) => impl.getOffState(...a);
 export const askFeature = (...a) => impl.askFeature(...a);
 export const trialState = (...a) => impl.trialState(...a);
 export const trialTips = (...a) => impl.trialTips(...a);
+export const cultureProgram = (...a) => impl.cultureProgram(...a);
+export const startCultureRound = (...a) => impl.startCultureRound(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);
 export const setRollout = (...a) => impl.setRollout(...a);
 export const snoozeRollout = (...a) => impl.snoozeRollout(...a);
