@@ -59,7 +59,7 @@ export default function PracticeCard({ ctx, action: a, onChange }) {
         const now = new Map(conflicts.map((c) => [c.field, c.now]));
         setChoices((c) => Object.fromEntries(Object.entries(c).map(([f, v]) => [f, now.has(f) ? { ...v, use: false } : v])));
         onChange({ ...a, parts: a.parts.map((p) => (now.has(p.field) ? { ...p, current: now.get(p.field) } : p)) });
-        setErr(`${conflicts.map((c) => label(c.field)).join(', ')} changed since this draft was made, so nothing was saved. Check the current wording, choose again and press Save.`);
+        setErr(`${conflicts.map((c) => label(c.field)).join(', ')} changed since this draft was made, so nothing was saved. Check the current wording, choose again, and press Save.`);
       } else if (!writes.length) {
         setErr('Nothing to save: what you chose is already there.');
       } else {

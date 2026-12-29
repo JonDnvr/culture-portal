@@ -202,7 +202,7 @@ export default function ImportBehaviors({ ctx, onClose }) {
               {file
                 ? <p className="impfile"><b>{file.name}</b> <button type="button" className="xlink" disabled={!!busy} onClick={() => setFile(null)}>Remove</button></p>
                 : <>
-                  <label className="btn ghost small impup">Upload Word, PDF or text<input type="file" accept=".docx,.pdf,.txt,.md" hidden onChange={pickFile} /></label>
+                  <label className="btn ghost small impup">Upload Word, PDF, or text<input type="file" accept=".docx,.pdf,.txt,.md" hidden onChange={pickFile} /></label>
                   <textarea rows="7" value={text} disabled={!!busy} onChange={(e) => setText(e.target.value)} placeholder="Or paste text: a handbook page, a values statement, notes" aria-label="Paste text" />
                 </>}
               <p className="meta">Miles reads it once and the portal doesn't keep it. It uses your organization's Miles allowance.</p>

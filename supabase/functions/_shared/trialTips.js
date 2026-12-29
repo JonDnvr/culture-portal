@@ -55,7 +55,7 @@ function words(id, f, t, low) {
       ...(f.surveyed ? {} : { third: { label: 'Take the survey', go: 'survey' } }), path: '?open=culture' }),
     survey: () => ({ title: 'See how your team rates its culture', text: 'Take it yourself, then invite your team. About 8 minutes.',
       plain: { label: 'Take the survey', go: 'survey' }, path: 'checks?check=culture&result=latest' }),
-    refine: () => ({ title: `Turn what you heard into ${t.many}`, text: 'Group it, vote and write it down.',
+    refine: () => ({ title: `Turn what you heard into ${t.many}`, text: 'Group it, vote, and write it down.',
       miles: { label: 'Suggest wording', ask: `Suggest wording for our first ${t.many}, from what we heard in Gather.` }, plain: { label: 'Open Refine', go: 'refine' },
       path: f.refine_system ? `?open=system:${f.refine_system}` : '?open=home' }),
     drafts: () => ({ title: `You have ${count(f.drafts, { one: 'draft', many: 'drafts' })}`, text: 'Publish them so your team can see them.',

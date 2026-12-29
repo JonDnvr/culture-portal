@@ -94,7 +94,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
 
       {(d.proposals ?? []).length > 0 && (
         <>
-          <div className="partlabel">{keepsKind(ctx.org, 'issue') ? 'Decisions, issues and action items' : labels.commitment.many} ({kept('proposals')})</div>
+          <div className="partlabel">{keepsKind(ctx.org, 'issue') ? 'Decisions, issues, and action items' : labels.commitment.many} ({kept('proposals')})</div>
           {d.proposals.some((p) => p.was) && <p className="meta">Unticked lines were drafted as something {ctx.org.name} does not track. Tick one to add it to {labels.commitment.many.toLowerCase()}.</p>}
           <ul className="mchanges">
             {d.proposals.map((p, i) => (
@@ -166,7 +166,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState('transcript');
   const [busy, setBusy] = useState(false);
-  const found = keepsKind(ctx.org, 'issue') ? 'decisions, issues and action items' : labelsFor(ctx.org).commitment.many.toLowerCase();
+  const found = keepsKind(ctx.org, 'issue') ? 'decisions, issues, and action items' : labelsFor(ctx.org).commitment.many.toLowerCase();
   const rhythm = it.rhythm_id ? (ctx.rhythms ?? []).find((r) => r.id === it.rhythm_id) : null;
   const load = () => listSessionDrafts(it.id).then(setDrafts).catch(() => setDrafts([]));
   useEffect(() => { load(); }, [it.id]);
@@ -202,7 +202,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
             {[['transcript', 'Transcript'], ['summary', 'Meeting summary']].map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={kind === v} onClick={() => setKind(v)}>{t}</button>)}
             <label className="btn ghost small">Upload .vtt, .docx or .txt<input type="file" accept=".vtt,.docx,.txt,.md" hidden onChange={pick} /></label>
           </div>
-          <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or the summary Zoom, Teams or Gemini sent." aria-label="Transcript" />
+          <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or the summary Zoom, Teams, or Gemini sent." aria-label="Transcript" />
           <p className="meta">{name ? `${name} · ` : ''}Miles drafts who was there, {found}, which rituals ran and the recap, each with the words it came from. Nothing is saved until you approve it. The raw text is deleted after three days. You can also forward the summary email to the rhythm's own address.</p>
           <div className="btnrow">
             <button className="btn small" disabled={busy || text.trim().length < 40} onClick={send}>{busy ? 'Miles is reading…' : 'Draft the record'}</button>

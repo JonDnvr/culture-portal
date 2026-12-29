@@ -250,7 +250,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
             )}
             {ctx.canLead
               ? <button type="button" className="btn" onClick={openClose}>Close {name}</button>
-              : <p className="meta">A leader, champion or admin closes it.</p>}
+              : <p className="meta">A leader, champion, or admin closes it.</p>}
           </>
         ) : <p className="meta">Closed {fmtDay(v.ends_on)}. {closedCounts()}</p>}
       </Step>
@@ -401,7 +401,7 @@ function YearSteps({ ctx, data, reload }) {
             )}
             {lead
               ? <button type="button" className="btn" onClick={openClose}>Close {name}</button>
-              : <p className="meta">A leader, champion or admin closes it.</p>}
+              : <p className="meta">A leader, champion, or admin closes it.</p>}
           </>
         ) : <p className="meta">Closed {fmtDay(v.ends_on)}.</p>}
       </Step>
@@ -516,7 +516,7 @@ function ValuesReview({ ctx, w, label }) {
           </tbody>
         </table>
       </div>
-      <p className="meta">Practiced counts sessions, finished items and recognition for the {ctx.term?.many ?? 'behaviors'} that carry the value. {score ? `Survey is round ${score.round}.` : `No survey score for ${label}.`}</p>
+      <p className="meta">Practiced counts sessions, finished items, and recognition for the {ctx.term?.many ?? 'behaviors'} that carry the value. {score ? `Survey is round ${score.round}.` : `No survey score for ${label}.`}</p>
     </>
   );
 }

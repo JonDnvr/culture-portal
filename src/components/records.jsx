@@ -136,7 +136,7 @@ export function FormButtons({ mode, busy, onCancel, onSave, publishLabel }) {
 export const formMode = (initial) => (!initial ? 'new' : initial.is_draft ? 'draft' : 'published');
 
 /** Files already on the record, each removable, and a picker for more. */
-export function FileEditor({ id, existing = [], removeIds, setRemoveIds, files, setFiles, label = 'Photo, video or file, optional' }) {
+export function FileEditor({ id, existing = [], removeIds, setRemoveIds, files, setFiles, label = 'Photo, video, or file, optional' }) {
   const toggle = (fid) => setRemoveIds(removeIds.includes(fid) ? removeIds.filter((x) => x !== fid) : [...removeIds, fid]);
   return (
     <>

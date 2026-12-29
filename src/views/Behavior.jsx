@@ -86,7 +86,7 @@ export default function Behavior({ ctx, id }) {
 
   // Archive takes it off Name and its lists; its stories, recognition and history stay (R10.10).
   async function archive() {
-    if (!(await confirmAction({ title: `Archive ${pad(b.number)}. ${b.title}?`, body: 'It leaves Name and the lists. Its stories, recognition and history stay, and Name\'s Archived list can restore it.', action: 'Archive' }))) return;
+    if (!(await confirmAction({ title: `Archive ${pad(b.number)}. ${b.title}?`, body: 'It leaves Name and the lists. Its stories, recognition, and history stay, and Name\'s Archived list can restore it.', action: 'Archive' }))) return;
     try { await updateBehavior(b.id, { archived: true }); toast('Archived. Name\'s Archived list can restore it.'); await reload(); goto('clarity'); }
     catch (e) { toast(e.message); }
   }
@@ -371,7 +371,7 @@ function AskMilesToDraft({ ctx, b }) {
 function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
   const rows = [...items].sort((a, b) => new Date(b.when) - new Date(a.when)).slice(0, 8);
   if (!rows.length) {
-    return <div className="empty">Nothing recorded for this {term.one} yet. Practice it, tell a story or recognize someone, and it shows here.</div>;
+    return <div className="empty">Nothing recorded for this {term.one} yet. Practice it, tell a story, or recognize someone, and it shows here.</div>;
   }
   return (
     <div className="recentlist">
@@ -500,7 +500,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
 
   async function save() {
     if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim())
-      return toast('Owner, cadence and artifact are all required.');
+      return toast('Owner, cadence, and artifact are all required.');
     try {
       await applySystem(ctx.org.id, behavior.id, f);
       toast(f.template ? 'System applied with its template.' : 'System applied.');

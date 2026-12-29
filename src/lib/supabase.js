@@ -1773,7 +1773,7 @@ export async function setOrgLogo(orgId, file) {
     if (error) throw error;
     return null;
   }
-  if (!/^image\/(png|jpeg|svg\+xml|webp|gif)$/.test(file.type)) throw new Error('Use a PNG, JPG, SVG or WebP image.');
+  if (!/^image\/(png|jpeg|svg\+xml|webp|gif)$/.test(file.type)) throw new Error('Use a PNG, JPG, SVG, or WebP image.');
   if (file.size > 1024 * 1024) throw new Error('Keep the logo under 1 MB.');
   const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
   const path = `${orgId}/logo-${Date.now()}.${ext}`;
@@ -2484,7 +2484,7 @@ const RECORDS = {
   award:       { table: 'award_grants', files: 'award_grant_attachments', fk: 'grant_id',       folder: (o, id) => `${o}/awards/${id}` }
 };
 
-const NOT_ALLOWED = 'Only the person who made it, the culture champion or an admin can change that.';
+const NOT_ALLOWED = 'Only the person who made it, the culture champion, or an admin can change that.';
 const clean = (e) => new Error(e?.message?.replace(/^.*?ERROR:\s*/, '') || 'That could not be saved.');
 
 async function uploadRecordFiles(kind, orgId, id, files = []) {
@@ -2537,7 +2537,7 @@ async function deleteRecord(kind, id) {
   const { data: files } = await supabase.from(r.files).select('storage_path').eq(r.fk, id);
   const { data, error } = await supabase.from(r.table).delete().eq('id', id).select('id');
   if (error) throw clean(error);
-  if (!data?.length) throw new Error('Only the person who made it, the culture champion or an admin can delete that.');
+  if (!data?.length) throw new Error('Only the person who made it, the culture champion, or an admin can delete that.');
   const paths = (files ?? []).map((f) => f.storage_path);
   if (paths.length) await supabase.storage.from('story-media').remove(paths).catch(() => {});
 }

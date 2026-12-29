@@ -31,7 +31,7 @@ export function BehaviorPick({ ctx, value = [], onChange, label = null, note = n
           );
         })}
       </div>
-      <p className="meta">{note ?? 'Pick none, one or more. Each counts as practiced.'}</p>
+      <p className="meta">{note ?? 'Pick none, one, or more. Each counts as practiced.'}</p>
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function CheckDate({ id, value, onChange }) {
     <div className="checkdate">
       <label className="fl" htmlFor={id}>A date to check if it worked, optional</label>
       <input id={id} type="date" className="field" min={tomorrow()} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
-      <span className="meta">That day you're asked to keep it, adjust it or undo it.</span>
+      <span className="meta">That day you're asked to keep it, adjust it, or undo it.</span>
     </div>
   );
 }

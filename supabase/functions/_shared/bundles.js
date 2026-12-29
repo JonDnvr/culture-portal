@@ -14,7 +14,7 @@ export const BUNDLES = [
     adds: ['Brainstorm and Councils', 'Three-year context', 'Same Page Meeting', 'Annual Strategy Refresh', 'Launch your culture and the annual culture review'] }
 ];
 export const BUNDLE = Object.fromEntries(BUNDLES.map((b) => [b.id, b]));
-export const ANNUAL_EXTRAS = 'Build your culture, Launch your culture and the annual culture review';
+export const ANNUAL_EXTRAS = 'Build your culture, Launch your culture, and the annual culture review';
 
 export const MILES_PACKS = [5, 10, 25];
 export const SMALL_SIZE = 9;

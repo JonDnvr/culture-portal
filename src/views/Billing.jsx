@@ -261,10 +261,10 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
         <div className="sectionhead"><h2>Arrangement</h2><span className="note">Features, and what overrides Stripe</span></div>
         <div className="panel">
           <Switch on={!!org.execute_enabled} set={(v) => toggle('execute_enabled', v, 'Execute is')} title="Execute">
-            Themes, measures, rocks, issues, and decisions. Off, the organization keeps its action items and sees none of these. Miles is always on.
+            Themes, measures, rocks, issues, and decisions. Off, anything already there stays view only, and action items keep working. Miles is always on.
           </Switch>
           <Switch on={!!org.rhythms_enabled} set={(v) => toggle('rhythms_enabled', v, 'Practice is')} title="Practice">
-            Teams, Calendar, and Playbook: team pages and notices, rhythms, and sessions run live, here, or async. Off, Practice shows This Week alone.
+            Teams, Calendar, and Playbook: team pages and notices, rhythms, and sessions run live, here, or async. Off, anything already there stays view only, and the weekly practice keeps working.
           </Switch>
           <Switch on={!!org.rhythm_emails_enabled} disabled={!org.rhythms_enabled} set={(v) => toggle('rhythm_emails_enabled', v, 'Rhythm emails are')} title="Rhythm emails">
             Each rhythm emails its Before and After rituals on the days it sets, and async runs get their reminder. Off, emails go only when someone presses Email it or Send me a test. Needs Practice on.

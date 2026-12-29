@@ -150,7 +150,7 @@ export default function MyCommitments({ ctx }) {
       {tab === 'owe' && (oweShown === 0
         ? <p className="empty">Nothing owed. Add {aAn(C.one.toLowerCase())} when you promise something, so it counts.</p>
         : <>
-          {section('Overdue', mine.overdue, true, 'Done, move or cancel it to keep your streak.')}
+          {section('Overdue', mine.overdue, true, 'Done, move, or cancel it to keep your streak.')}
           {section('Due this week', mine.week, true)}
           {section('Later', mine.later, true)}
         </>)}
@@ -192,7 +192,7 @@ function RecordBadges({ record, labels, open, onHonored }) {
         <Cairn size={13} /> Word Kept {w} {w === 1 ? 'week' : 'weeks'}
       </span>
       <button type="button" className="chip gold" aria-pressed={open} onClick={onHonored}
-        title={`Done, moved or cancelled before its date: ${record.honored} of ${record.closed} this quarter. Click to list them.`}>
+        title={`Done, moved, or cancelled before its date: ${record.honored} of ${record.closed} this quarter. Click to list them.`}>
         <Converge size={13} /> Honored {record.honored} this quarter
       </button>
     </div>

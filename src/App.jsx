@@ -1374,7 +1374,7 @@ function EmailPrefs({ org, onClose }) {
     <Modal title="Email preferences" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={on === null || meet === null || briefs === null || own === null || reply === null || remind === null || digest === null || week === null}>Save</button></>}>
       <Switch on={on} set={setOn} title="Things people share with me">
-        Stories, recognition and awards someone emails you, and the weekly practice prompt.
+        Stories, recognition, and awards someone emails you, and the weekly practice prompt.
       </Switch>
       <Switch on={meet} set={setMeet} title="Meetings I'm in">
         From the rhythms you're in: invites, RSVPs, check-ins, status requests, what you own after a session, and recaps.
@@ -1383,7 +1383,7 @@ function EmailPrefs({ org, onClose }) {
         The day before each session: what's due, what's at risk, the top issues, and your own items. Needs Meetings I'm in.
       </Switch>
       <Switch on={own} set={setOwn} title="Sessions to answer">
-        A session opened for answers on your own time, with your own rocks, action items and issues in it, and a reminder before it closes.
+        A session opened for answers on your own time, with your own rocks, action items, and issues in it, and a reminder before it closes.
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.

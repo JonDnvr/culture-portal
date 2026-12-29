@@ -439,7 +439,7 @@ function Answers({ ctx, rounds, round, onPick }) {
     return () => { on = false; };
   }, [org.id, shown?.round]);
 
-  const privacy = 'No names, times or teams are shown with these. In a small group, someone may still guess, so please don\u2019t try to work out who said what.';
+  const privacy = 'No names, times, or teams are shown with these. In a small group, someone may still guess, so please don\u2019t try to work out who said what.';
   if (!shown) {
     return (
       <section>

@@ -53,7 +53,7 @@ function RecommendSetting({ ctx, toast }) {
     <div className="panel">
       <label className="fl">Miles's recommendations</label>
       <Switch on={!!org.recommend_enabled} title="Let Miles look once a week" set={set}>
-        Miles looks over the last 90 days for patterns that a change to a behavior, ritual or system could fix, and raises a proposal for you to adopt or turn down. Miles never looks at anything private, drafts, one-to-ones, private teams or anyone's own survey answers.
+        Miles looks over the last 90 days for patterns that a change to a behavior, ritual, or system could fix, and raises a proposal for you to adopt or turn down. Miles never looks at anything private, drafts, one-to-ones, private teams, or anyone's own survey answers.
       </Switch>
       {org.recommend_last_at && <p className="meta">Last looked {fmtDay(org.recommend_last_at)}. {org.recommend_last_result}</p>}
       {org.recommend_enabled && (
@@ -98,7 +98,7 @@ function WeeklySetting({ ctx, toast }) {
     <div className="panel">
       <label className="fl">Weekly email</label>
       <Switch on={cfg.enabled} title="Send the weekly email" set={(v) => save({ weekly_enabled: v }, v ? 'The weekly email is on.' : 'The weekly email is off.')}>
-        A short brief of the organization's news, each person's teams and what's waiting on them. It has its own switch: rhythm emails don't need to be on.
+        A short brief of the organization's news, each person's teams, and what's waiting on them. It has its own switch: rhythm emails don't need to be on.
       </Switch>
       <div className="weeklywhen">
         <label className="fl">Day
@@ -169,7 +169,7 @@ function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No te
 
 const ROLES = [
   { id: 'member', label: 'Member', can: 'Reads everything, posts recognition and stories, answers the survey' },
-  { id: 'leader', label: 'Leader', can: 'The above, plus makes awards, sees Survey, creates themes, initiatives and measures, and closes periods' },
+  { id: 'leader', label: 'Leader', can: 'The above, plus makes awards, sees Survey, creates themes, initiatives, and measures, and closes periods' },
   { id: 'admin', label: 'Admin', can: 'The above, plus edits content and manages people. Several people can hold this.' },
   { id: 'champion', label: 'Culture champion', can: 'Admin rights (everything a leader can do, and more), plus manages subscription, and the one seat that keeps working if the subscription lapses. Only one person holds it.' }
 ];
@@ -828,7 +828,7 @@ function TipsList() {
       {!failed && !rows && <p className="meta">Loading…</p>}
       {rows && (
         <>
-          <p className="meta">{rows.length} {rows.length === 1 ? 'person' : 'people'} on the list. The file has each address, the date they joined and their unsubscribe links.</p>
+          <p className="meta">{rows.length} {rows.length === 1 ? 'person' : 'people'} on the list. The file has each address, the date they joined, and their unsubscribe links.</p>
           {rows.length > 0 && <button type="button" className="btn ghost small" onClick={download}>Download list (CSV)</button>}
         </>
       )}

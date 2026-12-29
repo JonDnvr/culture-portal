@@ -111,7 +111,7 @@ export default function Clarity({ ctx }) {
       {ctx.canEdit && (ctx.draftBehaviors ?? []).length > 0 && (
         <div className="behaviorbanner">
           <h4>Waiting to be published ({ctx.draftBehaviors.length})</h4>
-          <p className="meta">From proposals, a document or your own AI. Only admins see these; open one to edit or publish it.</p>
+          <p className="meta">From proposals, a document, or your own AI. Only admins see these; open one to edit or publish it.</p>
           {ctx.draftBehaviors.map((d) => <p key={d.id}><button type="button" className="xlink" onClick={() => openBehavior(d.id)}>{d.number}. {d.title}</button></p>)}
         </div>
       )}

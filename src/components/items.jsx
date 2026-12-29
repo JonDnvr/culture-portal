@@ -360,7 +360,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
               );
             })}
           </div>
-          <p className="meta">Pick none, one or more. Each counts as practiced when {f.kind === 'decision' ? `the ${labels.issue.one.toLowerCase()} it solves is closed` : `this ${labels[f.kind].one.toLowerCase()} is ${f.kind === 'issue' ? 'solved' : 'done'}`}.</p>
+          <p className="meta">Pick none, one, or more. Each counts as practiced when {f.kind === 'decision' ? `the ${labels.issue.one.toLowerCase()} it solves is closed` : `this ${labels[f.kind].one.toLowerCase()} is ${f.kind === 'issue' ? 'solved' : 'done'}`}.</p>
         </>
       )}
 
@@ -379,7 +379,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         );
       })()}
       <p className="meta">{f.level === 'private'
-        ? 'Nobody else sees it: not admins, the champion or leaders. It still counts toward your own record.'
+        ? 'Nobody else sees it: not admins, the champion, or leaders. It still counts toward your own record.'
         : f.level === 'team' ? "Everyone on the team sees it. Admins and the champion always can."
           : 'Admins and the champion always can.'}</p>
 
@@ -571,7 +571,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
                   onWrite={() => { onClose(); window.dispatchEvent(new CustomEvent('cp-decide-write', { detail: { runId: shared.round.id, itemId: item.id } })); }} />
               )}
               {!shared?.round && !locked && !item.archived && open && ['issue', 'goal', 'rock'].includes(f.kind) && (
-                <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date; the owner then chooses"
+                <button type="button" className="btn ghost small" title="Ask people to propose, support, or comment by a date; the owner then chooses"
                   onClick={() => { setEditing(false); setTimeout(() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: 'item', id: item.id } })), 0); }}>
                   Ask for proposals
                 </button>

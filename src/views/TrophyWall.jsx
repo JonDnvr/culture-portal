@@ -42,7 +42,7 @@ export default function TrophyWall({ ctx }) {
 
   return (
     <>
-      <div className="dateline">Recognition, awards and badges</div>
+      <div className="dateline">Recognition, awards, and badges</div>
       <div className="detailhead">
         <h1 className="pagetitle">Awards</h1>
         <div className="btnrow" style={{ marginTop: 0 }}>
@@ -260,7 +260,7 @@ function GroupWall({ ctx, team, setModal }) {
             onClick={() => setModal({ kind: 'info', title: d.streak.seal.name, kicker: 'Practice Seal',
               art: <Seal size={64} months={d.streak.seal.months} tier={d.streak.seal.tier} />,
               status: `${d.streak.count} consecutive ${d.streak.unit.many} for ${name} · ${d.streak.seal.months} of 12 months`,
-              how: `An unbroken run of ${d.streak.unit.many} with a discussion of the featured ${ctx.term.one} recorded. Seals come at one month, a quarter, a half year and a year of ${d.streak.unit.many}; each of the twelve notches is a month, so a full ring is a year. The ${d.streak.unit.one} in progress never breaks a run, and a missed ${d.streak.unit.one} starts it over.` })} />
+              how: `An unbroken run of ${d.streak.unit.many} with a discussion of the featured ${ctx.term.one} recorded. Seals come at one month, a quarter, a half year, and a year of ${d.streak.unit.many}; each of the twelve notches is a month, so a full ring is a year. The ${d.streak.unit.one} in progress never breaks a run, and a missed ${d.streak.unit.one} starts it over.` })} />
         )}
       </Section>
 

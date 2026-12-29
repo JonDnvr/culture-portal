@@ -128,7 +128,7 @@ export default function Home({ ctx }) {
         </div>
         <p className="meta" style={{ marginTop: 8 }}>
           The handout is the one-line-per-{term.one} version for a meeting. The full handout adds
-          the coaching tips, teaching points, discussion questions, failure state and rule, for
+          the coaching tips, teaching points, discussion questions, failure state, and rule, for
           whoever is leading. Both open as a clean page you can print or save as a PDF.
         </p>
       </section>
@@ -187,7 +187,7 @@ function KeepCopy({ onOpen }) {
   return (
     <section className="panel readycard" aria-label="Keep a copy of your culture">
       <h3>Keep a copy of your culture</h3>
-      <p>Open the handout with your purpose, vision, values and behaviors, then choose Print or save as PDF.</p>
+      <p>Open the handout with your purpose, vision, values, and behaviors, then choose Print or save as PDF.</p>
       <div className="btnrow">
         <button type="button" className="btn small" onClick={onOpen}>Open the handout</button>
         <button type="button" className="btn ghost small" onClick={() => setAsked(false)}>Close</button>

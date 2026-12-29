@@ -150,7 +150,7 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
         {!version && <span className="barbtns">{newButton}</span>}
       </div>
       {version?.status === 'current' && overdue(version, ctx.org) && (
-        <p className="meta closehint">{fiscalOf(version, ctx.org).label} ended {fmtDate(fiscalOf(version, ctx.org).end)}. Close it when you're ready{lead ? '' : '; a leader, champion or admin closes it'}. Nothing is locked until then.</p>
+        <p className="meta closehint">{fiscalOf(version, ctx.org).label} ended {fmtDate(fiscalOf(version, ctx.org).end)}. Close it when you're ready{lead ? '' : '; a leader, champion, or admin closes it'}. Nothing is locked until then.</p>
       )}
       {version?.status === 'closed' && version.archived && (
         <p className="meta closehint archivedhint">Archived. It stays here in History, but it is left out of the trailing closes on Year and 3-year views and out of what Miles reads. Restore brings it back.</p>

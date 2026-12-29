@@ -61,7 +61,7 @@ function RecordCard({ ctx, team, canAsk, toast }) {
         <div className="recordcard">
           <ol>{(c.patterns ?? []).map((p, i) => <li key={i}>{p}</li>)}</ol>
           {c.suggestion && <p className="recordtry"><b>Try this</b> {c.suggestion}</p>}
-          <div className="meta"><img className="milesmark" src="/miles.webp" alt="" /> Written by Miles from {team.name}'s sessions, items and follow-through. About the team, never one person.</div>
+          <div className="meta"><img className="milesmark" src="/miles.webp" alt="" /> Written by Miles from {team.name}'s sessions, items, and follow-through. About the team, never one person.</div>
         </div>
       ) : <p className="meta">Once a month Miles reads {team.name}'s record (sessions, items raised, follow-through) and writes three patterns and one suggestion.</p>}
     </Section>

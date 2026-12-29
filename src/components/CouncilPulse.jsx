@@ -111,7 +111,7 @@ export function CouncilNotes({ ctx, iterationId }) {
   return (
     <>
       {groups.length > 0 && (
-        <Section k="session.council" title="Progress, relevance and mood">
+        <Section k="session.council" title="Progress, relevance, and mood">
           <Written ctx={ctx} groups={groups} headed={(g) => groups.length > 1 || !!g.id} />
         </Section>
       )}

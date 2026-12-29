@@ -22,7 +22,7 @@ export function AskButton({ ctx, rec, reload }) {
   if (rec.round) return <RoundMenu ctx={ctx} rec={rec} reload={reload} />;
   if (rec.archived) return null;
   return (
-    <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date"
+    <button type="button" className="btn ghost small" title="Ask people to propose, support, or comment by a date"
       onClick={() => openAsk(rec.kind, rec.id)}>
       Ask for proposals
     </button>
@@ -33,7 +33,7 @@ export function AskButton({ ctx, rec, reload }) {
 export function AskForInputButton({ item, onClose }) {
   if (!item?.id || item.state === 'done') return null;
   return (
-    <button className="btn ghost" title="Ask people to propose, support or comment by a date"
+    <button className="btn ghost" title="Ask people to propose, support, or comment by a date"
       onClick={() => { onClose?.(); window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: item.kind, id: item.id, action: 'propose' } })); }}>
       Ask for proposals
     </button>

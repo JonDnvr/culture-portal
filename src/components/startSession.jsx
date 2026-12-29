@@ -110,7 +110,7 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
   return (
     <Modal title={`Run ${name} on everyone's own time`} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open it'}</button></>}>
-      <p className="meta">It opens now for {forWords}. Each person answers its rituals, adds items and rates it in the portal, then says they're done. It closes at the time below, or when you close it, and counts as held if at least half respond.</p>
+      <p className="meta">It opens now for {forWords}. Each person answers its rituals, adds items, and rates it in the portal, then says they're done. It closes at the time below, or when you close it, and counts as held if at least half respond.</p>
       {pickTeam && (
         <>
           <label className="fl" htmlFor="as-team">Who is it for?</label>

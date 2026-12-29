@@ -247,7 +247,7 @@ export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
   function ritualForm(p) {
     const set = (patch) => setChoosing({ ...choosing, ...patch });
     async function go() {
-      if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice or the description.');
+      if (!choosing.cadence.trim() && !choosing.practice.trim() && !choosing.description.trim()) return toast('Say what changes: the cadence, the practice, or the description.');
       try {
         const miss = await answerFirst(p, choosing);
         if (miss) return toast(miss);

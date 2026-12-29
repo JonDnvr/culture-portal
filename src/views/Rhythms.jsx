@@ -32,7 +32,7 @@ import { goLive as startLiveSession, AsyncStart } from '../components/startSessi
 import { RecordIteration } from '../components/lazy.jsx';
 import SearchPick from '../components/SearchPick.jsx';
 
-const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins and the champion'], ['attendees_only', 'Its people only']];
+const VIS = [['org', 'Everyone in the org'], ['private', 'Its people, admins, and the champion'], ['attendees_only', 'Its people only']];
 const FOR = [['team', 'A team'], ['people', 'Chosen people'], ['org', 'The whole org']];
 const fmtDate = fmtDay;
 const time = (r) => (r.starts_at ? ` · ${clockRange(r.starts_at, r.ends_at)}` : '');
@@ -461,7 +461,7 @@ function MyCapture({ ctx, r, toast }) {
     <Section k="rhythm.email" title="Email options">
       <div className="byemail"><div className="emailopt">
         <Switch on={(r.capture_ok ?? []).includes(ctx.userId)} set={change} disabled={busy} title="Capture">
-          Miles drafts the record from notes, a summary or a transcript, and a person approves it. The raw transcript is deleted after three days. <b>{captureState(ctx, r)}</b>
+          Miles drafts the record from notes, a summary, or a transcript, and a person approves it. The raw transcript is deleted after three days. <b>{captureState(ctx, r)}</b>
         </Switch>
       </div></div>
     </Section>
@@ -503,7 +503,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
       <div className="byemail">
         {canCapture(ctx.org) && <div className="emailopt">
           <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
-            Email session notes, a meeting summary or a transcript to this rhythm's address. Miles drafts the record for you to approve.
+            Email session notes, a meeting summary, or a transcript to this rhythm's address. Miles drafts the record for you to approve.
             {pact && <> <b>{captureState(ctx, r)}</b></>}
           </Switch>
           {captureOn && addr && <div className="addrrow"><code className="addr">{addr}</code><button type="button" className="xlink" onClick={copy}>Copy</button></div>}
@@ -855,7 +855,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
           <p className="meta">
             Or from a calendar meeting:{' '}
             <label className="xlink">upload its invite (.ics)<input type="file" accept=".ics,text/calendar" hidden onChange={readInvite} /></label>
-            {' '}· In Google Calendar or Outlook, open the meeting and download or forward the invite. Day, time, length and attendees come with it.
+            {' '}· In Google Calendar or Outlook, open the meeting and download or forward the invite. Day, time, length, and attendees come with it.
           </p>
         </div>
       )}
@@ -932,7 +932,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         {canCapture(ctx.org) && (
           <>
           <label className="fl">Capture</label>
-          <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript or a meeting summary</label>
+          <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript, or a meeting summary</label>
           <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{isOneToOne(sys) ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
           </>
         )}

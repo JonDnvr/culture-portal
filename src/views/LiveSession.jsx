@@ -762,7 +762,7 @@ function milesAsk(ctx, ritual, name) {
   const l = labelsFor(ctx.org);
   const w = (k) => l[k]?.many?.toLowerCase() ?? `${k}s`;
   return lead + ({
-    rocks: `Help me give each of my ${w('rock')} this week's code (G, Y, R or C), with a short note on any that aren't G. Here's where they stand: `,
+    rocks: `Help me give each of my ${w('rock')} this week's code (G, Y, R, or C), with a short note on any that aren't G. Here's where they stand: `,
     commitments: `Help me update my open ${w('commitment')}: which are done, and new due dates for any that moved. Here's where they stand: `,
     issues: `Help me update the ${w('issue')} I own, and raise any new ones. Here's what changed: `,
     measures: "Help me enter this week's numbers for the measures I own: ",
@@ -830,7 +830,7 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
       <label className="fl" htmlFor="asyncNote">Add a note, optional</label>
       <RichTextArea id="asyncNote" rows={3} value={note} onChange={setNote} />
       <p className="meta" style={{ marginTop: 12 }}>
-        Each person gets their own email: every ritual in it, with their own {ctx.org.execute_enabled ? 'rocks, commitments, issues and measures' : labelsFor(ctx.org).commitment.many.toLowerCase()}
+        Each person gets their own email: every ritual in it, with their own {ctx.org.execute_enabled ? 'rocks, commitments, issues, and measures' : labelsFor(ctx.org).commitment.many.toLowerCase()}
         where a ritual asks for them, and links that open the portal right at each ritual. Update with Miles opens Miles
         there to make the updates. Preview shows the first person's.
       </p>

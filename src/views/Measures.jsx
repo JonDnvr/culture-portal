@@ -219,8 +219,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       <p className="meta periodhint">
         {!v ? '' : v.status === 'ahead' ? `Set the ${horizonName} bands for ${versionName(v, ctx.org, all)}. Numbers are entered once it goes live.`
           : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : "Type this week's number in the first week column.")
-            : kind === 'year' ? 'Annual targets. This quarter and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum or Last).'
-              : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum or Last).'}
+            : kind === 'year' ? 'Annual targets. This quarter and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'
+              : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'}
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
       {only?.ids?.length > 0 && (
@@ -234,7 +234,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
           empty={`No ${labels.measure.many.toLowerCase()} yet.`}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]} />
       )}
-      {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target and stretch should step toward better.</p>}
+      {rows.some(bandsBad) && <p className="err">Some bands are out of order. Threshold, target, and stretch should step toward better.</p>}
       <OpenItem ctx={ctx} open={openItem} onClose={() => setOpenItem(null)} />
     </div>
   );

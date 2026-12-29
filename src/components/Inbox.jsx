@@ -95,7 +95,7 @@ export function InboxPage({ ctx }) {
   const unreadMine = mine.filter((i) => !i.read).length;
   return (
     <>
-      <div className="dateline">Mentions, replies, activity and drafts</div>
+      <div className="dateline">Mentions, replies, activity, and drafts</div>
       <div className="detailhead">
         <h1 className="pagetitle">Inbox</h1>
         {data.unread > 0 && <div className="btnrow" style={{ marginTop: 0 }}><button type="button" className="btn ghost small" onClick={all}>Mark all read</button></div>}

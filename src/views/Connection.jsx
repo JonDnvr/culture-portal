@@ -724,7 +724,7 @@ function WhatsGood({ ctx }) {
     <section>
       <div className="sectionhead">
         <h2>Seen in Action</h2>
-        <span className="note">Every recognition, story and award that has been recorded</span>
+        <span className="note">Every recognition, story, and award that has been recorded</span>
       </div>
       <ListBar q={tools.q} setQ={tools.setQ} placeholder={`Search a person, a ${term.one}, a word from the story`} rows
         picks={behaviorPicks(ctx, { value, setValue, category, setCategory, behavior, setBehavior }, tools)}

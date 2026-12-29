@@ -38,7 +38,7 @@ export default function ProfileDialog({ ctx, onClose }) {
   async function pick(e) {
     const f = e.target.files?.[0];
     if (!f) return;
-    if (!f.type.startsWith('image/')) return toast('Choose a picture: JPG, PNG or HEIC.');
+    if (!f.type.startsWith('image/')) return toast('Choose a picture: JPG, PNG, or HEIC.');
     try {
       const sq = await toSquare(f);
       setFile(sq);
@@ -83,7 +83,7 @@ export default function ProfileDialog({ ctx, onClose }) {
         </div>
       </div>
       <p className="meta">
-        It shows as a small circle next to what you record, share and receive. Any picture works;
+        It shows as a small circle next to what you record, share, and receive. Any picture works;
         it is cropped to a square from the middle.
       </p>
       <label className="fl" htmlFor="avatarFile">Choose a picture</label>

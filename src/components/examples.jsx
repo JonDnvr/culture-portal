@@ -14,7 +14,7 @@ export function ClearExamplesButton({ ctx, className = 'btn small' }) {
   async function clear() {
     const ok = await confirmAction({
       title: 'Delete everything still marked as an example?',
-      body: `Example values, ${term.many}, systems, rituals, sessions, recognition, stories and awards go. ` +
+      body: `Example values, ${term.many}, systems, rituals, sessions, recognition, stories, and awards go. ` +
         'Anything you have edited is yours and stays. This cannot be undone.',
       action: 'Clear example content'
     });

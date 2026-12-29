@@ -27,14 +27,14 @@ export async function saveStrategy(table, row) {
   const { id, ...fields } = row;
   const q = id ? supabase.from(table).update(fields).eq('id', id) : supabase.from(table).insert(fields);
   const { data, error } = await q.select().single();
-  if (error) throw friendly(error, 'Only leaders, champions and admins can change strategy.');
+  if (error) throw friendly(error, 'Only leaders, champions, and admins can change strategy.');
   return data;
 }
 
 export async function deleteStrategy(table, id) {
   if (!STRATEGY.has(table)) throw new Error('Unknown strategy table');
   const { error } = await supabase.from(table).delete().eq('id', id);
-  if (error) throw friendly(error, 'Only leaders, champions and admins can change strategy.');
+  if (error) throw friendly(error, 'Only leaders, champions, and admins can change strategy.');
 }
 
 /** Every item you can see in the org; the database decides which. */
@@ -189,7 +189,7 @@ const locked = (error, fallback) => friendly(error, fallback);
 export async function saveMeasureGoal(orgId, measureId, versionId, bands) {
   const row = { org_id: orgId, measure_id: measureId, version_id: versionId, updated_at: new Date().toISOString(), ...bands };
   const { error } = await supabase.from('measure_goals').upsert(row, { onConflict: 'measure_id,version_id' });
-  if (error) throw locked(error, 'Only leaders, champions and admins set bands, and only in a version that is still open.');
+  if (error) throw locked(error, 'Only leaders, champions, and admins set bands, and only in a version that is still open.');
 }
 
 /** The final typed for a measure before its period closes (R12.0). Null takes it off. */
@@ -213,7 +213,7 @@ export async function setItemWeek(orgId, itemId, weekEnding, code) {
       { onConflict: 'item_id,week_ending' })
     : supabase.from('item_weeks').delete().eq('item_id', itemId).eq('week_ending', weekEnding);
   const { error } = await q;
-  if (error) throw locked(error, "Only the rock's owner, its creator or an admin can code it, and only in an open quarter.");
+  if (error) throw locked(error, "Only the rock's owner, its creator, or an admin can code it, and only in an open quarter.");
 }
 
 const rpc = async (fn, args) => {

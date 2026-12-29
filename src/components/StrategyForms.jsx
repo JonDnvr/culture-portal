@@ -153,7 +153,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       else await updateMeasure(measure.id, fields);
       onSaved(); onClose();
     } catch (e) {
-      setErr(/row-level|violates/.test(e.message) ? 'Only leaders, champions and admins can change measures.' : e.message);
+      setErr(/row-level|violates/.test(e.message) ? 'Only leaders, champions, and admins can change measures.' : e.message);
     }
   };
 

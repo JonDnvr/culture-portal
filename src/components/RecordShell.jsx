@@ -405,7 +405,7 @@ export function TiedPage({ ctx, tie }) {
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';
   const open = tie.kind === 'behavior' ? () => ctx.openBehavior(tie.id) : tie.kind === 'value' && (ctx.values ?? []).some((v) => v.id === tie.id) ? () => ctx.openRecord('value', tie.id) : tie.kind === 'team' && ctx.openTeam ? () => ctx.openTeam(tie.id) : tie.kind === 'rock' ? () => openLabel(ctx, { kind: 'item', id: tie.id }) : null;
-  const list = rows === null ? <Loading page /> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items and sessions show here once they name it.</div> : (
+  const list = rows === null ? <Loading page /> : !rows.length ? <div className="empty">Nothing is tied to it yet. Stories, items, and sessions show here once they name it.</div> : (
     <>
       <div className="tagrow" style={{ margin: '8px 0 12px' }}>
         <button type="button" className="pill" aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All ({rows.length})</button>
@@ -453,7 +453,7 @@ export function TiedPage({ ctx, tie }) {
             {(m ? ctx.canEdit : t && ctx.canLead) && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
             {rec?.round && <RoundMenu ctx={ctx} rec={rec} reload={reload} onWrite={null} />}
             {rec && !rec.round && canProposeOn(ctx, rec) && (
-              <button type="button" className="btn ghost small" title="Ask people to propose, support or comment by a date"
+              <button type="button" className="btn ghost small" title="Ask people to propose, support, or comment by a date"
                 onClick={() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: tie.kind, id: tie.id } }))}>
                 Ask for proposals
               </button>

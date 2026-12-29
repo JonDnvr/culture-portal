@@ -158,7 +158,7 @@ export default function Execute({ ctx }) {
       {ritualFrom && (
         <Suspense fallback={null}><RitualForm title="New ritual from this list" ctx={ctx} term={ctx.term} behaviors={ctx.behaviors} toast={toast}
           initial={{ name: '', practice: '', filter: ritualFrom.filter, settings: { view: ritualFrom.view }, practice_shows: 'collapsed' }}
-          note={`It shows this ${labels[ritualFrom.kind]?.many?.toLowerCase() ?? 'list'} view when it runs: the search, filters and sort as you have them now. Put it on a system's agenda from Practice, Systems.`}
+          note={`It shows this ${labels[ritualFrom.kind]?.many?.toLowerCase() ?? 'list'} view when it runs: the search, filters, and sort as you have them now. Put it on a system's agenda from Practice, Systems.`}
           onClose={() => setRitualFrom(null)}
           onSave={async (fields, behaviorIds) => {
             const r = await createRitual(ctx.org.id, fields);
@@ -218,7 +218,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
         <p>No {labels.theme.many.toLowerCase()} yet. {(s => s[0].toUpperCase() + s.slice(1))(aAn(labels.theme.one.toLowerCase()))} is a destination about three years out, such as Go to Market or Financial. Most orgs have three to seven.</p>
         {canStrategy
           ? <button type="button" className="capadd" onClick={() => onEdit('themes', { title: '' })}>+ {labels.theme.one}</button>
-          : <p>Leaders, champions and admins set them. Ask Miles to help draft them.</p>}
+          : <p>Leaders, champions, and admins set them. Ask Miles to help draft them.</p>}
       </div>
     );
   }
