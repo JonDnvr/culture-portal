@@ -78,7 +78,7 @@ test('the first time an add-on is turned on, the confirm lists what it will make
   const p = await call(db, w.user, 'rollout_preview', w.org, null, ['define_culture']);
   assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
   assert.ok(p.systems.every((s) => s.id === null && s.key));
-  assert.ok(p.new.includes('Collect ideas') && p.new.includes('From values to behaviors'));
+  assert.ok(p.new.includes('Collect ideas') && p.new.includes('Turn values into behaviors'));
   assert.deepEqual([await count(), await addons(db, w)], before, 'nothing was made');
   await on(db, w, ['define_culture']);
   const made = await all(`select name from system_categories where org_id = $1 and seeded_from in ('brainstorm', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh') order by name`, [w.org]);
