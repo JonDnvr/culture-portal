@@ -9,6 +9,7 @@ import { offFeatures, wayOn, change, priceLine } from '../src/lib/off.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-08-r11.23-view-only.sql';
+const NEXT = '2027-02-11-r11.24-off.sql';
 const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
   .then((m) => m.PGlite, () => null);
 const skip = PGlite ? false : 'PGlite is not installed';
@@ -32,8 +33,8 @@ async function member(db, org, role) {
   return user;
 }
 async function world(db, bundle) {
-  const org = await val(db, `insert into organizations (slug, name, plan, paid_through, billing_cycle)
-    values ($1, $1, 'unlimited', portal_today() + 30, 'monthly') returning id`, [`o${Math.random().toString(36).slice(2, 8)}`]);
+  const org = await val(db, `insert into organizations (slug, name, plan, paid_through, billing_cycle, rhythms_enabled)
+    values ($1, $1, 'unlimited', portal_today() + 30, 'monthly', true) returning id`, [`o${Math.random().toString(36).slice(2, 8)}`]);
   const w = { org };
   for (const role of ['champion', 'admin', 'leader', 'member']) w[role] = await member(db, org, role);
   await db.query('select seed_r9_systems($1)', [org]);
@@ -133,6 +134,7 @@ test('the refusals say plan', { skip }, async () => {
 test('safe to run twice', { skip }, async () => {
   const db = await replay(PGlite, repo);
   await applyFile(db, `${repo}/supabase/migrations/${NAME}`);
+  await applyFile(db, `${repo}/supabase/migrations/${NEXT}`);
 });
 
 /* ---------------------------------------------------------------- view only */
@@ -143,7 +145,7 @@ const COVERED = ['themes', 'initiatives', 'outcomes', 'items', 'item_attachments
   'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
   'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
   'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people',
-  'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals'];
+  'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals', 'teams', 'team_members', 'team_join_requests', 'rituals'];
 
 /** A Complete organization with work in Execute, a system session and the culture. */
 async function built(db) {
@@ -360,4 +362,79 @@ test('leaving, deleting an organization and super-user clean-up still work while
   await db.query('delete from organizations where id = $1', [w.org]);
   await db.query(`select set_config('test.uid', '', false)`);
   assert.equal(await val(db, 'select count(*)::int from system_categories where org_id = $1', [w.org]), 0);
+});
+
+/* ---------------------------------------------------------- the two switches */
+
+const SWITCHED = /switched off for your organization, and nothing was deleted\. Ask Horizon Line/;
+
+test('Execute switched off keeps its work view only, for legacy too, and comes back whole', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  for (const legacy of [false, true]) {
+    const w = await built(db);
+    if (legacy) await db.query('update org_billing set bundle = null, legacy = true where org_id = $1', [w.org]);
+    await db.query('update organizations set execute_enabled = false where id = $1', [w.org]);
+    const s = await call(db, w.champion, 'off_state', w.org);
+    assert.deepEqual([s.execute_view, s.execute_switched], [true, true], `legacy ${legacy}`);
+    await assert.rejects(rename(db, w, w.issue), SWITCHED);
+    await assert.rejects(q(db, w.champion, 'delete from items where id = $1', [w.rock]), SWITCHED);
+    await assert.rejects(q(db, w.champion, `insert into themes (org_id, title) values ($1, 'n')`, [w.org]), VIEW);
+    await assert.rejects(q(db, w.champion, `update themes set title = 'n' where id = $1`, [w.theme]), SWITCHED);
+    await assert.rejects(q(db, w.champion, `update record_comments set body = 'n' where id = $1`, [w.comment]), SWITCHED);
+    assert.equal(await rename(db, w, w.commitment), 1);
+    assert.equal(await touched(db, w.champion, `update record_comments set body = 'n' where id = $1`, [w.note]), 1);
+    const team = await val(db, `insert into teams (org_id, name) values ($1, $2) returning id`, [w.org, `T${legacy}`]);
+    await q(db, w.champion, `insert into items (org_id, kind, title, level, team_id) values ($1, 'notice', 'n', 'team', $2)`, [w.org, team]);
+    // Practice is untouched.
+    assert.equal(await touched(db, w.champion, `update iterations set notes = 'n' where id = $1`, [w.session]), 1);
+    assert.equal(await val(db, 'select count(*)::int from items where org_id = $1', [w.org]), 4);
+
+    await db.query('update organizations set execute_enabled = true where id = $1', [w.org]);
+    assert.equal(await rename(db, w, w.issue), 1);
+    assert.equal(await touched(db, w.champion, `update themes set title = 'back' where id = $1`, [w.theme]), 1);
+  }
+});
+
+test('Practice switched off keeps teams, rhythms, and the Playbook view only; the culture stays editable', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await setupWorld(db);
+  const add = (sql, args) => val(db, `${sql} returning id`, args);
+  const team = await add(`insert into teams (org_id, name) values ($1, 'Ops')`, [w.org]);
+  const member = await add('insert into team_members (team_id, org_id, user_id) values ($1, $2, $3)', [team, w.org, w.leader]);
+  const own = await add(`insert into system_categories (org_id, name, position) values ($1, 'Our own', 99)`, [w.org]);
+  const reads = () => q(db, w.champion, 'select id from teams union all select id from rhythms union all select id from system_categories union all select id from rituals union all select id from iterations order by 1');
+  const before = await reads();
+  await db.query('update organizations set rhythms_enabled = false where id = $1', [w.org]);
+  assert.deepEqual(await reads(), before, 'all readable');
+  const s = await call(db, w.champion, 'off_state', w.org);
+  assert.equal(s.practice_view, true);
+  assert.ok(s.view_systems.includes(own) && s.view_systems.includes(w.system));
+
+  for (const [sql, args] of [
+    [`update teams set name = 'x' where id = $1`, [team]],
+    [`insert into teams (org_id, name) values ($1, 'New')`, [w.org]],
+    ['update team_members set left_on = current_date where id = $1', [member]],
+    [`update rhythms set name = 'x' where id = $1`, [w.rhythm]],
+    ['delete from rhythms where id = $1', [w.rhythm]],
+    [`update system_categories set name = 'x' where id = $1`, [own]],
+    [`update rituals set name = 'x' where id = $1`, [w.held]],
+    [`update iterations set notes = 'x' where id = $1`, [w.session]],
+    [`insert into iterations (org_id, system_category_id, held_at) values ($1, $2, now())`, [w.org, w.system]]
+  ]) await assert.rejects(q(db, w.champion, sql, args), VIEW, sql);
+  await assert.rejects(call(db, w.champion, 'archive_team', team, 'keep'), SWITCHED);
+  await assert.rejects(call(db, w.champion, 'seed_system', w.org, 'brainstorm'), VIEW);
+
+  // The weekly practice, the culture, and action items.
+  assert.equal(await touched(db, w.champion, `update rituals set name = 'Still ours' where id = $1`, [w.ritual]), 1);
+  assert.equal(await touched(db, w.champion, `update iterations set notes = 'n' where id = $1`, [w.culture]), 1);
+  await q(db, w.champion, 'insert into iterations (org_id, ritual_id, held_at, recorded_by) values ($1, $2, now(), $3)', [w.org, w.ritual, w.champion]);
+  assert.equal(await rename(db, w, w.commitment), 1);
+  assert.equal(await touched(db, w.champion, `update organizations set vision = 'v' where id = $1`, [w.org]), 1);
+  assert.equal(await rename(db, w, w.issue), 1, 'Execute is untouched');
+
+  await db.query('update organizations set rhythms_enabled = true where id = $1', [w.org]);
+  assert.equal(await touched(db, w.champion, `update teams set name = 'x' where id = $1`, [team]), 1);
+  assert.equal(await touched(db, w.champion, `update rhythms set name = 'x' where id = $1`, [w.rhythm]), 1);
+  assert.equal(await touched(db, w.champion, `update rituals set name = 'x' where id = $1`, [w.held]), 1);
+  assert.equal(await touched(db, w.champion, `update iterations set notes = 'x' where id = $1`, [w.session]), 1);
 });

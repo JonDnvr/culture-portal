@@ -2214,3 +2214,7 @@ td .rowlink + .pickit{margin-left:8px}
 .viewonlybar{margin-bottom:14px}
 .locked .threadcompose,.locked .threadc.compose,.locked .threadreply,.locked .threadtools,.locked .threadib,.locked .btnrow .btn{display:none}
 fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0}
+
+/* R11.24: the explanation at the top of a page that is off. */
+.offintro { margin-bottom: 18px; }
+.offintro h3 { margin-top: 0; }

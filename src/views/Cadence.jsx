@@ -24,7 +24,7 @@ import { AskButton, aboutOfRun } from '../components/DecideAsync.jsx';
 import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { openThread } from '../lib/socialKinds.js';
 import { linkItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, RUN_WAYS, copyLink } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, NoRun, RUN_WAYS, copyLink } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel } from './RecordEditor.jsx';
@@ -44,7 +44,8 @@ import { Attachments } from '../components/Attachments.jsx';
 import { CaptureBar } from '../components/CaptureBar.jsx';
 import { dropPlacement } from '../components/dropThings.js';
 import LaunchNote from '../components/LaunchNote.jsx';
-import { OffGroup } from './Off.jsx';
+import { OffGroup, OffIntro, PracticeOff } from './Off.jsx';
+import { hasPracticeWork, readOnly } from '../lib/off.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -87,7 +88,10 @@ export default function Cadence({ ctx }) {
   const on = !!ctx.org.rhythms_enabled;
   // Packages is how a stage gets turned on, so it shows either way to whoever can.
   const packs = ctx.canLead || ctx.isSuper;
-  const shown = tab === 'packages' ? (packs ? tab : 'week') : on ? tab : 'week';
+  // Switched off with work in it: the tabs stay, view only.
+  const had = !on && hasPracticeWork({ ...ctx, rhythms: ctx.offRhythms });
+  const shown = tab === 'packages' ? (packs ? tab : 'week') : on || had ? tab : 'week';
+  const seen = on ? ctx : readOnly(ctx);
   return (
     <>
       <div className="dateline">
@@ -99,7 +103,7 @@ export default function Cadence({ ctx }) {
       <p className="lede">Practices to build strong culture and significance.</p>
       <div className="tabs">
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
-        {on && (
+        {(on || had) && (
           <>
             <button className="tab" aria-pressed={shown === 'teams'} onClick={() => setTab('teams')}>Teams</button>
             <button className="tab" aria-pressed={shown === 'calendar'} onClick={() => setTab('calendar')}>Calendar</button>
@@ -110,14 +114,18 @@ export default function Cadence({ ctx }) {
         {packs && <button className="tab" aria-pressed={shown === 'packages'} onClick={() => setTab('packages')}>Packages</button>}
       </div>
       {shown === 'week' && <ThisWeek ctx={ctx} />}
+      {shown === 'week' && !on && !had && <PracticeOff ctx={ctx} />}
       {shown === 'packages' && <Packages ctx={ctx} />}
-      {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={ctx} only={only} onShowAll={() => setOnly(null)} />}
-      {shown === 'calendar' && <Calendar ctx={ctx} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
-      {shown === 'playbook' && (
-        <Playbook ctx={ctx} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
-          mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
-      )}
+      {!['week', 'packages'].includes(shown) && !on && <OffIntro ctx={ctx} featureKey="practice" />}
+      <NoRun.Provider value={!on && shown !== 'week'}>
+        {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
+        {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
+        {shown === 'calendar' && <Calendar ctx={seen} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
+        {shown === 'playbook' && (
+          <Playbook ctx={seen} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
+            mode={pbShow} setMode={setPbShow} only={only} onShowAll={() => setOnly(null)} onShow={show} />
+        )}
+      </NoRun.Provider>
       {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
     </>
   );
@@ -189,7 +197,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
           onStartNow={(id) => setModal({ kind: 'start', teamId: id })}
           onNewRhythm={(id) => setModal({ kind: 'rhythm', teamId: id })}
           sessions={<Calendar ctx={ctx} teamId={teamId} heading={<div className="foldtools">
-            {(ctx.canLead || (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === ctx.userId && !m.left_on)) && <button type="button" className="capadd" onClick={() => setModal({ kind: 'start', teamId })}>+ Session</button>}</div>} />} />
+            {!ctx.readOnly && (ctx.canLead || (ctx.teamMembers ?? []).some((m) => m.team_id === teamId && m.user_id === ctx.userId && !m.left_on)) && <button type="button" className="capadd" onClick={() => setModal({ kind: 'start', teamId })}>+ Session</button>}</div>} />} />
         {modals}
       </>
     );
@@ -211,7 +219,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
   return (
     <>
       <section>
-        {!ctx.isSuper && (
+        {!ctx.isSuper && !ctx.readOnly && (
           <div className="tabactions">
             <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>
           </div>
@@ -221,7 +229,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
             shows={[{ label: 'Mine', on: mineOnly, set: setMineOnly, hidden: ctx.isSuper }, { label: 'Archived', on: showArchived, set: setShowArchived, hidden: !all.some((t) => t.archived) }]}
             rows shown={teams.length} total={all.filter((t) => showArchived || !t.archived).length} />
         )}
-        {!all.length && <Empty action={!ctx.isSuper && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
+        {!all.length && <Empty action={!ctx.isSuper && !ctx.readOnly && <button type="button" className="capadd" onClick={() => ctx.openTeams('start')}>+ Team</button>}>No teams yet. A team gets its own page, notices, items and sessions.</Empty>}
         {all.length > 0 && !teams.length && <Empty match onClear={() => { setTq(''); setShowArchived(false); }} />}
         <div className="teamgrid">
           {teams.map((t) => {
@@ -231,7 +239,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
               <div key={t.id} className={me ? 'teamcard mine' : 'teamcard'} {...clickOpen(() => { setTeamId(t.id); window.scrollTo(0, 0); })}>
                 <span className="tnrow">
                   <button type="button" className="tn linkbtn" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>{t.name}</button>
-                  {(ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
+                  {!ctx.readOnly && (ctx.canEdit || t.created_by === ctx.userId) && <button type="button" className="pencil" title="Rename it and say what it's for" aria-label={`Edit ${t.name}`} onClick={() => setEditTeam(t)}><Pencil /></button>}
                   {t.private ? <Tag>Private</Tag> : t.closed ? <Tag>Ask to join</Tag> : <Tag type="ritual">Open</Tag>}
                 </span>
                 {t.archived && <Tag type="warn">Archived</Tag>}
@@ -246,7 +254,7 @@ function TeamsTab({ ctx, only, onShowAll }) {
                   <span className="meta">{people.length} {people.length === 1 ? 'person' : 'people'}{me ? " · you're on it" : ''}</span>
                   <span className="teamacts">
                   <button className="btn ghost small" onClick={() => { setTeamId(t.id); window.scrollTo(0, 0); }}>Open</button>
-                  {!ctx.isSuper && (me
+                  {!ctx.isSuper && !ctx.readOnly && (me
                     ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => leaveTeam(t.id),
                         (how) => (how === 'removed' ? `You're off ${t.name}, as if you were never added.` : `You left ${t.name}.`))}>Leave</button>
                     : !t.private && !t.closed && !t.archived && <button className="btn small" disabled={busy} onClick={() => run(() => addToTeam(ctx.org.id, t.id, ctx.userId), `You joined ${t.name}.`)}>Join</button>)}

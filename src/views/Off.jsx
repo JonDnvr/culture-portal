@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui.jsx';
 import { useRollout } from './Packages.jsx';
 import { askFeature } from '../lib/api.js';
-import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, VIEW_ONLY } from '../lib/off.js';
+import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, VIEW_ONLY, SWITCHED_OFF, ASK_HORIZON, PRACTICE_LINE } from '../lib/off.js';
+import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 
 const who = (ctx) => ({ canLead: ctx.canLead, canBuy: ctx.isSuper || ['champion', 'owner'].includes(ctx.role) });
@@ -16,6 +17,7 @@ export function TurnItOn({ ctx, feature, rollout, onDone }) {
   const s = ctx.off;
   const way = wayOn(feature, who(ctx));
   if (!way) return null;
+  if (way === 'horizon') return <p>{ASK_HORIZON}</p>;
   const at = asked ?? s.asked?.[feature.key];
   const turnOn = () => {
     const p = rollout.status?.packages.find((x) => x.key === feature.pkg);
@@ -47,12 +49,48 @@ export function TurnItOn({ ctx, feature, rollout, onDone }) {
   );
 }
 
+/** Execute in the organization's own words. */
+function featureLine(ctx, f) {
+  if (f.key !== 'execute') return f.line;
+  const l = labelsFor(ctx.org);
+  const many = (k) => l[k].many.toLowerCase();
+  return `Work organized by ${l.theme.one.toLowerCase()}: ${many('rock')}, ${many('measure')}, ${many('issue')}, and ${many('decision')}.`;
+}
+
+/** At the top of a page that is off and still holds their work. */
+export function OffIntro({ ctx, featureKey }) {
+  const rollout = useRollout(ctx);
+  const practice = featureKey === 'practice';
+  const feature = practice ? null : find(ctx, featureKey);
+  const name = practice ? 'Practice' : FEATURE[featureKey].name;
+  return (
+    <div className="panel offintro">
+      <h3>{name} <span className="tag">Off</span></h3>
+      <p>{practice ? PRACTICE_LINE : featureLine(ctx, FEATURE[featureKey])} Nothing was deleted. You can open everything here, view only.</p>
+      {practice ? ctx.canLead && <p>{ASK_HORIZON}</p> : feature && <TurnItOn ctx={ctx} feature={feature} rollout={rollout} />}
+      {rollout.dialogs}
+    </div>
+  );
+}
+
+/** Practice switched off with nothing in it: leaders and up are told what it covers. */
+export function PracticeOff({ ctx }) {
+  if (!ctx.canLead) return null;
+  return (
+    <div className="panel offintro">
+      <h3>Teams, Calendar, Playbook, and Rhythms <span className="tag">Off</span></h3>
+      <p>Practice is where teams get their own page, sessions go on a calendar, rituals and systems sit in a playbook, and rhythms repeat them. This Week keeps working.</p>
+      <p>{ASK_HORIZON}</p>
+    </div>
+  );
+}
+
 function Body({ ctx, feature, rollout, onDone }) {
   return (
     <>
-      <p>{feature.line}</p>
-      <p className="sublabel">What the {feature.rank === 4 ? 'Complete' : feature.rank === 3 ? 'Execute' : 'Practice'} plan includes</p>
-      <ul>{includes(feature).map((x) => <li key={x}>{x}</li>)}</ul>
+      <p>{featureLine(ctx, feature)}</p>
+      {feature.how === 'horizon' ? null : <><p className="sublabel">What the {feature.rank === 4 ? 'Complete' : feature.rank === 3 ? 'Execute' : 'Practice'} plan includes</p>
+      <ul>{includes(feature).map((x) => <li key={x}>{x}</li>)}</ul></>}
       <TurnItOn ctx={ctx} feature={feature} rollout={rollout} onDone={onDone} />
     </>
   );
@@ -107,10 +145,12 @@ export function OffGroup({ ctx }) {
 export function ViewOnlyBar({ ctx, kind, id }) {
   if (!ctx.viewOnly?.(kind, id)) return null;
   const key = featureFor(ctx, kind, id);
-  const on = ctx.canLead && offFeatures(ctx.off).some((f) => f.key === key);
+  const switched = ctx.off?.practice_view && !['item', 'theme', 'measure'].includes(kind);
+  const horizon = switched || (ctx.off?.execute_switched && key === 'execute');
+  const on = !horizon && ctx.canLead && offFeatures(ctx.off).some((f) => f.key === key);
   return (
     <div className="notice infonotice cardline viewonlybar" role="status">
-      <span>{VIEW_ONLY}</span>
+      <span>{horizon ? `${SWITCHED_OFF} ${ASK_HORIZON}` : VIEW_ONLY}</span>
       {on && <button type="button" className="btn small" onClick={() => ctx.openOff(key)}>Turn on {FEATURE[key].name}</button>}
     </div>
   );

@@ -869,7 +869,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
       : k === 'initiative' ? i.initiative_id === id
         : k === 'measure' ? i.measure_id === id
           : i.parent_id === id);
-  const lists = show.filter((kind) => keepsKind(ctx.org, kind)).map((kind) => {
+  const lists = show.filter((kind) => keepsKind(ctx.org, kind) || ctx.viewOnly?.('execute')).map((kind) => {
     let rows = all.filter((i) => i.kind === kind && linked(i));
     if (kind === 'issue') rows = rows.filter(isOpen).sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
     if (kind === 'commitment') rows = rows.sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || String(a.due_on).localeCompare(String(b.due_on)));

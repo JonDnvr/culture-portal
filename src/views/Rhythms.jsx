@@ -303,7 +303,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
             <div className="nextwhen">{r.paused_at ? `Paused since ${fmtDate(r.paused_at)}` : whenLine}</div>
             {r.paused_at && next && <div className="meta">On its schedule it would be {fmtDate(next)}{time(r)}. Resume to hold it.</div>}
           </div>
-          {next && !r.paused_at && invitedHere && (
+          {next && !r.paused_at && invitedHere && !ctx.readOnly && (
             <span className="teamacts rsvpbox">
               <span className="meta">{myRsvp ? (myRsvp === 'accepted' ? "You're coming." : "You can't make it.") : 'Are you coming?'}</span>
               <button className={`btn small${myRsvp === 'accepted' ? '' : ' ghost'}`} onClick={() => rsvp('accepted')}>I'm coming</button>

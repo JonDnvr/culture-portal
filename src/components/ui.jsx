@@ -733,13 +733,15 @@ export const RUN_WAYS = {
  */
 /** Whether a system's sessions run on one screen only, as the plan decides; none of them by default. */
 export const OneScreen = React.createContext(() => false);
+/** Set where a page is view only: nothing there is run. */
+export const NoRun = React.createContext(false);
 export function RunMenu({ system = null, live = null, here = null, async: own = null, small = true, ghost = false, look = 'button', label = 'Run', icon = null }) {
   const { open, setOpen, box } = useMenu();
   const [left, setLeft] = useState(0);
   const pop = useOnScreen(open, { cutOffOnly: true });
   const oneScreen = React.useContext(OneScreen)(system);
   const ways = [['live', oneScreen ? null : live], ['here', here], ['async', oneScreen ? null : own]].filter(([, go]) => go);
-  if (!ways.length) return null;
+  if (React.useContext(NoRun) || !ways.length) return null;
   const rowIcon = look === 'icon';
   const cls = rowIcon ? 'rowqb' : look === 'act' ? 'threadact' : `btn${ghost ? ' ghost' : ''}${small ? ' small' : ''}`;
   const face = rowIcon ? icon : <>{icon}{label}</>;

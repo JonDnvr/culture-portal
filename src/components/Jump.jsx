@@ -7,7 +7,7 @@ import { labelsFor, keepsKind } from '../lib/itemCore.js';
  */
 // The pages in this person's own menu, under the names the menu gives them.
 const pagesFor = (ctx, labels) => {
-  const on = !!ctx.org?.execute_enabled;
+  const on = !!ctx.org?.execute_enabled || !!ctx.viewOnly?.('execute');
   return [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'], ['connection', 'Recognize'],
     ctx.canLead && ['conviction', 'Survey'], ['mine', labels.commitment.many], ['wall', 'Awards'], ['inbox', 'Inbox'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
 };
@@ -37,10 +37,10 @@ export default function Jump({ ctx }) {
     return [
       ...pagesFor(ctx, labels).map(([v, name]) => ({ kind: 'Page', name, go: () => ctx.goto(v) })),
       ...(ctx.behaviors ?? []).map((b) => ({ kind: term, name: `${String(b.number).padStart(2, '0')} ${b.title}`, go: () => ctx.openBehavior(b.id) })),
-      ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived && keepsKind(ctx.org, i.kind)).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
+      ...(ctx.items ?? []).filter((i) => i.kind !== 'notice' && !i.archived && (keepsKind(ctx.org, i.kind) || ctx.viewOnly?.('execute'))).map((i) => ({ kind: labels[i.kind]?.one ?? 'Item', name: i.title, go: () => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id: i.id } })) })),
       ...(ctx.rituals ?? []).map((r) => ({ kind: 'Ritual', name: r.name, go: () => ctx.openRecord('ritual', r.id) })),
       ...(ctx.rhythms ?? []).map((r) => ({ kind: 'Rhythm', name: r.name, go: () => ctx.openRecord('rhythm', r.id) })),
-      ...(ctx.strategy?.themes ?? []).filter((t) => t.active !== false && keepsKind(ctx.org, 'theme')).map((t) => ({ kind: labels.theme?.one ?? 'Theme', name: t.title, go: () => ctx.openTied({ kind: 'theme', id: t.id, name: t.title }) })),
+      ...(ctx.strategy?.themes ?? []).filter((t) => t.active !== false && (keepsKind(ctx.org, 'theme') || ctx.viewOnly?.('execute'))).map((t) => ({ kind: labels.theme?.one ?? 'Theme', name: t.title, go: () => ctx.openTied({ kind: 'theme', id: t.id, name: t.title }) })),
       ...(ctx.measures ?? []).filter((m) => m.active !== false).map((m) => ({ kind: labels.measure?.one ?? 'Measure', name: m.name, go: () => ctx.openTied({ kind: 'measure', id: m.id, name: m.name }) }))
     ].filter((x) => x.name);
   }, [open, ctx.behaviors, ctx.items, ctx.rituals, ctx.rhythms, ctx.strategy, ctx.measures]);

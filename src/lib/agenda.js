@@ -52,7 +52,7 @@ export function agendaOf(ctx, systemId) {
  * Idea board ritual, or a system whose agenda uses them.
  */
 export function canStart(ctx, { ritual = null, system = null }) {
-  if (launchHeld(ctx, { ritual, system })) return false;
+  if (ctx.readOnly || launchHeld(ctx, { ritual, system })) return false;
   return !!ctx.canLead || (ritual ? isBoard(ctx, ritual) : !!system && agendaOf(ctx, system.id).some((x) => !x.ritual.archived && isBoard(ctx, x.ritual)));
 }
 

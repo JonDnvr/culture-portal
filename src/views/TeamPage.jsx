@@ -113,8 +113,8 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
   const me = current.find((m) => m.user_id === ctx.userId);
   const notices = teamNotices(ctx, teamId);
   const noticeIds = notices.map((n) => n.id).join(',');
-  const canManage = !!team && (ctx.canEdit || team.created_by === ctx.userId);
-  const canAdd = !!team && (ctx.canLead || team.created_by === ctx.userId);
+  const canManage = !!team && !ctx.readOnly && (ctx.canEdit || team.created_by === ctx.userId);
+  const canAdd = !!team && !ctx.readOnly && (ctx.canLead || team.created_by === ctx.userId);
   const canPost = !!me || ctx.canEdit;
   const [adding, setAdding] = useState(false);
   // Asking to join a closed team.
@@ -176,8 +176,8 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
           {team.archived && <Tag type="warn">Archived</Tag>}
         </>}
         actions={<>
-          {(canPost || ctx.canLead) && onStartNow && !team.archived && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
-          {!ctx.isSuper && !me && !team.private && !team.archived && (team.closed
+          {!ctx.readOnly && (canPost || ctx.canLead) && onStartNow && !team.archived && <button className="btn small" onClick={() => onStartNow(team.id)}>Start a Session</button>}
+          {!ctx.isSuper && !ctx.readOnly && !me && !team.private && !team.archived && (team.closed
             ? (asked
               ? <button className="btn ghost small" disabled={busy} onClick={() => run(() => dropJoinRequest(team.id, ctx.userId).then(loadRequests), 'Your request is withdrawn.')}>Asked · withdraw</button>
               : <button className="btn small" disabled={busy} onClick={() => run(() => askToJoin(ctx.org.id, team.id).then(loadRequests), `You asked to join ${team.name}.`)}>Ask to join</button>)
