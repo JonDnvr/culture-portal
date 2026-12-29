@@ -81,7 +81,7 @@ test('Launch is refused during a trial, and open once subscribed', { skip }, asy
   const db = await replay(PGlite, repo);
   const w = await makeOrg(db, 'trial');
   const launch = await sys(db, w, 'culture_launch');
-  const own = await ritual(db, w, 'Favorite and hardest');
+  const own = await ritual(db, w, 'Pick your favorite and your hardest');
   const blocked = async () => {
     await assert.rejects(run(db, w, { system: launch, status: 'live' }), HELD);
     await assert.rejects(run(db, w, { system: launch }), HELD);

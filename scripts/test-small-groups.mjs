@@ -64,7 +64,7 @@ async function world({ people = 4, behaviors = 6, addons = ['define_culture'] } 
   return { db, w, m, ...helpers(db) };
 }
 /** A running session of a system (or a lone ritual), with these people present, and the run opened. */
-async function run(t, people, name = 'Favorite and hardest', { key = 'culture_launch', team = null, by = t.w.user } = {}) {
+async function run(t, people, name = 'Pick your favorite and your hardest', { key = 'culture_launch', team = null, by = t.w.user } = {}) {
   const { db, w, val } = t;
   const ritual = await rid(db, w, name);
   const it = await val(`insert into iterations (org_id, system_category_id, held_at, started_at, status, is_draft, recorded_by, run_by, recorded_by_name, live_blocks, team_id)
@@ -211,7 +211,7 @@ test('uninvited people, outsiders, and a leader outside a team run are refused',
   const team = await t.val(`insert into teams (org_id, name) values ($1, 'Ops') returning id`, [t.w.org]);
   await t.db.query('insert into team_members (org_id, team_id, user_id) values ($4, $1, $2), ($4, $1, $3)', [team, t.m[0], t.m[1], t.w.org]);
   const leader = await member(t.db, t.w.org, 'leader');
-  const r = await run(t, [t.m[0], t.m[1]], 'Favorite and hardest', { team, by: t.m[0] });
+  const r = await run(t, [t.m[0], t.m[1]], 'Pick your favorite and your hardest', { team, by: t.m[0] });
   const other = await makeOrg(t.db, 'Other');
   for (const u of [t.m[2], leader, t.w.user, other.user]) {
     await assert.rejects(view(t, u, r.id), /can.t open/);
@@ -230,7 +230,7 @@ test('uninvited people, outsiders, and a leader outside a team run are refused',
 
 test('a one-to-one run stays between the two', { skip }, async () => {
   const t = await world({ addons: ['define_culture', 'one_to_ones'] });
-  const r = await run(t, [t.m[0], t.m[1]], 'Favorite and hardest', { key: 'light_check_in', by: t.m[0] });
+  const r = await run(t, [t.m[0], t.m[1]], 'Pick your favorite and your hardest', { key: 'light_check_in', by: t.m[0] });
   await assert.rejects(view(t, t.w.user, r.id), /can.t open/);
 });
 
@@ -257,7 +257,7 @@ test('Draft-tagged behaviors are used when nothing is final, unpublished drafts 
   await t.db.query(`insert into behaviors (org_id, number, title, description, is_draft, is_example) values
     ($1, 1, 'Tagged one', '', false, true), ($1, 2, 'Tagged two', '', false, true), ($1, 3, 'Secret', 'Not yet', true, false)`, [t.w.org]);
   const secret = await t.val('select id from behaviors where org_id = $1 and number = 3', [t.w.org]);
-  for (const [name, key] of [['Favorite and hardest', 'culture_launch'], ['Try it on real situations', 'culture_launch'], ['Still true?', 'culture_refresh']]) {
+  for (const [name, key] of [['Pick your favorite and your hardest', 'culture_launch'], ['Practice on real situations', 'culture_launch'], ['Keep, reword, or retire each behavior', 'culture_refresh']]) {
     const r = await run(t, [t.w.user, ...t.m], name, { key });
     for (const made of [false, true]) {
       if (made) await go(t, t.w.user, 'sg_make', r.id);
@@ -267,7 +267,7 @@ test('Draft-tagged behaviors are used when nothing is final, unpublished drafts 
         assert.ok(!JSON.stringify(v).includes('Secret'));
       }
     }
-    if (name !== 'Still true?') continue;
+    if (name !== 'Keep, reword, or retire each behavior') continue;
     await go(t, t.w.user, 'sg_show', r.id);
     const [a, b] = (await view(t, t.w.user, r.id)).content.items.map((x) => x.key);
     await go(t, t.w.user, 'sg_settle', r.id, a, 'keep');
@@ -284,7 +284,7 @@ test('Draft-tagged behaviors are used when nothing is final, unpublished drafts 
 
 test('words still being typed when the room is shown are taken for ten seconds', { skip }, async () => {
   const t = await world({ people: 7 });
-  const r = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
+  const r = await run(t, [t.w.user, ...t.m], 'Practice on real situations');
   await go(t, t.w.user, 'sg_make', r.id);
   const inGroup = (g) => t.val('select user_id from sg_people where run_id = $1 and grp = $2 limit 1', [r.id, g]);
   const [a, c] = [await inGroup(1), await inGroup(2)];
@@ -321,7 +321,7 @@ test('someone who cannot open Survey gets no scores on Still true?', { skip }, a
   assert.equal(surveyWord({ canLead: true }, await surveyScores({ ...plain, canLead: true }, get), 'b'), 'survey 4.3');
   const t = await world();
   await assert.rejects(go(t, t.m[0], 'pulse_results', t.w.org, null), /Only leaders/);
-  const r = await run(t, [t.w.user, ...t.m], 'Still true?', { key: 'culture_refresh' });
+  const r = await run(t, [t.w.user, ...t.m], 'Keep, reword, or retire each behavior', { key: 'culture_refresh' });
   await go(t, t.w.user, 'sg_make', r.id);
   assert.ok(!/score/i.test(JSON.stringify(await view(t, t.m[0], r.id))), 'the run carries none');
 });
@@ -360,7 +360,7 @@ test('quick taps take turns: two marks, two picks, and Next pressed twice', { sk
   await lead.tap('sg_show', {}, 0);
   assert.deepEqual(lead.sent, ['sg_step']);
 
-  const s = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
+  const s = await run(t, [t.w.user, ...t.m], 'Practice on real situations');
   await go(t, t.w.user, 'sg_make', s.id);
   const b = await screen(t.m[1], s.id);
   const [p, q] = b.now().content.items.map((i) => i.key);
@@ -370,7 +370,7 @@ test('quick taps take turns: two marks, two picks, and Next pressed twice', { sk
 
 test('real situations: edited for the run, answers as Group 1 and 2, only after showing', { skip }, async () => {
   const t = await world({ people: 7 });
-  const r = await run(t, [t.w.user, ...t.m], 'Try it on real situations');
+  const r = await run(t, [t.w.user, ...t.m], 'Practice on real situations');
   let v = await view(t, t.w.user, r.id);
   assert.equal(v.content.situations.length, 3);
   await go(t, t.w.user, 'sg_setup', r.id, JSON.stringify([{ title: 'Ours', text: 'A late order.' }, { title: '', text: '' }]));
@@ -386,7 +386,7 @@ test('real situations: edited for the run, answers as Group 1 and 2, only after 
 
 test('still true: counts under three hidden, settling changes no behavior, a member cannot archive, and the new board links', { skip }, async () => {
   const t = await world();
-  const r = await run(t, [t.w.user, ...t.m], 'Still true?', { key: 'culture_refresh' });
+  const r = await run(t, [t.w.user, ...t.m], 'Keep, reword, or retire each behavior', { key: 'culture_refresh' });
   await go(t, t.w.user, 'sg_make', r.id);
   const items = (await view(t, t.w.user, r.id)).content.items;
   const [a, b, c] = items.map((x) => x.key);
@@ -438,7 +438,7 @@ test('the package lists four systems, off hides them and runs stay readable', { 
   await offer(t.db, fresh);
   const p = await call(t.db, fresh.user, 'rollout_preview', fresh.org, null, ['define_culture']);
   assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
-  assert.ok(['Still true?', 'Favorite and hardest', 'Keep it going'].every((n) => p.new.includes(n)));
+  assert.ok(['Keep, reword, or retire each behavior', 'Pick your favorite and your hardest', 'Choose what to practice first'].every((n) => p.new.includes(n)));
   assert.equal(await t.val(`select count(*)::int from system_categories where org_id = $1 and seeded_from like 'culture%'`, [fresh.org]), 0);
 });
 

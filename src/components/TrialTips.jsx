@@ -54,6 +54,7 @@ export function useTrialTips(ctx) {
     source: () => window.dispatchEvent(new CustomEvent('cp-source')),
     gather: () => system('culture_gather', 'cadence'),
     refine: () => system('culture_refine', 'cadence'),
+    launch: () => system('culture_launch', 'cadence'),
     survey: () => window.location.assign(surveyHref),
     practice: () => (facts?.behavior ? ctx.openBehavior(facts.behavior) : ctx.goto('cadence')),
     cadence: () => ctx.goto('cadence'),

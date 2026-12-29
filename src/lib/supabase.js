@@ -457,6 +457,8 @@ export async function getOffState(orgId) {
 export const askFeature = (orgId, feature) => rpc('ask_feature', { o: orgId, p_feature: feature });
 export const trialState = (orgId) => rpc('trial_state', { o: orgId });
 export const trialTips = (orgId) => rpc('trial_tips', { o: orgId });
+export const cultureProgram = (orgId) => rpc('culture_program', { o: orgId });
+export const startCultureRound = (orgId) => rpc('start_culture_round', { o: orgId });
 export const previewRollout = (orgId, { stage = null, addons = null }) => rpc('rollout_preview', { o: orgId, p_stage: stage, p_addons: addons });
 export const setRollout = (orgId, { stage = null, addons = null, pace = null }) => rpc('set_rollout', { o: orgId, p_stage: stage, p_addons: addons, p_pace: pace });
 export const snoozeRollout = (orgId) => rpc('snooze_rollout', { o: orgId });

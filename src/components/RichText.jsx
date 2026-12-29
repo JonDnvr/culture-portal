@@ -155,7 +155,8 @@ function toMarks(root) {
         end();
         if (c.tagName === 'UL' || c.tagName === 'OL') {
           const items = Array.from(c.children).filter((li) => li.tagName === 'LI')
-            .map((li) => inline(li).replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).map((t) => `- ${t}`);
+            .map((li) => inline(li).replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean)
+            .map((t, i) => (c.tagName === 'OL' ? `${(Number(c.getAttribute('start')) || 1) + i}. ${t}` : `- ${t}`));
           if (items.length) blocks.push(items.join('\n'));
         } else walk(c);
         end();

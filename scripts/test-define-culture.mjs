@@ -71,7 +71,7 @@ const GENERAL = ['Write ideas first', 'Collect ideas', 'Check for gaps', 'Group 
 
 const rid = async (db, w, name) => helpers(db).val('select id from rituals where org_id = $1 and name = $2 and not archived order by created_at limit 1', [w.org, name]);
 const sid = async (db, w, key) => helpers(db).val('select id from system_categories where org_id = $1 and seeded_from = $2', [w.org, key]);
-const COLLECT = ['From values to behaviors', 'Learn from excellence', 'Behaviors that build trust', 'Us at our best'];
+const COLLECT = ['Turn values into behaviors', 'Learn from people we admire', 'Name what builds trust', 'Describe us at our best'];
 /** The pre-work screen of a system, and saving on it. */
 const form = async (db, u, w, system = 'culture_gather') => call(db, u, 'prework_form', w.org, await sid(db, w, system), await rid(db, w, 'Write ideas first'));
 const pre = async (db, u, w, i, body, system = 'culture_gather') => {
@@ -99,7 +99,7 @@ async function setup() {
   const [a, b, c] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c };
 }
-const RITUALS = ['What the survey shows', 'From values to behaviors', 'Learn from excellence', 'Behaviors that build trust', 'Us at our best', 'Picture three years out', 'One ritual, one promise'];
+const RITUALS = ['Read the survey results together', 'Turn values into behaviors', 'Learn from people we admire', 'Name what builds trust', 'Describe us at our best', 'Picture success in three years', 'Choose one habit and one promise'];
 
 test('the migration: Brainstorm on for organizations already here, off and not offered for new ones; culture offered to none', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < NAME);
@@ -230,7 +230,7 @@ test('the gap answers wait for three people and the session, then stay as they a
   await gap(db, b, w, 'Dates slip');
   await gap(db, c, w, 'Customers last');
   assert.equal((await form(db, a, w)).gap_closed, false);
-  const early = await call(db, w.user, 'board_open', w.org, await rid(db, w, 'From values to behaviors'));
+  const early = await call(db, w.user, 'board_open', w.org, await rid(db, w, 'Turn values into behaviors'));
   assert.equal(await call(db, w.user, 'gap_answers', early), null, 'a board alone releases nothing');
   await assert.rejects(call(db, a, 'gap_answers', early), /Only leaders/);
   assert.equal((await as(db, w.user, () => db.query('select * from board_gaps'))).rows.length, 0, 'raw rows are their author’s alone');
@@ -272,7 +272,7 @@ test('only a session with an Idea board opens one, and a ritual added for one ru
 
 test('turning the group off stops a new board being made', { skip }, async () => {
   const { db, w } = await setup();
-  const values = await rid(db, w, 'From values to behaviors');
+  const values = await rid(db, w, 'Turn values into behaviors');
   await on(db, w, ['brainstorm']);
   await assert.rejects(call(db, w.user, 'board_open', w.org, values), /is off|no board|opens in the session/);
   assert.equal(await helpers(db).val('select count(*)::int from boards'), 0);
@@ -280,7 +280,7 @@ test('turning the group off stops a new board being made', { skip }, async () =>
 
 test('with names off, nobody is sent who wrote another’s note', { skip }, async () => {
   const { db, w, a, b, board } = await voting();
-  const [values, excellence] = [await rid(db, w, 'From values to behaviors'), await rid(db, w, 'Learn from excellence')];
+  const [values, excellence] = [await rid(db, w, 'Turn values into behaviors'), await rid(db, w, 'Learn from people we admire')];
   await db.query(`update rituals set settings = settings || '{"names":false}' where id = $1`, [values]);
   await call(db, a, 'board_add', board, 'mine', values, 0);
   await call(db, a, 'board_add', board, 'named', excellence, 0);

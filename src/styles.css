@@ -210,8 +210,9 @@ tr.flagged td.name{color:var(--flag)}
 .richlink{display:flex;gap:6px;align-items:center;padding:6px;border-bottom:1px solid var(--line)}
 .richlink input{flex:1}
 .rich p{margin:0 0 .7em}
-.rich p:last-child,.rich ul:last-child{margin-bottom:0}
-.rich ul{margin:0 0 .7em 1.2em;padding:0}
+.rich p:last-child,.rich ul:last-child,.rich ol:last-child{margin-bottom:0}
+.rich ul,.rich ol{margin:0 0 .7em 1.2em;padding:0}
+.rich ol{margin-left:1.5em}
 .rich a{color:inherit;text-decoration:underline}
 /* Expandable lists in a system session: templates and the rituals it can include. */
 .xlist{border:1px solid var(--line);border-radius:6px;margin:6px 0 4px}
@@ -921,7 +922,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .mmsg.user{align-self:flex-end;background:var(--accent-soft);border-radius:10px 10px 2px 10px;padding:8px 12px;max-width:88%}
 .mmsg.user p{margin:0;white-space:pre-wrap}
 .mmsg.assistant .rich p{margin:0 0 8px}
-.mmsg.assistant .rich ul{margin:0 0 8px;padding-left:20px}
+.mmsg.assistant .rich ul,.mmsg.assistant .rich ol{margin:0 0 8px;padding-left:20px}
 .mmsg.assistant a{color:var(--spruce);font-weight:600}
 .mmsg.thinking{color:var(--muted);font-style:italic}
 .mrate{display:flex;gap:4px;margin-top:2px}
@@ -1157,6 +1158,7 @@ td.trunc .rowlink{overflow:hidden;text-overflow:ellipsis}
 .practicestrip.open{align-items:flex-start}
 .practicestrip .psfirst{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .practicestrip .pstoggle{margin-left:auto;flex:0 0 auto;white-space:nowrap}
+@media (max-width:480px){.practicestrip.open{flex-wrap:wrap}.practicestrip.open .psbody{flex-basis:100%}}
 .filterscreen{margin-top:6px}
 .filterscreen .tablewrap{max-height:420px;overflow:auto}
 .bweek h3{margin:2px 0 8px}
@@ -2181,6 +2183,9 @@ td .rowlink + .pickit{margin-left:8px}
 .trialmodel h4{margin:4px 0 1px}
 .trialmodel .btnrow{margin:6px 0 0}
 .trialmore{margin:2px 0 6px}
+.trialguide h3.trialweek{font-family:"Archivo";font-size:13px;margin:12px 0 0}
+.trialweek+ol{margin-top:6px}
+.trialguide.program{margin:0;border:0}
 .trialguide h3{font-size:16px;margin:0 0 4px}
 .trialhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .trialguide ol{list-style:none;margin:10px 0;padding:0}

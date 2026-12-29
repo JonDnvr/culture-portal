@@ -21,7 +21,7 @@ export const FEATURES = [
   { key: 'councils', name: 'Councils', rank: 4, pkg: 'councils', systems: ['leadership_council', 'team_council'], line: 'A monthly hour for context and one or two topics.' },
   { key: 'same_page', name: 'Same Page Meeting', rank: 4, pkg: 'leadership', systems: ['same_page'], line: 'A monthly meeting for the visionary and the integrator.' },
   { key: 'context', name: 'Three-year context', rank: 4, line: 'Where you are headed in three years, kept beside your work.' },
-  { key: 'build', name: 'Build your culture', rank: 4, pkg: 'define_culture', systems: ['culture_gather', 'culture_refine'], line: 'Gather what people see, then write your behaviors.' },
+  { key: 'build', name: 'Build your culture', rank: 4, pkg: 'define_culture', systems: ['build_culture', 'culture_gather', 'culture_refine'], line: 'Gather what people see, then write your behaviors.' },
   { key: 'launch', name: 'Launch your culture', rank: 4, pkg: 'define_culture', systems: ['culture_launch'], line: 'One session to read the behaviors and start one.' },
   { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword, or retire each behavior.' }
 ];
@@ -39,6 +39,7 @@ function offOne(s, f) {
     : f.key === 'context' ? s.context_off
       : f.key === 'live' ? s.live_off
       : f.key === 'launch' ? s.launch_held || inSystems(s.systems_off)
+        : f.key === 'build' ? s.build_off || inSystems(s.systems_off)
         : inSystems(s.systems_off);
   if (!isOff) return null;
   // A super user's switch: nothing to buy, only Horizon Line turns it back on.
@@ -49,6 +50,7 @@ function offOne(s, f) {
     ? !s.legacy && s.effective !== null && BUNDLE[s.effective].rank < f.rank
     : f.key === 'context' || f.key === 'live' ? true
       : f.key === 'launch' ? s.launch_held
+        : f.key === 'build' && s.build_off ? true
         : inSystems(s.bundle_off));
   if (locked) return { ...f, how: 'plan', plan: BUNDLES[f.rank - 1].id };
   return f.pkg ? { ...f, how: 'switch' } : null;
@@ -78,7 +80,8 @@ export function wayOn(f, { canLead, canBuy, canSwitch }) {
 /** The plan and term "See the change" picks out. */
 export function change(s, f) {
   // Launch comes with a year of any plan, so theirs billed annually is enough.
-  if (f.key === 'launch') return { plan: s.bundle ?? 'complete', billing: 'yearly' };
+  // Build your culture contains Launch, so it has Launch's rule.
+  if (f.key === 'launch' || f.key === 'build') return { plan: s.bundle ?? 'complete', billing: 'yearly' };
   return { plan: f.plan, billing: s.cycle ?? 'monthly' };
 }
 
@@ -89,7 +92,7 @@ export function priceLine(s, f) {
   const price = priceAt(s.offer, plan, billing, s.people);
   const paying = s.bundle && !s.no_plan && s.status !== 'trial' && s.status !== 'override';
   const now = paying ? ` You pay ${money(priceAt(s.prices, s.bundle, s.cycle ?? 'monthly', s.people))} ${s.cycle === 'yearly' ? 'a year' : 'a month'} now.` : '';
-  if (f.key === 'launch') return `${LAUNCH_NOTE} ${BUNDLE[plan].name}, billed annually: ${money(price)} a year for your size.${now}`;
+  if (f.key === 'launch' || (f.key === 'build' && s.build_off)) return `${LAUNCH_NOTE} ${BUNDLE[plan].name}, billed annually: ${money(price)} a year for your size.${now}`;
   return `Included in the ${BUNDLE[plan].name} plan: ${money(price)} ${per} for your size.${now}`;
 }
 
