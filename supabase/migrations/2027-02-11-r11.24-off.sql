@@ -3,6 +3,34 @@
 
 /* ------------------------------------------- 1. the two switches, view only */
 
+-- Practice starts off for a new organization that has never had it, so "off"
+-- alone is not a switch. This marks the ones it was taken from.
+alter table organizations add column if not exists practice_off boolean not null default false;
+
+create or replace function practice_switch() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.rhythms_enabled then new.practice_off := false;
+  -- A plan ending puts the old value back; that is not someone switching it off.
+  elsif old.rhythms_enabled and coalesce(current_setting('cp.rollout', true), '') <> 'on' then new.practice_off := true;
+  else new.practice_off := old.practice_off;
+  end if;
+  return new;
+end $$;
+revoke execute on function practice_switch() from public, anon, authenticated;
+drop trigger if exists zz_practice_switch on organizations;
+create trigger zz_practice_switch before update on organizations for each row execute function practice_switch();
+
+-- Those already off with work in Practice were switched off.
+do $$
+begin
+  alter table organizations disable trigger zz_practice_switch;
+  update organizations g set practice_off = true where not g.rhythms_enabled and not g.practice_off
+     and (exists (select 1 from teams where org_id = g.id) or exists (select 1 from rhythms where org_id = g.id)
+       or exists (select 1 from iterations where org_id = g.id and system_category_id is not null));
+  alter table organizations enable trigger zz_practice_switch;
+end $$;
+
 -- Execute is off and what was built stays: by plan, by no plan, or by the switch.
 create or replace function execute_view(o uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -13,7 +41,7 @@ $$;
 -- Practice (Teams, Calendar, Playbook, and Rhythms) is switched off.
 create or replace function practice_view(o uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from organizations where id = o and not coalesce(rhythms_enabled, false));
+  select exists (select 1 from organizations where id = o and practice_off);
 $$;
 
 -- The weekly practice and the culture's own rituals stay changeable without Practice.
@@ -174,7 +202,7 @@ begin
     'status', access_status(o), 'no_plan', feature_no_plan(o), 'execute_view', execute_view(o), 'boards_locked', practice_view(o) or board_locked(o, null),
     'practice_view', practice_view(o),
     -- Off by a super user's switch, not by the plan: only Horizon Line turns it back on.
-    'execute_switched', not coalesce(g.execute_enabled, false) and not coalesce(execute_held(o) and bundle_rank(effective_bundle(o)) < 3, false) and not feature_no_plan(o),
+    'execute_switched', not coalesce(g.execute_enabled, false) and not coalesce(r.trial_path, false) and not coalesce(execute_held(o) and bundle_rank(effective_bundle(o)) < 3, false) and not feature_no_plan(o),
     'view_systems', (select coalesce(jsonb_agg(c.id), '[]') from system_categories c where c.org_id = o and session_view(o, c.id, null)), 'annual', coalesce(annual_plan(o), false),
     'systems_off', to_jsonb(systems_off(o)), 'bundle_off', to_jsonb(bundle_off(o)),
     'live_off', live_off(o), 'context_off', context_off(o), 'execute_off', execute_held(o) or not coalesce(g.execute_enabled, false),
@@ -242,10 +270,8 @@ returns void language plpgsql security definer set search_path = public as $$
 declare r rollouts; st int; ad text[]; p packages; k text; added boolean := false; execute_too boolean := false; was text;
 begin
   if not can_switch(o) then raise exception 'Only champions and admins turn packages on or off. Ask one of them.'; end if;
-  -- Practice switched off with work in it is Horizon Line's to turn on, not a package's.
-  if not is_platform_admin() and practice_view(o) and (exists (select 1 from teams where org_id = o)
-     or exists (select 1 from rhythms where org_id = o)
-     or exists (select 1 from iterations where org_id = o and system_category_id is not null)) then
+  -- Practice switched off is Horizon Line's to turn on, not a package's.
+  if not is_platform_admin() and practice_view(o) then
     raise exception 'Practice is switched off for your organization. Ask Horizon Line to turn it on.';
   end if;
   r := rollout_row(o);
@@ -306,3 +332,38 @@ begin
 end $$;
 revoke execute on function snooze_rollout(uuid) from public, anon;
 grant execute on function snooze_rollout(uuid) to authenticated;
+
+/* --------------------------------------- what stays after any downgrade */
+
+-- A session recorded the usual way has no status. R11.23 took that for a live
+-- one and refused it on Essentials, the behavior of the week included.
+create or replace function live_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if auth.uid() is null or pg_trigger_depth() > 1
+     or coalesce(current_setting('cp.rollout', true), '') = 'on' or coalesce(current_setting('cp.seeding', true), '') = 'on' then
+    return new;
+  end if;
+  if coalesce(new.status not in ('live', 'open'), true) or coalesce(new.live_here, false) then return new; end if;
+  if tg_op = 'UPDATE' then
+    if old.status in ('live', 'open') and not coalesce(old.live_here, false) then return new; end if;
+  end if;
+  if not live_off(new.org_id) then return new; end if;
+  -- A round of proposals on one record is not a session.
+  if new.about_id is not null and new.system_category_id is null and new.rhythm_id is null then return new; end if;
+  -- A run inside a session already under way.
+  if exists (select 1 from iterations p where p.id = new.parent_id and p.org_id = new.org_id and p.status in ('live', 'open')) then return new; end if;
+  -- Build and Launch your culture need everyone in the session, so where they are on they keep every way.
+  select s.seeded_from into k from system_categories s
+   where s.org_id = new.org_id and s.id = coalesce(new.system_category_id,
+     (select system_category_id from rhythms where id = new.rhythm_id),
+     nullif(new.live_blocks -> 0 ->> 'system_id', '')::uuid);
+  if k like 'culture\_%' and not k = any (systems_off(new.org_id)) then return new; end if;
+  -- One of their rituals run on its own, with a year of the plan.
+  if k is null and annual_plan(new.org_id) and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%') then return new; end if;
+  raise exception 'Live and async sessions come with the Practice plan. Run It Here works on yours. The culture champion can change it in Admin, Plan and billing.';
+end $$;
+revoke execute on function live_guard() from public, anon, authenticated;
+drop trigger if exists zz_live_guard on iterations;
+create trigger zz_live_guard before insert or update on iterations for each row execute function live_guard();
