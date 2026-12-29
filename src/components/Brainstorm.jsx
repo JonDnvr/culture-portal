@@ -5,6 +5,7 @@ import { canProposeOn } from './Activity.jsx';
 import { CheckOption, useToast } from './ui.jsx';
 import { Icon } from './icons.jsx';
 import { keepsKind, labelsFor } from '../lib/itemCore.js';
+import SearchPick from './SearchPick.jsx';
 
 /*
  * Ideas between Idea boards and proposals (R11.13b): "Brainstorm this" on a
@@ -73,14 +74,10 @@ export function SendProposals({ ctx, board, about, cards, label, act }) {
   return (
     <div className="wb-box">
       <label className="fl" htmlFor="wb-to">Send to</label>
-      <select id="wb-to" className="field" value={target} onChange={(e) => setTo(e.target.value)}>
-        <option value="">Pick one</option>
-        {about && !board.culture && !listed && usual === target && <option value={usual}>{about.name}</option>}
-        {board.culture && <option value="new_value">A new value</option>}
-        {groups.map(([name, g]) => (
-          <optgroup key={g.kind} label={name}>{g.list.map((x) => <option key={x.id} value={`${g.kind}:${x.id}`}>{x.name}</option>)}</optgroup>
-        ))}
-      </select>
+      <SearchPick id="wb-to" value={target} onChange={setTo} label="Send to" placeholder="Pick one"
+        items={[...(about && !board.culture && !listed && usual === target ? [{ id: usual, name: about.name }] : []),
+          ...(board.culture ? [{ id: 'new_value', name: 'A new value' }] : []),
+          ...groups.flatMap(([name, g]) => g.list.map((x) => ({ id: `${g.kind}:${x.id}`, name: x.name, group: name })))]} />
       <div>
         {cards.map((c) => (
           <CheckOption key={c.id} on={!skip.has(c.id)} set={(v) => setSkip((s) => { const n = new Set(s); if (v) n.delete(c.id); else n.add(c.id); return n; })}>{label(c)}</CheckOption>

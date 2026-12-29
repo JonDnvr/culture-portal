@@ -66,6 +66,7 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
       <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`} onClear={() => setFilters({})} rows={rowSwitch} lead={lead} add={add}
         picks={allCols.filter((c) => c.filter && (choices[c.key]?.length > 1 || filters[c.key] || c.alwaysFilter || (c.mine && rows.length))).map((c) => ({
           label: c.label, value: filters[c.key] ?? '', all: '', always: true,
+          find: ['owner', 'created_by', 'theme', 'initiative', 'tied', 'parent'].includes(c.key),
           set: (v) => setFilters((f) => ({ ...f, [c.key]: v })),
           // An owner filter starts with Mine.
           options: [...(c.mine ? [['__me', 'Mine']] : []), ...[...new Set([...(choices[c.key] ?? []), ...(filters[c.key] && filters[c.key] !== '__me' ? [filters[c.key]] : [])])].map((v) => [v, v])]

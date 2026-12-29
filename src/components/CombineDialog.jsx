@@ -4,6 +4,7 @@ import { combinedDone, widerView } from '../lib/reviews.js';
 import { Modal, useToast } from './ui.jsx';
 import { labelsFor, OwnerSelect, hasOwner } from './items.jsx';
 import { FootErr } from './StrategyForms.jsx';
+import SearchPick from './SearchPick.jsx';
 
 /**
  * Two planned rocks become one (R11.9.1). `keep` stays, with the title, owner
@@ -44,9 +45,7 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
       </>}>
       <p className="meta">Keeping: {keep.title}</p>
       <label className="fl" htmlFor="cb-other">Combine with</label>
-      <select id="cb-other" className="field" value={other.id} onChange={(e) => setOtherId(e.target.value)}>
-        {others.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-      </select>
+      <SearchPick id="cb-other" value={other.id} onChange={setOtherId} label="Combine with" items={others.map((r) => ({ id: r.id, name: r.title }))} />
       <label className="fl" htmlFor="cb-title">Title of the combined {rock}</label>
       <input id="cb-title" type="text" className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
       <label className="fl" htmlFor="cb-owner">Owner</label>

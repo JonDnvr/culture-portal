@@ -21,6 +21,7 @@ import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
 import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import OpenItem from './OpenItem.jsx';
+import SearchPick from './SearchPick.jsx';
 export { DEFAULT_LABELS, labelsFor, personName, STATES, PRIORITY, isOpen };
 
 /* ------------------------------------------------------------ names */
@@ -282,26 +283,18 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {f.kind === 'rock' && initiatives.length > 0 && (
         <>
           <label className="fl" htmlFor="it-init">{labels.initiative.one} it moves</label>
-          <select id="it-init" className="field" value={f.initiative_id ?? ''} onChange={(e) => setF({ ...f, initiative_id: e.target.value, theme_id: themeOf(e.target.value) })}>
-            <option value="">Choose…</option>
-            {themes.map((t) => (
-              <optgroup key={t.id} label={t.title}>
-                {initiatives.filter((i) => i.theme_id === t.id && (i.is_default || i.state === 'open')).map((i) => (
-                  <option key={i.id} value={i.id}>{i.is_default ? `${t.title} (no ${labels.initiative.one.toLowerCase()} yet)` : `${i.title} · ${i.year}`}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          <SearchPick id="it-init" value={f.initiative_id ?? ''} noneLabel="Choose…" label={`${labels.initiative.one} it moves`}
+            onChange={(v) => setF({ ...f, initiative_id: v, theme_id: themeOf(v) })}
+            items={themes.flatMap((t) => initiatives.filter((i) => i.theme_id === t.id && (i.is_default || i.state === 'open'))
+              .map((i) => ({ id: i.id, group: t.title, name: i.is_default ? `${t.title} (no ${labels.initiative.one.toLowerCase()} yet)` : `${i.title} · ${i.year}` })))} />
         </>
       )}
       {f.kind === 'issue' && <TiedTo ctx={ctx} labels={labels} f={f} setF={setF} themes={themes} initiatives={initiatives} items={items} />}
       {f.kind === 'goal' && themes.length > 0 && (
         <>
           <label className="fl" htmlFor="it-theme">{labels.theme.one}</label>
-          <select id="it-theme" className="field" value={f.theme_id ?? ''} onChange={set('theme_id')}>
-            <option value="">None yet</option>
-            {themes.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-          </select>
+          <SearchPick id="it-theme" value={f.theme_id ?? ''} onChange={(v) => setF({ ...f, theme_id: v })} noneLabel="None yet" label={labels.theme.one}
+            items={themes.map((t) => ({ id: t.id, name: t.title }))} />
         </>
       )}
       {f.kind === 'commitment' && <Toward ctx={ctx} labels={labels} f={f} setF={setF} parents={parents} />}
@@ -324,10 +317,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       {f.kind !== 'commitment' && parents.length > 0 && (
         <>
           <label className="fl" htmlFor="it-parent">{f.kind === 'decision' ? 'Solves' : 'Under'}, optional</label>
-          <select id="it-parent" className="field" value={f.parent_id ?? ''} onChange={set('parent_id')}>
-            <option value="">Nothing</option>
-            {parents.map((p) => <option key={p.id} value={p.id}>{labels[p.kind].one}: {p.title}</option>)}
-          </select>
+          <SearchPick id="it-parent" value={f.parent_id ?? ''} onChange={(v) => setF({ ...f, parent_id: v })} noneLabel="Nothing" label={f.kind === 'decision' ? 'Solves' : 'Under'}
+            items={parents.map((p) => ({ id: p.id, name: p.title, note: labels[p.kind].one }))} />
         </>
       )}
       {f.kind === 'rock' && (
@@ -344,10 +335,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         <div className="grid2">
           <div>
             <label className="fl" htmlFor="it-measure">Measure</label>
-            <select id="it-measure" className="field" value={f.measure_id ?? ''} onChange={set('measure_id')}>
-              <option value="">None</option>
-              {(ctx.measures ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            <SearchPick id="it-measure" value={f.measure_id ?? ''} onChange={(v) => setF({ ...f, measure_id: v })} noneLabel="None" label="Measure"
+              items={(ctx.measures ?? []).map((m) => ({ id: m.id, name: m.name }))} />
           </div>
           <div>
             <label className="fl" htmlFor="it-target">Target</label>
@@ -384,11 +373,9 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         // Your teams, plus the one it's on already. Editors can put it on any team.
         const choices = ctx.canEdit ? ctx.teams : ctx.teams.filter((t) => (ctx.myTeamIds ?? []).includes(t.id) || t.id === f.team_id);
         return (
-          <select id="it-team" className="field" aria-label="Which team" value={f.team_id || ctx.myTeamId || ''}
-            onChange={(e) => setF({ ...f, team_id: e.target.value || null })}>
-            {!choices.length && <option value="">You're not on a team yet</option>}
-            {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <SearchPick id="it-team" label="Which team" value={f.team_id || ctx.myTeamId || ''} onChange={(v) => setF({ ...f, team_id: v || null })}
+            placeholder={choices.length ? 'Find a team…' : 'You\'re not on a team yet'}
+            items={choices.map((t) => ({ id: t.id, name: t.name }))} />
         );
       })()}
       <p className="meta">{f.level === 'private'
@@ -789,14 +776,12 @@ function TiedTo({ ctx, labels, f, setF, themes, initiatives, items }) {
   return (
     <>
       <label className="fl" htmlFor="it-tied">Tied to, optional; it can be set later</label>
-      <select id="it-tied" className="field" value={value} onChange={(e) => pickTie(e.target.value)}>
-        <option value="">Nothing yet</option>
-        {themes.length > 0 && <optgroup label={labels.theme.many}>{themes.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.title}</option>)}</optgroup>}
-        {inits.length > 0 && <optgroup label={labels.initiative.many}>{inits.map((i) => <option key={i.id} value={`i:${i.id}`}>{i.title}</option>)}</optgroup>}
-        {rocks.length > 0 && <optgroup label={labels.rock.many}>{rocks.map((x) => <option key={x.id} value={`r:${x.id}`}>{x.title}</option>)}</optgroup>}
-        {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
-        {under && <optgroup label={labels[under.kind]?.one ?? 'Item'}><option value={`r:${under.id}`}>{under.title}</option></optgroup>}
-      </select>
+      <SearchPick id="it-tied" value={value} onChange={pickTie} noneLabel="Nothing yet" label="Tied to"
+        items={[...themes.map((t) => ({ id: `t:${t.id}`, name: t.title, group: labels.theme.many })),
+          ...inits.map((i) => ({ id: `i:${i.id}`, name: i.title, group: labels.initiative.many })),
+          ...rocks.map((x) => ({ id: `r:${x.id}`, name: x.title, group: labels.rock.many })),
+          ...measures.map((m) => ({ id: `m:${m.id}`, name: m.name, group: labels.measure.many })),
+          ...(under ? [{ id: `r:${under.id}`, name: under.title, group: labels[under.kind]?.one ?? 'Item' }] : [])]} />
     </>
   );
 }
@@ -838,13 +823,9 @@ function Toward({ ctx, labels, f, setF, parents }) {
   return (
     <>
       <label className="fl" htmlFor="it-parent">Toward, optional</label>
-      <select id="it-parent" className="field" value={value} onChange={(e) => pick(e.target.value)}>
-        <option value="">Nothing</option>
-        {['rock', 'issue', 'decision'].filter((k) => group(k).length).map((k) => (
-          <optgroup key={k} label={labels[k].many}>{group(k).map((p) => <option key={p.id} value={`p:${p.id}`}>{p.title}</option>)}</optgroup>
-        ))}
-        {measures.length > 0 && <optgroup label={labels.measure.many}>{measures.map((m) => <option key={m.id} value={`m:${m.id}`}>{m.name}</option>)}</optgroup>}
-      </select>
+      <SearchPick id="it-parent" value={value} onChange={pick} noneLabel="Nothing" label="Toward"
+        items={[...['rock', 'issue', 'decision'].flatMap((k) => group(k).map((p) => ({ id: `p:${p.id}`, name: p.title, group: labels[k].many }))),
+          ...measures.map((m) => ({ id: `m:${m.id}`, name: m.name, group: labels.measure.many }))]} />
     </>
   );
 }
@@ -869,7 +850,7 @@ export function LinkedItems({ ctx, to, show, quiet = false }) {
       : k === 'initiative' ? i.initiative_id === id
         : k === 'measure' ? i.measure_id === id
           : i.parent_id === id);
-  const lists = show.filter((kind) => keepsKind(ctx.org, kind)).map((kind) => {
+  const lists = show.filter((kind) => keepsKind(ctx.org, kind) || ctx.viewOnly?.('execute')).map((kind) => {
     let rows = all.filter((i) => i.kind === kind && linked(i));
     if (kind === 'issue') rows = rows.filter(isOpen).sort((a, b) => (a.priority ?? 9) - (b.priority ?? 9));
     if (kind === 'commitment') rows = rows.sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || String(a.due_on).localeCompare(String(b.due_on)));
@@ -975,7 +956,7 @@ export function ItemList({ ctx, items, labels, onOpen, noun = 'items', empty = '
       <ListBar q={q} setQ={setQ} placeholder={`Search ${noun}`}
         picks={[
           { label: 'Type', value: kind, set: setKind, all: 'all', options: kinds.map((k) => [k, labels[k]?.many ?? k]) },
-          { label: 'Owner', value: owner, set: setOwner, all: 'all', options: owners },
+          { find: true, label: 'Owner', value: owner, set: setOwner, all: 'all', options: owners },
           { label: 'Order', value: sort, set: setSort, all: 'newest', noAll: true, always: true, aria: 'Order',
             options: [['newest', 'Newest first'], ['type', 'By type'], ['due', 'By due date']] }
         ]}

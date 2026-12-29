@@ -665,7 +665,7 @@ async function packagesContext(db: any, orgId: string) {
     : '';
   if (!off.length) return screen;
   const name = (p: any) => (p.kind === 'level' ? `${p.name} (stage ${p.level})` : p.name);
-  return `\n\nPACKAGES: the organization is at stage ${data.stage} of 4. Not turned on: ${off.map(name).join(', ')}. If you suggest a system or ritual from one of these, say which package it is in (Practice, Packages).${screen}`;
+  return `\n\nPACKAGES: the organization is at stage ${data.stage} of 4. Not turned on: ${off.map(name).join(', ')}. If you suggest a system or ritual from one of these, say which package it is in (Admin, Packages).${screen}`;
 }
 
 /** The org's history matching a few words, as the person asking can see it. */

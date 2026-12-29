@@ -3,6 +3,7 @@ import { Modal, Tag, useToast, confirmAction } from './ui.jsx';
 import { draftFromDocument, saveImportedBehaviors, createRitual, setRitualBehaviors, recordIteration } from '../lib/api.js';
 import { importInstructions, parseImport, looksLike, inSource, WANTS, FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { transcriptText } from '../../supabase/functions/_shared/transcript.js';
+import SearchPick from './SearchPick.jsx';
 
 /**
  * Start from a document, or your own AI (R11.2). Both end in the same review:
@@ -268,10 +269,8 @@ function Suggestion({ s, ctx, set }) {
         <>
           {s.kind === 'update' && (
             <div className="impfield"><label htmlFor={id('b')}>Updates</label>
-              <select id={id('b')} className="field" value={s.behavior_id ?? ''} onChange={(e) => set({ behavior_id: e.target.value || null })}>
-                <option value="">Choose a {term.one}</option>
-                {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
-              </select>
+              <SearchPick id={id('b')} value={s.behavior_id ?? ''} onChange={(v) => set({ behavior_id: v || null })} noneLabel={`Choose a ${term.one}`} label="Updates"
+                items={behaviors.map((b) => ({ id: b.id, name: `${pad(b.number)}. ${b.title}` }))} />
               <button type="button" className="xlink" onClick={() => set({ kind: 'new', behavior_id: null, like: null })}>Make it a new {term.one} instead</button>
             </div>
           )}
@@ -295,11 +294,8 @@ function Suggestion({ s, ctx, set }) {
             {field('practice', 'The practice', <textarea id={id('practice')} rows="4" value={s.practice} onChange={(e) => set({ practice: e.target.value })} />)}
           </>}
           {s.kind === 'session' && <>
-            {field('on', 'Ritual or system', <select id={id('on')} className="field" value={s.on} onChange={(e) => set({ on: e.target.value })}>
-              <option value="">{s.title ? `Not found: ${s.title}` : 'Choose one'}</option>
-              <optgroup label="Systems">{(ctx.systems ?? []).map((x) => <option key={x.id} value={`s:${x.id}`}>{x.name}</option>)}</optgroup>
-              <optgroup label="Rituals">{(ctx.rituals ?? []).map((x) => <option key={x.id} value={`r:${x.id}`}>{x.name}</option>)}</optgroup>
-            </select>)}
+            {field('on', 'Ritual or system', <SearchPick id={id('on')} value={s.on} onChange={(v) => set({ on: v })} label="Ritual or system" noneLabel={s.title ? `Not found: ${s.title}` : 'Choose one'}
+              items={[...(ctx.systems ?? []).map((x) => ({ id: `s:${x.id}`, name: x.name, group: 'Systems' })), ...(ctx.rituals ?? []).map((x) => ({ id: `r:${x.id}`, name: x.name, group: 'Rituals' }))]} />)}
             {field('date', 'Date', <input id={id('date')} type="date" value={s.date ?? ''} onChange={(e) => set({ date: e.target.value || null })} />)}
             {field('notes', 'Notes', <textarea id={id('notes')} rows="5" value={s.notes} onChange={(e) => set({ notes: e.target.value })} />)}
           </>}

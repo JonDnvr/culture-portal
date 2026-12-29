@@ -9,21 +9,21 @@ export const LAUNCH_NOTE = 'Included with any annual plan, or with Complete.';
 
 // rank: the lowest plan it comes with. pkg: the package switch that turns it on once the plan includes it.
 export const FEATURES = [
-  { key: 'execute', name: 'Execute', rank: 3, line: 'Work organized by theme: rocks, measures, issues and decisions.' },
+  { key: 'execute', name: 'Execute', rank: 3, line: 'Work organized by theme: rocks, measures, issues, and decisions.' },
   { key: 'live', name: 'Live and async sessions', rank: 2, line: 'Start a session everyone joins, or one each person answers on their own time.' },
   { key: 'standup', name: 'Standup', rank: 2, pkg: 'team_rhythm', systems: ['standup'], line: 'A short team check-in, met or written.' },
   { key: 'one_to_ones', name: 'One-to-ones', rank: 2, pkg: 'one_to_ones', systems: ['light_check_in', 'pact'], line: 'A manager and one person, on a set day.' },
   { key: 'thinking_time', name: 'Thinking time', rank: 2, pkg: 'thinking_time', systems: ['thinking_time'], line: 'Time set aside to think, on your own.' },
-  { key: 'leadership_team', name: 'Leadership Team Meeting', rank: 3, pkg: 'leadership', systems: ['leadership_team'], line: 'The weekly meeting on the scorecard, rocks and issues.' },
+  { key: 'leadership_team', name: 'Leadership Team Meeting', rank: 3, pkg: 'leadership', systems: ['leadership_team'], line: 'The weekly meeting on the scorecard, rocks, and issues.' },
   { key: 'strategy', name: 'Quarterly Strategy Refresh', rank: 3, pkg: 'strategy', systems: ['strategy_refresh'], line: 'Close the quarter and set the next one.' },
-  { key: 'annual_strategy', name: 'Annual Strategy Refresh', rank: 4, pkg: 'strategy', systems: ['strategy_annual'], line: 'Renew the vision, close the year and set the next one.' },
-  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write ideas first, then group, vote and choose.' },
+  { key: 'annual_strategy', name: 'Annual Strategy Refresh', rank: 4, pkg: 'strategy', systems: ['strategy_annual'], line: 'Renew the vision, close the year, and set the next one.' },
+  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write ideas first, then group, vote, and choose.' },
   { key: 'councils', name: 'Councils', rank: 4, pkg: 'councils', systems: ['leadership_council', 'team_council'], line: 'A monthly hour for context and one or two topics.' },
   { key: 'same_page', name: 'Same Page Meeting', rank: 4, pkg: 'leadership', systems: ['same_page'], line: 'A monthly meeting for the visionary and the integrator.' },
   { key: 'context', name: 'Three-year context', rank: 4, line: 'Where you are headed in three years, kept beside your work.' },
   { key: 'build', name: 'Build your culture', rank: 4, pkg: 'define_culture', systems: ['culture_gather', 'culture_refine'], line: 'Gather what people see, then write your behaviors.' },
   { key: 'launch', name: 'Launch your culture', rank: 4, pkg: 'define_culture', systems: ['culture_launch'], line: 'One session to read the behaviors and start one.' },
-  { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword or retire each behavior.' }
+  { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword, or retire each behavior.' }
 ];
 export const FEATURE = Object.fromEntries(FEATURES.map((f) => [f.key, f]));
 
@@ -41,10 +41,11 @@ function offOne(s, f) {
       : f.key === 'launch' ? s.launch_held || inSystems(s.systems_off)
         : inSystems(s.systems_off);
   if (!isOff) return null;
+  // A super user's switch: nothing to buy, only Horizon Line turns it back on.
+  if (f.key === 'execute' && s.execute_switched) return { ...f, how: 'horizon' };
   if (s.refused?.includes(f.key === 'context' ? 'three_year_context' : f.pkg)) return null;
   if (f.pkg && !offered(s, f.pkg)) return null;
   const locked = s.no_plan || (f.key === 'execute'
-    // A super user's own switch, on a plan that includes it, is not ours to offer.
     ? !s.legacy && s.effective !== null && BUNDLE[s.effective].rank < f.rank
     : f.key === 'context' || f.key === 'live' ? true
       : f.key === 'launch' ? s.launch_held
@@ -66,9 +67,11 @@ export const oneScreen = (s, system = null) => !!s?.live_off
   && !(system?.seeded_from?.startsWith('culture_') && !s.systems_off?.includes(system.seeded_from));
 
 /** What this person can do about one: 'on', 'see', 'ask' or null (members). */
-export function wayOn(f, { canLead, canBuy }) {
+export function wayOn(f, { canLead, canBuy, canSwitch }) {
   if (!canLead) return null;
-  if (f.how === 'switch') return 'on';
+  if (f.how === 'horizon') return 'horizon';
+  // Packages are the admins' (R11.24); a leader asks.
+  if (f.how === 'switch') return canSwitch ? 'on' : 'ask';
   return canBuy ? 'see' : 'ask';
 }
 
@@ -96,19 +99,45 @@ export const includes = (f) => BUNDLES[f.rank - 1].adds;
 /* ---------------------------------------------------------------- view only */
 
 export const VIEW_ONLY = 'View only. Your team built this before the plan changed. Nothing was deleted.';
+export const SWITCHED_OFF = 'View only. This is switched off for your organization. Nothing was deleted.';
+export const ASK_HORIZON = 'Ask Horizon Line to turn this on.';
+/** What Practice covers, said when it is switched off. */
+export const PRACTICE_LINE = 'Practice covers Teams, Calendar, Playbook, and Rhythms. This Week keeps working.';
 const OPEN_KINDS = ['commitment', 'notice'];   // always editable
+
+// ritual_always, as the database has it.
+const ALWAYS = (r) => ['rsvp', 'invite', 'attendance', 'decide_async', 'highlights', 'awards', 'behavior_week'].includes(r.filter)
+  || (r.filter === 'wrap_up' && r.seeded_from !== 'team_council') || (r.filter === 'workshop_board' && r.seeded_from === 'brainstorm');
+
+/** Whether there is Practice work to keep in view: teams, rhythms, or a system's past sessions. */
+export const hasPracticeWork = (data) => !!((data?.allTeams ?? data?.teams ?? []).length || (data?.rhythms ?? []).length
+  || (data?.activity?.iterations ?? []).some((i) => i.system_category_id && !i.is_example));
+
+/** What Practice's tabs and records are given while it is switched off: the same screens, with nothing to change. */
+export const readOnly = (ctx) => ({
+  ...ctx, readOnly: true, canLead: false, canEdit: false, rhythms: ctx.offRhythms ?? ctx.rhythms,
+  org: { ...ctx.org, rhythms_enabled: true },
+  // Action items stay editable.
+  viewOnly: (kind, id) => (kind === 'item' ? ctx.viewOnly(kind, id) : true)
+});
 
 /** Whether a record is view only, as the database will decide it (off_state). */
 export function isViewOnly(s, data, kind, id) {
   if (!s) return false;
   const held = (sys) => !!sys && !!s.view_systems?.includes(sys);
   if (kind === 'theme' || kind === 'measure' || kind === 'execute') return !!s.execute_view;
+  if (kind === 'practice' || kind === 'team') return !!s.practice_view;
+  // Without Practice the weekly and culture rituals stay editable, as the database has it.
+  if (kind === 'ritual') {
+    const r = (data?.allRituals ?? data?.rituals ?? []).find((x) => x.id === id);
+    return !!s.practice_view && !!r && !r.applies_to_all && !ALWAYS(r);
+  }
   if (kind === 'item') {
     const i = (data?.items ?? []).find((x) => x.id === id);
     return !!s.execute_view && !!i && !OPEN_KINDS.includes(i.kind);
   }
   if (kind === 'system') return held(id);
-  if (kind === 'rhythm') return held((data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id);
+  if (kind === 'rhythm') return !!s.practice_view || held((data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id);
   if (kind === 'iteration') {
     const it = (data?.activity?.iterations ?? []).find((x) => x.id === id);
     if (!it) return false;
@@ -120,7 +149,7 @@ export function isViewOnly(s, data, kind, id) {
 
 /** Whether there is earlier Execute work to show (examples don't count). */
 export const hasExecuteWork = (data) => (data?.items ?? []).some((i) => !OPEN_KINDS.includes(i.kind) && !i.is_example)
-  || (data?.strategy?.themes ?? []).some((t) => !t.is_example) || (data?.measures ?? []).length > 0;
+  || (data?.strategy?.themes ?? []).some((t) => !t.is_example) || (data?.measures ?? []).some((m) => !m.is_example);
 
 /** The feature that would make a view-only record changeable again. */
 export function featureFor(data, kind, id) {

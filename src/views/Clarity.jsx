@@ -74,11 +74,11 @@ export default function Clarity({ ctx }) {
 
       <ListBar q={q} setQ={setQ} placeholder={`Search ${term.many}`} onClear={clear}
         picks={[
-          { label: 'Value', value, set: setValue, options: values.map((v) => [v.name, `${v.name} (${counts.value[v.name]})`]) },
-          ...(ctx.showCats ? [{ label: 'Category', value: category, set: setCategory, options: categories.map((c) => [c.name, `${c.name} (${counts.category[c.name]})`]) }] : []),
+          { find: true, label: 'Value', value, set: setValue, options: values.map((v) => [v.name, `${v.name} (${counts.value[v.name]})`]) },
+          ...(ctx.showCats ? [{ find: true, label: 'Category', value: category, set: setCategory, options: categories.map((c) => [c.name, `${c.name} (${counts.category[c.name]})`]) }] : []),
           { label: 'Sort', value: sort, set: setSort, all: 'number', noAll: true, always: true, aria: 'Sort',
             options: [['number', 'Sort: by number'], ['active', 'Sort: most active'], ['proposals', 'Sort: open proposals first']] },
-          { label: 'System', value: system, set: setSystem, always: true,
+          { find: true, label: 'System', value: system, set: setSystem, always: true,
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
         rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}

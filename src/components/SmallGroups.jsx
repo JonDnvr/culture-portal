@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { dragOf, dropOn } from './dragGroups.js';
 import { boardCall, getPulse, joinLive, setWeeklyBehavior, subscribeSg, updateBehavior } from '../lib/api.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
@@ -10,6 +11,7 @@ import { SaveLine } from './FilterView.jsx';
 import { ItemDialog } from './items.jsx';
 import { SituationRows, cleanGroups } from './GroupSettings.jsx';
 import './smallgroups.css';
+import SearchPick from './SearchPick.jsx';
 
 /*
  * Small groups (R11.14): one filter, three ways. A few at a time with two quiet
@@ -227,15 +229,16 @@ function YourGroup({ d, nameOf }) {
 
 /** Whoever leads: every group, moving one person, shuffling before the first answer. */
 function Groups({ d, act, nameOf }) {
+  const move = (ids, g) => ids.forEach((u) => { if (!g.people.includes(u)) act('sg_move', { p_user: u, p_grp: g.g }); });
   return (
     <details className="sg-edit">
       <summary>Groups ({d.groups.length})</summary>
       {d.groups.map((g, i) => (
-        <div key={g.g} className="sg-group">
+        <div key={g.g} className="sg-group" {...dropOn((ids) => move(ids, g), d.groups.length > 1)}>
           <b>Group {g.g}</b>
           <ul className="plainlist">
             {g.people.map((u) => (
-              <li key={u} className="sg-row">
+              <li key={u} className={d.groups.length > 1 ? 'sg-row wb-drag' : 'sg-row'} {...dragOf([u], d.groups.length > 1)}>
                 <span className="sg-grow">{nameOf(u)}</span>
                 {d.groups.length > 1 && (
                   <select className="field inline" value={g.g} aria-label={`Group for ${nameOf(u)}`} onChange={(e) => act('sg_move', { p_user: u, p_grp: Number(e.target.value) })}>
@@ -542,7 +545,7 @@ function KeepGoing({ ctx, st, live }) {
       <p>Each person picks one {ctx.term.one} to practice, and a day to start.</p>
       <div className="sg-box">
         <label className="fl" htmlFor="keep-b">My {ctx.term.one}</label>
-        <select id="keep-b" className="field" value={mine} onChange={(e) => setPick(e.target.value)}>{list.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}</select>
+        <SearchPick id="keep-b" value={mine} onChange={setPick} label={`My ${ctx.term.one}`} items={list.map((b) => ({ id: b.id, name: b.title }))} />
         <label className="fl" htmlFor="keep-w">What I’ll do</label>
         <input id="keep-w" type="text" className="field" maxLength={200} placeholder="Every Monday, I’ll…" value={what} onChange={(e) => setWhat(e.target.value)} />
         <label className="fl" htmlFor="keep-d">The day I start</label>
@@ -552,7 +555,8 @@ function KeepGoing({ ctx, st, live }) {
       {ctx.canEdit && (
         <div className="sg-box">
           <label className="fl" htmlFor="keep-week">{ctx.term.One} of the week, to start with</label>
-          <select id="keep-week" className="field" value={first} onChange={(e) => setWeek(e.target.value)}>{hardFirst.map((b) => <option key={b.id} value={b.id}>{b.title}{hard.includes(b.id) ? ' · marked hardest' : ''}</option>)}</select>
+          <SearchPick id="keep-week" value={first} onChange={setWeek} label={`${ctx.term.One} of the week, to start with`}
+            items={hardFirst.map((b) => ({ id: b.id, name: b.title, note: hard.includes(b.id) ? 'marked hardest' : null }))} />
           <p className="meta">The ones marked hardest come first.</p>
           <p><button type="button" className="btn ghost small" onClick={start}>Start with this one</button> {ctx.org.weekly_behavior_id === first && <span className="sg-tag">This week’s</span>}</p>
         </div>

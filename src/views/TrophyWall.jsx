@@ -17,6 +17,7 @@ import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 import { PostForm, ShareRecord } from '../components/lazy.jsx';
 import { Attachments } from '../components/Attachments.jsx';
+import SearchPick from '../components/SearchPick.jsx';
 
 const fmt = (iso) => fmtDay(iso);
 /** A date as the YYYY-MM-DD a date picker uses, in the viewer's own time zone. */
@@ -575,9 +576,7 @@ export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone })
     <Modal title="Give an award" onClose={onClose} wide
       footer={<FormButtons mode="new" busy={busy} onCancel={onClose} onSave={save} publishLabel="Confer the award" />}>
       <label className="fl">Award</label>
-      <select className="field" value={f.awardId} onChange={(e) => setF({ ...f, awardId: e.target.value })}>
-        {active.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      <SearchPick value={f.awardId} onChange={(v) => setF({ ...f, awardId: v })} label="Award" items={active.map((a) => ({ id: a.id, name: a.name }))} />
       {award && (
         <div className="badgehead" style={{ marginTop: 10 }}>
           <span className="badgeart"><Crest height={46} pips={Math.max(1, names.length)} /></span>
@@ -606,10 +605,7 @@ export function GiveAward({ ctx, initial = null, seed = null, onClose, onDone })
       ) : (
         <>
           <label className="fl">Which team</label>
-          <select className="field" value={f.teamId} onChange={(e) => setF({ ...f, teamId: e.target.value })}>
-            <option value="">Choose a team</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
+          <SearchPick value={f.teamId} onChange={(v) => setF({ ...f, teamId: v })} label="Which team" placeholder="Choose a team" items={teams.map((t) => ({ id: t.id, name: t.name }))} />
           <p className="meta" style={{ marginTop: 6 }}>Everyone on the team today gets it on their own wall, and keeps it if they move teams.</p>
         </>
       )}

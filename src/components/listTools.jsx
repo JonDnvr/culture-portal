@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { pad } from './ui.jsx';
 import { RowViewSwitch } from './ListSocial.jsx';
+import SearchPick from './SearchPick.jsx';
 
 export const ALL = 'All';
 
@@ -96,12 +97,16 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
     <>
     <div className="tablefilters">
       {setQ && <input type="search" className="field inline" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />}
-      {picks.filter((p) => p.options.length > 1 || p.value !== allOf(p) || p.always).map((p) => (
+      {picks.filter((p) => p.options.length > 1 || p.value !== allOf(p) || p.always).map((p) => (p.find ? (
+        <SearchPick key={p.label} items={p.options.map(([v, t]) => ({ id: String(v), name: t }))} value={p.value === allOf(p) ? '' : String(p.value)}
+          disabled={p.disabled} label={p.aria ?? `Filter by ${p.label}`} placeholder={`${p.label}…`} noneLabel={p.noAll ? null : `${p.label}: all`}
+          onChange={(id) => p.set(id === '' ? allOf(p) : p.options.find(([v]) => String(v) === id)[0])} />
+      ) : (
         <select key={p.label} className="field inline" value={p.value} disabled={p.disabled} onChange={(e) => p.set(e.target.value)} aria-label={p.aria ?? `Filter by ${p.label}`}>
           {!p.noAll && <option value={allOf(p)}>{p.label}: all</option>}
           {p.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
-      ))}
+      )))}
       {visible.length > 0 && <span className="meta">Show</span>}
       {visible.map((s) => <Check key={s.label} on={!!s.on} set={s.set}>{s.label}</Check>)}
       {extra}
@@ -122,10 +127,10 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
 export function behaviorPicks(ctx, f, tools = null) {
   const teams = tools?.team ? ctx.myTeams ?? [] : [];
   return [
-    { label: 'Value', value: f.value, set: f.setValue, options: (ctx.values ?? []).map((v) => [v.name, v.name]) },
-    ...(ctx.showCats ? [{ label: 'Category', value: f.category, set: f.setCategory, options: ctx.categories.map((c) => [c.name, c.name]) }] : []),
-    { label: ctx.term.One, value: f.behavior, set: f.setBehavior, options: (ctx.behaviors ?? []).map((b) => [b.id, `${pad(b.number)}. ${b.title}`]) },
-    ...(teams.length ? [{ label: 'Team', value: tools.scope === 'team' ? ctx.myTeamId : 'org', all: 'org', always: true, disabled: tools.searching,
+    { find: true, label: 'Value', value: f.value, set: f.setValue, options: (ctx.values ?? []).map((v) => [v.name, v.name]) },
+    ...(ctx.showCats ? [{ find: true, label: 'Category', value: f.category, set: f.setCategory, options: ctx.categories.map((c) => [c.name, c.name]) }] : []),
+    { find: true, label: ctx.term.One, value: f.behavior, set: f.setBehavior, options: (ctx.behaviors ?? []).map((b) => [b.id, `${pad(b.number)}. ${b.title}`]) },
+    ...(teams.length ? [{ find: true, label: 'Team', value: tools.scope === 'team' ? ctx.myTeamId : 'org', all: 'org', always: true, disabled: tools.searching,
       set: (id) => { if (id === 'org') tools.setScope('org'); else { ctx.setViewTeam(id); tools.setScope('team'); } }, options: teams.map((t) => [t.id, t.name]) }] : [])
   ];
 }

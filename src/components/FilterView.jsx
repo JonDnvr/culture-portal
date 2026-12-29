@@ -15,6 +15,7 @@ import Attendance from './Attendance.jsx';
 import Outcomes from './Outcomes.jsx';
 import OpenItem from './OpenItem.jsx';
 import { PostForm } from './lazy.jsx';
+import SearchPick from './SearchPick.jsx';
 
 // Measures, rocks and strategy pull in the Execute tables; they load only when a ritual shows one.
 const PeriodList = lazy(() => import('./FilterPeriod.jsx'));
@@ -207,18 +208,13 @@ function BehaviorWeek({ ctx, behaviorIds = null, onBehaviors = null }) {
         {onBehaviors && (
           <>
             <label className="meta" htmlFor="bweek-pick">{ctx.term.One}</label>
-            <select id="bweek-pick" className="field inline" value={b.id}
-              onChange={(e) => { const v = e.target.value; setAt(v); onBehaviors(picked.includes(v) ? picked : picked.map((x) => (x === b.id ? v : x))); }}>
-              {active.map((x) => (
-                <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}{x.id === weekly ? ' (this week)' : ''}</option>
-              ))}
-            </select>
+            <SearchPick id="bweek-pick" value={b.id} label={ctx.term.One}
+              items={active.map((x) => ({ id: x.id, name: `${String(x.number).padStart(2, '0')} ${x.title}`, note: x.id === weekly ? 'this week' : null }))}
+              onChange={(v) => { setAt(v); onBehaviors(picked.includes(v) ? picked : picked.map((x) => (x === b.id ? v : x))); }} />
             {picked.length < active.length && (
-              <select className="field inline" value="" aria-label={`Practice another ${ctx.term.one} too`}
-                onChange={(e) => { if (e.target.value) { setAt(e.target.value); onBehaviors([...picked, e.target.value]); } }}>
-                <option value="">+ Another</option>
-                {active.filter((x) => !picked.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{String(x.number).padStart(2, '0')} {x.title}</option>)}
-              </select>
+              <SearchPick label={`Practice another ${ctx.term.one} too`} placeholder="+ Another" compact
+                items={active.filter((x) => !picked.includes(x.id)).map((x) => ({ id: x.id, name: `${String(x.number).padStart(2, '0')} ${x.title}` }))}
+                onPick={(v) => { setAt(v); onBehaviors([...picked, v]); }} />
             )}
             {picked.length > 1 && <button type="button" className="xlink" onClick={() => { setAt(null); onBehaviors(picked.filter((x) => x !== b.id)); }}>Take this one off</button>}
           </>

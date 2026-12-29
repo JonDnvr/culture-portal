@@ -28,12 +28,13 @@ import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
 import { DEFAULT_LABELS } from '../components/items.jsx';
 import { fmtDay } from '../lib/dates.js';
-import { ValueForm } from '../components/lazy.jsx';
+import { ValueForm, Packages } from '../components/lazy.jsx';
 import { Rotation } from '../components/Rotation.jsx';
 import { PreviewMine } from './Weekly.jsx';
 import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/weekly.js';
 import { WEEKDAYS } from '../lib/rhythm.js';
 import { weeklyPreview, weeklyChangeLoses, lookForRecommendations } from '../lib/api.js';
+import SearchPick from '../components/SearchPick.jsx';
 
 /** Miles's recommendations (R11.11): on or off, when Miles last looked, and a look now. */
 function RecommendSetting({ ctx, toast }) {
@@ -159,12 +160,9 @@ function TeamSelect({ teams, value, onChange, onCreate, id, placeholder = 'No te
     );
   }
   return (
-    <select className="field inline" id={id} value={value ?? ''} aria-label="Team"
-      onChange={(e) => (e.target.value === NEW_TEAM ? setNaming(true) : onChange(e.target.value || null))}>
-      <option value="">{placeholder}</option>
-      {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-      <option value={NEW_TEAM}>+ Create a new team…</option>
-    </select>
+    <SearchPick id={id} value={value ?? ''} label="Team" noneLabel={placeholder}
+      onChange={(v) => (v === NEW_TEAM ? setNaming(true) : onChange(v || null))}
+      items={[...teams.map((t) => ({ id: t.id, name: t.name })), { id: NEW_TEAM, name: '+ Create a new team…' }]} />
   );
 }
 
@@ -290,6 +288,8 @@ export default function Admin({ ctx }) {
       {tab === 'billing' && (billing
         ? <ChampionBilling ctx={ctx} billing={billing} events={billingEvents} reload={loadBilling} toast={toast} />
         : <div className="empty">Loading the plan…</div>)}
+      {tab === 'packages' && <Packages ctx={ctx} />}
+
       {tab === 'about' && (
       <>
       {/* First on the tab, so it is found while there is anything to clear. */}
@@ -409,17 +409,15 @@ export default function Admin({ ctx }) {
         </div>
         <div className="panel" style={{ maxWidth: 560 }}>
           <label className="fl" htmlFor="weekSel">Currently practising</label>
-          <select id="weekSel" className="field" value={org.weekly_behavior_id ?? ''}
-            onChange={async (e) => {
+          <SearchPick id="weekSel" value={org.weekly_behavior_id ?? ''} label={`${term.One} of the week`} noneLabel="None selected"
+            items={behaviors.map((b) => ({ id: b.id, name: `${pad(b.number)}. ${b.title}` }))}
+            onChange={async (v) => {
               try {
-                await setWeeklyBehavior(org.id, e.target.value || null);
+                await setWeeklyBehavior(org.id, v || null);
                 toast(`${term.One} of the week set.`);
                 await refreshOrgs(); reload();
               } catch (err) { toast(err.message); }
-            }}>
-            <option value="">None selected</option>
-            {behaviors.map((b) => <option key={b.id} value={b.id}>{pad(b.number)}. {b.title}</option>)}
-          </select>
+            }} />
           <Switch on={!!org.auto_advance} title="Advance automatically" set={async (v) => {
                 try {
                   await setAutoAdvance(org.id, v);
@@ -696,6 +694,7 @@ function AdminTabs({ tab, setTab, orgName, foot, isSuper }) {
       <button className="tab" aria-pressed={tab === 'rotation'} onClick={() => go('rotation')}>Rotation</button>
       <button className="tab" aria-pressed={tab === 'people'} onClick={() => go('people')}>People</button>
       <button className="tab" aria-pressed={tab === 'billing'} onClick={() => go('billing')}>Plan and billing</button>
+      <button className="tab" aria-pressed={tab === 'packages'} onClick={() => go('packages')}>Packages</button>
       <button className="tab" aria-pressed={tab === 'settings'} onClick={() => go('settings')}>Settings</button>
     </div>
   );

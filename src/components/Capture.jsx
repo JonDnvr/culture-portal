@@ -2,7 +2,7 @@ import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
-import { pickablePeople } from './PersonPicker.jsx';
+import PersonPicker, { pickablePeople } from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';
@@ -102,10 +102,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
                 <label><input type="checkbox" checked={!!p.keep} onChange={(e) => set('proposals', i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
                 <input className="inline" value={p.title} onChange={(e) => set('proposals', i, 'title', e.target.value)} aria-label="Title" />{' '}
                 {p.kind !== 'decision' && (
-                  <select value={p.owner_id ?? ''} onChange={(e) => set('proposals', i, 'owner_id', e.target.value || null)} aria-label="Owner">
-                    <option value="">No owner</option>
-                    {pickablePeople(ctx).map((x) => <option key={x.user_id} value={x.user_id}>{x.display_name}</option>)}
-                  </select>
+                  <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" noneLabel="No owner" placeholder="No owner" />
                 )}
                 {p.kind === 'commitment' && <input type="date" className="inline" value={p.due_on ?? ''} onChange={(e) => set('proposals', i, 'due_on', e.target.value || null)} aria-label="Due" />}
                 {p.kind !== 'commitment' && p.due_on && <span className="meta"> due {fmtDate(p.due_on)}</span>}

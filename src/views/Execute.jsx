@@ -112,7 +112,7 @@ export default function Execute({ ctx }) {
       </div>
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows add={newButton()}
-          picks={[{ label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
+          picks={[{ find: true, label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
             options: [['mine', 'Mine'], ...owners.map((p) => [p.user_id, p.display_name])] }]}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]}
           shown={strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by) && themeMatch(t)).length}

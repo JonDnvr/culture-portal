@@ -3,7 +3,8 @@ import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
 import { useDismissed } from './lib/dismiss.js';
-import { offFeatures, isViewOnly, hasExecuteWork, oneScreen } from './lib/off.js';
+import { offFeatures, isViewOnly, hasExecuteWork, hasPracticeWork, readOnly, oneScreen } from './lib/off.js';
+const OffIntro = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.OffIntro })));
 const ViewOnlyBar = lazy(() => import('./views/Off.jsx').then((m) => ({ default: m.ViewOnlyBar })));
 import { getOffState } from './lib/api.js';
 const OffPage = lazy(() => import('./views/Off.jsx'));
@@ -32,7 +33,7 @@ import {
   ARRIVED_FROM_RESET, onPasswordRecovery
 } from './lib/api.js';
 import ProfileDialog, { ChangePasswordDialog } from './views/Profile.jsx';
-import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading, OneScreen } from './components/ui.jsx';
+import { Avatar, ConfirmHost, confirmAction, OrgMark, Modal, useToast, TagActionsHost, showToast, Switch, CheckOption, Reminder, Loading, OneScreen, NoRun } from './components/ui.jsx';
 import { PREF_TOPICS, word } from '../supabase/functions/_shared/weekly.js';
 import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
@@ -480,7 +481,7 @@ function App() {
     let live = true;
     if (org?.id) getOffState(org.id).then((s) => { if (live) setOff(s ? { ...s, org: org.id } : null); }).catch(() => {});
     return () => { live = false; };
-  }, [org?.id, org?.execute_enabled, data?.systems, data?.rhythms]);
+  }, [org?.id, org?.execute_enabled, org?.rhythms_enabled, data?.systems, data?.rhythms]);
   // Full screen: the side menu can fold to its icons.
   const [railMin, setRailMin] = useState(() => { try { return localStorage.getItem('cp.railmin') === '1'; } catch { return false; } });
   const toggleRail = () => setRailMin((v) => { try { localStorage.setItem('cp.railmin', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
@@ -588,7 +589,8 @@ function App() {
     },
     // Execute: themes and rocks, measures, saved list filters.
     strategy: async (o) => { const [strategy, measures, ritualFilters] = await Promise.all([soft(listStrategy(o.id), EMPTY_STRATEGY), soft(listMeasures(o.id), []), soft(listRitualFilters(o.id), [])]); return (d) => ({ ...d, strategy, measures, ritualFilters }); },
-    rhythms: async (o) => { const rhythms = o.rhythms_enabled ? await soft(listRhythms(o.id), []) : []; return (d) => ({ ...d, rhythms }); },
+    // Read with Practice off too: what was set up stays readable.
+    rhythms: async (o) => { const rhythms = await soft(listRhythms(o.id), []); return (d) => ({ ...d, rhythms }); },
     counts: async (o) => { const counts = await soft(listRecordCounts(o.id), {}); return (d) => ({ ...d, counts }); },
     // Only the Awards wall draws on how spread out the pulse was.
     spread: async (o) => { const pulseSpread = await soft(getPulseSpreadByRound(o.id), []); return (d) => ({ ...d, activity: { ...d.activity, pulseSpread } }); }
@@ -806,7 +808,9 @@ function App() {
   // What was built before Execute went off stays, view only, for whoever could see it.
   const oldWork = !!offState?.execute_view && hasExecuteWork(data);
   const showExecute = r8 || oldWork;
-  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute)).map((n) => (n.id === 'execute' && !r8 ? { ...n, off: true } : n));
+  const practiceOff = !org.rhythms_enabled && (role !== 'member' || isSuper || hasPracticeWork(data));
+  const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute))
+    .map((n) => ((n.id === 'execute' && !r8) || (n.id === 'cadence' && practiceOff) ? { ...n, off: true } : n));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
@@ -852,7 +856,8 @@ function App() {
     openMilesThread: (thread) => { setMilesDraft(thread ? { thread, n: Date.now() } : null); setMilesOpen(true); },
     draftTarget, setDraftTarget,
     openPulse: (opts) => { setPulseAsk((a) => ({ n: a.n + 1, all: !!opts?.all })); window.scrollTo(0, 0); },
-    userId, me, myTeamIds, myTeams, rhythms,
+    // Off, nothing reminds or runs from a rhythm; Practice's tabs still list them.
+    userId, me, myTeamIds, myTeams, rhythms: org.rhythms_enabled ? rhythms : [], offRhythms: rhythms,
     // The team the team views show; pick another with setViewTeam.
     myTeamId: viewTeamId,
     setViewTeam: (id) => { setViewTeam(id); try { localStorage.setItem(`cp.viewTeam.${org.id}`, id ?? ''); } catch { /* private window */ } },
@@ -880,6 +885,7 @@ function App() {
     },
     // A behavior's Rituals or Systems tag: that list, filtered, with Back to here.
     openList: (tab, behavior) => {
+      if (tab === 'packages' && ctx.canEdit) { ctx.goto('admin', { tab: 'packages' }); return; }
       setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab, behavior, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);
@@ -956,6 +962,8 @@ function App() {
     chooseOrg: () => { setOrg(null); setBehaviorId(null); setDetail(null); setHistory([]); }
   };
 
+  // A rhythm, system, or ritual's page with Practice switched off: nothing on it changes or runs.
+  const recordCtx = offState?.practice_view && view === 'record' && ctx.viewOnly(detail?.kind, detail?.id) ? readOnly(ctx) : ctx;
   const section = sectionOf(view, detail, r8);
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
@@ -1013,20 +1021,20 @@ function App() {
             {view === 'admin' && <Admin key={navN} ctx={ctx} />}
             {view === 'inbox' && <InboxPage key={navN} ctx={ctx} />}
             {view === 'wall' && <TrophyWall key={navN} ctx={ctx} />}
-            {view === 'execute' && (offExecute && !oldWork ? <OffPage ctx={ctx} featureKey="execute" /> : <><ViewOnlyBar ctx={ctx} kind="execute" /><Execute key={navN} ctx={ctx} /></>)}
+            {view === 'execute' && (offExecute && !oldWork ? <OffPage ctx={ctx} featureKey="execute" /> : <>{!r8 && <OffIntro ctx={ctx} featureKey="execute" />}{r8 && <ViewOnlyBar ctx={ctx} kind="execute" />}<Execute key={navN} ctx={ctx} /></>)}
             {view === 'record' && detail && <ViewOnlyBar ctx={ctx} kind={detail.tie?.kind ?? detail.kind} id={detail.tie?.id ?? detail.id} />}
             {offKey && <Suspense fallback={null}><OffModal ctx={ctx} featureKey={offKey} onClose={() => setOffKey(null)} /></Suspense>}
             {view === 'mine' && <MyCommitments key={navN} ctx={ctx} />}
             {view === 'record' && detail?.kind === 'story' && <StoryPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'recognition' && <RecognitionPage key={detail.id} ctx={ctx} id={detail.id} />}
-            {view === 'record' && detail?.kind === 'iteration' && <IterationPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'iteration' && <NoRun.Provider value={recordCtx !== ctx}><IterationPage key={detail.id} ctx={recordCtx} id={detail.id} /></NoRun.Provider>}
             {view === 'record' && detail?.kind === 'award' && <AwardPage key={detail.id} ctx={ctx} id={detail.id} />}
             {view === 'record' && detail?.kind === 'tied' && <TiedPage key={detail.id} ctx={ctx} tie={detail.tie} />}
             {view === 'record' && detail?.kind === 'value' && <ValuePage key={detail.id} ctx={ctx} id={detail.id} />}
-            {view === 'record' && detail?.kind === 'ritual' && <RitualPage key={detail.id} ctx={ctx} id={detail.id} />}
-            {view === 'record' && detail?.kind === 'placement' && <PlacementPage key={detail.id} ctx={ctx} id={detail.id} />}
-            {view === 'record' && detail?.kind === 'rhythm' && <RhythmRecord key={detail.id} ctx={ctx} id={detail.id} />}
-            {view === 'record' && detail?.kind === 'system' && <SystemPage key={detail.id} ctx={ctx} id={detail.id} />}
+            {view === 'record' && detail?.kind === 'ritual' && <NoRun.Provider value={recordCtx !== ctx}><RitualPage key={detail.id} ctx={recordCtx} id={detail.id} /></NoRun.Provider>}
+            {view === 'record' && detail?.kind === 'placement' && <NoRun.Provider value={recordCtx !== ctx}><PlacementPage key={detail.id} ctx={recordCtx} id={detail.id} /></NoRun.Provider>}
+            {view === 'record' && detail?.kind === 'rhythm' && <NoRun.Provider value={recordCtx !== ctx}><RhythmRecord key={detail.id} ctx={recordCtx} id={detail.id} /></NoRun.Provider>}
+            {view === 'record' && detail?.kind === 'system' && <NoRun.Provider value={recordCtx !== ctx}><SystemPage key={detail.id} ctx={recordCtx} id={detail.id} /></NoRun.Provider>}
             {view === 'record' && detail?.kind === 'weekly' && <WeeklyIssuePage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             {view === 'record' && detail?.kind === 'recommend' && <RecommendationsPage key={ctx.org.id} ctx={ctx} onBack={ctx.back} />}
@@ -1173,7 +1181,7 @@ function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDr
     <div className="memenu" ref={box}>
       <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
         aria-current={hasAdmin && section === 'admin' ? 'page' : undefined}
-        title={hasAdmin ? 'Admin, your picture, password and sign out' : 'Your picture, password and sign out'}>
+        title={hasAdmin ? 'Admin, your picture, password, and sign out' : 'Your picture, password, and sign out'}>
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {newTeams > 0 && (
@@ -1381,10 +1389,10 @@ function EmailPrefs({ org, onClose }) {
         Reply to a meeting's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.
       </Switch>
       <Switch on={digest} set={setDigest} title="Items I follow">
-        When you follow an item, a record, a theme or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
+        When you follow an item, a record, a theme, or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.
       </Switch>
       <Switch on={week} set={setWeek} title="Weekly email">
-        A brief with the organization's news, your teams and what's waiting on you. A copy goes to your portal Inbox.
+        A brief with the organization's news, your teams, and what's waiting on you. A copy goes to your portal Inbox.
       </Switch>
       {/* What the email covers belongs to the switch above; off keeps the choices for next time. */}
       <div className="weeklyprefs" role="group" aria-label="Weekly email">

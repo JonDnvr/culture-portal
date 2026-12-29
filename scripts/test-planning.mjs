@@ -87,7 +87,7 @@ async function member(db, org, role, name) {
 }
 async function makeOrg(db, name = 'Test Org', { seed = true } = {}) {
   const { val } = helpers(db);
-  const org = await val('insert into organizations (slug, name) values ($1, $2) returning id', [name.toLowerCase().replace(/\W+/g, '-'), name]);
+  const org = await val('insert into organizations (slug, name, execute_enabled) values ($1, $2, true) returning id', [name.toLowerCase().replace(/\W+/g, '-'), name]);
   const user = await member(db, org, 'champion', 'champion');
   await db.query(`insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Behavior of the Week', true, 'Weekly', 'Everyone')`, [org]);
   if (seed) await db.query('select seed_r9_systems($1)', [org]);

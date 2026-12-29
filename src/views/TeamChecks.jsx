@@ -5,6 +5,7 @@ import { beforeOf, checkLinks, PRIVATE_CHECK } from '../lib/teamChecks.js';
 import { Areas, Lowest, itemsOf, issueFrom } from '../components/teamCheckParts.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { Loading } from '../components/ui.jsx';
+import SearchPick from '../components/SearchPick.jsx';
 
 /**
  * The Team Culture Check, which runs in the surveys app at /checks: take it, run it for a team, and read combined
@@ -49,10 +50,7 @@ export default function TeamChecks({ ctx }) {
           <>
             <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered.</p>
             <div className="btnrow">
-              <select className="field" style={{ width: 'auto' }} aria-label="Team to survey" value={team} onChange={(e) => setTeam(e.target.value)}>
-                <option value="">Choose a team</option>
-                {choices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+              <SearchPick value={team} onChange={setTeam} label="Team to survey" placeholder="Choose a team" items={choices.map((t) => ({ id: t.id, name: t.name }))} />
               {team
                 ? <a className="btn" href={`${HOME}?team=${team}`}>Set up the survey</a>
                 : <button className="btn" disabled>Set up the survey</button>}

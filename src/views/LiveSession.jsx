@@ -25,6 +25,7 @@ import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import { CaptureBar } from '../components/CaptureBar.jsx';
 import { liveCredit, offerAsyncShare } from '../components/startSession.jsx';
 import { saveQueue } from '../lib/saveQueue.js';
+import SearchPick from '../components/SearchPick.jsx';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -495,13 +496,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             ))}
           </ol>
           {isLead && !ended && !isAsync && (adding ? (
-            <select className="field inline" value="" aria-label="Add a ritual for this run" onChange={(e) => addBlock(e.target.value)}>
-              <option value="">Add a ritual…</option>
-              {byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name))).map((list, i) => {
-                const options = list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>);
-                return i ? list.length > 0 && <optgroup key={i} label={CULTURE}>{options}</optgroup> : options;
-              })}
-            </select>
+            <SearchPick label="Add a ritual for this run" placeholder="Add a ritual…" onPick={addBlock} autoFocus
+              items={byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name)))
+                .flatMap((list, i) => list.map((r) => ({ id: r.id, name: r.name, group: i ? CULTURE : null })))} />
           ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
           <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
 

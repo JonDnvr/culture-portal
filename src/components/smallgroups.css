@@ -22,3 +22,5 @@
 .sg-act{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:8px 0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .sg-edit summary{cursor:pointer;padding:4px 0}
 .sg-group{margin:6px 0}
+.sg-row.wb-drag{cursor:grab}
+.sg-group.drag-over{outline:2px dashed var(--accent);outline-offset:2px}
