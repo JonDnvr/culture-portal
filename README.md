@@ -28,8 +28,7 @@ buttons open the portal full size.
   "Clear example content" in Admin removes it. Every new portal gets 30 days of the
   unlimited plan, with no card and no plan to pick. The two plans' prices show on the form;
   the super user sets them.
-- **Request access.** It lands in that organization's Admin as a tentative member until an
-  admin turns it on.
+- **Joining.** A culture champion or admin invites people by email; there is no request to join.
 
 ## Accounts and tenancy
 
@@ -67,7 +66,7 @@ supabase/
   schema.sql                     tables, views, row level security, storage bucket
   functions/share-story/         emails a story with signed attachment links
   functions/manage-users/        creates accounts and assigns roles
-  functions/signup/              new portals and access requests, public
+  functions/signup/              new portals and accounts, public
   functions/billing/             Stripe Checkout for the two paid tiers
   functions/stripe-webhook/      writes subscription state back to the org
 scripts/

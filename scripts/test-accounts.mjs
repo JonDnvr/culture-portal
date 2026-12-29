@@ -255,9 +255,8 @@ test('renewing and sending are limited; a failed email says so', { skip }, async
   assert.deepEqual(await nothingYet(val), [0, 0, 0]);
 });
 
-test('a free account and a request to join confirm the same way, and go where they were headed', { skip }, async () => {
-  const { q, val, call, signIn } = await fresh();
-  await org(q, val);
+test('a free account confirms by email and goes where it was headed', { skip }, async () => {
+  const { q, call, signIn } = await fresh();
   await call('signup', { action: 'create-account', email: 'free@x.test', name: 'Fran', next: 'checks', check: 'inspire' });
   const account = world.mail.at(-1);
   wording(account, HEADING);
@@ -267,24 +266,41 @@ test('a free account and a request to join confirm the same way, and go where th
   const made = await call('signup', { action: 'link-open', token: tokenOf(world.mail.at(-1)), password: 'chosen-pass' });
   assert.equal(made.next, '/checks?check=inspire&account=1');
   assert.ok(await signIn('free@x.test', 'chosen-pass'));
+});
 
-  assert.equal((await call('signup', { action: 'request-access', name: 'Fay', email: 'fay@acme.test', orgName: 'Acme' })).org, 'Acme');
-  const join = world.mail.at(-1);
-  wording(join, HEADING, 'Acme');
-  assert.ok(!(await signIn('fay@acme.test', 'chosen-pass')));
-  await age(q);
-  await call('signup', { action: 'link-renew', token: tokenOf(join) });
-  assert.match(world.mail.at(-1).text, /your request to join Acme/);
-  assert.equal((await call('signup', { action: 'link-open', token: tokenOf(world.mail.at(-1)), password: 'chosen-pass' })).next, '/');
+/* R11.24: nobody asks to join any more. */
+test('there is no asking to join: the server, the functions and the table all refuse', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  const { champ } = await org(q, val);
+  assert.equal((await call('signup', { action: 'request-access', name: 'Fay', email: 'fay@acme.test', orgName: 'Acme' })).error, 'Unknown action');
+  assert.equal((await call('manage-users', { action: 'approve-request', requestId: champ, role: 'member' }, champ)).error, 'Unknown action');
+  assert.equal(await val('select count(*)::int from access_requests'), 0);
+  assert.equal(world.mail.length, 0);
+  for (const role of ['anon', 'authenticated']) {
+    await world.db.query(`select set_config('test.uid', $1, false)`, [role === 'anon' ? '' : champ]);
+    await world.db.exec(`set role ${role}`);
+    for (const sql of ['select * from organization_names()', 'select cancel_my_request()', 'select * from access_requests', `update access_requests set status = 'approved'`]) {
+      await assert.rejects(q(sql), /permission denied/, `${role}: ${sql}`);
+    }
+    await world.db.exec('reset role');
+  }
+});
+
+test('a link from an old request to join still finishes the account, and says to ask for an invitation', { skip }, async () => {
+  const { q, val, call, signIn } = await fresh();
+  const { o } = await org(q, val);
+  const fay = await val(`insert into auth.users (email) values ('fay@acme.test') returning id`);
+  await q(`insert into access_requests (org_id, name, email, user_id, status) values ($1, 'Fay', 'fay@acme.test', $2, 'pending')`, [o, fay]);
+  const { sendLink } = await import('../supabase/functions/_shared/accounts.ts');
+  const { sendConfirm } = await import('../supabase/functions/_shared/send.ts');
+  await sendLink({ admin: createClient(), appUrl: 'https://portal.test', sendConfirm }, 'join', { email: 'fay@acme.test', userId: fay, orgId: o, details: { name: 'Fay', orgName: 'Acme', next: 'portal' } });
+  const mail = world.mail.at(-1);
+  wording(mail, HEADING, 'Acme');
+  assert.match(mail.text, /ask your culture champion at Acme to invite you/);
+  assert.doesNotMatch(mail.text, /request/);
+  assert.ok((await call('signup', { action: 'link-open', token: tokenOf(mail), password: 'chosen-pass' })).session);
   assert.ok(await signIn('fay@acme.test', 'chosen-pass'));
-
-  // A declined request can't be renewed.
-  await call('signup', { action: 'request-access', name: 'Gil', email: 'gil@acme.test', orgName: 'Acme' });
-  const gil = tokenOf(world.mail.at(-1));
-  await age(q);
-  await q(`update access_requests set status = 'declined' where email = 'gil@acme.test'`);
-  assert.equal((await call('signup', { action: 'link-renew', token: gil })).status, 410);
-  assert.equal((await call('signup', { action: 'link-info', token: gil })).state, 'removed');
+  assert.equal(await val('select count(*)::int from memberships where user_id = $1', [fay]), 0);
 });
 
 test('only our own email to that same address skips the step', { skip }, async () => {
@@ -386,21 +402,13 @@ test('an invitation an admin has removed can be neither used nor renewed', { ski
   assert.equal(world.mail.length, 0);
 });
 
-test('added without an email, or approved before confirming, they still have to use a link', { skip }, async () => {
+test('added without an email, they still have to use a link', { skip }, async () => {
   const { q, val, call } = await fresh();
   const { o, champ } = await org(q, val);
   const quiet = await call('manage-users', { action: 'create', orgId: o, email: 'eli@acme.test', name: 'Eli', role: 'member', sendWelcome: false }, champ);
   assert.deepEqual([quiet.welcome.reason, world.mail.length], ['not requested', 0]);
   await call('manage-users', { action: 'send-welcome', userId: quiet.id }, champ);
   assert.match(world.mail[0].url, /\/\?verify=/);
-
-  // Someone who asked to join and never opened that link.
-  assert.equal((await call('signup', { action: 'request-access', name: 'Fay', email: 'fay@acme.test', orgName: 'Acme' })).org, 'Acme');
-  const request = await val(`select id from access_requests where email = 'fay@acme.test'`);
-  assert.equal(await val(`select email_confirmed_at from auth.users where email = 'fay@acme.test'`), null);
-  world.mail.length = 0;
-  await call('manage-users', { action: 'approve-request', requestId: request, role: 'member' }, champ);
-  assert.match(world.mail[0].subject, /invited/);
 });
 
 test('accounts that already exist are asked for nothing and lose nothing', { skip }, async () => {

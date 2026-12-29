@@ -1,7 +1,7 @@
 // supabase/functions/signup/index.ts
-// The public entry points: a free account, standing up a new portal, and asking
-// to join an existing one. All need the service role, so none can run in a
-// browser, and all are deliberately narrow about what they will do. One account
+// The public entry points: a free account and standing up a new portal.
+// Both need the service role, so neither can run in a
+// browser, and both are deliberately narrow about what they will do. One account
 // works in the portal and the surveys app, so someone signed in is recognized
 // here and never asked for a second one.
 //
@@ -39,7 +39,7 @@ const EXAMPLE = {
   placements: [
     { number: 1, system: 'Meetings', owner: 'Whoever leads the meeting', cadence: 'Every meeting',
       artifact: 'Commitments read back at the open',
-      template: 'Open every meeting by reading last week\'s commitments aloud: who, what and the date. Anyone whose date will move says so now.' },
+      template: 'Open every meeting by reading last week\'s commitments aloud: who, what, and the date. Anyone whose date will move says so now.' },
     { number: 2, system: 'Onboarding', owner: 'Hiring manager', cadence: 'First week',
       artifact: 'A first-week check-in',
       template: 'On day five, ask the new person: what have you noticed that nobody has said out loud yet?' },
@@ -53,7 +53,7 @@ const EXAMPLE = {
     description: 'Ten minutes at the end of the week to name who did good work, and what it made possible.',
     practice: [
       '1. Each person names one teammate and one thing they did this week.', '',
-      '2. Say the effect: what it made easier, faster or better.', '',
+      '2. Say the effect: what it made easier, faster, or better.', '',
       '3. The lead writes the names down for the weekly note.'
     ].join('\n'),
     behaviors: [3]
@@ -99,7 +99,7 @@ const EXAMPLE = {
       description: 'If you say you will do it, it gets done on the date you said. If the date moves, you say so before it passes.',
       quick_tip: 'Say the date out loud when you make the commitment.',
       coaching_tips: ['Ask for the date, not the intent.', 'Thank an early reset publicly.'],
-      teaching_points: ['A commitment has three parts: what, who and when.', 'Resetting early is honoring it; going quiet is breaking it.'],
+      teaching_points: ['A commitment has three parts: what, who, and when.', 'Resetting early is honoring it; going quiet is breaking it.'],
       questions: ['What commitment are you carrying that will slip?', 'Where do dates get assumed instead of stated?'],
       failure_state: 'The date passes and nobody mentions it.',
       hard_rule: 'Any date that will be missed is reset before it passes, in writing.',
@@ -119,7 +119,7 @@ const EXAMPLE = {
     {
       number: 3, title: 'Credit people out loud', categories: ['Connection'],
       description: 'Say specifically who did the work, in front of others, close to when it happened.',
-      quick_tip: 'Name the person, the behavior and the effect.',
+      quick_tip: 'Name the person, the behavior, and the effect.',
       coaching_tips: ['Open meetings with a credit rather than closing with one.', 'Make sure credit reaches the roles nobody sees.'],
       teaching_points: ['Recognition is information about what matters here.', 'People repeat what gets named.'],
       questions: ['Whose work went unnamed this month?', 'Which roles here get thanked least?'],
@@ -160,8 +160,8 @@ async function sendWelcome(orgName: string, to: string, name: string, role: stri
   <p><strong>What you will find</strong></p>
   <ul style="font-size:15px;color:#3E4A46">
     <li><strong>Home</strong>: the purpose, the values, and the behavior being practised this week.</li>
-    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points and discussion questions.</li>
-    <li><strong>Practice</strong>: the weekly practice session, the rituals and the systems that carry them.</li>
+    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points, and discussion questions.</li>
+    <li><strong>Practice</strong>: the weekly practice session, the rituals, and the systems that carry them.</li>
     <li><strong>Recognize</strong>: recognize someone by name, and add stories of the behaviors happening.</li>
   </ul>
   <p style="font-size:15px;color:#3E4A46">
@@ -290,7 +290,6 @@ Deno.serve(async (req) => {
         if (!account) await admin.auth.admin.deleteUser(created.user.id);
         return { error: memErr.message as string };
       }
-      await admin.from('access_requests').update({ status: 'cancelled' }).eq('user_id', created.user.id).eq('status', 'pending');
 
       // Example content, all flagged so the app can mark and later clear it.
       const { data: values } = await admin.from('values_').insert(
@@ -430,52 +429,6 @@ Deno.serve(async (req) => {
       if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
       const made = await openPortal({ orgName, subtitle, championName, email, source: body.source, account: caller });
       return made.error ? json({ error: made.error }, 400) : json({ org: made.org, session: null });
-    }
-
-    /* ------------------------------------------- asking to join one */
-    if (action === 'request-access') {
-      const { orgName, note } = body;
-      const clean = caller ? caller.email!.toLowerCase() : String(body.email ?? '').trim().toLowerCase();
-      const name = plain(body.name, 80) || (caller ? String((await admin.rpc('account_name', { p_user: caller.id })).data ?? '') : '');
-      if (!name) return json({ error: 'Give your name' }, 400);
-      if (!isEmail(clean)) return json({ error: 'That email address does not look right' }, 400);
-      if (!(await within(clean))) return json({ error: 'Too many tries. Wait an hour, then ask again.' }, 429);
-
-      const { data: org } = await admin.from('organizations')
-        .select('id, name').ilike('name', String(orgName ?? '').trim()).maybeSingle();
-      if (!org) return json({ error: 'We could not find that organization. Check the name with your culture champion.' }, 404);
-
-      let userId = caller?.id ?? null;
-      if (caller) {
-        if (await inOrg(caller.id)) return json({ error: 'You already belong to an organization. You can be in one at a time.' }, 400);
-      } else {
-        const has = await lookup(clean);
-        if (has?.confirmed) return json({ error: HAVE_ONE }, 400);
-        // An account with no password yet: the email proves the address and lets them choose one.
-        userId = has?.id ?? await unconfirmedUser({ admin }, clean, name);
-      }
-
-      const { data: waiting } = await admin.from('access_requests')
-        .select('id, org_id, user_id').eq('email', clean).eq('status', 'pending').limit(1).maybeSingle();
-      if (waiting) {
-        // They may be asking again because the link never came.
-        if (!caller) await sendLink({ admin, appUrl: APP_URL, sendConfirm }, 'join', { email: clean, userId: waiting.user_id, orgId: waiting.org_id, details: { name, orgName: waiting.org_id === org.id ? org.name : (await admin.from('organizations').select('name').eq('id', waiting.org_id).maybeSingle()).data?.name, next: 'portal' } });
-        return json({ error: 'You already have a request waiting.' }, 400);
-      }
-
-      const { error } = await admin.from('access_requests').insert({
-        org_id: org.id, name, email: clean, user_id: userId, note: String(note ?? '').trim().slice(0, 500) || null, status: 'pending'
-      });
-      if (error) return json({ error: error.message }, 400);
-      if (!caller) {
-        const mail = await sendLink({ admin, appUrl: APP_URL, sendConfirm }, 'join', { email: clean, userId, orgId: org.id, details: { name, orgName: org.name, next: 'portal' } });
-        if (!mail.sent) {
-          await admin.from('access_requests').delete().eq('user_id', userId).eq('org_id', org.id).eq('status', 'pending');
-          return json({ error: 'We could not send the email. Try again in a few minutes.' }, 502);
-        }
-      }
-
-      return json({ org: org.name });
     }
 
     return json({ error: 'Unknown action' }, 400);

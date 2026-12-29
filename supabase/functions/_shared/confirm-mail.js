@@ -8,7 +8,7 @@ export const BUTTON = 'Confirm my email';
 const expiry = 'This link lasts 4 days and works once. If it has expired, open it anyway and choose “Send me a new link”.';
 const article = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
-/** kind: trial, invite (an admin added them), join (they asked to), account (the free checks). */
+/** kind: trial, invite (an admin added them), join (they asked to, before R11.24), account (the free checks). */
 export function confirmMail(kind, { name, orgName, role = 'member' } = {}) {
   const who = plain(name), org = plain(orgName);
   const hi = who ? `${who}, ` : '';
@@ -20,8 +20,8 @@ export function confirmMail(kind, { name, orgName, role = 'member' } = {}) {
     invite: [`${up(`${hi}you’ve been added to ${org} on the Culture Portal as ${article(role)} ${role}.`)}`,
       'Press the button above and choose your password. Then the portal opens.',
       'Inside, you’ll find the purpose and values, the behavior being practiced this week, every behavior with coaching tips, and a place to recognize people by name.'],
-    join: [`${up(`${hi}your request to join ${org} has gone to an admin there.`)}`,
-      'Press the button above and choose a password. You can sign in as soon as they approve you.'],
+    join: [`${up(`${hi}press the button above and choose a password to finish your account.`)}`,
+      `Then ask your culture champion at ${org} to invite you, or start a free trial.`],
     account: [`${up(`${hi}one step left. Press the button above and choose a password to finish your free account with Horizon Line Group.`)}`,
       'One free account works for the surveys and the Culture Portal. It doesn’t open any organization’s portal until someone there adds you.']
   }[kind];
