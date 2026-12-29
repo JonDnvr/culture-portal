@@ -203,7 +203,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
       return <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button>
         {d
           ? <button className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>
-          : !['solved', 'dropped'].includes(i.state) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>}
+          : !['solved', 'dropped'].includes(i.state) && !ctx.viewOnly?.('item', i.id) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>}
         <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div><PickIt ctx={ctx} kind="issue" row={i} /></>;
     } };
     return [

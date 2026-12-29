@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useToast, Modal, CheckOption } from './ui.jsx';
-import { agendaOf } from '../lib/agenda.js';
+import { agendaOf, runOff } from '../lib/agenda.js';
 import { liveAudience } from '../lib/teams.js';
 import { startLive, startAsync } from '../lib/api.js';
-import { LIVE_OFF } from '../lib/off.js';
+import { LIVE_OFF, VIEW_ONLY } from '../lib/off.js';
 import SearchPick from './SearchPick.jsx';
 
 // Starting a session, live or on everyone's own time. The session screen itself is views/LiveSession.jsx,
@@ -22,6 +22,7 @@ function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null })
  * date, for a team, or on its own (then only whoever is invited sees it).
  */
 export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null, fromSystem = null, about = null }) {
+  if (runOff(ctx, { ritual, system })) throw new Error(VIEW_ONLY);
   const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => (min && ritual ? { ...b, min } : b));
   if (!here && ctx.oneScreen?.(system ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === (fromSystem ?? rhythm?.system_category_id)))) throw new Error(LIVE_OFF);
   if (here) {

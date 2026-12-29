@@ -35,10 +35,12 @@ export default function YourTeams({ ctx, section = null, onClose }) {
   const past = rows.filter((m) => m.user_id === userId && m.left_on);
   const onIds = new Set(mine.map((m) => m.team_id));
   const open = teams.filter((t) => !t.private && !onIds.has(t.id));
-  const canAdd = (t) => ctx.canLead || t.created_by === userId;
+  // Teams are view only with Practice off: nothing joins, leaves, or changes.
+  const locked = !!ctx.viewOnly?.('team');
+  const canAdd = (t) => !locked && (ctx.canLead || t.created_by === userId);
   const unreadList = unreadNotices(ctx);
   const unreadOn = (tid) => unreadList.filter((n) => n.team_id === tid).length + (ctx.teamUnread ?? []).filter((n) => n.record_id === tid).length;
-  const canManage = (t) => ctx.canEdit || t.created_by === userId;
+  const canManage = (t) => !locked && (ctx.canEdit || t.created_by === userId);
   const dri = (t) => t.dri_id && <> · <abbr title="Directly responsible individual">DRI</abbr>: {nameOf(t.dri_id)}</>;
   const noticeList = [...unreadList, ...(ctx.items ?? []).filter((i) => reading.includes(i.id) && !unreadList.includes(i))]
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -115,9 +117,9 @@ export default function YourTeams({ ctx, section = null, onClose }) {
               return (
                 <Row key={m.id} t={t} sub={`${nameOf(m.added_by)} added you on ${fmt(m.joined_on)} · ${countOn(t.id)} people`}>
                   <span className="teamacts">
-                    <button className="btn small" disabled={busy} onClick={() => run(() => keepTeam(m.id), `You're on ${t.name}.`)}>Keep</button>
+                    {!locked && <button className="btn small" disabled={busy} onClick={() => run(() => keepTeam(m.id), `You're on ${t.name}.`)}>Keep</button>}
                     <button className="btn ghost small" onClick={() => ctx.openTeam(t.id)}>Open</button>
-                    <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
+                    {!locked && <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>}
                   </span>
                 </Row>
               );
@@ -137,21 +139,21 @@ export default function YourTeams({ ctx, section = null, onClose }) {
                   {addBtn(t)}
                   {canManage(t) && <button className="btn ghost small" onClick={() => setEditing(t)}><Icon name="pencil" size={14} /> Edit</button>}
                   <button className="btn small" onClick={() => ctx.openTeam(t.id)}>Open</button>
-                  <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>
+                  {!locked && <button className="btn ghost small" disabled={busy} onClick={() => leave(t)}>Leave</button>}
                 </span>
               </Row>
             );
           })}
         </div>
-      ) : <p className="meta">You're not on a team. Join one, or start one.</p>}
+      ) : <p className="meta">You're not on a team.{!locked && ' Join one, or start one.'}</p>}
 
       <div className="btnrow" style={{ marginTop: 12 }}>
-        <button className="btn ghost small" aria-pressed={show === 'join'} onClick={() => setShow(show === 'join' ? null : 'join')}>Join a team</button>
-        <button type="button" className="capadd" aria-pressed={show === 'start'} onClick={() => setShow(show === 'start' ? null : 'start')}>+ Team</button>
+        {!locked && <button className="btn ghost small" aria-pressed={show === 'join'} onClick={() => setShow(show === 'join' ? null : 'join')}>Join a team</button>}
+        {!locked && <button type="button" className="capadd" aria-pressed={show === 'start'} onClick={() => setShow(show === 'start' ? null : 'start')}>+ Team</button>}
         {past.length > 0 && <button className="btn ghost small" aria-pressed={show === 'past'} onClick={() => setShow(show === 'past' ? null : 'past')}>Past teams</button>}
       </div>
 
-      {show === 'join' && (open.length ? (
+      {!locked && show === 'join' && (open.length ? (
         <div className="rowlist">
           {open.map((t) => (
             <Row key={t.id} t={t} sub={<>{`${countOn(t.id)} people${t.purpose ? ` · ${t.purpose}` : ''}`}{dri(t)}</>} extra={adder(t)}>
@@ -167,7 +169,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
         </div>
       ) : <p className="meta">There are no other open teams. Private teams aren't listed.</p>)}
 
-      {show === 'start' && (
+      {!locked && show === 'start' && (
         <div className="panel" style={{ marginTop: 8 }}>
           <label className="fl" htmlFor="nt-name">Name</label>
           <input id="nt-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Holiday drive" />

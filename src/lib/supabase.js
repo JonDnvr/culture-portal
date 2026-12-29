@@ -93,7 +93,7 @@ export async function listMyOrganizations() {
   // Asked together: nearly everyone needs both answers, and the page waits on them.
   const { data: { session } } = await supabase.auth.getSession();
   const userId = session?.user?.id;
-  const [{ data: isSuper }, own] = await Promise.all([
+  const [{ data: isSuper, error: superErr }, own] = await Promise.all([
     supabase.rpc('is_platform_admin'),
     // Everyone can read every membership in their organization (Admin lists the
     // people), so this must ask for the signed-in person's own row by id.
@@ -102,10 +102,13 @@ export async function listMyOrganizations() {
     userId ? supabase.from('memberships').select('role, display_name, organizations(*)').eq('user_id', userId).limit(1) : { data: [] }
   ]);
 
+  // Unknown is not "no": a super user would be told they belong nowhere.
+  if (superErr) throw superErr;
   if (isSuper) {
     const { data, error } = await supabase.from('organizations').select('*').order('name');
     if (error) throw error;
-    return data.map((o) => ({ ...o, role: 'owner', displayName: 'Super Admin', isSuper: true }));
+    // The list says whose it is, so it can be told apart when empty.
+    return Object.assign(data.map((o) => ({ ...o, role: 'owner', displayName: 'Super Admin', isSuper: true })), { isSuper: true });
   }
 
   if (!userId) return [];
@@ -962,11 +965,18 @@ export async function listRituals(orgId) {
 
 /** Which systems a ritual can be included in, replacing the list it had. */
 export async function setRitualSystems(ritualId, systemIds) {
-  const { error: delErr } = await supabase.from('ritual_systems').delete().eq('ritual_id', ritualId);
-  if (delErr) throw delErr;
-  if (!systemIds.length) return;
+  // Only what changed is written: a link to a system that is off stays as it is.
+  const { data: have, error: readErr } = await supabase.from('ritual_systems').select('id, system_category_id').eq('ritual_id', ritualId);
+  if (readErr) throw readErr;
+  const gone = (have ?? []).filter((x) => !systemIds.includes(x.system_category_id)).map((x) => x.id);
+  if (gone.length) {
+    const { error } = await supabase.from('ritual_systems').delete().in('id', gone);
+    if (error) throw error;
+  }
+  const fresh = systemIds.filter((id) => !(have ?? []).some((x) => x.system_category_id === id));
+  if (!fresh.length) return;
   const { error } = await supabase.from('ritual_systems')
-    .insert(systemIds.map((system_category_id) => ({ ritual_id: ritualId, system_category_id })));
+    .insert(fresh.map((system_category_id) => ({ ritual_id: ritualId, system_category_id })));
   if (error) throw error;
 }
 

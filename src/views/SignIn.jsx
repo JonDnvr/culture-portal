@@ -55,32 +55,16 @@ export default function SignIn({ invite = null }) {
 
       <main>
         <section className="fp-home">
-          <div className="fp-in fp-home-grid">
-            <div>
+          <div className="fp-in fp-home-grid fp-signin">
+            <div className="fp-head">
               <h1>Your culture, practiced regularly.</h1>
               <p className="fp-lede">
                 Name the behaviors that matter, practice them in the meetings you already have, and recognize people for
                 living them.
               </p>
-              <div className="fp-two">
-                <div className="fp-way">
-                  <h2>See where you stand</h2>
-                  <p>Score your team on heart and head. 24 questions, about 8 minutes, no account needed.</p>
-                  <div className="fp-acts">
-                    <a className="fp-btn gold" href="/team-culture" target={TOP}>Take the free survey</a>
-                  </div>
-                </div>
-                <div className="fp-way">
-                  <h2>Build your culture, <span className="fp-nowrap">free for {TRIAL_DAYS} days</span></h2>
-                  <p>No card, and no survey needed first. Keep what you build, whether or not you subscribe.</p>
-                  <div className="fp-acts">
-                    <a className="fp-btn gold" href="/start" target={TOP}>Start your free trial</a>
-                    <a href="/build-your-culture" target={TOP}>See how it works</a>
-                  </div>
-                </div>
-              </div>
             </div>
 
+            {/* Ahead of the two ways in, so a phone reads and tabs to signing in first. */}
             <div className="fp-card" id="signin">
               {invite && !invite.used && !invite.expired && (
                 <p className="fp-invite" role="status"><strong>You're invited to join {invite.orgName}.</strong> Sign in as {invite.email} to accept.</p>
@@ -98,6 +82,23 @@ export default function SignIn({ invite = null }) {
                 </>
               )}
             </div>
+              <div className="fp-two fp-ways">
+                <div className="fp-way">
+                  <h2>See where you stand</h2>
+                  <p>Score your team on heart and head. 24 questions, about 8 minutes, no account needed.</p>
+                  <div className="fp-acts">
+                    <a className="fp-btn gold" href="/team-culture" target={TOP}>Take the free survey</a>
+                  </div>
+                </div>
+                <div className="fp-way">
+                  <h2>Build your culture, <span className="fp-nowrap">free for {TRIAL_DAYS} days</span></h2>
+                  <p>No card, and no survey needed first. Keep what you build, whether or not you subscribe.</p>
+                  <div className="fp-acts">
+                    <a className="fp-btn gold" href="/start" target={TOP}>Start your free trial</a>
+                    <a href="/build-your-culture" target={TOP}>See how it works</a>
+                  </div>
+                </div>
+              </div>
           </div>
         </section>
 

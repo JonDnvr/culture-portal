@@ -52,8 +52,13 @@ export function agendaOf(ctx, systemId) {
  * Idea board ritual, or a system whose agenda uses them.
  */
 export function canStart(ctx, { ritual = null, system = null }) {
-  if (ctx.readOnly || launchHeld(ctx, { ritual, system })) return false;
+  if (ctx.readOnly || runOff(ctx, { ritual, system }) || launchHeld(ctx, { ritual, system })) return false;
   return !!ctx.canLead || (ritual ? isBoard(ctx, ritual) : !!system && agendaOf(ctx, system.id).some((x) => !x.ritual.archived && isBoard(ctx, x.ritual)));
+}
+
+/** Off, so nothing runs or records it: held, off the plan, or Practice switched off. */
+export function runOff(ctx, { ritual = null, system = null }) {
+  return !!(ritual && ctx.viewOnly?.('ritual', ritual.id)) || !!(system && ctx.viewOnly?.('system', system.id));
 }
 
 /** Launch your culture, and its own rituals, for a trial that hasn't subscribed. The database refuses them too. */

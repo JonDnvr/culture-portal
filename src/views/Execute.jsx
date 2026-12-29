@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { listPeriodData } from '../lib/api.js';
 import { useRowView, WaitingOnYou, ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
@@ -58,6 +58,15 @@ export default function Execute({ ctx }) {
   const strategy = ctx.strategy ?? { themes: [], initiatives: [], outcomes: [] };
   const locked = !!ctx.viewOnly?.('execute');   // built before a plan change
   const canStrategy = ctx.canLead && !locked;
+  const off = !ctx.org.execute_enabled || locked;
+  const offWord = off && <span className="srword">, off</span>;
+  // On a phone the tabs scroll sideways: keep the chosen one in view.
+  const tabRow = useRef(null);
+  useEffect(() => {
+    const row = tabRow.current;
+    const on = row?.querySelector('[aria-pressed="true"]');
+    if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+  }, [tab]);
   const qv = currentOf(data, 'rocks', 'quarter');
   const quarter = qv ? { ...fiscalOf(qv, ctx.org), label: versionName(qv, ctx.org) } : { label: '' };
 
@@ -81,14 +90,14 @@ export default function Execute({ ctx }) {
   const newItem = (seed) => setOpen({ seed });
   const newButton = () => {
     const kind = { themes: 'theme', measures: 'measure', rocks: 'rock' }[tab] ?? tab;
-    if (['theme', 'measure'].includes(kind) && !canStrategy) return null;
+    if (locked || (['theme', 'measure'].includes(kind) && !canStrategy)) return null;
     const seed = kind === 'rock' ? { kind, level: 'org', version_id: qv?.id, due_on: quarter.end } : { kind, level: 'org' };
     return <button type="button" className="capadd" onClick={() => newItem(seed)}>+ {labels[kind].one}</button>;
   };
 
   // "Save as ritual": a new ritual whose filter is this list, as it is set now.
   const RITUAL_FILTER = { measures: 'measures', rocks: 'rocks', issue: 'issues', decision: 'headlines', commitment: 'commitments' };
-  const ritualLink = !locked && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
+  const ritualLink = !locked && !ctx.practiceOff && (ctx.canEdit || ctx.canLead) && RITUAL_FILTER[tab]
     ? (v) => <button className="xlink" title="Make a ritual that shows this list as it is set now" onClick={() => setRitualFrom({ kind: tab, filter: RITUAL_FILTER[tab],
         view: { tab, q: v.q || '', filters: Object.fromEntries(Object.entries(v.filters ?? {}).filter(([, x]) => x)), sort: v.sort,
           scope: scope === 'all' || scope === 'mine' ? scope : 'all', showClosed, showSolved, showDropped } })}>Save as ritual</button>
@@ -101,13 +110,13 @@ export default function Execute({ ctx }) {
       <p className="lede">Where the work delivers results.</p>
 
       <WaitingOnYou ctx={ctx} />
-      <div className="tabs wrap">
-        <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length})</button>
-        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length})</button>
-        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length})</button>
+      <div className={`tabs${off ? ' isoff' : ''}`} ref={tabRow}>
+        <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length}){offWord}</button>
+        <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length}){offWord}</button>
+        <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length}){offWord}</button>
         {/* Decisions sit with Issues, as a switch (R10.8); action items are in the top bar and the Inbox. */}
         <button className="tab" aria-pressed={LIST_KINDS.includes(tab)} onClick={() => goTab('issue')}>
-          {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length})
+          {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length}){offWord}
         </button>
       </div>
       {tab === 'themes' && (
@@ -306,7 +315,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                       : <><b>{ini.title}</b>
                         <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'no owner yet'}</span>
                         {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}><Icon name="pencil" size={14} /> Edit</button>}</>}
-                    <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, version_id: qv?.id, due_on: quarter.end })}>+ {labels.rock.one}</button>
+                    {!ctx.viewOnly?.('execute') && <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, version_id: qv?.id, due_on: quarter.end })}>+ {labels.rock.one}</button>}
                   </div>
                   {!ini.is_default && ini.done_means && <p className="meta" style={{ margin: '2px 0 0' }}>Done looks like: {ini.done_means}</p>}
                   {rocks.length > 0 && (

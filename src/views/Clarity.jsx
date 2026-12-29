@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { systemsHolding } from '../lib/agenda.js';
 import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
@@ -45,7 +45,24 @@ export default function Clarity({ ctx }) {
     unapplied: behaviors.filter((b) => held[b.id].length === 0).length
   }), [behaviors, values, systems, categories, held]);
 
+  // "See proposals": only the behaviors with one open, with the list in view and focused.
+  const [onlyProps, setOnlyProps] = useState(false);
+  const listRef = useRef(null);
+  const withProps = behaviors.filter((b) => (cnt(b.id)?.proposals ?? 0) > 0);
+  const propsOnly = onlyProps && withProps.length > 0;
+  useEffect(() => {
+    if (!onlyProps) return;
+    listRef.current?.focus({ preventScroll: true });
+    listRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [onlyProps]);
+  const seeProposals = () => {
+    if (withProps.length === 1) { openBeh(withProps[0].id, 'proposals'); return; }
+    clear(); setSort('proposals'); setOnlyProps(true);
+    // Asked again while it already shows: bring it back into view.
+    listRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
   const list0 = behaviors.filter((b) => {
+    if (propsOnly && !withProps.includes(b)) return false;
     if (value !== ALL && !b.values.some((v) => v.name === value)) return false;
     if (system === UNAPPLIED && held[b.id].length > 0) return false;
     if (system !== ALL && system !== UNAPPLIED && !held[b.id].includes(system)) return false;
@@ -65,7 +82,7 @@ export default function Clarity({ ctx }) {
   const openProps = behaviors.reduce((n, b) => n + (cnt(b.id)?.proposals ?? 0), 0);
   const [adding, setAdding] = useState(false);
   const toast = useToast();
-  const clear = () => { setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
+  const clear = () => { setOnlyProps(false); setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
     <>
@@ -102,7 +119,7 @@ export default function Clarity({ ctx }) {
         <div className="goldbanner" role="status">
           <span><b>{openProps} open {openProps === 1 ? 'proposal' : 'proposals'}</b> on the {term.many}</span>
           <span className="btnrow">
-            <button type="button" className="btn small" onClick={() => setSort('proposals')}>See proposals</button>
+            <button type="button" className="btn small" onClick={seeProposals}>See proposals</button>
             <button type="button" className="btn ghost small" onClick={() => behaviors[0] && openBeh(behaviors[0].id, 'propose_new')}>+ Propose a {term.one}</button>
           </span>
         </div>
@@ -116,7 +133,8 @@ export default function Clarity({ ctx }) {
         </div>
       )}
 
-      <section>
+      <section ref={listRef} tabIndex={-1} className="proplist" aria-label={propsOnly ? `${term.Many} with open proposals` : term.Many}>
+        {propsOnly && <p className="countedbar">Showing {term.many} with open proposals. <button type="button" className="xlink" onClick={clear}>Show all</button></p>}
         {list.length ? (
           <div className="grid">
             {list.map((b) => {

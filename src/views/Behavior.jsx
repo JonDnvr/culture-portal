@@ -189,18 +189,18 @@ export default function Behavior({ ctx, id }) {
             </div>
             <p className="pact">{p.artifact}</p>
             <div className="btnrow">
-              {p.template
+              {ctx.viewOnly?.('system', p.systemId) ? null : p.template
                 ? <RunMenu ghost here={() => setModal({ kind: 'runSystem', p })} />
                 : canEdit
                   ? <button className="btn ghost small" onClick={() => setModal({ kind: 'writeTemplate', p })}>Write the template</button>
                   : <button className="btn ghost small" disabled>No template yet</button>}
-              {!p.template && (
+              {!p.template && !ctx.viewOnly?.('system', p.systemId) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'runSystem', p })}>Record a run</button>
               )}
-              {canEdit && (
+              {canEdit && !ctx.viewOnly?.('system', p.systemId) && (
                 <button className="btn ghost small" onClick={() => setModal({ kind: 'editPlacement', p })}><Icon name="pencil" size={14} /> Edit</button>
               )}
-              {canEdit && (
+              {canEdit && !ctx.viewOnly?.('system', p.systemId) && (
                 <button className="btn ghost small" onClick={async () => {
                   if (!(await confirmAction({ title: `Remove this ${term.one} from ${p.system}?`, body: 'Its template for this system goes with it.', action: 'Remove' }))) return;
                   await removePlacement(p.id); toast('System removed.'); reload();
@@ -212,7 +212,7 @@ export default function Behavior({ ctx, id }) {
       </Section>
 
       <Section k="behavior.rituals" title={`Rituals (${appliedRituals.length})`}
-        actions={canEdit && <>
+        actions={canEdit && !ctx.practiceOff && <>
           <button className="btn small" onClick={() => setModal({ kind: 'applyRitual' })}>Apply existing</button>
           {' '}
           <button type="button" className="capadd" onClick={() => setModal({ kind: 'newRitual' })}>+ Ritual</button>
@@ -237,7 +237,7 @@ export default function Behavior({ ctx, id }) {
                 <button className="btn ghost small" onClick={() => ctx.openRecord('ritual', r.id)}>Open</button>
                 {launchHeld(ctx, { ritual: r }) && <LaunchNote ctx={ctx} />}
                 {canStart(ctx, { ritual: r }) && !r.archived && <RunMenu live={() => goLive(ctx, { ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null }).catch((e) => toast(e.message))} here={() => goLive(ctx, { ritual: r, here: true, behaviorIds: r.applies_to_all ? [b.id] : null })} async={() => setModal({ kind: 'async', ritual: r, behaviorIds: r.applies_to_all ? [b.id] : null })} />}
-                {canEdit && !r.applies_to_all && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
+                {canEdit && !r.applies_to_all && !ctx.viewOnly?.('ritual', r.id) && <button className="btn ghost small" onClick={() => detachRitual(r.id, r.name)}>Remove</button>}
               </div>
               {canEdit && (shared.length > 0 || r.applies_to_all) && (
                 <p className="meta" style={{ marginTop: 8 }}>

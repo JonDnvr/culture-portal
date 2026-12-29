@@ -27,7 +27,7 @@ async function productFor(cfg, key, name) {
 
 /** An organization's recurring price, found by lookup key or made once. */
 async function priceFor(cfg, orgId, bundle, cycle, kind, size, amount) {
-  if (!amount) throw new Error('No price is set for that bundle. Ask Horizon Line to set one.');
+  if (!amount) throw new Error('No price is set for that plan. Ask Horizon Line to set one.');
   const cents = Math.round(amount * 100);
   const lookup_key = `cp_${orgId}_${bundle}_${kind}_${size}_${cycle}_${cents}`;
   const found = await cfg.stripe.prices.list({ lookup_keys: [lookup_key], limit: 1 });
@@ -106,8 +106,8 @@ async function schedule(cfg, sub, lines, metadata) {
 /** What the champion is choosing between, priced for their people today. */
 function planFor(ctx, bundle, cycle) {
   const { org, billing, global } = ctx;
-  if (!BUNDLE[bundle]) throw new Error('Pick one of the four bundles.');
-  if (!['monthly', 'yearly'].includes(cycle)) throw new Error('Pick monthly or yearly.');
+  if (!BUNDLE[bundle]) throw new Error('Pick one of the four plans.');
+  if (!['monthly', 'yearly'].includes(cycle)) throw new Error('Pick monthly or annual.');
   const prices = mergePrices(global, billing.prices);
   // A legacy plan counts as everything; a new organization has no bundle yet.
   const current = billing.bundle ? { bundle: billing.bundle, cycle: org.billing_cycle } : { bundle: null, cycle: org.billing_cycle };

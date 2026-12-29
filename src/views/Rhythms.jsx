@@ -71,7 +71,7 @@ export default function Rhythms({ ctx, only, onShowAll, backLabel = 'Back to all
   return (
     <section>
       <RhythmList ctx={ctx} rhythms={rhythms} onOpen={(id) => ctx.openRecord('rhythm', id)}
-        add={ctx.canLead && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}
+        add={ctx.canLead && !ctx.practiceOff && <button type="button" className="capadd" onClick={() => setModal({ kind: 'new' })}>+ Rhythm</button>}
         empty="No rhythms yet. A rhythm runs a system on a schedule, with the same people each time." />
       {modal?.kind === 'new' && <RhythmForm ctx={ctx} toast={toast} onClose={() => setModal(null)} onDone={(id) => { setModal(null); ctx.reload(); if (id) setOpenId(id); }} />}
     </section>

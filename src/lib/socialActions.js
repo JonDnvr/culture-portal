@@ -4,7 +4,7 @@
  * pages. Each opens the app's own form through an event, so any screen can
  * offer it without loading the form.
  */
-import { agendaOf, canStart, launchHeld } from './agenda.js';
+import { agendaOf, canStart, launchHeld, runOff } from './agenda.js';
 
 const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
@@ -24,6 +24,7 @@ export function runWays(ctx, kind, id) {
   if (!x || x.archived || launchHeld(ctx, kind === 'ritual' ? { ritual: x } : { system: (ctx.allSystems ?? ctx.systems).find((s) => s.id === sys) })) return {};
   const may = canStart(ctx, kind === 'ritual' ? { ritual: x } : { system: { id: sys } });
   if (kind === 'rhythm' && !may) return {};
+  if (runOff(ctx, kind === 'ritual' ? { ritual: x } : { system: sys ? { id: sys } : null })) return {};
   if (kind !== 'ritual' && !agendaOf(ctx, sys).some((s) => s.part === 'meeting')) return {};
   const go = (way) => () => fire('cp-run', { kind, id, way });
   const system = sys ? (ctx.allSystems ?? ctx.systems).find((s) => s.id === sys) : null;

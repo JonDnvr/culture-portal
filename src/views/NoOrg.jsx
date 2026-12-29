@@ -4,7 +4,7 @@ import { TRIAL_DAYS } from '../lib/billing.js';
 import { choiceFrom, planScreen } from '../../supabase/functions/_shared/planChoice.js';
 
 /** For someone signed in who belongs to no organization: join one, start one, or carry on with the surveys. */
-export default function NoOrg({ email, name, onJoined }) {
+export default function NoOrg({ email, name, onJoined, superAdmin = false }) {
   const [f, setF] = useState({ orgName: '', championName: name ?? '' });
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState({});
@@ -42,18 +42,34 @@ export default function NoOrg({ email, name, onJoined }) {
     </div>
   );
 
+  // A super user belongs to no organization and sees them all, so here there are none to choose.
+  if (superAdmin) {
+    return (
+      <div className="pad noorg">
+        <h1 className="pagetitle">No organizations yet</h1>
+        <p className="lede">You're signed in as a super admin, and there is no organization to open.</p>
+        {err.join && <p className="err" role="alert">{err.join}</p>}
+        <div className="btnrow">
+          <button className="btn" disabled={!!busy} onClick={() => run('join', onJoined)}>Try again</button>
+          <button className="btn ghost" onClick={signOut}>Sign out</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pad noorg">
       <h1 className="pagetitle">You're signed in</h1>
       <p className="lede">{email} isn't part of an organization's portal yet.</p>
-
-      {startFirst ? <>{start}{join}</> : <>{join}{start}</>}
 
       <div className="panel">
         <h2>Your surveys</h2>
         <p>Take the Team Culture Check or run it for your team. Your results stay private to you, even after you join an organization.</p>
         <div className="btnrow"><a className="btn ghost" href="/checks?account=1">Open your surveys</a></div>
       </div>
+
+      {startFirst ? <>{start}{join}</> : <>{join}{start}</>}
+
       <div className="btnrow"><button className="btn ghost" onClick={signOut}>Sign out</button></div>
     </div>
   );

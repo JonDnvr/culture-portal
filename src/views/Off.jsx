@@ -3,12 +3,21 @@ import React, { useState } from 'react';
 import { Modal, useToast } from '../components/ui.jsx';
 import { useRollout } from './Packages.jsx';
 import { askFeature } from '../lib/api.js';
-import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, VIEW_ONLY, SWITCHED_OFF, ASK_HORIZON, PRACTICE_LINE } from '../lib/off.js';
+import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, VIEW_ONLY, SWITCHED_OFF, CONTACT_HORIZON, askWho, PRACTICE_LINE } from '../lib/off.js';
 import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 
 const who = (ctx) => ({ canLead: ctx.canLead, canSwitch: ctx.canEdit, canBuy: ctx.isSuper || ['champion', 'owner'].includes(ctx.role) });
 const championOf = (ctx) => ctx.people?.find((p) => p.role === 'champion')?.display_name ?? 'your culture champion';
+
+/** Who to ask about something only Horizon Line's switch, or the champion, can change. */
+export function AskLine({ ctx }) {
+  const { who, email } = askWho(ctx);
+  if (who === 'super') return <p>Turn it on in <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Admin, Plan and billing</button>.</p>;
+  if (who === 'choose') return <p>Choose a plan in <button type="button" className="xlink" onClick={() => ctx.goto('admin', { tab: 'billing' })}>Admin, Plan and billing</button> to turn this on.</p>;
+  if (who === 'horizon') return <p>{CONTACT_HORIZON}</p>;
+  return <p>Request access from your culture champion{email ? <>: <a href={`mailto:${email}`}>{email}</a></> : ''}.</p>;
+}
 
 /** The button, and the line under it. */
 export function TurnItOn({ ctx, feature, rollout, onDone }) {
@@ -17,7 +26,7 @@ export function TurnItOn({ ctx, feature, rollout, onDone }) {
   const s = ctx.off;
   const way = wayOn(feature, who(ctx));
   if (!way) return null;
-  if (way === 'horizon') return <p>{ASK_HORIZON}</p>;
+  if (way === 'horizon') return <AskLine ctx={ctx} />;
   const at = asked ?? s.asked?.[feature.key];
   const turnOn = () => {
     const p = rollout.status?.packages.find((x) => x.key === feature.pkg);
@@ -67,7 +76,7 @@ export function OffIntro({ ctx, featureKey }) {
     <div className="panel offintro">
       <h3>{name} <span className="tag">Off</span></h3>
       <p>{practice ? PRACTICE_LINE : featureLine(ctx, FEATURE[featureKey])} Nothing was deleted. You can open everything here, view only.</p>
-      {practice ? ctx.canLead && <p>{ASK_HORIZON}</p> : feature && <TurnItOn ctx={ctx} feature={feature} rollout={rollout} />}
+      {practice ? ctx.canLead && <AskLine ctx={ctx} /> : feature && <TurnItOn ctx={ctx} feature={feature} rollout={rollout} />}
       {rollout.dialogs}
     </div>
   );
@@ -80,7 +89,7 @@ export function PracticeOff({ ctx }) {
     <div className="panel offintro">
       <h3>Teams, Calendar, Playbook, and Rhythms <span className="tag">Off</span></h3>
       <p>Practice is where teams get their own page, sessions go on a calendar, rituals and systems sit in a playbook, and rhythms repeat them. This Week keeps working.</p>
-      <p>{ASK_HORIZON}</p>
+      <AskLine ctx={ctx} />
     </div>
   );
 }
@@ -145,12 +154,15 @@ export function OffGroup({ ctx }) {
 export function ViewOnlyBar({ ctx, kind, id }) {
   if (!ctx.viewOnly?.(kind, id)) return null;
   const key = featureFor(ctx, kind, id);
-  const switched = ctx.off?.practice_view && !['item', 'theme', 'measure'].includes(kind);
-  const horizon = switched || (ctx.off?.execute_switched && key === 'execute');
-  const on = !horizon && ctx.canLead && offFeatures(ctx.off).some((f) => f.key === key);
+  const execKind = ['item', 'theme', 'measure', 'execute'].includes(kind);
+  const switched = !execKind && ctx.off?.practice_view && !ctx.off?.no_plan;
+  const horizon = switched || (execKind && ctx.off?.execute_switched);
+  const feature = !horizon && offFeatures(ctx.off).find((f) => f.key === key);
+  const on = feature && ctx.canLead;
   return (
     <div className="notice infonotice cardline viewonlybar" role="status">
-      <span>{horizon ? `${SWITCHED_OFF} ${ASK_HORIZON}` : VIEW_ONLY}</span>
+      <span>{horizon || feature?.how === 'switch' ? SWITCHED_OFF : VIEW_ONLY}</span>
+      {horizon && <AskLine ctx={ctx} />}
       {on && <button type="button" className="btn small" onClick={() => ctx.openOff(key)}>Turn on {FEATURE[key].name}</button>}
     </div>
   );

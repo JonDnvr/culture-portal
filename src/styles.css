@@ -2,7 +2,7 @@
 :root{
   color-scheme:light;
   --paper:#F4F1EA; --card:#FFFFFF; --ink:#151A18; --ink-soft:#3E4A46; --muted:#5F6C67;
-  --line:#D4DAD6; --spruce:#3F5951; --spruce-soft:#4F6E63; --accent:#9C7A3C;
+  --line:#D4DAD6; --off-ink:#6C7170; --spruce:#3F5951; --spruce-soft:#4F6E63; --accent:#9C7A3C;
   --accent-soft:#F1E6D2; --flag:#8E3B2F; --ok:#2F6B4F; --rail:#2E403A; --rail-ink:#DEE7E3;
   --c-character:#6E5A8C; --c-connection:#2F6B6B; --c-craft:#8A5A2B; --c-cause:#3A6B45; --c-change:#8A3B52;
   /* Filled controls: the navy of the landing and survey pages. Fixed, so an organization's accent can't make them unreadable. */
@@ -12,7 +12,7 @@
   :root:not([data-theme="light"]){
     color-scheme:dark;
     --paper:#0F1614; --card:#161F1C; --ink:#E7EDEA; --ink-soft:#BBC7C3; --muted:#8B9A95;
-    --line:#26332E; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
+    --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
     --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
     --c-character:#B6A0D0; --c-connection:#6FB3B3; --c-craft:#C99A63; --c-cause:#7FB48C; --c-change:#D0899C;
     --btn:initial; --btn-ink:initial; --btn-hover:initial;
@@ -22,27 +22,27 @@
   color-scheme:dark;
   --btn:initial; --btn-ink:initial; --btn-hover:initial;
   --paper:#0F1614; --card:#161F1C; --ink:#E7EDEA; --ink-soft:#BBC7C3; --muted:#8B9A95;
-  --line:#26332E; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
+  --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#D2A661;
   --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
   --c-character:#B6A0D0; --c-connection:#6FB3B3; --c-craft:#C99A63; --c-cause:#7FB48C; --c-change:#D0899C;
 }
 /* The top bar and side menu: white in light mode, the dark green they always were in dark. */
 :root{
-  --chrome:#FFFFFF; --chrome-ink:var(--ink); --chrome-nav:var(--ink-soft); --chrome-strong:var(--ink); --chrome-toggle:var(--ink-soft); --chrome-dim:1; --chrome-off:var(--muted);
+  --chrome:#FFFFFF; --chrome-ink:var(--ink); --chrome-nav:var(--ink-soft); --chrome-strong:var(--ink); --chrome-toggle:var(--ink-soft); --chrome-dim:1; --chrome-off:#666A69;
   --chrome-sub:var(--muted); --chrome-sub-current:var(--ink-soft); --chrome-sub-hover:var(--ink); --chrome-credit:var(--muted);
   --chrome-hover:#F4F1EA; --chrome-current:#F3EADB; --chrome-line:var(--line);
   --chrome-line-tab:var(--line); --chrome-line-btn:var(--line); --chrome-edge:var(--line); --chip-bg:#3E4A46;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --chrome:var(--rail); --chrome-ink:var(--rail-ink); --chrome-nav:#C2D3CC; --chrome-strong:#fff; --chrome-toggle:var(--rail-ink); --chrome-dim:.7; --chrome-off:#A9BCB5;
+    --chrome:var(--rail); --chrome-ink:var(--rail-ink); --chrome-nav:#C2D3CC; --chrome-strong:#fff; --chrome-toggle:var(--rail-ink); --chrome-dim:.7; --chrome-off:#919B97;
     --chrome-sub:#93A9A1; --chrome-sub-current:#C9DAD3; --chrome-sub-hover:#DCE6E1; --chrome-credit:#89A198;
     --chrome-hover:rgba(255,255,255,.08); --chrome-current:rgba(255,255,255,.13); --chrome-line:rgba(255,255,255,.08);
     --chrome-line-tab:rgba(255,255,255,.12); --chrome-line-btn:rgba(255,255,255,.18); --chrome-edge:transparent; --chip-bg:initial;
   }
 }
 :root[data-theme="dark"]{
-  --chrome:var(--rail); --chrome-ink:var(--rail-ink); --chrome-nav:#C2D3CC; --chrome-strong:#fff; --chrome-toggle:var(--rail-ink); --chrome-dim:.7; --chrome-off:#A9BCB5;
+  --chrome:var(--rail); --chrome-ink:var(--rail-ink); --chrome-nav:#C2D3CC; --chrome-strong:#fff; --chrome-toggle:var(--rail-ink); --chrome-dim:.7; --chrome-off:#919B97;
   --chrome-sub:#93A9A1; --chrome-sub-current:#C9DAD3; --chrome-sub-hover:#DCE6E1; --chrome-credit:#89A198;
   --chrome-hover:rgba(255,255,255,.08); --chrome-current:rgba(255,255,255,.13); --chrome-line:rgba(255,255,255,.08);
   --chrome-line-tab:rgba(255,255,255,.12); --chrome-line-btn:rgba(255,255,255,.18); --chrome-edge:transparent; --chip-bg:initial;
@@ -1471,8 +1471,6 @@ body.in-session .milespanel{top:0;z-index:53}
   .tablefilters input[type=search].field.inline{width:100%;flex:1 1 100%}
   .tablefilters select.field.inline{width:auto;flex:1 1 calc(50% - 6px);max-width:calc(50% - 3px);min-width:0}
 }
-/* Execute's tabs wrap onto more lines on a phone instead of scrolling sideways. */
-@media (max-width:860px){.tabs.wrap{flex-wrap:wrap;overflow-x:visible}}
 .checkins{margin:0 0 12px}
 .checkin{margin:6px 0 10px}
 .byemail{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:8px;padding-left:22px}
@@ -2215,7 +2213,13 @@ td .rowlink + .pickit{margin-left:8px}
 
 /* Features that are off (R11.23). */
 .navitem.off{color:#A9BCB5}
-.offmark{display:inline-block;margin-left:6px;color:inherit;border-color:currentColor}
+/* Off: grayed, still pressable. --off-ink keeps 4.5:1 on each surface. */
+.navitem.off .navicon{opacity:.45}
+.rail .navitem.off small{color:inherit}
+.tabs .tab.isoff:not([aria-pressed="true"]),.tabs.isoff .tab:not([aria-pressed="true"]){color:var(--off-ink)}
+.tabs .tab.isoff[aria-pressed="true"],.tabs.isoff .tab[aria-pressed="true"]{background:var(--off-ink);border-color:var(--off-ink);color:var(--card)}
+.placement.isoff .psys,.placement.isoff .pact{color:var(--off-ink)}
+.proplist{scroll-margin-top:72px}
 .offgroup{margin-top:24px}
 .offgroup h3{margin-bottom:8px}
 .viewonlybar{margin-bottom:14px}

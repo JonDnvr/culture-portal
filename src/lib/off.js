@@ -103,7 +103,18 @@ export const includes = (f) => BUNDLES[f.rank - 1].adds;
 
 export const VIEW_ONLY = 'View only. Your team built this before the plan changed. Nothing was deleted.';
 export const SWITCHED_OFF = 'View only. This is switched off for your organization. Nothing was deleted.';
-export const ASK_HORIZON = 'Ask Horizon Line to turn this on.';
+export const CONTACT_HORIZON = 'Contact Horizon Line to turn this on.';
+
+/**
+ * Who to ask about something that is off. A super user turns it on in Admin; the
+ * champion has nobody above them but Horizon Line (or, with no plan, the plan
+ * screen); everyone else asks the champion, by email.
+ */
+export function askWho({ isSuper, role, people, off }) {
+  if (isSuper) return { who: 'super' };
+  if (role === 'champion') return { who: off?.no_plan ? 'choose' : 'horizon' };
+  return { who: 'champion', email: people?.find((p) => p.role === 'champion' && p.email)?.email ?? null };
+}
 /** What Practice covers, said when it is switched off. */
 export const PRACTICE_LINE = 'Practice covers Teams, Calendar, Playbook, and Rhythms. This Week keeps working.';
 const OPEN_KINDS = ['commitment', 'notice'];   // always editable
@@ -132,6 +143,8 @@ export function isViewOnly(s, data, kind, id) {
   if (kind === 'practice' || kind === 'team') return !!s.practice_view;
   // Without Practice the weekly and culture rituals stay editable, as the database has it.
   if (kind === 'ritual') {
+    // The database lists them: held, off the plan, or Practice off.
+    if (s.view_rituals) return s.view_rituals.includes(id);
     const r = (data?.allRituals ?? data?.rituals ?? []).find((x) => x.id === id);
     return !!s.practice_view && !!r && !r.applies_to_all && !ALWAYS(r);
   }
@@ -140,6 +153,7 @@ export function isViewOnly(s, data, kind, id) {
     return !!s.execute_view && !!i && !OPEN_KINDS.includes(i.kind);
   }
   if (kind === 'system') return held(id);
+  if (kind === 'placement') return held((data?.behaviors ?? []).flatMap((b) => b.placements ?? []).find((p) => p.id === id)?.systemId);
   if (kind === 'rhythm') return !!s.practice_view || held((data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id);
   if (kind === 'iteration') {
     const it = (data?.activity?.iterations ?? []).find((x) => x.id === id);
@@ -156,6 +170,13 @@ export const hasExecuteWork = (data) => (data?.items ?? []).some((i) => !OPEN_KI
 
 /** The feature that would make a view-only record changeable again. */
 export function featureFor(data, kind, id) {
+  const rituals = data?.allRituals ?? data?.rituals ?? [];
+  if (kind === 'ritual') {
+    const r = rituals.find((x) => x.id === id);
+    if (r?.seeded_from === 'brainstorm' && r.filter === 'workshop_board') return 'brainstorm';
+    const held = (data?.allSystems ?? data?.systems ?? []).find((s) => s.held_by_package && (r?.ritual_systems ?? r?.slots ?? []).some((x) => x.system_category_id === s.id));
+    return (held?.seeded_from && featureOfSystem(held.seeded_from)) || 'execute';
+  }
   const sys = kind === 'system' ? id
     : kind === 'rhythm' ? (data?.rhythms ?? []).find((r) => r.id === id)?.system_category_id
       : kind === 'iteration' ? (data?.activity?.iterations ?? []).find((x) => x.id === id)?.system_category_id : null;

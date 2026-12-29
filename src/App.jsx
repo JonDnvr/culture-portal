@@ -770,7 +770,10 @@ function App() {
   if (error) return (
     <div className="pad">
       <p className="empty">{error}</p>
-      <div className="btnrow"><button className="btn ghost" onClick={() => { setError(null); signOut(); }}>Sign out</button></div>
+      <div className="btnrow">
+        <button className="btn" onClick={() => window.location.reload()}>Try again</button>
+        <button className="btn ghost" onClick={() => { setError(null); signOut(); }}>Sign out</button>
+      </div>
     </div>
   );
   if (join) {
@@ -783,13 +786,14 @@ function App() {
       }} /></Suspense>
     );
   }
-  if (!org && orgs.length > 1) {
+  // A super user with organizations always chooses one, even when there is only one.
+  if (!org && (orgs.length > 1 || (orgs.length === 1 && orgs.isSuper))) {
     navRef.current = null;
     return (<><ChooseOrg orgs={orgs} onPick={(o) => { setOrg(o); setView(o.isSuper ? 'admin' : 'home'); }} /><ConfirmHost /></>);
   }
   if (!org && !orgsReady) return <div className="pad"><Loading page /></div>;
   if (!org) return (
-    <Suspense fallback={null}><NoOrg email={session.user?.email} name={session.user?.user_metadata?.display_name}
+    <Suspense fallback={null}><NoOrg email={session.user?.email} name={session.user?.user_metadata?.display_name} superAdmin={!!orgs.isSuper}
       onJoined={async () => { const list = await listMyOrganizations(); setOrgs(list); setOrg(list[0] ?? null); }} /><ConfirmHost /></Suspense>
   );
   if (!data) return <div className="pad"><Loading page /></div>;
@@ -808,9 +812,10 @@ function App() {
   // What was built before Execute went off stays, view only, for whoever could see it.
   const oldWork = !!offState?.execute_view && hasExecuteWork(data);
   const showExecute = r8 || oldWork;
-  const practiceOff = !!offState?.practice_view && (role !== 'member' || isSuper || hasPracticeWork(data));
+  // Practice's tab is marked off for leaders and up, and for members where there is work to see.
+  const practiceOff = (!org.rhythms_enabled || !!offState?.practice_view) && (role !== 'member' || isSuper || hasPracticeWork({ ...data, rhythms: data.rhythms }));
   const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute))
-    .map((n) => ((n.id === 'execute' && !r8) || (n.id === 'cadence' && practiceOff) ? { ...n, off: true } : n));
+    .map((n) => ((n.id === 'execute' && (!r8 || offState?.execute_view)) || (n.id === 'cadence' && practiceOff) ? { ...n, off: true } : n));
   const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
@@ -839,7 +844,7 @@ function App() {
         : prevPage.view === 'mine' ? `Back to ${execL.commitment.many}`
           : `Back to ${VIEW_NAME[prevPage.view] ?? 'where you were'}`;
   const ctx = {
-    org, role, isSuper, off: offState, openOff: setOffKey, oneScreen: (system) => oneScreen(offState, system), ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
+    org, role, isSuper, off: offState, practiceOff: !!offState?.practice_view, openOff: setOffKey, oneScreen: (system) => oneScreen(offState, system), ...data, measures: showExecute ? data.measures : [], viewOnly: (kind, id) => isViewOnly(offState, data, kind, id), reload: load, refreshActivity, ensure, term, backLabel,
     // Items change often; this refetches only them and the strategy above them.
     refreshItems: async () => {
       const [items, strategy, measures, counts] = await Promise.all([listItems(org.id), listStrategy(org.id), listMeasures(org.id), listRecordCounts(org.id).catch(() => null)]);
@@ -962,8 +967,8 @@ function App() {
     chooseOrg: () => { setOrg(null); setBehaviorId(null); setDetail(null); setHistory([]); }
   };
 
-  // A rhythm, system, or ritual's page with Practice switched off: nothing on it changes or runs.
-  const recordCtx = offState?.practice_view && view === 'record' && ctx.viewOnly(detail?.kind, detail?.id) ? readOnly(ctx) : ctx;
+  // A record that is off (Practice switched off, held, or not on the plan): nothing on its page changes or runs.
+  const recordCtx = view === 'record' && ctx.viewOnly(detail?.kind, detail?.id) ? readOnly(ctx) : ctx;
   const section = sectionOf(view, detail, r8);
   navRef.current = { view, depth: history.length, back: ctx.back };
   const count = draftCount(ctx);
@@ -1283,7 +1288,7 @@ function NavButton({ n, term, current, onGo, accent }) {
     <button className={n.off ? 'navitem off' : 'navitem'} aria-current={current ? 'page' : undefined} onClick={() => onGo(n.id)} title={n.label}>
       <span className="navicon" style={{ color: accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
       <span className="navtext">
-        <span className="full">{n.label}</span><span className="short">{n.short}</span>{n.off && <span className="tag offmark">Off</span>}
+        <span className="full">{n.label}</span><span className="short">{n.short}</span>{n.off && <span className="srword">, off</span>}
         {n.sub && <small>{typeof n.sub === 'function' ? n.sub(term) : n.sub}</small>}
       </span>
     </button>

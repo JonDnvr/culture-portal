@@ -86,7 +86,7 @@ test('a trial has only Launch off', { skip }, async () => {
   assert.doesNotMatch(priceLine(s, off[0]), /You pay/);
 });
 
-test('who turns it on, who asks, and the price from the organizationâ€™s own settings', { skip }, async () => {
+test('who turns it on, who asks, and the price from the organization’s own settings', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await world(db, 'practice');
   await db.query(`update org_billing set prices = '{"execute": {"small_monthly": 61}}' where org_id = $1`, [w.org]);
@@ -101,7 +101,7 @@ test('who turns it on, who asks, and the price from the organizationâ€™s own set
   assert.equal(wayOn({ how: 'switch' }, { canLead: true, canBuy: false, canSwitch: false }), 'ask');
 });
 
-test('asking puts one item in the championâ€™s Inbox, once in seven days', { skip }, async () => {
+test('asking puts one item in the champion’s Inbox, once in seven days', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await world(db, 'practice');
   const count = () => val(db, `select count(*)::int from notifications where user_id = $1 and kind = 'feature_ask'`, [w.champion]);
@@ -146,7 +146,7 @@ const COVERED = ['themes', 'initiatives', 'outcomes', 'items', 'item_attachments
   'session_ratings', 'session_highlights', 'council_notes', 'rhythms', 'rhythm_answers', 'rhythm_rsvps',
   'boards', 'board_cards', 'board_done', 'board_gaps', 'board_moves', 'board_notes', 'board_prework', 'board_sends',
   'board_sessions', 'board_values', 'board_votes', 'sg_runs', 'sg_answers', 'sg_marks', 'sg_people',
-  'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals', 'teams', 'team_members', 'team_join_requests', 'rituals'];
+  'system_categories', 'placements', 'rhythm_people', 'rhythm_rituals', 'ritual_systems', 'behavior_rituals', 'ritual_filters', 'teams', 'team_members', 'team_join_requests', 'rituals'];
 
 /** A Complete organization with work in Execute, a system session and the culture. */
 async function built(db) {
@@ -335,7 +335,7 @@ test('a delete that would take view-only history is refused, and works once on a
   assert.equal(await drop(db, w.champion, 'rituals', w.held), 1);
 });
 
-test('an off systemâ€™s setup is view only; culture rituals are not', { skip }, async () => {
+test('an off system’s setup is view only; culture rituals are not', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await setupWorld(db);
   await w.offIt();
@@ -367,7 +367,7 @@ test('leaving, deleting an organization and super-user clean-up still work while
 
 /* ---------------------------------------------------------- the two switches */
 
-const SWITCHED = /switched off for your organization, and nothing was deleted\. Ask Horizon Line/;
+const SWITCHED = /switched off for your organization, and nothing was deleted\. Contact Horizon Line to turn this on/;
 
 test('Execute switched off keeps its work view only, for legacy too, and comes back whole', { skip }, async () => {
   const db = await replay(PGlite, repo);
@@ -438,4 +438,129 @@ test('Practice switched off keeps teams, rhythms, and the Playbook view only; th
   assert.equal(await touched(db, w.champion, `update rhythms set name = 'x' where id = $1`, [w.rhythm]), 1);
   assert.equal(await touched(db, w.champion, `update rituals set name = 'x' where id = $1`, [w.held]), 1);
   assert.equal(await touched(db, w.champion, `update iterations set notes = 'x' where id = $1`, [w.session]), 1);
+});
+
+/* ------------------------------------------------------- R11.25: off means off */
+
+const ROLES = ['super', 'champion', 'admin', 'leader', 'member'];
+// Refused by a rule, or nothing reached by row security: either way nothing changed.
+const nothing = async (db, user, sql, args) => {
+  try { return (await q(db, user, `${sql} returning 1`, args)).length === 0; }
+  catch (e) { assert.match(e.message, /View only|comes with|package|switched off|no plan|row-level security|permission denied|Turn that on|plan\./i, sql); return true; }
+};
+
+/** A Complete organization with a ritual on a culture system held only by the Leadership Team Meeting. */
+async function offWorld(db) {
+  const w = await setupWorld(db);
+  const add = (sql, args) => val(db, `${sql} returning id`, args);
+  w.super = await val(db, `insert into auth.users (email) values ($1) returning id`, [`root${Math.random().toString(36).slice(2)}@x.test`]);
+  await db.query('insert into platform_admins (user_id) values ($1)', [w.super]);
+  w.own = await add(`insert into rituals (org_id, name, applies_to_all, cadence, owner, seeded_from) values ($1, 'LT only', false, 'Weekly', 'Everyone', 'lt_only')`, [w.org]);
+  await db.query('insert into ritual_systems (ritual_id, system_category_id) values ($1, $2)', [w.own, w.system]);
+  w.team = await add(`insert into teams (org_id, name) values ($1, 'Ops')`, [w.org]);
+  return w;
+}
+
+const WAYS_OFF = {
+  'Practice switched off': (db, w) => db.query('update organizations set rhythms_enabled = false where id = $1', [w.org]),
+  'held by package stage': async (db, w) => {
+    await db.query(`update rollouts set stage = 1, addons = '{}' where org_id = $1`, [w.org]);
+    await db.query('select apply_rollout($1)', [w.org]);
+  },
+  'not in the plan': (db, w) => db.query(`update org_billing set bundle = 'practice' where org_id = $1`, [w.org]),
+  'no plan': (db, w) => db.query(`update organizations set paid_through = portal_today() - 60, trial_used = true where id = $1`, [w.org])
+};
+
+for (const [way, apply] of Object.entries(WAYS_OFF)) {
+  test(`off means off, ${way}: every role, and the weekly practice ritual stays`, { skip }, async () => {
+    const db = await replay(PGlite, repo);
+    const w = await offWorld(db);
+    await apply(db, w);
+    const s = await call(db, w.champion, 'off_state', w.org);
+    assert.ok(s.view_rituals.includes(w.own), 'the ritual is listed view only');
+    assert.ok(!s.view_rituals.includes(w.ritual), 'the weekly practice is not');
+    const all = way === 'Practice switched off' || way === 'no plan';
+    assert.equal(s.practice_view, all);
+    for (const role of ROLES) {
+      const u = w[role];
+      for (const [sql, args] of [
+        [`update rituals set name = 'x' where id = $1`, [w.own]],
+        ['delete from ritual_systems where ritual_id = $1', [w.own]],
+        [`update system_categories set name = 'x' where id = $1`, [w.system]],
+        [`update rhythms set name = 'x' where id = $1`, [w.rhythm]],
+        [`update iterations set notes = 'x' where id = $1`, [w.past]],
+        ['insert into iterations (org_id, ritual_id, held_at, recorded_by) values ($1, $2, now(), $3)', [w.org, w.own, u]],
+        ['insert into iterations (org_id, system_category_id, held_at, recorded_by) values ($1, $2, now(), $3)', [w.org, w.system, u]],
+        ...(all ? [[`update teams set name = 'x' where id = $1`, [w.team]], [`insert into teams (org_id, name, created_by) values ($1, $2, $3)`, [w.org, `n${role}`, u]]] : [])
+      ]) assert.ok(await nothing(db, u, sql, args), `${role}: ${sql}`);
+    }
+    // Running and tracking the weekly practice ritual, and editing it.
+    // With no plan, row security already pauses everyone but the champion.
+    for (const role of way === 'no plan' ? ['champion'] : ['super', 'champion', 'member']) {
+      await q(db, w[role], 'insert into iterations (org_id, ritual_id, held_at, recorded_by) values ($1, $2, now(), $3)', [w.org, w.ritual, w[role]]);
+    }
+    assert.equal(await touched(db, w.champion, `update rituals set practice = 'still ours' where id = $1`, [w.ritual]), 1);
+    assert.equal(await touched(db, w.champion, `update organizations set vision = 'v' where id = $1`, [w.org]), 1);
+    assert.equal(await rename(db, w, w.commitment), 1);
+  });
+}
+
+test('Execute switched off refuses every role, and names who to ask', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await offWorld(db);
+  await db.query('update organizations set execute_enabled = false where id = $1', [w.org]);
+  for (const role of ROLES) {
+    assert.ok(await nothing(db, w[role], `update items set title = 'x' where id = $1`, [w.issue]), role);
+    assert.ok(await nothing(db, w[role], `update themes set title = 'x' where id = $1`, [w.theme]), role);
+  }
+  const email = await val(db, `select email from memberships where org_id = $1 and role = 'champion'`, [w.org]);
+  await assert.rejects(rename(db, w, w.issue), /Contact Horizon Line to turn this on\./);
+  await assert.rejects(rename(db, w, w.issue, w.admin), new RegExp(`Request access from your culture champion: ${email.replace(/\./g, '\\.')}\\.`));
+  await assert.rejects(rename(db, w, w.issue, w.super), /Turn it on in Admin, Plan and billing\./);
+  await db.query(`update memberships set email = null where org_id = $1 and role = 'champion'`, [w.org]);
+  await assert.rejects(rename(db, w, w.issue, w.admin), /your culture champion\./);
+});
+
+test('a plan ending that puts Practice back off makes work view only, and locks nobody who never had it', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  for (const work of [true, false]) {
+    const w = await world(db, 'practice');
+    if (work) await db.query(`insert into teams (org_id, name) values ($1, 'T')`, [w.org]);
+    await db.query('update org_billing set was_rhythms = false, was_execute = false, applied_rank = 1 where org_id = $1', [w.org]);
+    await db.query('update org_billing set bundle = null where org_id = $1', [w.org]);
+    await db.query('select apply_bundle($1)', [w.org]);
+    const row = (await all(db, 'select rhythms_enabled, practice_off from organizations where id = $1', [w.org]))[0];
+    assert.deepEqual([row.rhythms_enabled, row.practice_off], [false, work], `work ${work}`);
+  }
+});
+
+test('who to ask, and the screens follow the database', async () => {
+  const { askWho, isViewOnly, featureFor } = await import('../src/lib/off.js');
+  const people = [{ role: 'champion', email: 'c@x.test' }];
+  assert.deepEqual(askWho({ isSuper: true, role: 'owner' }), { who: 'super' });
+  assert.deepEqual(askWho({ role: 'champion', off: {} }), { who: 'horizon' });
+  assert.deepEqual(askWho({ role: 'champion', off: { no_plan: true } }), { who: 'choose' });
+  assert.deepEqual(askWho({ role: 'member', people }), { who: 'champion', email: 'c@x.test' });
+  assert.deepEqual(askWho({ role: 'admin', people: [] }), { who: 'champion', email: null });
+  const s = { view_rituals: ['held'], view_systems: ['sys'] };
+  const data = { behaviors: [{ placements: [{ id: 'p', systemId: 'sys' }] }], allSystems: [{ id: 'sys', seeded_from: 'standup', held_by_package: true }],
+    allRituals: [{ id: 'held', ritual_systems: [{ system_category_id: 'sys' }] }] };
+  assert.equal(isViewOnly(s, data, 'ritual', 'held'), true);
+  assert.equal(isViewOnly(s, data, 'ritual', 'other'), false);
+  assert.equal(isViewOnly(s, data, 'placement', 'p'), true);
+  assert.equal(featureFor(data, 'ritual', 'held'), 'standup');
+});
+
+test('the Name page shows just the open proposals, and Practice offers Home’s buttons', () => {
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(src('views/Clarity.jsx'), /onClick=\{seeProposals\}/);
+  assert.match(src('views/Clarity.jsx'), /openBeh\(withProps\[0\]\.id, 'proposals'\)/);
+  for (const f of ['views/Home.jsx', 'views/Cadence.jsx']) assert.match(src(f), /<BehaviorActions /, f);
+});
+
+test('Execute off hides the list add buttons and + Propose', () => {
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(src('views/Execute.jsx'), /if \(locked \|\| \(\['theme', 'measure'\]/);
+  assert.match(src('views/Execute.jsx'), /viewOnly\?\.\('execute'\) && <button className="xlink" onClick=\{\(\) => onNew/);
+  assert.match(src('components/ItemTable.jsx'), /!ctx\.viewOnly\?\.\('item', i\.id\) && <button className="rowlink raise"/);
 });
