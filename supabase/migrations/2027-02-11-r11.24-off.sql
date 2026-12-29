@@ -225,3 +225,84 @@ begin
 end $$;
 revoke execute on function archive_team(uuid, text, uuid) from public, anon;
 grant execute on function archive_team(uuid, text, uuid) to authenticated;
+
+/* ------------------------------------------------------ 2. Packages are the admins' */
+
+-- Super users decide what is offered; admins and up decide what is on. Leaders
+-- still read the list and add a system from a package that is on.
+create or replace function can_switch(o uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(can_edit(o), false) or is_platform_admin();
+$$;
+revoke execute on function can_switch(uuid) from public, anon, authenticated;
+
+-- As R11.16, for admins and up, and not a way round a switched-off Practice.
+create or replace function set_rollout(o uuid, p_stage int default null, p_addons text[] default null, p_pace text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare r rollouts; st int; ad text[]; p packages; k text; added boolean := false; execute_too boolean := false; was text;
+begin
+  if not can_switch(o) then raise exception 'Only champions and admins turn packages on or off. Ask one of them.'; end if;
+  -- Practice switched off with work in it is Horizon Line's to turn on, not a package's.
+  if not is_platform_admin() and practice_view(o) and (exists (select 1 from teams where org_id = o)
+     or exists (select 1 from rhythms where org_id = o)
+     or exists (select 1 from iterations where org_id = o and system_category_id is not null)) then
+    raise exception 'Practice is switched off for your organization. Ask Horizon Line to turn it on.';
+  end if;
+  r := rollout_row(o);
+  st := coalesce(p_stage, r.stage);
+  ad := array(select key from packages where kind = 'addon' and key = any (coalesce(p_addons, r.addons)) order by position);
+  ad := addons_fit(r.addons, ad);
+  ad := array(select key from packages where kind = 'addon' and key = any (ad) order by position);
+  if st not between 1 and 4 then raise exception 'There are four stages.'; end if;
+  for p in select * from packages
+            where (kind = 'level' and level > r.stage and level <= st) or (kind = 'addon' and key = any (ad) and not (key = any (r.addons)))
+            order by position
+  loop
+    perform package_check(o, p);
+    added := true;
+    execute_too := execute_too or p.needs_execute;
+  end loop;
+
+  update rollouts set stage = st, addons = ad, pace = coalesce(p_pace, pace),
+         stage_since = case when st <> r.stage then now() else stage_since end,
+         snoozed_until = case when st <> r.stage then null else snoozed_until end,
+         changed_by = auth.uid(), changed_at = now()
+   where org_id = o;
+  if st <> r.stage or not (ad <@ r.addons and r.addons <@ ad) then
+    insert into rollout_events (org_id, by, from_stage, to_stage, from_addons, to_addons)
+    values (o, auth.uid(), r.stage, st, r.addons, ad);
+  end if;
+
+  was := coalesce(current_setting('cp.rollout', true), '');
+  perform set_config('cp.rollout', 'on', true);
+  if (st > r.stage and st >= 2) or exists (select 1 from unnest(ad) a where not (a = any (r.addons))) then
+    update organizations set rhythms_enabled = true where id = o and not rhythms_enabled;
+  end if;
+  if execute_too and r.trial_path then
+    update organizations set execute_enabled = true where id = o and not execute_enabled;
+  end if;
+  perform set_config('cp.rollout', was, true);
+  perform apply_rollout(o);
+  -- A system of a newly added package that was never here is made now.
+  if added then
+    foreach k in array package_systems(st, ad) loop
+      continue when k = any (package_systems(r.stage, r.addons));
+      continue when exists (select 1 from system_categories where org_id = o and seeded_from = k);
+      perform seed_system(o, k);
+    end loop;
+  end if;
+end $$;
+revoke execute on function set_rollout(uuid, int, text[], text) from public, anon;
+grant execute on function set_rollout(uuid, int, text[], text) to authenticated, service_role;
+
+create or replace function snooze_rollout(o uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not can_switch(o) then raise exception 'Only champions and admins turn packages on or off. Ask one of them.'; end if;
+  perform rollout_row(o);
+  update rollouts set snoozed_until = now() + make_interval(weeks => greatest(coalesce(pace_weeks(pace), 2), 2)),
+         changed_by = auth.uid(), changed_at = now()
+   where org_id = o;
+end $$;
+revoke execute on function snooze_rollout(uuid) from public, anon;
+grant execute on function snooze_rollout(uuid) to authenticated;

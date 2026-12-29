@@ -7,7 +7,7 @@ import { FEATURE, offFeatures, wayOn, change, priceLine, includes, featureFor, V
 import { labelsFor } from '../lib/itemCore.js';
 import { fmtDay } from '../lib/dates.js';
 
-const who = (ctx) => ({ canLead: ctx.canLead, canBuy: ctx.isSuper || ['champion', 'owner'].includes(ctx.role) });
+const who = (ctx) => ({ canLead: ctx.canLead, canSwitch: ctx.canEdit, canBuy: ctx.isSuper || ['champion', 'owner'].includes(ctx.role) });
 const championOf = (ctx) => ctx.people?.find((p) => p.role === 'champion')?.display_name ?? 'your culture champion';
 
 /** The button, and the line under it. */
@@ -35,8 +35,8 @@ export function TurnItOn({ ctx, feature, rollout, onDone }) {
   const ask = () => askFeature(ctx.org.id, feature.key).then(setAsked).catch((e) => toast(e.message));
   return (
     <>
-      {way === 'on' && <p>Your plan includes this. Your bill doesn’t change.</p>}
-      {way !== 'on' && <p>{priceLine(s, feature)}</p>}
+      {feature.how === 'switch' && <p>Your plan includes this. Your bill doesn’t change.</p>}
+      {feature.how === 'plan' && <p>{priceLine(s, feature)}</p>}
       <div className="btnrow">
         {way === 'on' && <button type="button" className="btn small" disabled={!rollout.status} onClick={turnOn}>Turn on {feature.name}</button>}
         {way === 'see' && <button type="button" className="btn small" onClick={see}>See the change</button>}

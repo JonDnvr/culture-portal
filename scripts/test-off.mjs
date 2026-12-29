@@ -97,7 +97,8 @@ test('who turns it on, who asks, and the price from the organization’s own set
   assert.equal(wayOn(ex, { canLead: true, canBuy: true }), 'see');
   assert.equal(wayOn(ex, { canLead: true, canBuy: false }), 'ask');
   assert.equal(wayOn(ex, { canLead: false, canBuy: false }), null);
-  assert.equal(wayOn({ how: 'switch' }, { canLead: true, canBuy: false }), 'on');
+  assert.equal(wayOn({ how: 'switch' }, { canLead: true, canBuy: false, canSwitch: true }), 'on');
+  assert.equal(wayOn({ how: 'switch' }, { canLead: true, canBuy: false, canSwitch: false }), 'ask');
 });
 
 test('asking puts one item in the champion’s Inbox, once in seven days', { skip }, async () => {

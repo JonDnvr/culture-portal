@@ -207,30 +207,40 @@ test('who may change it, and what is refused', { skip }, async () => {
   const other = await makeOrg(db, 'Other');
   const plain = await member(db, w.org, 'member');
   const leader = await member(db, w.org, 'leader');
+  const admin = await member(db, w.org, 'admin');
   const boss = await val(`insert into auth.users (email) values ('super@x.test') returning id`);
   await db.query('insert into platform_admins (user_id) values ($1)', [boss]);
 
-  await assert.rejects(roll(db, plain, w.org, 2), /Only leaders/);
-  await assert.rejects(roll(db, other.user, w.org, 2), /Only leaders/);
+  await assert.rejects(roll(db, plain, w.org, 2), /Only champions and admins/);
+  // A leader reads the packages and asks; turning, pace, and snooze are refused.
+  await assert.rejects(roll(db, leader, w.org, 2), /Only champions and admins/);
+  await assert.rejects(roll(db, leader, w.org, null, null, 'hold'), /Only champions and admins/);
+  await assert.rejects(as(db, leader, () => db.query('select snooze_rollout($1)', [w.org])), /Only champions and admins/);
+  await assert.rejects(roll(db, other.user, w.org, 2), /Only champions and admins/);
   await assert.rejects(roll(db, null, w.org, 2), /permission denied/);
   await assert.rejects(status(db, other.user, w.org), /Not a member/);
   await assert.rejects(as(db, leader, () => db.query('select apply_rollout($1)', [w.org])), /permission denied/);
   await assert.rejects(as(db, leader, () => db.query('update rollouts set stage = 4 where org_id = $1', [w.org])), /permission denied/);
   await assert.rejects(as(db, leader, () => db.query('select set_packages_offered($1, $2)', [w.org, []])), /Only Horizon Line/);
-  await assert.rejects(roll(db, leader, w.org, 3), /Leadership team needs Execute\. Ask Horizon Line to turn it on\./);
-  await assert.rejects(roll(db, leader, w.org, 4), /needs Execute/);
-  await assert.rejects(roll(db, leader, w.org, null, ['councils']), /Councils needs Execute/);
-  await roll(db, leader, w.org, 2, ['one_to_ones']);
+  await assert.rejects(roll(db, admin, w.org, 3), /Leadership team needs Execute\. Ask Horizon Line to turn it on\./);
+  await assert.rejects(roll(db, admin, w.org, 4), /needs Execute/);
+  await assert.rejects(roll(db, admin, w.org, null, ['councils']), /Councils needs Execute/);
+  await roll(db, admin, w.org, 2, ['one_to_ones']);
   assert.equal(await val('select rhythms_enabled from organizations where id = $1', [w.org]), true);
+  // Practice switched off with work in it: an admin's package doesn't switch it back on.
+  await db.query('update organizations set rhythms_enabled = false where id = $1', [w.org]);
+  await db.query(`insert into teams (org_id, name) values ($1, 'Ops')`, [w.org]);
+  await assert.rejects(roll(db, admin, w.org, null, ['one_to_ones', 'thinking_time']), /Practice is switched off.*Ask Horizon Line/);
+  await db.query('update organizations set rhythms_enabled = true where id = $1', [w.org]);
   // Execute taken away keeps what is on.
   await db.query('update organizations set execute_enabled = true where id = $1', [w.org]);
-  await roll(db, leader, w.org, 3);
+  await roll(db, admin, w.org, 3);
   await db.query('update organizations set execute_enabled = false where id = $1', [w.org]);
-  await roll(db, leader, w.org, 3, [], 'hold');
+  await roll(db, admin, w.org, 3, [], 'hold');
   assert.equal(await val('select count(*)::int from rollout_events where org_id = $1', [w.org]), 3);
 
   await as(db, boss, () => db.query('select set_packages_offered($1, $2)', [w.org, ['team_rhythm', 'leadership', 'strategy', 'one_to_ones']]));
-  await assert.rejects(roll(db, leader, w.org, null, ['thinking_time']), /Thinking time isn't offered to your organization\./);
+  await assert.rejects(roll(db, admin, w.org, null, ['thinking_time']), /Thinking time isn't offered to your organization\./);
   await roll(db, boss, w.org, 1);
   assert.equal((await status(db, plain, w.org)).packages.find((p) => p.key === 'thinking_time').offered, false);
 });

@@ -38,7 +38,7 @@ import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import { ISSUE_TYPE } from '../lib/itemCore.js';
-import { Rhythms, RhythmForm, TeamPage, TeamEdit, Packages, HeldNote } from '../components/lazy.jsx';
+import { Rhythms, RhythmForm, TeamPage, TeamEdit, HeldNote } from '../components/lazy.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 import { CaptureBar } from '../components/CaptureBar.jsx';
@@ -86,11 +86,11 @@ export default function Cadence({ ctx }) {
   useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, []);
   // The Practice switch, as Execute's works: off, Practice is This Week alone.
   const on = !!ctx.org.rhythms_enabled;
-  // Packages is how a stage gets turned on, so it shows either way to whoever can.
-  const packs = ctx.canLead || ctx.isSuper;
+  // Packages moved to Admin (R11.24): an older link lands there.
+  useEffect(() => { if (tab === 'packages' && ctx.canEdit) ctx.goto('admin', { tab: 'packages' }); }, [tab]);
   // Switched off with work in it: the tabs stay, view only.
   const had = !on && hasPracticeWork({ ...ctx, rhythms: ctx.offRhythms });
-  const shown = tab === 'packages' ? (packs ? tab : 'week') : on || had ? tab : 'week';
+  const shown = tab !== 'packages' && (on || had) ? tab : 'week';
   const seen = on ? ctx : readOnly(ctx);
   return (
     <>
@@ -111,12 +111,10 @@ export default function Cadence({ ctx }) {
             <button className="tab" aria-pressed={shown === 'rhythms'} onClick={() => setTab('rhythms')}>Rhythms</button>
           </>
         )}
-        {packs && <button className="tab" aria-pressed={shown === 'packages'} onClick={() => setTab('packages')}>Packages</button>}
       </div>
       {shown === 'week' && <ThisWeek ctx={ctx} />}
       {shown === 'week' && !on && !had && <PracticeOff ctx={ctx} />}
-      {shown === 'packages' && <Packages ctx={ctx} />}
-      {!['week', 'packages'].includes(shown) && !on && <OffIntro ctx={ctx} featureKey="practice" />}
+      {shown !== 'week' && !on && <OffIntro ctx={ctx} featureKey="practice" />}
       <NoRun.Provider value={!on && shown !== 'week'}>
         {shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
         {shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
@@ -151,7 +149,9 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
           { label: 'Archived', on: fl.showArchived, set: fl.setShowArchived }
         ]} />
       {ctx.canLead && anyHeld(ctx) && (
-        <p className="meta">More comes with later stages. See <button type="button" className="xlink" onClick={() => onShow('packages')}>Packages</button>.</p>
+        <p className="meta">More comes with later stages. {ctx.canEdit
+          ? <>See <button type="button" className="xlink" onClick={() => ctx.openList('packages')}>Packages</button>.</>
+          : `Ask ${ctx.people.find((x) => x.role === 'champion')?.display_name ?? 'your culture champion'} to turn it on.`}</p>
       )}
       {mode.systems && <Systems ctx={ctx} filters={fl} embedded only={only} onShowAll={onShowAll} onOpen={open} />}
       {mode.rituals && !only?.ids && <Rituals ctx={ctx} filters={fl} embedded onShow={onShow} onOpen={open} />}

@@ -11,6 +11,7 @@ import { offFeatures } from '../lib/off.js';
 import { BUNDLE } from '../../supabase/functions/_shared/bundles.js';
 
 const PACES = [['faster', 'Faster'], ['steady', 'Steady'], ['slower', 'Slower'], ['hold', 'On hold']];
+const championOf = (ctx) => ctx.people?.find((p) => p.role === 'champion')?.display_name ?? 'your culture champion';
 const weeksWord = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 
 /** Where the org is, and the two changes that ask first. */
@@ -99,10 +100,12 @@ function Ready({ ctx, status, rollout }) {
     <div className="panel readycard">
       <h3>Ready for stage {next.level}?</h3>
       <p>You've practiced in {weeksWord(status.weeks)} at this stage. Next is {next.name}: {next.about}</p>
-      <div className="btnrow">
-        <button type="button" className="btn small" onClick={() => rollout.turnOn({ name: next.name, stage: next.level })}>See what it adds</button>
-        <button type="button" className="btn ghost small" onClick={notNow}>Not now</button>
-      </div>
+      {ctx.canEdit ? (
+        <div className="btnrow">
+          <button type="button" className="btn small" onClick={() => rollout.turnOn({ name: next.name, stage: next.level })}>See what it adds</button>
+          <button type="button" className="btn ghost small" onClick={notNow}>Not now</button>
+        </div>
+      ) : <p className="meta">Ask {championOf(ctx)} to turn it on.</p>}
     </div>
   );
 }
@@ -131,8 +134,9 @@ export function HeldNote({ ctx, system, ritual }) {
     <span className="meta heldnote">
       {off?.how === 'plan' ? `Off. Included in the ${BUNDLE[off.plan].name} plan. ` : pkg ? `Off. In the ${pkg.name} package. ` : 'Off. '}
       {off && ctx.canLead
-        ? <button type="button" className="xlink" onClick={() => ctx.openOff(off.key)}>Turn it on</button>
-        : <button type="button" className="xlink" onClick={() => ctx.openList('packages')}>Packages</button>}
+        ? <button type="button" className="xlink" onClick={() => ctx.openOff(off.key)}>{ctx.canEdit ? 'Turn it on' : `Ask ${championOf(ctx)} to turn it on`}</button>
+        : ctx.canEdit ? <button type="button" className="xlink" onClick={() => ctx.openList('packages')}>Packages</button>
+          : `Ask ${championOf(ctx)} to turn it on.`}
     </span>
   );
 }

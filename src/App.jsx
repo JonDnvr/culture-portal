@@ -885,6 +885,7 @@ function App() {
     },
     // A behavior's Rituals or Systems tag: that list, filtered, with Back to here.
     openList: (tab, behavior) => {
+      if (tab === 'packages' && ctx.canEdit) { ctx.goto('admin', { tab: 'packages' }); return; }
       setHistory((h) => [...h, here()]);
       window.__cpCadence = { tab, behavior, back: true };
       setDetail(null); setBehaviorId(null); setView('cadence'); setNavN((n) => n + 1); window.scrollTo(0, 0);

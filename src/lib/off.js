@@ -67,10 +67,11 @@ export const oneScreen = (s, system = null) => !!s?.live_off
   && !(system?.seeded_from?.startsWith('culture_') && !s.systems_off?.includes(system.seeded_from));
 
 /** What this person can do about one: 'on', 'see', 'ask' or null (members). */
-export function wayOn(f, { canLead, canBuy }) {
+export function wayOn(f, { canLead, canBuy, canSwitch }) {
   if (!canLead) return null;
   if (f.how === 'horizon') return 'horizon';
-  if (f.how === 'switch') return 'on';
+  // Packages are the admins' (R11.24); a leader asks.
+  if (f.how === 'switch') return canSwitch ? 'on' : 'ask';
   return canBuy ? 'see' : 'ask';
 }
 

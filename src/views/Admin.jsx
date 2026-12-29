@@ -27,7 +27,7 @@ import { recentPeriods, cadenceOf, UNIT } from '../lib/gamify.js';
 import { termFor } from '../lib/term.js';
 import { DEFAULT_LABELS } from '../components/items.jsx';
 import { fmtDay } from '../lib/dates.js';
-import { ValueForm } from '../components/lazy.jsx';
+import { ValueForm, Packages } from '../components/lazy.jsx';
 import { Rotation } from '../components/Rotation.jsx';
 import { PreviewMine } from './Weekly.jsx';
 import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/weekly.js';
@@ -291,6 +291,8 @@ export default function Admin({ ctx }) {
       {tab === 'billing' && (billing
         ? <ChampionBilling ctx={ctx} billing={billing} events={billingEvents} reload={loadBilling} toast={toast} />
         : <div className="empty">Loading the plan…</div>)}
+      {tab === 'packages' && <Packages ctx={ctx} />}
+
       {tab === 'about' && (
       <>
       {/* First on the tab, so it is found while there is anything to clear. */}
@@ -744,6 +746,7 @@ function AdminTabs({ tab, setTab, orgName, foot, isSuper }) {
       <button className="tab" aria-pressed={tab === 'rotation'} onClick={() => go('rotation')}>Rotation</button>
       <button className="tab" aria-pressed={tab === 'people'} onClick={() => go('people')}>People</button>
       <button className="tab" aria-pressed={tab === 'billing'} onClick={() => go('billing')}>Plan and billing</button>
+      <button className="tab" aria-pressed={tab === 'packages'} onClick={() => go('packages')}>Packages</button>
       <button className="tab" aria-pressed={tab === 'settings'} onClick={() => go('settings')}>Settings</button>
     </div>
   );
