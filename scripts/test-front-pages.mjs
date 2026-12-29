@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { replay } from './db-chain.mjs';
+import { replay, applyFile } from './db-chain.mjs';
 import { BUNDLES, ANNUAL_EXTRAS } from '../supabase/functions/_shared/bundles.js';
 import { planChoice, choiceFrom, planScreen } from '../supabase/functions/_shared/planChoice.js';
 import { startAddress, signedInAddress, signInNext } from '../src/lib/startLink.js';
@@ -251,4 +251,45 @@ test('whoever carries a survey into a new portal is on the team made for it, onc
   assert.deepEqual(await members(), []);
   assert.equal(await val(db, 'select count(*)::int from teams where org_id = $1', [org]), 1);
   assert.equal(await val(db, `select has_function_privilege('anon', 'check_claim(uuid)', 'execute')`), false);
+});
+
+/* R11.24: the company's full name, and Cheer asked a new way. */
+
+test('every public header names Horizon Line Business Systems', () => {
+  for (const f of ['build-your-culture.html', 'team-culture.html', 'pricing.html', 'start.html', 'inspirational-leadership.html', 'leadership-maturity.html', 'src/checks/nav.js', 'src/views/SignIn.jsx']) {
+    assert.ok(source(f).includes('<span>Horizon Line Business Systems</span>'), f);
+    assert.doesNotMatch(source(f), /Horizon Line Group<\/span>/, f);
+  }
+});
+
+test('the team survey page has a way to sign in to your surveys, and no page offers to request access', () => {
+  assert.match(source('team-culture.html'), /Already have an account\? <a class="fp-inline" href="\/checks\?account=1">Sign in<\/a>/);
+  for (const f of ['src/views/SignIn.jsx', 'src/views/NoOrg.jsx', 'src/views/Admin.jsx', 'src/lib/api.js', 'src/lib/supabase.js']) assert.doesNotMatch(source(f), /requestAccess|Request access|organization_names|access_requests|mode=request|'request'/, f);
+});
+
+test('the old Cheer question is changed wherever it is still exactly that, and nowhere else', { skip }, async () => {
+  const OLD = 'What brings us joy?', NEW = 'How do we celebrate and recharge?';
+  for (const f of ['src/checks/six.js', 'src/checks/cultureSurvey.js', 'team-culture.html', 'inspirational-leadership.html']) assert.doesNotMatch(source(f), /brings us joy/, f);
+  const db = await replay(PGlite, repo, (f) => f < '2027-02-10');
+  const one = async (sql, args) => Object.values((await db.query(sql, args)).rows[0])[0];
+  const org = await one(`insert into organizations (name, slug, plan) values ('Acme', 'acme', 'unlimited') returning id`);
+  const areas = (q) => JSON.stringify([{ name: 'Cheer', question: q }]);
+  const board = (scope, status, q) => one('insert into boards (org_id, scope, status, areas) values ($1, $2, $3, $4) returning id', [org, scope, status, areas(q)]);
+  const open = await board('a', 'open', OLD), closed = await board('b', 'closed', OLD), own = await board('c', 'open', `${OLD} Ours.`);
+  const ritual = await one(`insert into rituals (org_id, name, cadence, owner, settings) values ($1, 'Gaps', 'Weekly', 'Champion', $2) returning id`, [org, JSON.stringify({ areas: JSON.parse(areas(OLD)) })]);
+
+  const file = join(repo, 'supabase', 'migrations', '2027-02-10-r11.24-words.sql');
+  await applyFile(db, file);
+  await applyFile(db, file);
+  const asked = (table, id, at = 'areas') => one(`select ${at} -> 0 ->> 'question' from ${table} where id = $1`, [id]);
+  assert.equal(await asked('boards', open), NEW);
+  assert.equal(await asked('boards', closed), OLD);
+  assert.equal(await asked('boards', own), `${OLD} Ours.`);
+  assert.equal(await asked('rituals', ritual, `settings -> 'areas'`), NEW);
+  assert.equal(await one(`select question from categories where name = 'Cheer'`), NEW);
+
+  // With every migration in: what a new system is given says it the new way too.
+  const all = await replay(PGlite, repo);
+  const given = (await all.query(`select board_slot('culture_refine', 'bs_gaps') -> 'areas' a`)).rows[0].a;
+  assert.equal(given.find((a) => a.name === 'Cheer').question, NEW);
 });

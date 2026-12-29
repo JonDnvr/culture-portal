@@ -272,7 +272,8 @@ test('a culture survey is shared, carried and claimed like a team survey, and co
 
 test('the culture board asks the six questions of six.js, and only unedited copies change', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < NAME);
-  const asked = SIX_ORDER.map((name) => ({ name, question: SIX.find((c) => c.name === name).ask }));
+  // What R11.20 gave. R11.24 asks Cheer a new way (test-front-pages.mjs has that change).
+  const asked = SIX_ORDER.map((name) => ({ name, question: name === 'Cheer' ? 'What brings us joy?' : SIX.find((c) => c.name === name).ask }));
   const slot = async () => val(db, `select board_slot('culture_refine', 'bs_gaps') -> 'areas'`);
   const old = await slot();
   const edited = old.map((a, i) => (i === 0 ? { ...a, question: 'Our own words?' } : a));
