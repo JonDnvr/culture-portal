@@ -8,7 +8,7 @@ import { labelsFor, keepsKind } from '../lib/itemCore.js';
 // The pages in this person's own menu, under the names the menu gives them.
 const pagesFor = (ctx, labels) => {
   const on = !!ctx.org?.execute_enabled || !!ctx.viewOnly?.('execute');
-  return [['home', 'Home'], ['clarity', 'Name'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'], ['connection', 'Recognize'],
+  return [['home', 'Home'], ['clarity', 'Name'], ['connection', 'Recognize'], ['cadence', 'Practice'], ['execute', on ? 'Execute' : 'Measures'],
     ctx.canLead && ['conviction', 'Survey'], ['mine', labels.commitment.many], ['wall', 'Awards'], ['inbox', 'Inbox'], ctx.canEdit && ['admin', 'Admin']].filter(Boolean);
 };
 

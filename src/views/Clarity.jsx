@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { Icon } from '../components/icons.jsx';
 import { systemsHolding } from '../lib/agenda.js';
 import { Tag, NamesTag, BNum, Empty } from '../components/ui.jsx';
@@ -45,24 +45,7 @@ export default function Clarity({ ctx }) {
     unapplied: behaviors.filter((b) => held[b.id].length === 0).length
   }), [behaviors, values, systems, categories, held]);
 
-  // "See proposals": only the behaviors with one open, with the list in view and focused.
-  const [onlyProps, setOnlyProps] = useState(false);
-  const listRef = useRef(null);
-  const withProps = behaviors.filter((b) => (cnt(b.id)?.proposals ?? 0) > 0);
-  const propsOnly = onlyProps && withProps.length > 0;
-  useEffect(() => {
-    if (!onlyProps) return;
-    listRef.current?.focus({ preventScroll: true });
-    listRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }, [onlyProps]);
-  const seeProposals = () => {
-    if (withProps.length === 1) { openBeh(withProps[0].id, 'proposals'); return; }
-    clear(); setSort('proposals'); setOnlyProps(true);
-    // Asked again while it already shows: bring it back into view.
-    listRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  };
   const list0 = behaviors.filter((b) => {
-    if (propsOnly && !withProps.includes(b)) return false;
     if (value !== ALL && !b.values.some((v) => v.name === value)) return false;
     if (system === UNAPPLIED && held[b.id].length > 0) return false;
     if (system !== ALL && system !== UNAPPLIED && !held[b.id].includes(system)) return false;
@@ -79,10 +62,11 @@ export default function Clarity({ ctx }) {
     ? (cnt(b.id)?.proposals ?? 0) - (cnt(a.id)?.proposals ?? 0) || a.number - b.number
     : ((cnt(b.id)?.comments ?? 0) + (cnt(b.id)?.reactions ?? 0) + (cnt(b.id)?.seen30 ?? 0) + (cnt(b.id)?.proposals ?? 0))
       - ((cnt(a.id)?.comments ?? 0) + (cnt(a.id)?.reactions ?? 0) + (cnt(a.id)?.seen30 ?? 0) + (cnt(a.id)?.proposals ?? 0)) || a.number - b.number);
-  const openProps = behaviors.reduce((n, b) => n + (cnt(b.id)?.proposals ?? 0), 0);
+  // One notice for each behavior with a proposal open, by number.
+  const withProps = behaviors.filter((b) => (cnt(b.id)?.proposals ?? 0) > 0).sort((a, b) => a.number - b.number);
   const [adding, setAdding] = useState(false);
   const toast = useToast();
-  const clear = () => { setOnlyProps(false); setSort('number'); setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
+  const clear = () => { setValue(ALL); setSystem(ALL); setCategory(ALL); setQ(''); };
 
   return (
     <>
@@ -115,13 +99,19 @@ export default function Clarity({ ctx }) {
         </Suspense>
       )}
 
-      {openProps > 0 && (
-        <div className="goldbanner" role="status">
-          <span><b>{openProps} open {openProps === 1 ? 'proposal' : 'proposals'}</b> on the {term.many}</span>
-          <span className="btnrow">
-            <button type="button" className="btn small" onClick={seeProposals}>See proposals</button>
-            <button type="button" className="btn ghost small" onClick={() => behaviors[0] && openBeh(behaviors[0].id, 'propose_new')}>+ Propose a {term.one}</button>
-          </span>
+      {withProps.length > 0 && (
+        <div className="propnotices">
+          {withProps.map((b) => {
+            const n = cnt(b.id).proposals;
+            return (
+              <div key={b.id} className="goldbanner propnotice">
+                <span><b><BNum n={b.number} /> {b.title}</b> · {n} open {n === 1 ? 'proposal' : 'proposals'}</span>
+                <button type="button" className="btn small" aria-label={`See proposals for ${term.one} ${b.number}, ${b.title}`}
+                  onClick={() => openBeh(b.id, 'proposals')}>See proposals</button>
+              </div>
+            );
+          })}
+          <button type="button" className="btn ghost small" onClick={() => openBeh(behaviors[0].id, 'propose_new')}>+ Propose a {term.one}</button>
         </div>
       )}
 
@@ -133,8 +123,6 @@ export default function Clarity({ ctx }) {
         </div>
       )}
 
-      <section ref={listRef} tabIndex={-1} className="proplist" aria-label={propsOnly ? `${term.Many} with open proposals` : term.Many}>
-        {propsOnly && <p className="countedbar">Showing {term.many} with open proposals. <button type="button" className="xlink" onClick={clear}>Show all</button></p>}
         {list.length ? (
           <div className="grid">
             {list.map((b) => {
@@ -147,10 +135,13 @@ export default function Clarity({ ctx }) {
                     <h3><BNum n={b.number} /> {b.title}<span className="chev" aria-hidden="true">›</span></h3>
                     <p>{b.description}</p>
                   </button>
-                  <button className="zone zbadge" onClick={() => setDetail({ kind: 'fluency', b })}
-                    aria-label={`${fluencyName(f, term)} badge details`} title={`${fluencyName(f, term)}: how it is earned`}>
-                    <FluencyBadge f={f} size={46} />
-                  </button>
+                  <div className="badgecol">
+                    <button className="zone zbadge" onClick={() => setDetail({ kind: 'fluency', b })}
+                      aria-label={`${fluencyName(f, term)} badge details`} title={`${fluencyName(f, term)}: how it is earned`}>
+                      <FluencyBadge f={f} size={46} />
+                    </button>
+                    {b.is_example && <Tag type="warn">{tagWord(org)}</Tag>}
+                  </div>
                 </div>
                 <div className="chips">
                   {/* Stories and recognition for it, each opening the list it counts (R10.10). */}
@@ -178,7 +169,6 @@ export default function Clarity({ ctx }) {
                   <NamesTag type="ritual" names={[...rituals.filter((r) => r.applies_to_all), ...b.rituals.filter((r) => !r.applies_to_all)].map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
                   {held[b.id].length === 1 && <Tag type="warn">Thin support</Tag>}
                   {org.weekly_behavior_id === b.id && <Tag type="live">This week</Tag>}
-                  {b.is_example && <Tag type="warn">{tagWord(org)}</Tag>}
                 </div>
               </div>
               );
@@ -187,8 +177,7 @@ export default function Clarity({ ctx }) {
         ) : (
           <Empty match onClear={clear} />
         )}
-        {ctx.canEdit && <ArchivedBehaviors ctx={ctx} />}
-      </section>
+      {ctx.canEdit && <ArchivedBehaviors ctx={ctx} />}
 
       {detail?.kind === 'fluency' && (
         <FluencyDetail ctx={ctx} behavior={detail.b} f={badges.fluency[detail.b.id]} onClose={() => setDetail(null)} />

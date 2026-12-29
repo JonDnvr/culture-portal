@@ -63,7 +63,9 @@ async function answerFirst(p, choosing) {
 const openItem = (id) => window.dispatchEvent(new CustomEvent('cp-item', { detail: { id } }));
 
 /** `bare`: the caller shows the ways to add one, so the box doesn't repeat them (an issue's five steps). */
-export function Proposals({ ctx, rec, reload, onChosen = null, bare = false }) {
+export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bare = false }) {
+  // The counts too: the Name page's notices are built from them.
+  const reload = () => { reloadThread(); ctx.refreshCounts?.(); };
   const toast = useToast();
   const [concern, setConcern] = useState(null);
   const [choosing, setChoosing] = useState(null);

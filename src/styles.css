@@ -2219,7 +2219,15 @@ td .rowlink + .pickit{margin-left:8px}
 .tabs .tab.isoff:not([aria-pressed="true"]),.tabs.isoff .tab:not([aria-pressed="true"]){color:var(--off-ink)}
 .tabs .tab.isoff[aria-pressed="true"],.tabs.isoff .tab[aria-pressed="true"]{background:var(--off-ink);border-color:var(--off-ink);color:var(--card)}
 .placement.isoff .psys,.placement.isoff .pact{color:var(--off-ink)}
-.proplist{scroll-margin-top:72px}
+.propnotices{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:10px 0 14px}
+.propnotice{align-self:stretch;margin:0;padding:6px 12px;flex-wrap:nowrap}
+.propnotice>span{min-width:0;overflow-wrap:anywhere}
+.propnotice .btn{flex:none}
+.badgecol{display:flex;flex-direction:column;align-items:center;gap:6px}
+/* Titles and their descriptions use the landing pages' font (front-pages.css). */
+:root{--headline:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.pagetitle,.itemtitle,.livebar b{font-family:var(--headline);font-weight:800;letter-spacing:-.02em}
+.lede{font-family:var(--headline);font-weight:400;letter-spacing:normal}
 .offgroup{margin-top:24px}
 .offgroup h3{margin-bottom:8px}
 .viewonlybar{margin-bottom:14px}

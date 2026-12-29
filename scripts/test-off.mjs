@@ -551,10 +551,10 @@ test('who to ask, and the screens follow the database', async () => {
   assert.equal(featureFor(data, 'ritual', 'held'), 'standup');
 });
 
-test('the Name page shows just the open proposals, and Practice offers Home’s buttons', () => {
+test('the Name page has a notice for each behavior with proposals, and Practice offers Home’s buttons', () => {
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-  assert.match(src('views/Clarity.jsx'), /onClick=\{seeProposals\}/);
-  assert.match(src('views/Clarity.jsx'), /openBeh\(withProps\[0\]\.id, 'proposals'\)/);
+  assert.match(src('views/Clarity.jsx'), /withProps\.map\(/);
+  assert.match(src('views/Clarity.jsx'), /openBeh\(b\.id, 'proposals'\)/);
   for (const f of ['views/Home.jsx', 'views/Cadence.jsx']) assert.match(src(f), /<BehaviorActions /, f);
 });
 
