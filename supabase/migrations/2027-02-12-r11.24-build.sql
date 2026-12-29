@@ -14,6 +14,77 @@ begin
   execute replace(d, was, now_);
 end $$;
 
+/* ------------------------------------------------------- which plan */
+
+-- Gather and Refine come with every plan. Launch and the annual review keep their rule (Complete, or any annual plan
+-- through the culture_ exemption in bundle_off): their rank is this one line.
+create or replace function system_rank(k text)
+returns int language sql immutable set search_path = public as $$
+  select case
+    when k in ('standup', 'light_check_in', 'pact', 'thinking_time') then 2
+    when k in ('leadership_team', 'strategy_refresh') then 3
+    when k in ('strategy_annual', 'leadership_council', 'team_council', 'brainstorm', 'same_page') then 4
+    when k in ('culture_launch', 'culture_refresh') then 4   -- Launch your culture and the annual review
+    else 1 end;
+$$;
+
+-- The culture systems everyone keeps, on every plan and after a trial.
+create or replace function culture_open(k text)
+returns boolean language sql immutable set search_path = public as $$
+  select coalesce(k in ('culture_gather', 'culture_refine'), false);
+$$;
+revoke execute on function culture_open(text) from public, anon, authenticated;
+
+-- A ritual that sits on a culture system in use: its board steps stay though Brainstorm is off.
+create or replace function culture_ritual(p_ritual uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from ritual_systems x join system_categories s on s.id = x.system_category_id
+    where x.ritual_id = p_ritual and not s.archived and s.seeded_from like 'culture\_%');
+$$;
+revoke execute on function culture_ritual(uuid) from public, anon, authenticated;
+
+select pg_temp.patch('apply_rollout(uuid)',
+  $a$where org_id = o and not archived and seeded_from = 'brainstorm' and filter = 'workshop_board';$a$,
+  $a$where org_id = o and not archived and seeded_from = 'brainstorm' and filter = 'workshop_board' and not culture_ritual(id);
+    update rituals set archived = false, held_by_package = false
+     where org_id = o and held_by_package and seeded_from = 'brainstorm' and filter = 'workshop_board' and culture_ritual(id);$a$);
+select pg_temp.patch('held_guard()',
+  $a$if new.seeded_from = 'brainstorm' and new.filter = 'workshop_board' and$a$,
+  $a$if new.seeded_from = 'brainstorm' and new.filter = 'workshop_board' and not culture_ritual(new.id) and$a$);
+
+-- With no plan, Gather and Refine and their boards stay changeable.
+select pg_temp.patch('session_view(uuid, uuid, uuid)',
+  $a$coalesce(f in ('workshop_board', 'small_groups', 'context_review'), false)$a$,
+  $a$(coalesce(f in ('workshop_board', 'small_groups', 'context_review'), false) and not culture_open(k))$a$);
+select pg_temp.patch('board_locked(uuid, uuid)',
+  $a$feature_no_plan(o) or $a$,
+  $a$(feature_no_plan(o) and not culture_open((select seeded_from from system_categories where id = p_system))) or $a$);
+select pg_temp.patch('view_only_row(text, jsonb)',
+  $a$return board_locked(o, null);$a$,
+  $a$return coalesce(r ->> 'scope', '') <> 'culture' and board_locked(o, null);$a$);
+-- One of their Gather or Refine rituals run on its own keeps every way of running it.
+select pg_temp.patch('live_guard()',
+  $a$if k is null and annual_plan(new.org_id) and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%') then$a$,
+  $a$if k is null and exists (select 1 from rituals where id = new.ritual_id and seeded_from like 'culture%'
+       and (culture_open(seeded_from) or annual_plan(new.org_id))) then$a$);
+
+/* ------------------------------------------------- offered to everyone */
+
+-- Build your culture is offered everywhere, and on only when someone adds it.
+select pg_temp.patch('rollout_row(uuid)',
+  $a$where starts_off order by position$a$, $a$where starts_off and key <> 'define_culture' order by position$a$);
+select pg_temp.patch('rollout_status(uuid)',
+  $a$where starts_off order by position$a$, $a$where starts_off and key <> 'define_culture' order by position$a$);
+select pg_temp.patch('off_state(uuid)',
+  $a$from packages where starts_off))$a$, $a$from packages where starts_off and key <> 'define_culture'))$a$);
+
+update packages set about = 'Gather what people see and want, write your behaviors and values, launch them, and look again each year.'
+ where key = 'define_culture';
+update packages set about = '5 minutes a week. Behavior of the week, Highlights, and Recognize.' where key = 'start'
+   and about = '5 minutes a week. Behavior of the week, Highlights and Recognize.';
+update packages set about = 'Collect ideas, group them, vote, and choose, for any question.' where key = 'brainstorm'
+   and about = 'Collect ideas, group them, vote and choose, for any question.';
+
 /* ------------------------------------------------- the ready-made rituals */
 
 alter table rituals add column if not exists library_key text;

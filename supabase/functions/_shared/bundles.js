@@ -6,7 +6,7 @@
 
 export const BUNDLES = [
   { id: 'practice', rank: 1, name: 'Essentials',
-    adds: ['Behavior of the week, commitments and recognition', 'Stories, awards, highlights and tracking', 'Talk and culture rituals', 'Run It Here: sessions on one screen'] },
+    adds: ['Build your culture', 'Behavior of the week, commitments and recognition', 'Stories, awards, highlights and tracking', 'Talk and culture rituals', 'Run It Here: sessions on one screen'] },
   { id: 'rhythm', rank: 2, name: 'Practice', adds: ['Running interactive meetings, live or async', 'Standup', 'One-to-ones', 'Thinking time'] },
   { id: 'execute', rank: 3, name: 'Execute',
     adds: ['Rocks, measures, issues and decisions', 'Leadership Team Meeting', 'Quarterly Strategy Refresh'] },
@@ -14,7 +14,7 @@ export const BUNDLES = [
     adds: ['Brainstorm and Councils', 'Three-year context', 'Same Page Meeting', 'Annual Strategy Refresh', 'Launch your culture and the annual culture review'] }
 ];
 export const BUNDLE = Object.fromEntries(BUNDLES.map((b) => [b.id, b]));
-export const ANNUAL_EXTRAS = 'Build your culture, Launch your culture and the annual culture review';
+export const ANNUAL_EXTRAS = 'Launch your culture and the annual culture review';
 
 export const MILES_PACKS = [5, 10, 25];
 export const SMALL_SIZE = 9;

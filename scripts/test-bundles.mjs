@@ -52,7 +52,8 @@ async function choose(db, w, bundle) {
 const SYSTEMS = ['standup', 'light_check_in', 'pact', 'thinking_time', 'leadership_team', 'strategy_refresh', 'strategy_annual',
   'leadership_council', 'team_council', 'same_page', 'brainstorm', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh'];
 const off = async (db, w) => (await val(db, 'select bundle_off($1)', [w.org])).filter((k) => SYSTEMS.includes(k)).sort();
-const without = (...have) => SYSTEMS.filter((k) => !have.includes(k)).sort();
+// Gather and Refine come with every plan (R11.24).
+const without = (...have) => SYSTEMS.filter((k) => !have.includes(k) && !['culture_gather', 'culture_refine'].includes(k)).sort();
 const RHYTHM = ['standup', 'light_check_in', 'pact', 'thinking_time'];
 const EXECUTE = [...RHYTHM, 'leadership_team', 'strategy_refresh'];
 const CULTURE = ['culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh'];
@@ -175,9 +176,11 @@ test('a year on a smaller bundle can run Build your culture, but not general boa
   assert.equal(await sys('brainstorm'), null);
   const general = await val(db, `insert into rituals (org_id, name, filter) values ($1, 'My board', 'workshop_board') returning id`, [w.org]);
   await assert.rejects(run(null, general), /Brainstorm is off/);
-  // Monthly has neither.
+  // Monthly keeps Gather and Refine (R11.24), not Launch.
   await paid(db, w, { billing_cycle: 'monthly' });
-  await assert.rejects(run(null, board), /Brainstorm is off|plan/);
+  await run(null, board);
+  assert.equal(await val(db, 'select launch_held($1)', [w.org]), true);
+  await assert.rejects(run(null, general), /Brainstorm is off|plan/);
 });
 
 test('a trial has everything whatever is picked; an ended one has no Miles', { skip }, async () => {
