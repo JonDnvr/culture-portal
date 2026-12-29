@@ -56,9 +56,10 @@ function usePlaybookFilters(initialBehavior = null) {
   const [category, setCategory] = useState(ALL);
   const [behavior, setBehavior] = useState(initialBehavior ?? ALL);
   const [system, setSystem] = useState(ALL);
+  const [type, setType] = useState(ALL);   // the kind of filter a ritual shows
   const [q, setQ] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  return { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived };
+  return { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, type, setType, q, setQ, showArchived, setShowArchived };
 }
 
 export default function Cadence({ ctx }) {
@@ -132,6 +133,13 @@ export default function Cadence({ ctx }) {
 
 /* ---------------------------------------------------------------- playbook */
 
+/** The kinds of filter in use here (Discussion, Check-in, Rocks, …), for the Playbook's filter. */
+function typePick(ctx, fl) {
+  const rituals = (fl.showArchived ? ctx.allRituals : null) ?? ctx.rituals ?? [];
+  const types = [...new Set(rituals.map((r) => filterOf(ctx, r).name))].sort((a, b) => a.localeCompare(b));
+  return { label: 'Filter type', value: fl.type, set: fl.setType, options: types.map((t) => [t, t]) };
+}
+
 /**
  * Rituals and the systems that put them in order, on one tab with one filter
  * bar. Show picks systems (each opening to its agenda, then the rituals no
@@ -143,7 +151,7 @@ function Playbook({ ctx, initialBehavior, mode, setMode, only, onShowAll, onShow
   const open = (kind, id) => ctx.openRecord(kind === 'ritual' ? 'ritual' : 'system', id);
   return (
     <section>
-      <ListBar q={fl.q} setQ={fl.setQ} placeholder="Search rituals and systems" rows picks={behaviorPicks(ctx, fl)}
+      <ListBar q={fl.q} setQ={fl.setQ} placeholder="Search rituals and systems" rows picks={[...behaviorPicks(ctx, fl), typePick(ctx, fl)]}
         shows={[
           { label: 'Systems', on: mode.systems, set: (v) => setMode((m) => ({ ...m, systems: v })), def: true },
           { label: 'Rituals', on: mode.rituals, set: (v) => setMode((m) => ({ ...m, rituals: v })), def: true },
@@ -700,7 +708,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
   const { org, behaviors, canEdit, openBehavior, openRecord, reload } = ctx;
   // In Playbook the filters are Playbook's; on their own, the list keeps its own.
   const own = usePlaybookFilters(initialBehavior);
-  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
+  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, type, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const rituals = showArchived ? (ctx.allRituals ?? ctx.rituals) : ctx.rituals;
   const [modal, setModal] = useState(null);
   const toast = useToast();
@@ -721,6 +729,7 @@ function Rituals({ ctx, initialBehavior = null, onShow, onOpen = null, filters =
     if (value !== ALL && !bs.some((b) => b.values.some((v) => v.name === value))) return false;
     // A system shows the rituals its sessions can include; the weekly practice goes with every system.
     if (system !== ALL && !r.applies_to_all && !(r.systemIds ?? []).includes(system)) return false;
+    if (type !== ALL && filterOf(ctx, r).name !== type) return false;
     if (q && !matches(q, [r.name, r.practice, filterOf(ctx, r).name, bs.map((b) => `${b.number} ${b.title}`).join(' ')].join(' '))) return false;
     return true;
   });
@@ -825,7 +834,7 @@ export function SystemPage({ ctx, id }) {
 function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen = null, single = null, filters = null, embedded = false, onBack = null }) {
   const { org, behaviors, canEdit, openBehavior, reload } = ctx;
   const own = usePlaybookFilters(initialBehavior);
-  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, q, setQ, showArchived, setShowArchived } = filters ?? own;
+  const { value, setValue, category, setCategory, behavior, setBehavior, system, setSystem, type, q, setQ, showArchived, setShowArchived } = filters ?? own;
   const systems = showArchived || single ? (ctx.allSystems ?? ctx.systems) : ctx.systems;
   const openRitual = (id) => (onOpen ? onOpen('ritual', id) : ctx.openRecord('ritual', id));
   const [modal, setModal] = useState(null);
@@ -844,6 +853,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
     if (single) return s.id === single;
     if (only?.ids && !only.ids.includes(s.id)) return false;
     if (system !== ALL && s.id !== system) return false;
+    if (type !== ALL && !agendaOf(ctx, s.id).some((x) => filterOf(ctx, x.ritual).name === type)) return false;
     const bs = (value !== ALL || category !== ALL || behavior !== ALL) ? carried(s) : null;
     // The same systems a behavior's Systems pill names (the weekly practice included), so the pill and the list agree.
     if (behavior !== ALL && !bs.some((b) => b.id === behavior) && !systemsHolding(ctx, behaviors.find((b) => b.id === behavior)).some((g) => g.system.id === s.id)) return false;
