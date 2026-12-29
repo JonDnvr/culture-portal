@@ -12,15 +12,15 @@ import SearchPick from './SearchPick.jsx';
  * record that takes proposals, and "Send as proposals" on a board's Choose.
  */
 
-/** Starts a Brainstorm session about this record. Gone where Brainstorm is off. */
+/** Starts the Brainstorm ritual about this record. Gone where Brainstorm is off. */
 export function BrainstormThis({ ctx, rec }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const system = (ctx.allSystems ?? ctx.systems ?? []).find((s) => s.seeded_from === 'brainstorm' && !s.archived);
-  if (!system || rec.draft || !canProposeOn(ctx, rec) || !canStart(ctx, { system })) return null;
+  const ritual = (ctx.allRituals ?? ctx.rituals ?? []).find((r) => r.seeded_from === 'brainstorm' && r.filter === 'workshop_board' && !r.archived);
+  if (!ritual || rec.draft || !canProposeOn(ctx, rec) || !canStart(ctx, { ritual })) return null;
   const go = async () => {
     setBusy(true);
-    try { await goLive(ctx, { system, about: { kind: rec.kind, id: rec.id } }); }
+    try { await goLive(ctx, { ritual, about: { kind: rec.kind, id: rec.id } }); }
     catch (e) { toast(e.message); }
     setBusy(false);
   };
@@ -49,18 +49,19 @@ function targets(ctx, culture) {
 }
 
 /** Sends chosen cards to the record the session is about, or another one. */
-export function SendProposals({ ctx, board, about, cards, label, act }) {
+export function SendProposals({ ctx, board, about, cards, label, act, ticked = null, sent = [], word = 'Send as proposals' }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState('');
-  const [skip, setSkip] = useState(() => new Set());
-  const picked = cards.filter((c) => !skip.has(c.id));
+  const [skip, setSkip] = useState(() => new Set(ticked ? cards.filter((c) => !ticked.has(c.id)).map((c) => c.id) : []));
   const groups = targets(ctx, board.culture);
   const usual = about && !board.culture ? `${about.kind}:${about.id}` : '';
   const target = to || usual;
   const listed = groups.some(([, g]) => g.list.some((x) => `${g.kind}:${x.id}` === target));
+  const gone = (c) => sent.some((s) => s.card === c.id && `${s.kind}:${s.record}` === target);
+  const picked = cards.filter((c) => !skip.has(c.id) && !gone(c));
 
-  if (!open) return <p><button type="button" className="btn ghost small" onClick={() => setOpen(true)}>Send as proposals</button></p>;
+  if (!open) return <p><button type="button" className="btn ghost small" onClick={() => setOpen(true)}>{word}</button></p>;
   const send = async () => {
     const [kind, id] = target === 'new_value' ? [null, null] : target.split(':');
     const out = await act('board_send', { p_cards: picked.map((c) => c.id), p_kind: kind, p_id: id, p_new_value: target === 'new_value' });
@@ -80,7 +81,7 @@ export function SendProposals({ ctx, board, about, cards, label, act }) {
           ...groups.flatMap(([name, g]) => g.list.map((x) => ({ id: `${g.kind}:${x.id}`, name: x.name, group: name })))]} />
       <div>
         {cards.map((c) => (
-          <CheckOption key={c.id} on={!skip.has(c.id)} set={(v) => setSkip((s) => { const n = new Set(s); if (v) n.delete(c.id); else n.add(c.id); return n; })}>{label(c)}</CheckOption>
+          <CheckOption key={c.id} on={!skip.has(c.id) && !gone(c)} disabled={gone(c)} set={(v) => setSkip((s) => { const n = new Set(s); if (v) n.delete(c.id); else n.add(c.id); return n; })}>{label(c)}{gone(c) && <span className="meta"> · already sent there</span>}</CheckOption>
         ))}
       </div>
       <p className="meta">These words will be visible to the whole organization, because proposals are.</p>

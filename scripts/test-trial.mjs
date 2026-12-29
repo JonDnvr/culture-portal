@@ -61,7 +61,8 @@ test('a new trial: everything available, one path on, Launch there but held', { 
   assert.deepEqual(s.addons, ['brainstorm', 'define_culture']);
   assert.equal(s.launch_held, true);
   assert.ok(s.packages.every((p) => p.offered && !p.needs_execute));
-  for (const k of ['brainstorm', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh']) {
+  assert.equal(await val(db, `select archived from rituals where org_id = $1 and library_key = 'brainstorm'`, [w.org]), false, 'brainstorm');
+  for (const k of ['culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh']) {
     assert.equal(await val(db, 'select archived from system_categories where id = $1', [await sys(db, w, k)]), false, k);
   }
   assert.equal(await val(db, 'select execute_enabled from organizations where id = $1', [w.org]), false);

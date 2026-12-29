@@ -34,12 +34,12 @@ const EXAMPLE = {
     { name: 'Candor', description: 'Say the hard thing early, to the person who can act on it.' },
     { name: 'Care', description: 'Full attention, real regard, and a team that is good to be on.' }
   ],
-  systems: ['Meetings', 'Onboarding', 'Recognition'],
+  systems: ['Onboarding', 'Recognition'],
   // Where each example behavior is built into a system, by behavior number.
   placements: [
-    { number: 1, system: 'Meetings', owner: 'Whoever leads the meeting', cadence: 'Every meeting',
-      artifact: 'Commitments read back at the open',
-      template: 'Open every meeting by reading last week\'s commitments aloud: who, what, and the date. Anyone whose date will move says so now.' },
+    { number: 1, system: 'Onboarding', owner: 'Hiring manager', cadence: 'First week',
+      artifact: 'A first promise with a date',
+      template: 'In the first week, ask the new person to name one thing they will do and by when. Check it with them on the day.' },
     { number: 2, system: 'Onboarding', owner: 'Hiring manager', cadence: 'First week',
       artifact: 'A first-week check-in',
       template: 'On day five, ask the new person: what have you noticed that nobody has said out loud yet?' },
@@ -67,8 +67,8 @@ const EXAMPLE = {
       { ritual: 'example', behavior: 3, daysAgo: 3,
         notes: 'Example. Six wins named. The customer-support team came up twice.' },
       // Today, so "Practiced this week" on the home page is never empty.
-      { system: 'Meetings', behavior: 1, daysAgo: 0,
-        notes: 'Example. Commitments read back at the open; one date moved, and it was said before it passed.' }
+      { system: 'Onboarding', behavior: 1, daysAgo: 0,
+        notes: 'Example. A new hire named a first date; it moved once, and they said so before it passed.' }
     ],
     recognition: {
       behavior: 3, daysAgo: 4, recipient: 'A teammate', title: 'Named the people behind the launch',

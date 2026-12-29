@@ -41,6 +41,18 @@ export const AreaRows = ({ id, list, onChange }) => (
 /** The fields for one board step. `own` is what is set here, `base` what applies without it. */
 export default function BoardSettings({ id, own, base = {}, set }) {
   const step = own.step ?? base.step ?? 'collect';
+  if (step === 'brainstorm') {
+    return <>
+      <label className="fl" htmlFor={`${id}-q`}>Questions</label>
+      <QuestionRows id={`${id}-q`} list={own.questions ?? base.questions ?? []} onChange={(v) => set('questions', v)} />
+      <div className="tagrow"><CheckOption on={(own.names ?? base.names) !== false} set={(v) => set('names', v)}>Show who wrote each idea</CheckOption></div>
+      <div className="tagrow">
+        <select className="field inline" value={(own.movers ?? base.movers) === 'lead' ? 'lead' : 'all'} onChange={(e) => set('movers', e.target.value)} aria-label="Who can move ideas">
+          <option value="all">Everyone can move ideas</option><option value="lead">Whoever leads moves ideas</option>
+        </select>
+      </div>
+    </>;
+  }
   if (step === 'collect' || step === 'prework') {
     return <>
       <label className="fl" htmlFor={`${id}-q`}>{step === 'prework' ? 'Questions, when no Collect ritual asks any' : 'Questions'}</label>

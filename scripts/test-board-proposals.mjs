@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { replay, applyFile } from './db-chain.mjs';
+import { replay, applyFile, keepSteps, BEFORE_STEPS } from './db-chain.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-26-r11.13b-board-proposals.sql';
@@ -76,13 +76,13 @@ test('the first time an add-on is turned on, the confirm lists what it will make
     + 1000000 * (select count(*) from ritual_systems x join rituals r on r.id = x.ritual_id where r.org_id = $1) + 0`, [w.org]);
   const before = [await count(), await addons(db, w)];
   const p = await call(db, w.user, 'rollout_preview', w.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
   assert.ok(p.systems.every((s) => s.id === null && s.key));
-  assert.ok(p.new.includes('Collect ideas') && p.new.includes('Turn values into behaviors'));
+  assert.ok(p.new.includes('Brainstorm') && p.new.includes('Turn values into behaviors'));
   assert.deepEqual([await count(), await addons(db, w)], before, 'nothing was made');
   await on(db, w, ['define_culture']);
   const made = await all(`select name from system_categories where org_id = $1 and seeded_from in ('brainstorm', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh') order by name`, [w.org]);
-  assert.deepEqual(made.map((s) => s.name), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
+  assert.deepEqual(made.map((s) => s.name), ['Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
   const rituals = (await all('select name from rituals where org_id = $1', [w.org])).map((r) => r.name);
   assert.ok(p.new.every((n) => rituals.includes(n)), 'every ritual listed is now there');
 });
@@ -90,11 +90,12 @@ test('the first time an add-on is turned on, the confirm lists what it will make
 /* ------------------------------------------------------- boards and proposals */
 
 async function world(culture = false) {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, BEFORE_STEPS);
   const w = await makeOrg(db, 'Ideas');
   await db.query('update organizations set execute_enabled = true where id = $1', [w.org]);
   await offer(db, w);
   await on(db, w, culture ? ['define_culture'] : ['brainstorm']);
+  await keepSteps(db, repo);
   const [a, b, c, d] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c, d, ...helpers(db) };
 }

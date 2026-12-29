@@ -1,4 +1,5 @@
 import Section from '../components/Section.jsx';
+import BoardRecap from '../components/BoardRecap.jsx';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
@@ -514,6 +515,7 @@ function SessionItems({ ctx, iteration }) {
   return (
     <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}
       actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
+      <BoardRecap ctx={ctx} iteration={iteration} />
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : <p className="quiet">{ctx.org.execute_enabled

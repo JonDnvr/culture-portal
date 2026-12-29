@@ -36,7 +36,7 @@ import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, Lis
 import { termFor } from '../lib/term.js';
 import { plainText } from '../lib/format.js';
 import { RichTextArea, Rich } from '../components/RichText.jsx';
-import { FILTERS, FILTER_GROUPS, BRAINSTORM_FILTERS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE } from '../lib/filters.js';
+import { FILTERS, FILTER_GROUPS, BRAINSTORM_FILTERS, filterName, filterAbout, anyHeld, byCulture, isCulture, CULTURE, STEP_NAMES } from '../lib/filters.js';
 import { cadenceOf, UNIT } from '../lib/gamify.js';
 import { inCategory, categoriesOf } from '../lib/categories.js';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
@@ -1163,8 +1163,7 @@ export const SYSTEM_LIBRARY = [
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year, and set the next one.' },
   { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
-  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' },
-  { key: 'brainstorm', name: 'Brainstorm', about: 'About 1 hour: write ideas first, then collect, group, vote, and choose.' }
+  { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
 ];
 
 /** Whether Brainstorm is off here: the Idea board isn't offered then. */
@@ -1182,7 +1181,6 @@ function useBoardOff(ctx) {   // ctx may be null (a form outside an organization
 function SystemLibrary({ ctx, toast, onClose, onDone }) {
   const [busy, setBusy] = useState(null);
   const have = (k) => (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === k);
-  const boardOff = useBoardOff(ctx);
   async function add(item) {
     setBusy(item.key);
     try {
@@ -1195,7 +1193,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
     <Modal title="System library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
       <div className="rowlist flat">
-        {SYSTEM_LIBRARY.filter((item) => !(boardOff && item.key === 'brainstorm')).map((item) => {
+        {SYSTEM_LIBRARY.map((item) => {
           const s = have(item.key);
           return (
             <div key={item.key} className="row">
@@ -1604,7 +1602,7 @@ function FilterSettings({ ctx, filter, st, setting, labels }) {
     </>
   );
   if (filter === 'workshop_board') {
-    const steps = [['collect', 'Collect ideas'], ['prework', 'Write ideas first'], ['cover', 'Check for gaps'], ['group', 'Group ideas'], ['vote', 'Vote on ideas'], ['choose', 'Choose together']];
+    const steps = [['brainstorm', 'All five Brainstorm steps'], ['collect', STEP_NAMES.share], ['prework', STEP_NAMES.write], ['cover', 'Check for gaps'], ['group', STEP_NAMES.group], ['vote', STEP_NAMES.vote], ['choose', STEP_NAMES.choose]];
     const step = st.step ?? 'collect';
     return (
       <>

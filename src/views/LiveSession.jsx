@@ -26,6 +26,7 @@ import { CaptureBar } from '../components/CaptureBar.jsx';
 import { liveCredit, offerAsyncShare } from '../components/startSession.jsx';
 import { saveQueue } from '../lib/saveQueue.js';
 import SearchPick from '../components/SearchPick.jsx';
+import { MovesSlot } from '../lib/movesSlot.js';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -84,6 +85,8 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const [online, setOnline] = useState([]);
   // A block someone looks at ahead of the facilitator; async, the ritual an email link opened.
   const [look, setLook] = useState(startAt?.ritualId ?? null);
+  // Where an Idea board puts its Latest moves: after "Add from this block".
+  const [movesAt, setMovesAt] = useState(null);
   const [added, setAdded] = useState([]);
   const [mine, setMine] = useState({ rating: null, comment: '' });
   const [ratings, setRatings] = useState([]);    // all, with comments: the facilitator's view
@@ -561,11 +564,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 )}
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
+              <MovesSlot.Provider value={movesAt}>
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (t) => typed(block.ritual_id, t) : undefined}
                 initial={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (running ? draft[block.ritual_id] : null) ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ saving: running ? saving(block.ritual_id) : null, it, systemId: block.system_id ?? it.system_category_id ?? null, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
+              </MovesSlot.Provider>
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
@@ -604,6 +609,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 );
               })()}
               <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} own={own} pair={pair} />
+              <div ref={setMovesAt} />
               {!isAsync && (notesOpen || notes) && (
                 <div className="livenotes">
                   <label className="fl" htmlFor="live-notes">Session notes{isLead ? '' : ', kept by whoever leads'}</label>

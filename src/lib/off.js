@@ -17,7 +17,7 @@ export const FEATURES = [
   { key: 'leadership_team', name: 'Leadership Team Meeting', rank: 3, pkg: 'leadership', systems: ['leadership_team'], line: 'The weekly meeting on the scorecard, rocks, and issues.' },
   { key: 'strategy', name: 'Quarterly Strategy Refresh', rank: 3, pkg: 'strategy', systems: ['strategy_refresh'], line: 'Close the quarter and set the next one.' },
   { key: 'annual_strategy', name: 'Annual Strategy Refresh', rank: 4, pkg: 'strategy', systems: ['strategy_annual'], line: 'Renew the vision, close the year, and set the next one.' },
-  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write ideas first, then group, vote, and choose.' },
+  { key: 'brainstorm', name: 'Brainstorm', rank: 4, pkg: 'brainstorm', systems: ['brainstorm'], line: 'Write, share, group, vote on, and choose ideas, on one board.' },
   { key: 'councils', name: 'Councils', rank: 4, pkg: 'councils', systems: ['leadership_council', 'team_council'], line: 'A monthly hour for context and one or two topics.' },
   { key: 'same_page', name: 'Same Page Meeting', rank: 4, pkg: 'leadership', systems: ['same_page'], line: 'A monthly meeting for the visionary and the integrator.' },
   { key: 'context', name: 'Three-year context', rank: 4, line: 'Where you are headed in three years, kept beside your work.' },

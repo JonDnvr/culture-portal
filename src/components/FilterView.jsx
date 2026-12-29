@@ -29,6 +29,7 @@ const REVIEWS = {
 };
 const CouncilRecaps = lazy(() => import('./CouncilRecaps.jsx'));
 const WorkshopBoard = lazy(() => import('./WorkshopBoard.jsx'));
+const BoardRecap = lazy(() => import('./BoardRecap.jsx'));
 const SmallGroups = React.lazy(() => import('./SmallGroups.jsx'));
 const loading = <Loading />;
 const DAY = 86400000;
@@ -334,9 +335,11 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
   const groups = [...owners.map((id) => [id, personName(ctx, id), made.filter((i) => i.owner_id === id)]),
     ['none', 'No owner yet', made.filter((i) => !i.owner_id)]].filter(([, , list]) => list.length);
   const rated = live?.ratings.some((r) => r.user_id === ctx.userId);
+  const [ideas, setIdeas] = useState(false);
   return (
     <div className="raterecap">
       <h4>What came out of it</h4>
+      {live?.it?.id && <Suspense fallback={null}><BoardRecap ctx={ctx} iteration={live.it} onFound={setIdeas} /></Suspense>}
       {made.length ? groups.map(([id, name, list]) => (
         <div key={id} className="madeby">
           <b className={id === 'none' ? 'noowner' : undefined}>{name}</b>
@@ -344,7 +347,7 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
             {list.map((i) => <li key={i.id}><span className={`kindtag k-${i.kind}`}>{labels[i.kind]?.one ?? i.kind}</span> {i.title}</li>)}
           </ul>
         </div>
-      )) : <p className="quiet">Nothing raised in this session yet. The + buttons add it here.</p>}
+      )) : !ideas && <p className="quiet">Nothing raised in this session yet. The + buttons add it here.</p>}
       {awards > 0 && <p className="meta">{awards} {awards === 1 ? 'award' : 'awards'} given.</p>}
       {live?.tell && <WhoHears ctx={ctx} live={live} usual={st.tell} />}
       {!live && (

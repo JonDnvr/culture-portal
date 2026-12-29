@@ -67,8 +67,8 @@ async function world({ people = 4, behaviors = 6, addons = ['define_culture'] } 
 async function run(t, people, name = 'Pick your favorite and your hardest', { key = 'culture_launch', team = null, by = t.w.user } = {}) {
   const { db, w, val } = t;
   const ritual = await rid(db, w, name);
-  const it = await val(`insert into iterations (org_id, system_category_id, held_at, started_at, status, is_draft, recorded_by, run_by, recorded_by_name, live_blocks, team_id)
-    values ($1, $2, now(), now(), 'live', false, $3, $3, 'x', $4, $5) returning id`, [w.org, key ? await sid(db, w, key) : null, by, JSON.stringify([{ ritual_id: ritual }]), team]);
+  const it = await val(`insert into iterations (org_id, system_category_id, held_at, started_at, status, is_draft, recorded_by, run_by, recorded_by_name, live_blocks, team_id, ritual_id)
+    values ($1, $2, now(), now(), 'live', false, $3, $3, 'x', $4, $5, $6) returning id`, [w.org, key ? await sid(db, w, key) : null, by, JSON.stringify([{ ritual_id: ritual }]), team, key ? null : ritual]);
   for (const u of people) await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present')`, [it, u]);
   return { it, ritual, id: await call(db, by, 'sg_open', it, ritual) };
 }
@@ -239,7 +239,7 @@ test('a member leads one with only Brainstorm on, with their own list and no beh
   const made = await t.val(`insert into rituals (org_id, name, filter, settings) values ($1, 'Sort our ideas', 'small_groups', $2) returning id`,
     [t.w.org, JSON.stringify({ step: 'rounds', source: 'list', list: 'One\n\n Two \nThree', size: 3, marks: ['Do', 'Drop'] })]);
   assert.equal(await t.val(`select count(*)::int from rituals where org_id = $1 and filter = 'small_groups' and id <> $2`, [t.w.org, made]), 0, 'no new rituals');
-  const r = await run(t, t.m, 'Sort our ideas', { key: 'brainstorm', by: t.m[0] });
+  const r = await run(t, t.m, 'Sort our ideas', { key: null, by: t.m[0] });
   await go(t, t.m[0], 'sg_make', r.id);
   const v = await view(t, t.m[0], r.id);
   assert.deepEqual(v.content.items.map((x) => x.title), ['One', 'Two', 'Three']);
@@ -437,7 +437,7 @@ test('the package lists four systems, off hides them and runs stay readable', { 
   const fresh = await makeOrg(t.db, 'Fresh');
   await offer(t.db, fresh);
   const p = await call(t.db, fresh.user, 'rollout_preview', fresh.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.name), ['Brainstorm', 'Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
   assert.ok(['Keep, reword, or retire each behavior', 'Pick your favorite and your hardest', 'Choose what to practice first'].every((n) => p.new.includes(n)));
   assert.equal(await t.val(`select count(*)::int from system_categories where org_id = $1 and seeded_from like 'culture%'`, [fresh.org]), 0);
 });

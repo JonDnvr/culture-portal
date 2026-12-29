@@ -34,6 +34,13 @@ const read = (f) => readFileSync(f, 'utf8').replace(/^\s*create extension[^;]*;/
 
 export const applyFile = (db, file) => db.exec(read(file));
 
+/** Up to R11.26, and then R11.26 over an organization that keeps its step-by-step Brainstorm system. */
+export const BEFORE_STEPS = (f) => f < '2027-02-14';
+export async function keepSteps(db, repo) {
+  await db.exec(`insert into data_marks (mark) values ('r11.26-brainstorm') on conflict do nothing`);
+  await applyFile(db, join(repo, 'supabase', 'migrations', '2027-02-14-r11.26-brainstorm.sql'));
+}
+
 /** A database with schema.sql and the migrations that `keep` lets through. */
 export async function replay(PGlite, repo, keep = () => true) {
   const db = new PGlite();

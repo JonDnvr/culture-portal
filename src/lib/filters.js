@@ -30,6 +30,8 @@ export const FILTERS = [
   { key: 'items_owned', name: 'New items owned', group: 'Execute', about: 'Each person gets what they now own.', retired: true }
 ];
 export const CULTURE = 'Build your culture';
+/** The Brainstorm ritual's five steps, named the same everywhere. */
+export const STEP_NAMES = { write: 'Write Ideas', share: 'Share Ideas', group: 'Group Ideas', vote: 'Vote on Ideas', choose: 'Choose Ideas' };
 /** The filters that are Brainstorm's: any member runs them, and they go off with it. */
 export const BRAINSTORM_FILTERS = new Set(['workshop_board', 'small_groups']);
 /** Rituals that rest on one of them, the organization's own filters included. */

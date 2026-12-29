@@ -47,7 +47,6 @@
   "sysCats": [
    "Selection",
    "Onboarding",
-   "Meetings",
    "1:1s",
    "Accountability",
    "Recognition",
@@ -326,7 +325,7 @@
       "artifact": "Norm walkthrough"
      },
      {
-      "s": "Meetings",
+      "s": "Accountability",
       "owner": "Penalty flag",
       "cadence": "Every meeting",
       "artifact": "Device basket at the door"
@@ -959,7 +958,6 @@
   "sysCats": [
    "Hiring",
    "Onboarding",
-   "Meetings",
    "Tracking",
    "Recognition"
   ],
@@ -1141,7 +1139,7 @@
     ],
     "p": [
      {
-      "s": "Meetings",
+      "s": "Tracking",
       "owner": "Publisher",
       "cadence": "Weekly",
       "artifact": "Open block"
@@ -1364,7 +1362,7 @@
     ],
     "p": [
      {
-      "s": "Meetings",
+      "s": "Tracking",
       "owner": "Publisher",
       "cadence": "Monthly",
       "artifact": "Postmortem format"

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { replay, applyFile } from './db-chain.mjs';
+import { replay, applyFile, keepSteps, BEFORE_STEPS } from './db-chain.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-01-25-r11.13a-define-culture.sql';
@@ -92,10 +92,11 @@ async function session(db, w, people) {
 }
 const view = (db, user, board) => call(db, user, 'board_view', board);
 async function setup() {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, BEFORE_STEPS);
   const w = await makeOrg(db, 'Workshop');
   await offer(db, w);
   await on(db, w, ['define_culture']);
+  await keepSteps(db, repo);
   const [a, b, c] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c };
 }
@@ -168,8 +169,8 @@ test('culture needs Brainstorm: each goes on and off with the other, and offerin
   await on(db, w, ['define_culture']);
   assert.deepEqual((await addons(db, w)).sort(), ['brainstorm', 'define_culture']);
   const now = await visible(db, w.org);
-  assert.ok([...RITUALS, ...GENERAL].every((n) => now.rituals.some((r) => r.name === n)));
-  assert.deepEqual(now.systems.map((x) => x.name).filter((n) => !before.systems.some((x) => x.name === n)).sort(), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
+  assert.ok([...RITUALS, 'Brainstorm'].every((n) => now.rituals.some((r) => r.name === n)));
+  assert.deepEqual(now.systems.map((x) => x.name).filter((n) => !before.systems.some((x) => x.name === n)).sort(), ['Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
   // The agendas add up as designed.
   const minutes = (k) => val(`select sum(coalesce(rs.minutes, r.minutes))::int from ritual_systems rs join system_categories s on s.id = rs.system_category_id join rituals r on r.id = rs.ritual_id where s.org_id = $1 and s.seeded_from = $2 and rs.part = 'meeting'`, [w.org, k]);
   assert.deepEqual([await minutes('culture_gather'), await minutes('culture_refine')], [102, 110]);
@@ -181,7 +182,7 @@ test('culture needs Brainstorm: each goes on and off with the other, and offerin
   // Culture alone goes off and leaves Brainstorm.
   await on(db, w, ['brainstorm']);
   assert.deepEqual(await addons(db, w), ['brainstorm']);
-  assert.ok(GENERAL.every((n) => now.rituals.some((r) => r.name === n)));
+  assert.ok((await visible(db, w.org)).rituals.some((r) => r.name === 'Brainstorm'));
   assert.deepEqual(await all(`select name from system_categories where org_id = $1 and seeded_from like 'culture%' and not archived`, [w.org]), []);
   await offered(['define_culture']);
   await on(db, w, ['brainstorm', 'define_culture']);
@@ -189,8 +190,8 @@ test('culture needs Brainstorm: each goes on and off with the other, and offerin
   // Taking Brainstorm off takes culture with it, and the preview says so.
   const list = (await addons(db, w)).filter((k) => k !== 'brainstorm');
   const p = await call(db, w.user, 'rollout_preview', w.org, null, list);
-  assert.deepEqual(p.hidden_systems.sort(), ['Brainstorm', 'Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
-  assert.ok(GENERAL.every((n) => p.hidden_rituals.includes(n)));
+  assert.deepEqual(p.hidden_systems.sort(), ['Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
+  assert.ok(p.hidden_rituals.includes('Brainstorm'));
   await on(db, w, list);
   assert.deepEqual(await addons(db, w), []);
   assert.deepEqual(await visible(db, w.org), before);
@@ -310,7 +311,8 @@ test('a later round with one voter shows nothing of it, and keeps the earlier co
   const { db, w, a, b, c, board, cards } = await voting();
   await round(db, w, board, [[a, cards[0]], [b, cards[0]], [c, cards[0]]]);
   await round(db, w, board, [[a, cards[3]]], true);
-  assert.deepEqual(await totalsOf(db, w.user, board), { [cards[0]]: [3, 3] });
+  // The latest round a card was voted in counts, however few voted.
+  assert.deepEqual(await totalsOf(db, w.user, board), { [cards[0]]: [3, 3], [cards[3]]: [1, 1] });
   let v = await view(db, w.user, board);
   assert.equal(v.cards.find((x) => x.id === cards[3]).state, 'talk');
   assert.ok(v.board.pool.every((id) => v.cards.find((x) => x.id === id).state === 'talk'));
@@ -393,15 +395,13 @@ test('taking the top keeps what is already in', { skip }, async () => {
   assert.equal(v.cards.filter((x) => x.state === 'in').length, 6);
 });
 
-test('nothing comes or goes while a vote is open', { skip }, async () => {
-  const { db, w, a, b, board, cards, notes } = await voting();
+test('ideas can be added while a vote is open', { skip }, async () => {
+  const { db, w, a, b, board, cards } = await voting();
   await call(db, w.user, 'board_vote_set', board, 'open', 2);
   await call(db, b, 'board_vote', board, cards[0], 1);
-  await assert.rejects(call(db, a, 'board_add', board, 'x'), /cards stay put/);
-  await assert.rejects(call(db, a, 'board_remove', board, notes[0]), /cards stay put/);
-  assert.deepEqual((await view(db, b, board)).mine, { [cards[0]]: 1 });
-  await call(db, w.user, 'board_vote_set', board, 'pause', null);
   await call(db, a, 'board_add', board, 'x');
+  assert.deepEqual((await view(db, b, board)).mine, { [cards[0]]: 1 });
+  assert.equal((await view(db, b, board)).board.vote, 'open');
 });
 
 test('only people in the room count as done', { skip }, async () => {
@@ -469,7 +469,7 @@ test('the vote: limit, secrecy before and after closing, and surviving a regroup
   await call(db, b, 'board_vote', board, cards[0], 1);
   await call(db, b, 'board_vote', board, cards[1], 1);
   await call(db, c, 'board_vote', board, cards[1], 1);
-  await assert.rejects(call(db, a, 'board_move', board, [notes[1]], cards[0]), /cards stay put/);
+  await assert.rejects(call(db, a, 'board_move', board, [notes[1]], cards[0]), /Voting is open/);
 
   const votesOf = async (u) => (await as(db, u, () => db.query('select distinct user_id from board_votes'))).rows.map((r) => r.user_id);
   for (const u of [a, w.user]) {
@@ -498,12 +498,12 @@ test('the vote: limit, secrecy before and after closing, and surviving a regroup
   assert.deepEqual((await totals())[await card(notes[1])], [5, 3]);
 });
 
-test('fewer than three voters shows no counts; everyone done closes the vote', { skip }, async () => {
+test('fewer than three voters shows totals and sorts nothing; everyone done closes the vote', { skip }, async () => {
   const { db, w, a, b, c, board, cards } = await voting();
   await call(db, w.user, 'board_vote_set', board, 'open', 3);
   await call(db, a, 'board_vote', board, cards[0], 1);
   await call(db, w.user, 'board_vote_set', board, 'close', null);
-  assert.deepEqual((await as(db, w.user, () => db.query('select * from board_totals($1)', [board]))).rows, []);
+  assert.deepEqual((await as(db, w.user, () => db.query('select * from board_totals($1)', [board]))).rows.map((r) => [r.card_id, r.votes, r.people]), [[cards[0], 1, 1]]);
   assert.ok((await view(db, w.user, board)).cards.every((x) => x.state === 'talk'));
   await call(db, w.user, 'board_vote_again', board);
   for (const u of [w.user, a, b, c]) {
@@ -652,10 +652,11 @@ test('undo takes back the move and keeps what was decided since', { skip }, asyn
 
 /** An organization with Brainstorm and no other package. */
 async function bare() {
-  const db = await replay(PGlite, repo);
+  const db = await replay(PGlite, repo, BEFORE_STEPS);
   const w = await makeOrg(db, 'Plain');
   await offer(db, w);
   await on(db, w, ['brainstorm']);
+  await keepSteps(db, repo);
   const [a, b, c, d] = [await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member'), await member(db, w.org, 'member')];
   return { db, w, a, b, c, d };
 }
