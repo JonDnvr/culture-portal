@@ -1191,7 +1191,7 @@ function SystemLibrary({ ctx, toast, onClose, onDone }) {
   }
   return (
     <Modal title="System library" onClose={onClose} wide footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
-      <p className="meta">Each comes with its rituals in order, before, in and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
+      <p className="meta">Each comes with its rituals in order, before, in, and after the session. Rituals {ctx.org.name} already has, by the same name, are reused.</p>
       <div className="rowlist flat">
         {SYSTEM_LIBRARY.map((item) => {
           const s = have(item.key);

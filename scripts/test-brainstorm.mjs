@@ -233,6 +233,80 @@ test('a system with a rhythm stays as an ordinary one that runs the ritual', { s
   assert.equal(Number(await w.val('select count(*) from rhythms where system_category_id = $1', [sys])), 1);
 });
 
+/** Ends a live session as the app does: closed, then a run under it for each ritual that ran (setSessionRituals). */
+async function end(w, it, rituals) {
+  await w.db.query(`update iterations set status = 'closed', ended_at = now() where id = $1`, [it]);
+  const runs = {};
+  for (const [r, secs] of rituals) {
+    runs[r] = await w.val(`insert into iterations (org_id, ritual_id, parent_id, behavior_ids, run_seconds, recorded_by, recorded_by_name, held_at)
+      values ($1, $2, $3, '{}', $4, $5, 'x', now()) returning id`, [w.org, r, it, secs, w.lead]);
+  }
+  return runs;
+}
+
+/** An old session, ended, whose runs have notes, a file, an item, and a comment on them. */
+async function ended({ rhythm = false } = {}) {
+  const o = await old();
+  const { w, db, sys, it } = o;
+  if (rhythm) await db.query(`insert into rhythms (org_id, name, system_category_id, audience) values ($1, 'Monthly ideas', $2, 'org')`, [w.org, sys]);
+  const steps = (await w.all(`select y.ritual_id id, x.filter from ritual_systems y join rituals x on x.id = y.ritual_id where y.system_category_id = $1 order by y.position`, [sys]));
+  const boards = steps.filter((r) => r.filter === 'workshop_board').map((r) => r.id);
+  const other = steps.find((r) => r.filter !== 'workshop_board').id;
+  const runs = await end(w, it, [...boards.map((r, k) => [r, (k + 1) * 10]), [other, 7]]);
+  const run = runs[o.collect];
+  await db.query(`update iterations set notes = 'Said while collecting.' where id = $1`, [run]);
+  await db.query(`insert into iteration_attachments (iteration_id, storage_path, file_name, kind) values ($1, 'o/p.png', 'Photo', 'image')`, [run]);
+  await db.query(`insert into items (org_id, kind, title, level, source_iteration_id) values ($1, 'commitment', 'Try it', 'org', $2)`, [w.org, run]);
+  await db.query(`insert into record_comments (org_id, kind, record_id, body, user_id) values ($1, 'iteration', $2, 'On the run', $3)`, [w.org, run, w.a]);
+  return { ...o, boards, other, runs };
+}
+const kept = async (w, id) => ({
+  files: Number(await w.val('select count(*) from iteration_attachments where iteration_id = $1', [id])),
+  items: Number(await w.val('select count(*) from items where source_iteration_id = $1', [id])),
+  comments: Number(await w.val(`select count(*) from record_comments where kind = 'iteration' and record_id = $1`, [id]))
+});
+
+test('a removed system: the runs under a finished session fold into it, with nothing lost', { skip }, async () => {
+  const { w, db, it, boards } = await ended();
+  await moved(db);
+  assert.equal(Number(await w.val('select count(*) from iterations where parent_id = $1', [it])), 0);
+  const i = (await w.all('select notes, run_seconds, system_category_id, live_blocks from iterations where id = $1', [it]))[0];
+  assert.equal(i.system_category_id, null);
+  assert.match(i.notes, /\*\*[^*]+:\*\*\nSaid while collecting\./);
+  assert.equal(i.run_seconds, boards.reduce((n, _, k) => n + (k + 1) * 10, 0) + 7);
+  assert.deepEqual(await kept(w, it), { files: 1, items: 1, comments: 1 });
+  await db.query(`update iterations set held_at = now() - interval '1 day' where id = $1`, [it]);
+});
+
+test('a kept system: the step runs become one run of the ritual, and the date can still change', { skip }, async () => {
+  const { w, db, it, boards, other, runs } = await ended({ rhythm: true });
+  await moved(db);
+  const rid = await w.val(`select id from rituals where org_id = $1 and library_key = 'brainstorm'`, [w.org]);
+  const kids = await w.all('select id, ritual_id, run_seconds, notes from iterations where parent_id = $1', [it]);
+  assert.deepEqual(kids.map((k) => k.ritual_id).sort(), [rid, other].sort());
+  const b = kids.find((k) => k.ritual_id === rid);
+  assert.equal(b.run_seconds, boards.reduce((n, _, k) => n + (k + 1) * 10, 0));
+  assert.match(b.notes, /Said while collecting\./);
+  assert.equal(kids.find((k) => k.id === runs[other]).run_seconds, 7);
+  assert.deepEqual(await kept(w, b.id), { files: 1, items: 1, comments: 1 });
+  await db.query(`update iterations set held_at = '2027-01-05T12:00:00Z' where id = $1`, [it]);
+  assert.equal(Number(await w.val(`select count(*) from iterations where parent_id = $1 and held_at = '2027-01-05T12:00:00Z'`, [it])), 2);
+});
+
+test('a step run under another system’s session becomes a run of the ritual, and its agenda is left alone', { skip }, async () => {
+  const { w, db, collect } = await old();
+  const sys = await w.val(`insert into system_categories (org_id, name) values ($1, 'Offsite') returning id`, [w.org]);
+  const it = await w.val(`insert into iterations (org_id, system_category_id, held_at, recorded_by, recorded_by_name) values ($1, $2, now(), $3, 'x') returning id`, [w.org, sys, w.lead]);
+  await db.query('insert into ritual_systems (ritual_id, system_category_id) values ($1, $2)', [collect, sys]);
+  const runs = await end(w, it, [[collect, 30]]);
+  await db.query('delete from ritual_systems where system_category_id = $1', [sys]);
+  await moved(db);
+  const rid = await w.val(`select id from rituals where org_id = $1 and library_key = 'brainstorm'`, [w.org]);
+  assert.equal(await w.val('select ritual_id from iterations where id = $1', [runs[collect]]), rid);
+  assert.equal(Number(await w.val('select count(*) from ritual_systems where system_category_id = $1', [sys])), 0);
+  await db.query(`update iterations set held_at = now() - interval '1 day' where id = $1`, [it]);
+});
+
 test('only a never used Meetings system goes, and a second run changes nothing', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f < NAME);
   const w = await world(db);
