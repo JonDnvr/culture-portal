@@ -113,7 +113,7 @@ test('in chat: a draft card, and an open proposal gets the view as a comment ins
   assert.deepEqual([add.type, add.proposal, add.body], ['proposal_comment', 'p1', 'On “Name an owner”: Also say by when.']);
   assert.throws(() => ask({ covered_by: 'p9', comment: 'x' }), /not open/);
   assert.equal(resolveTool('propose_change', { about: 'system', system_name: 'weekly meeting', title: 't', wording: 'w' }, ctx).id, 's1');
-  assert.throws(() => resolveTool('propose_change', { about: 'value', title: 't', wording: 'w' }, ctx), /behavior, a ritual or a system/);
+  assert.throws(() => resolveTool('propose_change', { about: 'value', title: 't', wording: 'w' }, ctx), /behavior, a ritual, or a system/);
 });
 
 test('the weekly email’s top three can name what is waiting', () => {

@@ -369,7 +369,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
       r = (ctx.systems ?? []).find((x: any) => String(x.name).toLowerCase() === n);
       if (!r) throw new Error(`There is no system called "${a.system_name}".`);
       label = r.name;
-    } else throw new Error('Proposals here are about a behavior, a ritual or a system.');
+    } else throw new Error('Proposals here are about a behavior, a ritual, or a system.');
     const open = (ctx.openProposals ?? []).filter((p: any) => p.kind === a.about && p.record_id === r.id);
     if (a.covered_by) {
       const p = open.find((x: any) => String(x.id) === String(a.covered_by));
@@ -419,7 +419,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const i = byRef(ctx.items, a.item_ref);
     if (!i) throw new Error('That item reference is not one this person can see.');
     const mayChange = ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId || (i.kind === 'goal' && ctx.canLead);
-    if (!mayChange) throw new Error("Only the item's owner, its creator or an admin can change it.");
+    if (!mayChange) throw new Error("Only the item's owner, its creator, or an admin can change it.");
     const changes: Record<string, any> = {}, before: Record<string, any> = {}, said: string[] = [];
     if (a.state) {
       if (!(STATES[i.kind] ?? []).includes(a.state)) throw new Error(`A ${i.kind} can't be ${a.state}.`);
@@ -454,7 +454,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
 
   if (name === 'propose_new_item') {
     if (!KINDS.includes(a.kind)) throw new Error('Unknown kind.');
-    if (a.kind === 'goal' && !ctx.canLead) throw new Error('Only leaders, champions and admins create goals.');
+    if (a.kind === 'goal' && !ctx.canLead) throw new Error('Only leaders, champions, and admins create goals.');
     const title = String(a.title ?? '').trim();
     if (!title) throw new Error('It needs a title.');
     if (a.kind === 'commitment' && !isDate(a.due_on)) throw new Error('A commitment needs a date (YYYY-MM-DD). Ask for one.');
@@ -518,7 +518,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   const ownerOf = (n: any) => (n ? person(ctx, n) : null);
 
   if (name === 'propose_new_theme') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create themes.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins create themes.');
     const title = String(a.title ?? '').trim();
     if (!title) throw new Error('It needs a title.');
     if (ctx.themes.some((t: any) => t.title.toLowerCase() === title.toLowerCase())) throw new Error('A theme with that name already exists.');
@@ -528,7 +528,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_new_initiative') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create initiatives.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins create initiatives.');
     const t = byRef(ctx.themes, a.theme_ref);
     if (!t) throw new Error('That theme reference is not in the record.');
     const title = String(a.title ?? '').trim();
@@ -551,7 +551,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   };
 
   if (name === 'propose_measure_bands') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins set bands.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins set bands.');
     const m = byRef(ctx.measures, a.measure_ref);
     if (!m) throw new Error('That measure reference is not in the record.');
     const v = versionOf(a.horizon, a.which === 'ahead' ? 'ahead' : 'current');
@@ -565,7 +565,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_new_measure') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins create measures.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins create measures.');
     const n = String(a.name ?? '').trim();
     if (!n) throw new Error('It needs a name.');
     const t = a.theme_ref ? byRef(ctx.themes, a.theme_ref) : null;
@@ -627,7 +627,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_ritual_minutes') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins change agendas.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins change agendas.');
     const r = byRef(ctx.rituals, a.ritual_ref);
     if (!r) throw new Error('That ritual reference is not in the record.');
     const to = Number(a.minutes);
@@ -644,7 +644,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
   }
 
   if (name === 'propose_agenda_order') {
-    if (!ctx.canLead) throw new Error('Only leaders, champions and admins change agendas.');
+    if (!ctx.canLead) throw new Error('Only leaders, champions, and admins change agendas.');
     const sys = systemNamed(a.system_name);
     const slots = meetingOf(sys.id);
     if (slots.length < 2) throw new Error(`${sys.name} has fewer than two rituals in its meeting.`);

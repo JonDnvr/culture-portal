@@ -130,9 +130,9 @@ function screenAsks(key: string, labels: Row) {
   return ({
     goal_review: `Look over the ${word('goal', 1)} for the period: which to close, and what to set next.`,
     quarter_review: `Look over the ${word('rock', 1)}: what was delivered, and what carries on.`,
-    theme_review: `Look over each ${word('theme', 0)}: keep it, change it or close it.`,
-    council_pulse: `For each ${word('theme', 0)}: progress, relevance and mood.`,
-    context_review: 'Think three years out about employees, customers, suppliers and competitors: what matters, our strength, our gap.',
+    theme_review: `Look over each ${word('theme', 0)}: keep it, change it, or close it.`,
+    council_pulse: `For each ${word('theme', 0)}: progress, relevance, and mood.`,
+    context_review: 'Think three years out about employees, customers, suppliers, and competitors: what matters, our strength, our gap.',
     attendance: 'Mark who was there.'
   } as Row)[key] as string;
 }
@@ -1213,7 +1213,7 @@ async function captureNotice(r: Row, preview = false) {
   const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
   const pair = isOneToOne(sys);
-  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript or a meeting summary (from Zoom, Teams or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
+  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript, or a meeting summary (from Zoom, Teams, or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues, and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
     `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pair ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
     `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
@@ -1318,7 +1318,7 @@ async function ideasInvite(orgId: string, behaviorId: string, by: string | null,
   const { data: ppl } = await admin.from('memberships').select('user_id, display_name, email, email_opt_out, inactive').eq('org_id', orgId);
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out && p.user_id !== by);
   const many = String(org.behavior_label_plural || 'behaviors').toLowerCase();
-  const html = `<p>The wording of our ${esc(many)} is settled. Now add what helps you practice them: a coaching tip, a teaching point or a question for discussion.</p>` +
+  const html = `<p>The wording of our ${esc(many)} is settled. Now add what helps you practice them: a coaching tip, a teaching point, or a question for discussion.</p>` +
     `<p style="margin:14px 0 4px">Start with <b>${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button('Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
   const mails = to.map((p: Row) => itemMail(org, p, 'Add your ideas', `Add your ideas, starting with ${b.title}`, html, null, `you belong to ${org.name}`));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
@@ -1614,7 +1614,7 @@ Deno.serve(async (req) => {
       return json({ sent: res.mails.length, optedOut: res.optedOut, missing: res.missing });
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
-  if (!rhythmId || !ritualId || !['before', 'after'].includes(part) || !/^\d{4}-\d{2}-\d{2}$/.test(onDate ?? '')) return json({ error: 'Say which rhythm, ritual, part and date.' }, 400);
+  if (!rhythmId || !ritualId || !['before', 'after'].includes(part) || !/^\d{4}-\d{2}-\d{2}$/.test(onDate ?? '')) return json({ error: 'Say which rhythm, ritual, part, and date.' }, 400);
   const { data: may } = await asUser.rpc('can_run_rhythm', { r: rhythmId });
   if (!may) return json({ error: 'Only whoever runs this rhythm can send it.' }, 403);
   const { data: r } = await admin.from('rhythms').select('*').eq('id', rhythmId).single();

@@ -360,7 +360,7 @@ export function start(root, def = TEAM_SURVEY) {
     hd.onclick=function(){ var open=pn.hasAttribute('hidden'); if(open) pn.removeAttribute('hidden'); else pn.setAttribute('hidden',''); hd.setAttribute('aria-expanded',open); row.classList.toggle('open',open); row.querySelector('.rbar-toggle').textContent=open?'Hide questions':'View questions'; };
     body.appendChild(row);
   }
-  function sectionHint(team,opts){ return el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?(memberRun()?'your':'leader’s')+' answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3 and 5 answers.</p>'); }
+  function sectionHint(team,opts){ return el('<p class="hint" style="margin:-4px 0 6px">Select a section to see its questions'+(team?': the '+(opts.leader?(memberRun()?'your':'leader’s')+' answer, the team average':'your answer, the Others-Avg')+', the range, and the variation':' and your score')+'. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'. Select a question to read it with its 1, 3, and 5 answers.</p>'); }
 
   /* The six Cs, Heart then Head, and how the team lives them (PACT). */
   function renderCs(ctx,stats){
@@ -383,7 +383,7 @@ export function start(root, def = TEAM_SURVEY) {
     });
     body.appendChild(sectionHint(team,ctx.opts));
     var d=r.heart-r.head;
-    if(Math.abs(d)>=0.4) body.appendChild(el('<p class="res-para" style="margin:10px 0 4px">'+(d>0?'Heart is ahead of Head by '+d.toFixed(1)+'. Look at Cause, Craft and Change first.':'Head is ahead of Heart by '+(-d).toFixed(1)+'. Look at Character, Connection and Cheer first.')+'</p>'));
+    if(Math.abs(d)>=0.4) body.appendChild(el('<p class="res-para" style="margin:10px 0 4px">'+(d>0?'Heart is ahead of Head by '+d.toFixed(1)+'. Look at Cause, Craft, and Change first.':'Head is ahead of Heart by '+(-d).toFixed(1)+'. Look at Character, Connection, and Cheer first.')+'</p>'));
     body.appendChild(el('<div class="section-h">PACT: how you live it</div>'));
     PACT_ORDER.forEach(function(k){
       var s=SECS[k];
@@ -403,7 +403,7 @@ export function start(root, def = TEAM_SURVEY) {
     body.appendChild(el('<div class="blocks">'+BLOCK_ORDER.map(function(k){ var v=r.blocks[k], sc=SECS[BLOCKS[k].s], b=band(v);
       var rg=team?opts.team.blockRange&&opts.team.blockRange[k]:itemRange(r,function(q){return q.blk===k;});
       return '<div class="blk"><div class="blk-top"><span>'+esc(BLOCKS[k].name)+'</span><span><b style="color:'+BAND_COLOR[b]+'">'+v.toFixed(1)+'</b>'+rangeTxt(rg)+'</span></div><div class="blk-track"><i style="width:'+Math.round(v/5*100)+'%;background:'+sc.color+'"></i>'+rangeBand(rg)+'</div></div>'; }).join('')+'</div>'));
-    body.appendChild(el('<p class="hint" style="margin:6px 0 6px">Each block is the average of four questions: Connecting, Belonging and Coaching Care make up Heart; Coaching Challenge, Accountability and Transparency make up Head. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'.</p>'));
+    body.appendChild(el('<p class="hint" style="margin:6px 0 6px">Each block is the average of four questions: Connecting, Belonging, and Coaching Care make up Heart; Coaching Challenge, Accountability, and Transparency make up Head. The grey band shows the '+(team?'spread across responses':'spread of your own answers')+'.</p>'));
   }
   /* Heart and Head: the two averages with their ranges, and why balance is best */
   function renderHeartHead(body,r,opts){
@@ -418,7 +418,7 @@ export function start(root, def = TEAM_SURVEY) {
     var d=r.heart-r.head, gap=Math.abs(d).toFixed(1), who=team?'Your team':'You', txt;
     if(Math.abs(d)<0.4) txt=(r.heart>=3.5&&r.head>=3.5)?'Heart and Head are in balance, and both are strong. That is what high performance for the right reasons looks like: people care, and they hold each other to a high standard. Protect both as you grow.':(r.heart<3.5&&r.head<3.5)?'Heart and Head are in balance, but both have room to grow. Build them together: each one makes the other easier.':'Heart and Head are close to each other, with one just either side of the 3.5 line. A small step on the lower one puts you in a different place on the plot.';
     else if(d>0) txt='Heart is ahead of Head by '+gap+'. People care, and the discipline to turn that into results is the gap. Look at Accountability and Coaching Challenge first.';
-    else txt='Head is ahead of Heart by '+gap+'. Results are being delivered, but the foundation under them is thin. Look at Connecting, Belonging and Coaching Care first.';
+    else txt='Head is ahead of Heart by '+gap+'. Results are being delivered, but the foundation under them is thin. Look at Connecting, Belonging, and Coaching Care first.';
     body.appendChild(el('<p class="res-para" style="margin:10px 0 4px">'+esc(txt)+'</p>'));
     body.appendChild(el('<p class="hint" style="margin:0 0 8px"><b>Why balance is best.</b> Heart without Head is care without follow-through; Head without Heart is results that people stop wanting to deliver. Each makes the other work: care makes people willing to be challenged, and challenge makes care mean something. The closer the two bars sit, the less '+(team?'your team has':'you have')+' to trade one for the other.</p>'));
   }
@@ -634,7 +634,7 @@ export function start(root, def = TEAM_SURVEY) {
         var mkd=function(name,now,was){ var d=+(now-was).toFixed(1), col=d>0.1?'#2E7D4F':d<-0.1?'#B3261E':'#5B6570', arrow=d>0.1?'↑':d<-0.1?'↓':'→', sign=d>0?'+':'';
           return '<div class="delta-chip"><span class="dn">'+name+'</span><span class="dv" style="color:'+col+'">'+now.toFixed(1)+' <span style="font-size:10px">'+arrow+' '+sign+d.toFixed(1)+'</span></span></div>'; };
         body.appendChild(el('<div class="delta-row">'+mkd('Heart',lr.heart,fr.heart)+mkd('Head',lr.head,fr.head)+def.order.map(function(k){ return mkd(def.deltaLabel(k),lr[k],fr[k]); }).join('')+'</div>'));
-        body.appendChild(el('<p class="hint" style="margin:6px 0 0">Change in Heart, Head and each '+(culture?'of the six Cs':'section')+' since your first check.</p>'));
+        body.appendChild(el('<p class="hint" style="margin:6px 0 0">Change in Heart, Head, and each '+(culture?'of the six Cs':'section')+' since your first check.</p>'));
       }
     }
 

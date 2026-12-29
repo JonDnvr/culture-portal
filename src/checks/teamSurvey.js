@@ -74,7 +74,7 @@ export var FOCUS = {
 var ADVICE = {
   p:'Your lowest area is People-First. The heart of the organization is not yet carrying the weight. Name two to six values you actually want lived and the behaviors that demonstrate them, tell the story of why the mission matters, and make both visible in how you hire, recognize, and correct.',
   a:'Your lowest area is Accountability. Intent is not yet turning into results. Give every priority one named owner, install a weekly scorecard and a leadership team meeting, and keep a shared issues list until root causes are resolved.',
-  c:'Your lowest area is Coaching, the place where heart meets head. Start a consistent weekly one-to-one with each direct report that pairs care with challenge: listen first, understand what works and what needs attention, agree to the right resources, training, support and tools to reach the next step. Check that every seat has the right person with a growth plan.',
+  c:'Your lowest area is Coaching, the place where heart meets head. Start a consistent weekly one-to-one with each direct report that pairs care with challenge: listen first, understand what works and what needs attention, agree to the right resources, training, support, and tools to reach the next step. Check that every seat has the right person with a growth plan.',
   t:'Your lowest area is Transparency. Make feedback normal in every direction. Share what you like and don\'t like personally using specific examples. Decide on corrective actions with their reasoning. Review mistakes for root cause rather than blame, and let people see what is happening across the business.'
 };
 
