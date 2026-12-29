@@ -18,7 +18,7 @@ const skip = PGlite ? false : 'PGlite is not installed';
 
 const NOW = Date.parse('2027-02-20T12:00:00Z');
 const ago = (days) => new Date(NOW - days * 86400000).toISOString();
-const fresh = { role: 'champion', off: false, example: true, example_word: 'example', real: false, published: 0, drafts: 0, old_drafts: false,
+const fresh = { role: 'champion', launch_held: true, off: false, example: true, example_word: 'example', real: false, published: 0, drafts: 0, old_drafts: false,
   gather: false, surveyed: false, practice: false, recognized: false, plan: false, left: 29, last_at: ago(0), dismissed: {} };
 const tip = (more, opt) => tipFor({ ...fresh, ...more }, { now: NOW, ...opt });
 const id = (more, opt) => tip(more, opt)?.id ?? null;
@@ -85,7 +85,7 @@ test('leaders get at most three tips, once something is published; off stops eve
 });
 
 test('the guide marks the same next step, in any order of doing', () => {
-  assert.deepEqual(stepList('ways').map((s) => s[0]), ['gather', 'survey', 'refine', 'practice', 'recognize', 'decide']);
+  assert.deepEqual(stepList('ways').map((s) => s[0]), ['gather', 'survey', 'refine', 'launch', 'practice', 'recognize', 'decide']);
   assert.match(stepList('ways')[2][1], /ways/);
   assert.equal(nextStep(fresh), 'gather');
   assert.equal(nextStep({ ...fresh, surveyed: true, practice: true }), 'gather');

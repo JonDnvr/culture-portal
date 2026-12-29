@@ -613,4 +613,15 @@ end $$;
 revoke execute on function culture_program(uuid) from public, anon;
 grant execute on function culture_program(uuid) to authenticated;
 
+/* ------------------------------------------------- the first 30 days */
+
+select pg_temp.patch('trial_facts(uuid, uuid)',
+  $a$'practice', practiced,$a$,
+  $a$'practice', practiced,
+    'launch', exists (select 1 from iterations i join system_categories s on s.id = i.system_category_id
+      where i.org_id = o and s.seeded_from = 'culture_launch' and not i.is_draft and not i.archived
+        and not coalesce(i.is_example, false) and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now()),
+    'launch_held', launch_held(o),
+    'launch_system', (select id from system_categories where org_id = o and seeded_from = 'culture_launch' and not archived limit 1),$a$);
+
 notify pgrst, 'reload schema';
