@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { suggestSituations } from '../lib/api.js';
 import './boardsettings.css';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 /*
  * Small groups' own settings (R11.14): what is talked about, how many at a time,
@@ -44,7 +45,7 @@ export function SituationRows({ ctx, ritualId, id, list, list_ = null, onChange 
       ))}
       <div className="btnrow">
         {list.length < 5 && <button type="button" className="capadd" onClick={() => { if (list.length === 4) next.current = lastTitle; onChange([...list, {}]); }}>+ Situation</button>}
-        {ctx && ritualId && list.length < 5 && <button type="button" className="btn ghost small" disabled={busy} onClick={ask}>{busy ? 'Asking Miles…' : 'Ask Miles for more'}</button>}
+        {ctx && ritualId && list.length < 5 && <MilesAsk label={busy ? 'Asking Miles…' : 'Ask Miles for more'} disabled={busy} onClick={ask} />}
       </div>
       {err && <p className="meta" role="alert">{err}</p>}
       {found && (

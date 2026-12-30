@@ -17,6 +17,7 @@ import { runWays } from '../lib/socialActions.js';
 import { RoundMenu } from './Round.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { setOnScreen } from '../lib/sessionScope.js';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 /**
  * One layout for every record (R10.6). Items, runs, stories, recognition and
@@ -371,7 +372,7 @@ function AskMiles({ ctx, rec, extra = null }) {
           <div className="btnrow">
             <button type="button" className="btn ghost small" onClick={() => post(false)}>Post as comment</button>
             {canProposeOn(ctx, rec) && <button type="button" className="btn ghost small" onClick={() => post(true)}>Post as proposal</button>}
-            <button type="button" className="btn ghost small" onClick={() => ctx.openMilesThread ? ctx.openMilesThread(ans.thread) : ctx.openMilesAsk('')}>Continue in Miles</button>
+            <MilesAsk label="Continue in Miles" onClick={() => ctx.openMilesThread ? ctx.openMilesThread(ans.thread) : ctx.openMilesAsk('')} />
           </div>
         </div>
       )}

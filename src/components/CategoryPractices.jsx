@@ -1,6 +1,7 @@
 import React from 'react';
 import { practicesFor } from '../lib/practices.js';
 import { inCategory } from '../lib/categories.js';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 /** What opens under a 6C: its three practices, the behaviors in it, and Miles when there are few. */
 export default function CategoryPractices({ ctx, name, question, onLeave, children }) {
@@ -24,7 +25,7 @@ export default function CategoryPractices({ ctx, name, question, onLeave, childr
       <label className="fl">{term.Many} in it ({has.length})</label>
       {children(has)}
       {ctx.canEdit && ctx.openMilesAsk && has.length < 2 && (
-        <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={ask}>Ask Miles to suggest one</button>
+        <MilesAsk label="Ask Miles to suggest one" style={{ marginTop: 8 }} onClick={ask} />
       )}
     </>
   );

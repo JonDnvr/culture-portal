@@ -25,6 +25,7 @@ import { systemsHolding, canStart, launchHeld } from '../lib/agenda.js';
 import LaunchNote from '../components/LaunchNote.jsx';
 import { byCulture, CULTURE } from '../lib/filters.js';
 import SearchPick from '../components/SearchPick.jsx';
+import { MilesAsk } from '../components/MilesAskButton.jsx';
 
 const DEFAULT_TERM = termFor(null);
 
@@ -360,8 +361,8 @@ function AskMilesToDraft({ ctx, b }) {
   if (!coach || !ctx.openMilesAsk) return null;
   return (
     <div className="block askdraft">
-      <button type="button" className="btn ghost small"
-        onClick={() => ctx.openMilesAsk(`Draft "How to practice it" for ${ctx.term.one} ${pad(b.number)}, ${b.title}.`)}>Ask {coach} to draft this</button>
+      <MilesAsk label={`Ask ${coach} to draft this`}
+        onClick={() => ctx.openMilesAsk(`Draft "How to practice it" for ${ctx.term.one} ${pad(b.number)}, ${b.title}.`)} />
       <p className="meta">{coach} searches the web for your organization's name and this {ctx.term.one}. You approve what's saved.</p>
     </div>
   );

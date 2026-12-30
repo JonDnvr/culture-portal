@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import CategoryPractices from './CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 export const pad = (n) => String(n).padStart(2, '0');
 
@@ -786,7 +787,7 @@ export function Reminder({ tag, title, note, action, onAction, onDismiss, survey
       <span className="remindertext">{survey ? <><b>{tag}</b> · {title}, {note}</>
         : <><span className={plain ? 'remindertag' : 'livedot'}>{tag}</span> <b>{title}</b> <span className="meta">{note}</span></>}
         {links.map((l) => <React.Fragment key={l.label}>{' '}<button type="button" className="linkbtn reminderlink" onClick={l.onAction}>{l.label}</button></React.Fragment>)}</span>
-      <button type="button" className="btn small" onClick={onAction}>{miles && <img className="milesmark" src="/miles.webp" alt="" aria-hidden="true" />}{action}</button>
+      {miles ? <MilesAsk label={action} onClick={onAction} /> : <button type="button" className="btn small" onClick={onAction}>{action}</button>}
       {second.map((s) => <button key={s.label} type="button" className="btn ghost small" onClick={s.onAction}>{s.label}</button>)}
       <DismissX onClick={onDismiss} label={dismissLabel} />
     </div>

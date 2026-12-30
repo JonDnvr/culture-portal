@@ -28,6 +28,7 @@ import { ReviewRespond } from '../components/CultureReview.jsx';
 import { saveQueue } from '../lib/saveQueue.js';
 import SearchPick from '../components/SearchPick.jsx';
 import { MovesSlot } from '../lib/movesSlot.js';
+import { MilesAsk } from '../components/MilesAskButton.jsx';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -469,9 +470,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           <span className="meta">{isAsync ? `${answered.size} of ${invited.length || answered.size} responded` : `${inRoom.length} here`}</span>
         </span>
         {ctx.openMiles && (
-          <button type="button" className="btn ghost small livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session">
-            <img className="milesmark" src="/miles.webp" alt="" /> Miles
-          </button>
+          <MilesAsk label="Miles" className="livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session" />
         )}
         <button className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
       </div>

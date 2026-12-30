@@ -12,6 +12,7 @@ import { finalOf, thenFor, combinedAway } from '../lib/reviews.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { numberFrom } from '../lib/calc.js';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 const fmtDate = fmtDay;
 
@@ -583,7 +584,7 @@ export function MilesNext({ ctx, title, about, label, onDraft }) {
       <div>
         <b>{title}</b>
         <div className="meta">{about}</div>
-        <button type="button" className="btn small" style={{ marginTop: 6 }} disabled={busy} onClick={go}>{busy ? 'Getting ready…' : label}</button>
+        <MilesAsk label={busy ? 'Getting ready…' : label} style={{ marginTop: 6 }} disabled={busy} onClick={go} />
       </div>
     </div>
   );

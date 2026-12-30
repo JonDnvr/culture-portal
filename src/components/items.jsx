@@ -22,6 +22,7 @@ import { ListBar } from './listTools.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import OpenItem from './OpenItem.jsx';
 import SearchPick from './SearchPick.jsx';
+import { MilesAsk } from './MilesAskButton.jsx';
 export { DEFAULT_LABELS, labelsFor, personName, STATES, PRIORITY, isOpen };
 
 /* ------------------------------------------------------------ names */
@@ -803,11 +804,8 @@ export function MilesDraftButton({ ctx, kind, form }) {
   if (form?.initiative_id) soFar.initiative = ctx.strategy?.initiatives?.find((t) => t.id === form.initiative_id && !t.is_default)?.title;
   if (form?.priority) soFar.priority = PRIORITY[form.priority];
   return (
-    <button type="button" className="topbtn milesbtn draftmiles" onClick={() => ctx.openMilesDraft({ kind, label: labels[kind]?.one ?? kind, form: soFar })}
-      title="Opens Miles beside this form. Tell it what you need; it asks before it assumes, and its card can fill the form. Nothing is saved until you press Save.">
-      <img className="milesmark" src="/miles.webp" alt="" aria-hidden="true" />
-      <span className="tlabel">Draft with Miles</span>
-    </button>
+    <MilesAsk label="Draft with Miles" className="atend draftmiles" onClick={() => ctx.openMilesDraft({ kind, label: labels[kind]?.one ?? kind, form: soFar })}
+      title="Opens Miles beside this form. Tell it what you need; it asks before it assumes, and its card can fill the form. Nothing is saved until you press Save." />
   );
 }
 

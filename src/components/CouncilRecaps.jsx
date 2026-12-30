@@ -11,6 +11,7 @@ import { Rich } from './RichText.jsx';
 import { showToast, confirmAction, Loading } from './ui.jsx';
 import './council.css';
 import OpenItem from './OpenItem.jsx';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 const PRIORITY_WORDS = { 1: 'High', 2: 'Medium', 3: 'Low' };
 
@@ -149,7 +150,7 @@ export default function CouncilRecaps({ ctx, st = {} }) {
                   <div className="milesanswer" role="status">
                     <div className="meta"><img className="milesmini" src="/miles.webp" alt="" /> <b>Miles's summary</b> of the notes above{summary.shortened ? '. Long notes were cut down to fit' : ''}</div>
                     <Rich text={summary.text || 'No answer came back.'} />
-                    {summary.thread && ctx.openMilesThread && <button type="button" className="xlink" onClick={() => ctx.openMilesThread(summary.thread)}>Continue in Miles</button>}
+                    {summary.thread && ctx.openMilesThread && <MilesAsk label="Continue in Miles" onClick={() => ctx.openMilesThread(summary.thread)} />}
                   </div>
                 )}
               </div>

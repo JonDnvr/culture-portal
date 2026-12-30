@@ -111,11 +111,11 @@ section{margin-top:36px}
 .panel li{margin-bottom:12px}
 .panel li strong{font-family:"Archivo";font-size:13.5px;font-weight:600;display:block;margin-bottom:2px}
 .panel li span{font-size:15.5px;color:var(--ink-soft)}
-.btn{font-family:"Archivo";font-size:13.5px;font-weight:600;border-radius:4px;padding:9px 15px;
-  border:1px solid var(--btn,var(--spruce));background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));cursor:pointer}
+.btn{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;border-radius:6px;padding:8px 14px;
+  border:2px solid var(--btn,var(--spruce));background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));cursor:pointer}
 .btn:hover{background:var(--btn-hover,var(--spruce-soft));border-color:var(--btn-hover,var(--spruce-soft))}
-.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn.ghost:hover{border-color:var(--spruce-soft)}
+.btn.ghost{background:var(--card);color:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}
+.btn.ghost:hover{border-color:var(--btn-hover,var(--spruce-soft));color:var(--btn-hover,var(--spruce-soft))}
 .btn:disabled{opacity:.55;cursor:default}
 .btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
 textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=number],input[type=search],input[type=url],input[type=date],input[type=datetime-local],select.field{width:100%;background:var(--card);border:1px solid var(--line);
@@ -736,7 +736,7 @@ a.mi,a.mi:hover{color:inherit;text-decoration:none;line-height:normal}
 .tag.tg-draft{color:var(--flag);border-color:currentColor;background:transparent;font-weight:600}
 .btn.danger{background:var(--flag);border-color:var(--flag);color:#fff}
 .btn.danger:hover{filter:brightness(1.1);background:var(--flag);border-color:var(--flag)}
-.btn.ghost.danger{background:transparent;color:var(--flag);border-color:var(--line)}
+.btn.ghost.danger{background:var(--card);color:var(--flag);border-color:var(--flag)}
 .btn.ghost.danger:hover{border-color:var(--flag)}
 .confirmbody{margin:4px 0 0;color:var(--ink-soft);font-size:15.5px}
 .draftspanel{border:1px dashed var(--flag);border-radius:6px;padding:12px 14px;margin:14px 0 6px;background:var(--card)}
@@ -906,7 +906,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .milestitle{font-family:"Archivo";font-weight:700;font-size:16px}
 .milessub{font-family:"Archivo";font-size:12px;color:var(--muted)}
 .milestools{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.btn.small{padding:4px 9px;font-size:12.5px}
+.btn.small{padding:3px 8px;font-size:12.5px}
 .milespast{border-bottom:1px solid var(--line);max-height:40vh;overflow-y:auto;padding:6px}
 .milespast .mi{display:flex;justify-content:space-between;gap:10px}
 .milespast .mi[aria-current]{background:var(--accent-soft)}
@@ -1071,8 +1071,6 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .modalfoot{align-items:center}
 .modalfoot .footerr{margin:0 auto 0 0;font-size:13px;align-self:center;max-width:60%}
 .modalfoot .footgap{margin-right:auto}
-.topbtn.milesbtn.draftmiles{margin-left:auto;background:var(--btn,var(--rail));color:var(--btn-ink,#fff);font-size:13px;padding:5px 10px}
-.topbtn.milesbtn.draftmiles:hover{filter:brightness(1.15)}
 .milesdraftnote{margin:0;padding:8px 16px;font-family:"Archivo";font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--paper)}
 @media (min-width:541px){body.miles-open .scrim{right:min(360px,100vw)}}
 .tarrow{font-size:13px;line-height:1}
@@ -2201,7 +2199,6 @@ td .rowlink + .pickit{margin-left:8px}
 .trialpeople h3{margin:0 0 4px;font-size:16px}
 .reminder.tip{flex-wrap:wrap;border-left-color:var(--accent);margin-bottom:14px}
 .reminder.tip .remindertext{flex:1 1 220px}
-.reminder.tip .btn .milesmark{width:18px;height:18px;border-radius:50%;margin-right:6px}
 .remindertag{font-weight:600;color:var(--muted);margin-right:4px;white-space:nowrap}
 .reminderlink{margin-left:6px;font-size:13px}
 .trialcount{margin:6px 0 4px;font-family:"Archivo";font-size:13px}
@@ -2258,3 +2255,6 @@ fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0
 .culturestrip{gap:8px 10px;flex-wrap:wrap}
 .culturestrip .grow{flex:1 1 260px}
 .reviewour{justify-content:flex-end;margin-top:0}
+/* The top bar's, on its own band. */
+.capadd.miles.milesbtn{margin-left:6px}
+.capadd.miles[aria-expanded="true"]{border-color:var(--accent)}
