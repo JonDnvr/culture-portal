@@ -1339,7 +1339,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
               <select className="field inline" value={r.part} aria-label="Section" onChange={(e) => moveTo(r.key, e.target.value, null)}>
                 <option value="before">Before</option><option value="meeting">In the session</option><option value="after">After</option>
               </select>
-              <button className="btn ghost small danger" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Remove from the agenda" title="Remove from the agenda">✕</button>
+              <button type="button" className="dismissx" onClick={() => setRows(rows.filter((x) => x.key !== r.key))} aria-label="Remove from the agenda" title="Remove from the agenda">×</button>
             </div>
             {ritual(r.ritual_id) && <SlotWords ctx={ctx} row={r} ritual={ritual(r.ritual_id)} filter={filterOf(ctx, ritual(r.ritual_id))} onChange={(v) => upd(r.key, 'settings', v)} />}
             </React.Fragment>
