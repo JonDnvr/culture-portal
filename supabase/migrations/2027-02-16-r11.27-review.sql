@@ -307,6 +307,19 @@ end $$;
 revoke execute on function review_start(uuid, text, text, jsonb, timestamptz, text, uuid[], uuid) from public, anon;
 grant execute on function review_start(uuid, text, text, jsonb, timestamptz, text, uuid[], uuid) to authenticated;
 
+-- Whoever leads it moves the day an open review closes.
+create or replace function review_until(p_iteration uuid, p_until timestamptz)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not coalesce(can_lead_session(p_iteration), false) then raise exception 'Only whoever leads it changes the date.'; end if;
+  if p_until is null or p_until <= now() then raise exception 'Pick a day still to come.'; end if;
+  update iterations set async_until = p_until where id = p_iteration and status = 'open'
+    and exists (select 1 from culture_reviews where iteration_id = p_iteration);
+  if not found then raise exception 'The review has closed.'; end if;
+end $$;
+revoke execute on function review_until(uuid, timestamptz) from public, anon;
+grant execute on function review_until(uuid, timestamptz) to authenticated;
+
 /* ------------------------------------------------------------ answering */
 
 create or replace function review_open_now(i iterations)

@@ -75,6 +75,10 @@ test('the system is the Culture review, and one is open at a time', { skip }, as
   assert.deepEqual([row.status, row.live_invites.length, row.async_invited], ['open', 5, 5]);
   assert.equal(await val(db, `select count(*)::int from notifications where record_kind = 'review' and kind = 'review_open'`), 4);
   await assert.rejects(start(db, w), /already open/);
+  const later = new Date(Date.now() + 9 * 86400000).toISOString();
+  await assert.rejects(call(db, w.m[0], 'review_until', it, later), /Only whoever leads/);
+  await call(db, w.champion, 'review_until', it, later);
+  assert.equal((await val(db, 'select async_until from iterations where id = $1', [it])).toISOString(), later);
 });
 
 test('answers are private: no table can be read, totals need three, and words carry no name', { skip }, async () => {

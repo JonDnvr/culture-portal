@@ -186,6 +186,16 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
       <span className="tag">{v?.open === false ? 'Closed' : it.async_until ? `Open until ${long(it.async_until)}` : 'Open'}</span>
       <h1>Culture review</h1>
       <span className="meta grow">{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</span>
+      {isLead && v?.open && (
+        <label className="rvdate"><span className="meta">Open until</span>
+          <input className="field" type="date" aria-label="Open until" defaultValue={it.async_until ? new Date(it.async_until).toLocaleDateString('en-CA') : ''}
+            onChange={async (e) => {
+              if (!e.target.value) return;
+              try { await boardCall('review_until', { p_iteration: it.id, p_until: new Date(`${e.target.value}T23:59`).toISOString() }); await load(); toast('Date changed.'); }
+              catch (er) { toast(er.message); }
+            }} />
+        </label>
+      )}
       {isLead && <button type="button" className="btn ghost" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
       {isLead && <button type="button" className="btn ghost danger" onClick={async () => {
         if (!(await confirmAction({ title: 'Close the review now?', body: 'Nobody can answer after it closes. Then you settle what was said.', action: 'Close it' }))) return;

@@ -37,3 +37,5 @@
 .rvresult{font-family:"Archivo";font-size:13px}
 .rvrecaphead{display:flex;flex-direction:column;gap:8px}
 .sg-words{display:flex;flex-direction:column;gap:8px;flex-basis:100%}
+.rvdate{display:flex !important;align-items:center;gap:6px}
+.rvpage .rvdate .field{width:auto}
