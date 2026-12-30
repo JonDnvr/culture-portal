@@ -106,6 +106,7 @@ export const askFeature = (...a) => impl.askFeature(...a);
 export const trialState = (...a) => impl.trialState(...a);
 export const trialTips = (...a) => impl.trialTips(...a);
 export const cultureProgram = (...a) => impl.cultureProgram(...a);
+export const setCultureStep = (o, step, how) => impl.boardCall('set_culture_step', { o, p_step: step, p_how: how });
 export const startCultureRound = (...a) => impl.startCultureRound(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);
 export const setRollout = (...a) => impl.setRollout(...a);

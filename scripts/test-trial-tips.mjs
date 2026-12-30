@@ -85,7 +85,7 @@ test('leaders get at most three tips, once something is published; off stops eve
 });
 
 test('the guide marks the same next step, in any order of doing', () => {
-  assert.deepEqual(stepList('ways').map((s) => s[0]), ['gather', 'survey', 'refine', 'input', 'launch', 'practice', 'recognize', 'decide']);
+  assert.deepEqual(stepList('ways').map((s) => s[0]), ['survey', 'gather', 'refine', 'input', 'launch', 'practice', 'decide']);
   assert.match(stepList('ways')[2][1], /ways/);
   assert.equal(nextStep(fresh), 'gather');
   assert.equal(nextStep({ ...fresh, surveyed: true, practice: true }), 'gather');
@@ -116,7 +116,7 @@ test('tip emails: after a day, once each, within the weekly cap', () => {
 /* ------------------------------------------------------------- the warnings */
 
 const org = { name: 'Acme', plan: 'unlimited', trial_ends_at: '2027-02-26', plans_from: 15,
-  built: { behaviors: 2, sessions: 0, recognitions: 1, teammates: 4 }, next_step: 'Run Gather with your team' };
+  built: { behaviors: 2, sessions: 0, recognitions: 1, teammates: 4 }, next_step: 'Gather culture ideas' };
 
 test('two warnings, only the latest one due, none once a plan and card are in place', () => {
   const due = (day, more) => noticesDue({ ...org, ...more }, day).map((n) => n.kind);
@@ -137,7 +137,7 @@ test('what the warnings say', () => {
   assert.match(seven.body, /can still keep refining the purpose, values, and behaviors, and run and track the behavior of the week[\s\S]*4 teammates lose access[\s\S]*Miles credit ends\. You can still buy more[\s\S]*Plans start at \$15 a month for up to 9 people/);
   const none = noticeEmail('trial-7', { ...org, built: { behaviors: 0, sessions: 0, recognitions: 0, teammates: 1 } }, '2027-02-21');
   assert.match(none.subject, /5 days left/);
-  assert.match(none.body, /A good next step: Run Gather with your team\./);
+  assert.match(none.body, /A good next step: Gather culture ideas\./);
   assert.match(none.body, /1 teammate loses access/);
   const two = noticeEmail('trial-2', org, '2027-02-24');
   assert.equal(two.subject, 'Acme: your trial ends Friday');

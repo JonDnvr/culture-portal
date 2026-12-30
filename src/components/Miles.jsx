@@ -9,6 +9,8 @@ import {
   saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer, addProposal, addComment
 } from '../lib/api.js';
 import { activeSession, onScreen } from '../lib/sessionScope.js';
+import { buildDraftFor } from '../lib/buildDraft.js';
+import { setCultureStep } from '../lib/api.js';
 import { meterNote } from '../../supabase/functions/_shared/miles.js';
 import { agendaOf } from '../lib/agenda.js';
 
@@ -160,7 +162,10 @@ async function saveAction(ctx, a, refresh = true) {
     if (a.goals?.length) periodsChanged();
   }
   else if (a.type === 'behavior_new') {
-    created = await createBehavior(ctx.org.id, a.row);
+    // Drafting from Build your culture: it starts as a draft and checks off Gather and Refine (R11.27).
+    const building = buildDraftFor(ctx.org.id);
+    created = await createBehavior(ctx.org.id, building ? { ...a.row, is_draft: true } : a.row);
+    if (building) for (const step of ['gather', 'refine']) await setCultureStep(ctx.org.id, step, 'miles').catch(() => {});
     await after(ctx.reload);
     return saved({ createdId: created?.id });
   } else throw new Error("This card can't be saved.");

@@ -182,7 +182,7 @@ function ShareHost({ ctx }) {
       try { const m = await import('./components/startSession.jsx'); await m.goLive(c, { ...what, here: way !== 'live' }); } catch (err) { toast(err.message); }
     };
     window.addEventListener('cp-run', run);
-    const source = () => setOpen({ kind: 'source' });
+    const source = (e) => setOpen({ kind: 'source', build: !!e.detail?.build });
     window.addEventListener('cp-source', source);
     const review = (e) => setOpen({ kind: 'review', mode: e.detail.mode, id: e.detail.id });
     window.addEventListener('cp-review', review);
@@ -224,7 +224,7 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     if (!it || !item) { setTimeout(() => setOpen(null), 0); return null; }
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
-  if (open.kind === 'source') return <Suspense fallback={null}><ImportBehaviors ctx={ctx} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'source') return <Suspense fallback={null}><ImportBehaviors ctx={ctx} build={open.build} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'review') return <Suspense fallback={null}><ReviewScreen ctx={ctx} mode={open.mode} id={open.id} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} system={open.system ?? null} ritual={open.ritual} rhythm={open.rhythm ?? null} date={open.date ?? null} behaviorIds={open.behaviorIds ?? null} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;

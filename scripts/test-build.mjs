@@ -82,7 +82,7 @@ test('what each plan contains is unchanged, and the Off offer says Launch’s ru
 });
 
 test('Launch is week three, optional while held, and never in the way', () => {
-  assert.deepEqual(stepList().map((s) => [s[0], s[2]]), [['gather', 1], ['survey', 1], ['refine', 2], ['input', 2], ['launch', 3], ['practice', 4], ['recognize', 4], ['decide', 4]]);
+  assert.deepEqual(stepList().map((s) => [s[0], s[2]]), [['survey', 1], ['gather', 1], ['refine', 2], ['input', 2], ['launch', 3], ['practice', 4], ['decide', 4]]);
   const f = { gather: true, surveyed: true, input: true, published: 1, launch_held: true, launch: false, role: 'champion', real: true, dismissed: {}, left: 20 };
   assert.ok(optionalStep(f, 'launch'));
   assert.equal(nextStep(f), 'practice');
@@ -237,14 +237,16 @@ test('a round starts when someone starts it, and nothing old is deleted', { skip
   await session(db, w, await sys(db, w, 'culture_gather'));
   await db.query(`insert into behaviors (org_id, number, title, description) values ($1, 1, 'Keep commitments', 'x')`, [w.org]);
   let f = await program(db, w, w.member);
-  assert.deepEqual([f.round, f.gather, f.refine, f.input, f.launch, f.launch_held], [1, true, true, false, false, false]);
-  await session(db, w, f.input_ritual, 'ritual_id');
-  assert.equal((await program(db, w, w.member)).input, true);
+  const done = (p, ...keys) => keys.map((k) => p.steps[k].done);
+  assert.deepEqual([f.round, ...done(f, 'gather', 'refine', 'review', 'launch'), f.launch_held], [1, true, true, false, false, false]);
+  await session(db, w, await val(db, `select id from rituals where org_id = $1 and library_key = 'dyc_review'`, [w.org]), 'ritual_id');
+  assert.equal((await program(db, w, w.member)).steps.review.done, true);
   await assert.rejects(call(db, w.member, 'start_culture_round', w.org), /Only leaders/);
   await db.exec(`update iterations set held_at = held_at - interval '1 hour'`);
   await call(db, w.leader, 'start_culture_round', w.org);
   f = await program(db, w, w.member);
-  assert.deepEqual([f.round, f.gather, f.refine, f.input], [2, false, false, false]);
+  assert.deepEqual([f.round, ...done(f, 'gather', 'refine', 'review')], [2, false, false, false]);
+  assert.deepEqual([f.steps.gather.before, f.steps.refine.before, f.steps.review.before], [true, true, false], 'earlier rounds show as done before; the review never does');
   assert.equal(await val(db, 'select count(*)::int from iterations where org_id = $1', [w.org]), 2);
   await assert.rejects(q(db, w.leader, 'delete from culture_rounds'), /permission denied/);
   const other = await world(db);

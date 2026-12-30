@@ -15,22 +15,21 @@ export function hidden(f, id, now) {
 export const dismissLabel = (id) => (COMES_BACK.includes(id) ? 'Dismiss for 3 days' : "Don't show this again");
 
 /** The guide's steps, in order: [key, words, week]. */
-export const stepList = (many = 'behaviors') => [
-  ['gather', 'Run Gather with your team', 1],
-  ['survey', 'Take the survey and invite your team', 1],
-  ['refine', `Turn it into values and ${many}`, 2],
-  ['input', "Get the team's input", 2],
+export const stepList = (many = 'behaviors', one = 'behavior') => [
+  ['survey', 'Take the Team Culture Survey', 1],
+  ['gather', 'Gather culture ideas', 1],
+  ['refine', `Refine values and ${many}`, 2],
+  ['input', 'Review culture as a team', 2],
   ['launch', 'Launch your culture', 3],
-  ['practice', 'Practice one in a meeting you already have', 4],
-  ['recognize', 'Recognize someone you saw living it', 4],
+  ['practice', `Practice first ${one}`, 4],
   ['decide', 'Decide whether to keep going', 4]
 ];
 export const stepsDone = (f) => ({
-  gather: !!f.gather, survey: !!f.surveyed, refine: f.published > 0 && !f.old_drafts, launch: !!f.launch, input: !!f.input,
-  practice: !!f.practice, recognize: !!f.recognized, decide: !!f.plan
+  gather: !!f.gather || !!f.recorded?.includes('gather'), survey: !!f.surveyed, refine: (f.published > 0 && !f.old_drafts) || !!f.recorded?.includes('refine'),
+  launch: !!f.launch, input: !!f.input, practice: !!f.practice, decide: !!f.plan
 });
-/** A step they can't do on their plan (Launch, on a trial) is optional: never counted, never the next one. */
-export const optionalStep = (f, key) => key === 'launch' && !!f.launch_held && !f.launch;
+/** The survey, and a step they can't do on their plan (Launch, on a trial), are optional: never counted, never next. */
+export const optionalStep = (f, key) => key === 'survey' || (key === 'launch' && !!f.launch_held && !f.launch);
 export function nextStep(f) {
   const done = stepsDone(f);
   return stepList().map(([k]) => k).find((k) => !done[k] && !optionalStep(f, k)) ?? null;
@@ -91,7 +90,7 @@ export function tipFor(f, { now = Date.now(), term = TERM, low = null } = {}) {
     return next ? words(next[0], f, term, low) : null;
   }
   const open = [
-    ['content', f.example], ['source', !f.real], ['gather', !f.gather], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
+    ['content', f.example], ['source', !f.real], ['gather', !f.gather && !f.recorded?.includes('gather')], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
     ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false && !f.practice], ['launch', f.published > 0 && f.launch_held === false && !f.launch && !f.practice], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
   ].filter(([id, applies]) => applies && !hidden(f, id, now)).map(([id]) => id);
   if (!open.length) return null;

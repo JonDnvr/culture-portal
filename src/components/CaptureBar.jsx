@@ -3,6 +3,7 @@ import { useToast } from './ui.jsx';
 import { labelsFor, keepsKind } from '../lib/itemCore.js';
 import { ItemDialog } from './items.jsx';
 import { PostForm } from './lazy.jsx';
+import { MilesAsk } from './MilesAskButton.jsx';
 
 /**
  * Under every ritual being run: add an issue, commitment, decision or award
@@ -28,9 +29,7 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, on
         <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>
         <button type="button" className="capadd" aria-pressed={!!notesOpen} onClick={onNotes}>Notes</button>
         {ctx.openMiles && (
-          <button type="button" className="capadd miles" onClick={() => ctx.openMiles()}>
-            <img className="milesmark" src="/miles.webp" alt="" /> Ask Miles
-          </button>
+          <MilesAsk className="atend" onClick={() => ctx.openMiles()} />
         )}
       </div>
       {mine.length > 0 && (

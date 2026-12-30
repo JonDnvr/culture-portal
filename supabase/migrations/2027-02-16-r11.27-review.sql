@@ -23,14 +23,14 @@ begin
   update system_categories s set name = 'Culture review'
    where s.seeded_from = 'culture_refresh' and s.name = 'Culture refresh'
      and not exists (select 1 from system_categories o where o.org_id = s.org_id and o.id <> s.id and lower(trim(o.name)) = 'culture review');
-  update system_categories set description = 'Any time, about 1 hour: keep, reword, or retire each value and behavior.'
+  update system_categories set description = 'Any time, about 1 hour: look at each value, then keep, reword, or retire each behavior.'
    where seeded_from = 'culture_refresh' and description in ('Yearly, about 1 hour: keep, reword or retire each behavior.', 'Yearly, about 1 hour: keep, reword, or retire each behavior.');
   perform set_config('cp.seeding', was_seeding, true);
   perform set_config('cp.rollout', was_rollout, true);
 end $$;
 
 select pg_temp.patch('seed_system(uuid, text)', $a$'Culture refresh',$a$, $a$'Culture review',$a$);
-select pg_temp.patch('seed_system(uuid, text)', 'Yearly, about 1 hour: keep, reword, or retire each behavior.', 'Any time, about 1 hour: keep, reword, or retire each value and behavior.');
+select pg_temp.patch('seed_system(uuid, text)', 'Yearly, about 1 hour: keep, reword, or retire each behavior.', 'Any time, about 1 hour: look at each value, then keep, reword, or retire each behavior.');
 
 /* ------------------------------------------------------------------- values */
 

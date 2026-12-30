@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, Tag, useToast, confirmAction } from './ui.jsx';
-import { draftFromDocument, saveImportedBehaviors, createRitual, setRitualBehaviors, recordIteration } from '../lib/api.js';
+import { draftFromDocument, saveImportedBehaviors, createRitual, setRitualBehaviors, recordIteration, setCultureStep } from '../lib/api.js';
 import { importInstructions, parseImport, looksLike, inSource, WANTS, FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { transcriptText } from '../../supabase/functions/_shared/transcript.js';
 import SearchPick from './SearchPick.jsx';
@@ -81,7 +81,7 @@ function missing(s, ctx) {
   return !s.on ? 'Choose the ritual or system it was.' : !s.date ? 'Needs a date.' : !s.notes.trim() ? 'Needs notes.' : null;
 }
 
-export default function ImportBehaviors({ ctx, onClose }) {
+export default function ImportBehaviors({ ctx, build = false, onClose }) {
   const toast = useToast();
   const { term, org } = ctx;
   const [how, setHow] = useState('document');
@@ -161,6 +161,8 @@ export default function ImportBehaviors({ ctx, onClose }) {
       for (const x of kept) tally[x.kind === 'ritual' ? 'r' : x.kind === 'session' ? 's' : 'b'] += 1;
       const n = (c, one) => (c ? `${c} ${one}${c === 1 ? '' : 's'}` : null);
       toast(`Saved: ${[n(tally.b, 'draft'), n(tally.r, 'ritual'), n(tally.s, 'draft session')].filter(Boolean).join(', ')}.${tally.b ? ' Publish drafts from Name when they are ready.' : ''}`);
+      // From Build your culture: drafts from your own document check off Gather and Refine.
+      if (build && tally.b) for (const step of ['gather', 'refine']) await setCultureStep(org.id, step, 'document').catch((e) => toast(e.message));
       await ctx.reload();
       if (tally.s) ctx.refreshActivity?.({});
       onClose();
