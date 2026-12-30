@@ -4,7 +4,7 @@ import { setItemWeek, saveItem } from '../lib/api.js';
 import { CLOSED } from '../lib/itemCore.js';
 import { labelsFor, personName, fmtDay } from '../components/items.jsx';
 import { DataTable } from '../components/ItemTable.jsx';
-import { RowSocial } from '../components/ListSocial.jsx';
+import { RowSocial, useRowView } from '../components/ListSocial.jsx';
 import PickIt from '../components/PickIt.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
@@ -113,6 +113,7 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 
 function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived, view, right }) {
   const weeks = versionWeeks(v, ctx.org);
+  const expanded = useRowView()[0] === 'expanded';
   // Any rock in an open version can be coded, unless it was carried forward.
   const locked = !!ctx.viewOnly?.('execute');
   const canCode = (r) => !locked && v.status === 'current' && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
@@ -131,21 +132,17 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
     return n;
   };
   const now = v.status === 'current';
-  // The open issue already raised on a rock, if any.
-  const issueFor = (r) => (ctx.items ?? []).find((x) => x.kind === 'issue' && x.parent_id === r.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
+  // The open issues raised on a rock. They show under its name when rows are expanded.
+  const issuesFor = (r) => (ctx.items ?? []).filter((x) => x.kind === 'issue' && x.parent_id === r.id && !['solved', 'dropped'].includes(x.state) && !x.archived);
 
   const cols = [
-    { key: 'title', label: labels.rock.one, value: (r) => r.title, th: 'sticky', td: 'sticky name rockname',
-      show: (r) => {
-        const issue = issueFor(r);
-        return <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}
-          {r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
-          {issue
-            ? <button className="xlink rowlink issue" onClick={() => onOpen(issue)}>{labels.issue.one}: {issue.title} ↗</button>
-            : null}<PickIt ctx={ctx} kind="rock" row={r} /></>;
-      } },
-    { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap' },
-    { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true },
+    { key: 'title', label: labels.rock.one, value: (r) => r.title, titleCol: true, td: 'rockname',
+      line: (r) => <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}</>,
+      under: (r) => <>{r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
+        {expanded && issuesFor(r).map((x) => <button key={x.id} className="xlink rowlink issue" onClick={() => onOpen(x)}>{labels.issue.one}: {x.title} ↗</button>)}
+        <PickIt ctx={ctx} kind="rock" row={r} /></> },
+    { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap', long: true },
+    { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true, long: true },
     { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id), filter: true, mine: (r) => r.owner_id === ctx.userId,
       show: (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={!locked && (ctx.canLead || r.owner_id === ctx.userId) && !r.archived && v.status !== 'closed'} label={`Owner of ${r.title}`}
         onChange={async (o) => { try { await saveItem(ctx.org.id, { id: r.id, owner_id: o }); await ctx.refreshItems(); } catch (e) { window.alert(e.message); } }} /> },
@@ -217,7 +214,8 @@ const countCol = (key, list, cv, nowcol, onCount, what) => {
 
 // Laid out like a quarter: the initiative and its key fields, then its status
 // now and its final status at each of the last four quarter closes.
-function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, filters, onCount }) {
+export function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, filters, onCount }) {
+  const locked = !!ctx.viewOnly?.('execute');
   const qv = currentOf(data, 'rocks', 'quarter');
   const closes = trailingCloses(data, 'rocks', v, 4, ctx.org);
   const allInits = ctx.strategy?.initiatives ?? [];
@@ -246,9 +244,9 @@ function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, fil
   const label = (s) => INIT_STATUS[s]?.label ?? '';
 
   const cols = [
-    { key: 'title', label: labels.initiative.one, value: (i) => i.title, th: 'sticky', td: 'sticky name',
-      show: (i) => <>{i.none ? <i>{i.title}</i> : !locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
-    { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap' },
+    { key: 'title', label: labels.initiative.one, value: (i) => i.title, titleCol: true,
+      line: (i) => <>{i.none ? <i>{i.title}</i> : !locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
+    { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap', long: true },
     { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id), filter: true, mine: (i) => i.owner_id === ctx.userId, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
     ...(showNow ? [] : [{ key: 'status', label: v.status === 'closed' ? 'Final' : 'Status', value: (i) => label(statusOf(i)) || STATE_WORD[i.state] || '', filter: true,
       show: (i) => (statusOf(i) ? <Status s={statusOf(i)} /> : <span className="meta">{STATE_WORD[i.state] ?? 'No status'}</span>) }]),
@@ -276,7 +274,8 @@ function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEdit, fil
 
 // Laid out like a quarter: the theme and its key fields, then its status now
 // and its final status at each of the last three year closes.
-function ThreeYearView({ ctx, whose = () => true, labels, v, data, onEdit, onCount }) {
+export function ThreeYearView({ ctx, whose = () => true, labels, v, data, onEdit, onCount }) {
+  const locked = !!ctx.viewOnly?.('execute');
   const yv = currentOf(data, 'rocks', 'year');
   const qv = currentOf(data, 'rocks', 'quarter');
   const closes = trailingCloses(data, 'rocks', v, 3, ctx.org);
@@ -313,8 +312,8 @@ function ThreeYearView({ ctx, whose = () => true, labels, v, data, onEdit, onCou
   const label = (s) => (v.status === 'closed' ? THEME_STATUS[s] : INIT_STATUS[s]?.label) ?? '';
 
   const cols = [
-    { key: 'title', label: labels.theme.one, value: (t) => t.title, th: 'sticky', td: 'sticky name',
-      show: (t) => (!locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('themes', t)}>{t.title}</button> : <b>{t.title}</b>) },
+    { key: 'title', label: labels.theme.one, value: (t) => t.title, titleCol: true,
+      line: (t) => (!locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('themes', t)}>{t.title}</button> : <b>{t.title}</b>) },
     { key: 'owner', label: 'Owner', value: (t) => personName(ctx, fin[t.id]?.owner_id ?? t.owner_id), filter: true, show: (t) => <Owner8 ctx={ctx} id={fin[t.id]?.owner_id ?? t.owner_id} /> },
     ...(showNow ? [] : [{ key: 'status', label: v.status === 'closed' ? 'Final' : 'Status', value: (t) => label(statusOf(t)), filter: true,
       show: (t) => (statusOf(t) ? <StatusChip tone={INIT_STATUS[statusOf(t)]?.tone ?? 'muted'}>{label(statusOf(t))}</StatusChip> : <span className="gap">&mdash;</span>) }]),

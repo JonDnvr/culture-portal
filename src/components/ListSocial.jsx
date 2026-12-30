@@ -3,6 +3,7 @@ import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
 import { useToast, RunMenu, Loading, useOnScreen } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
+import { clearPeek } from '../lib/longPress.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
 
 /**
@@ -35,7 +36,7 @@ function seenAt(id) {
 const isNew = (id, c) => !!c?.last && (!seenAt(id) || c.last > seenAt(id));
 
 // The page knows the row size too, so CSS can hide the social parts on compact rows.
-const markRoot = (v) => { if (typeof document !== 'undefined') { document.documentElement.classList.toggle('rv-compact', v !== 'expanded'); document.documentElement.classList.toggle('rv-expanded', v === 'expanded'); } };
+const markRoot = (v) => { if (typeof document !== 'undefined') { clearPeek(); document.documentElement.classList.toggle('rv-compact', v !== 'expanded'); document.documentElement.classList.toggle('rv-expanded', v === 'expanded'); } };
 function currentView() {
   if (view === null) { try { view = sessionStorage.getItem(VIEW_KEY) || 'compact'; } catch { view = 'compact'; } markRoot(view); }
   return view;
@@ -43,7 +44,7 @@ function currentView() {
 const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
 
 export function useRowView() {
-  const v = useSyncExternalStore(subscribe, currentView, () => 'compact');
+  const v = useSyncExternalStore(subscribe, currentView, currentView);
   const set = (x) => { view = x; markRoot(x); try { sessionStorage.setItem(VIEW_KEY, x); } catch { /* ignore */ } emit(); };
   return [v, set];
 }

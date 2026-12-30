@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
+import { installLongPress } from './lib/longPress.js';
 import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
 import { Icon } from './components/icons.jsx';
@@ -316,6 +317,7 @@ class ErrorBoundary extends React.Component {
 }
 
 export default function AppWithBoundary() {
+  useEffect(() => installLongPress(), []);   // holding a compact card shows it whole
   return <ErrorBoundary><App /></ErrorBoundary>;
 }
 

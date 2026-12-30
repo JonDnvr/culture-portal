@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { RowSocial, clickOpen } from './ListSocial.jsx';
+import { useTitleWidth } from './titleWidth.js';
+import { RowSocial, clickOpen, useRowView } from './ListSocial.jsx';
 import { ISSUE_TYPE, checkDue, CHECK_RESULT, DECISION_RIGHTS, rightName, unscored, canSetRight } from '../lib/itemCore.js';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
@@ -11,7 +12,10 @@ import { Empty } from './ui.jsx';
 /**
  * A table you can sort by clicking a header, search, and filter by any
  * column marked `filter`. Columns: { key, label, value(row), show(row)?,
- * filter?, num?, main?, th?, td? }. Used by every list in Execute.
+ * filter?, num?, main?, th?, td?, long? }. Used by every list in Execute.
+ * The `titleCol` column takes line(row) and under(row) instead of show: it stays
+ * at the left while the rest scrolls, is one line in compact rows, and its width
+ * can be dragged. A `long` column is cut in compact rows and wraps in expanded.
  */
 export function DataTable({ cols: allCols, rows, initialSort, filters: initialFilters = {}, search = (r) => r.title ?? '', noun = 'rows',
   rowProps = () => ({}), rowOpen = null, empty, tableClass = '', extra = null, shows = [], initialQ = '', right = null, rowSwitch = true, lead = null, add = null, showing = null }) {
@@ -52,12 +56,29 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
       });
   }, [rows, allCols, cols, sort, q, filters]);
 
+  const hasTitle = cols.some((c) => c.titleCol);
+  const width = useTitleWidth(noun);
+  const cell = (c, r) => {
+    if (c.titleCol) {
+      return (
+        <div className="titlebox">
+          <div className="titleline" title={String(c.value(r) ?? '')}>{c.line(r)}</div>
+          {c.under?.(r)}
+        </div>
+      );
+    }
+    const empty = c.value(r) === '' || c.value(r) == null;
+    const body = c.show ? c.show(r) : (empty ? <span className="gap">&mdash;</span> : String(c.value(r)));
+    return c.long && !empty ? <div className="cellcut" title={String(c.value(r))}>{body}</div> : body;
+  };
+
   const head = (c) => (
-    <th key={c.key} className={c.th ?? ''} aria-sort={sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
+    <th key={c.key} className={c.titleCol ? 'sticky titlecol' : c.th ?? ''} aria-sort={sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
       <button className="sorthead" onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? -s.dir : 1 }))}>
         {c.label}{sort.key === c.key ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}
       </button>
       {c.below}
+      {c.titleCol && <span className="colgrip" {...width.grip} />}
     </th>
   );
 
@@ -91,15 +112,15 @@ export function DataTable({ cols: allCols, rows, initialSort, filters: initialFi
       {!shown.length
         ? (rows.length ? <Empty match onClear={() => { setQ(''); setFilters({}); }} /> : <Empty>{empty ?? `No ${noun} here yet.`}</Empty>)
         : (
-          <div className="tablewrap">
-            <table className={`mtable ptable ${tableClass}`}>
+          <div className="tablewrap" ref={hasTitle ? width.wrapRef : null}>
+            <table className={`mtable ptable ${tableClass}`} ref={width.tableRef} style={hasTitle ? { '--namew': `${width.px}px` } : undefined}>
               <thead><tr>{cols.map(head)}</tr></thead>
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id} {...(rowOpen ? clickOpen(() => rowOpen(r)) : {})} {...rowProps(r)}>
                     {cols.map((c) => (
-                      <td key={c.key} data-label={c.label} className={typeof c.td === 'function' ? c.td(r) : (c.td ?? (c.main ? 'name' : ''))}>
-                        {c.show ? c.show(r) : (c.value(r) === '' || c.value(r) == null ? <span className="gap">&mdash;</span> : String(c.value(r)))}
+                      <td key={c.key} data-label={c.label} className={c.titleCol ? `sticky name titlecol ${c.td ?? ''}` : typeof c.td === 'function' ? c.td(r) : (c.td ?? (c.main ? 'name' : ''))}>
+                        {cell(c, r)}
                       </td>
                     ))}
                   </tr>
@@ -152,11 +173,15 @@ function tiedTo(ctx, i, labels) {
   return '';
 }
 
-function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
+function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes, expanded) {
   const items = ctx.items ?? [];
   const parentTitle = (i) => items.find((x) => x.id === i.parent_id)?.title ?? '';
+  const titleLine = (i) => <button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button>;
+  const social = (i) => <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div>;
+  // The outcomes block in a session keeps its own layout: no title column.
   const title = { key: 'title', label: labels[kind].one, value: (i) => i.title, main: true,
-    show: (i) => <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button><div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div>{!outcomes && <PickIt ctx={ctx} kind={kind} row={i} />}</> };
+    ...(outcomes ? { show: (i) => <>{titleLine(i)}{social(i)}</> }
+      : { titleCol: true, line: titleLine, under: (i) => <>{social(i)}<PickIt ctx={ctx} kind={kind} row={i} /></> }) };
   const created = [
     { key: 'created_by', label: 'Created by', value: (i) => personName(ctx, i.created_by), filter: true, show: (i) => <Owner8 ctx={ctx} id={i.created_by} /> },
     { key: 'created_at', label: 'Created', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
@@ -190,22 +215,22 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
     catch (e) { window.alert(e.message); }
   };
   // What it's tied to, opening that rock, measure, initiative or theme.
-  const tied = { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true,
+  const tied = { key: 'tied', label: 'Tied to', value: (i) => tiedTo(ctx, i, labels), filter: true, long: true,
     show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
       return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } };
   const openDays = { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true };
   const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true, mine: (i) => i.owner_id === ctx.userId,
     show: (i) => <OwnerPick ctx={ctx} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
   if (kind === 'issue') {
-    const decisionFor = (i) => items.find((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);
-    const issueTitle = { ...title, show: (i) => {
-      const d = decisionFor(i);
-      return <><button className="xlink strong" onClick={() => onOpen(i)}>{i.title}</button>
-        {d
-          ? <button className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>
-          : !['solved', 'dropped'].includes(i.state) && !ctx.viewOnly?.('item', i.id) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>}
-        <div className="rowsocial"><RowSocial ctx={ctx} item={i} /></div><PickIt ctx={ctx} kind="issue" row={i} /></>;
-    } };
+    // The decisions that solve it, and + Propose, show under its name when rows are expanded.
+    const decisionsFor = (i) => items.filter((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);
+    const attached = (i) => {
+      const ds = decisionsFor(i);
+      if (ds.length) return ds.map((d) => <button key={d.id} className="xlink rowlink decision" onClick={() => onOpen(d)}>{labels.decision.one}: {d.title} ↗</button>);
+      return !['solved', 'dropped'].includes(i.state)
+        && !ctx.viewOnly?.('item', i.id) && <button className="rowlink raise" title="Propose a solution: others can support it, and the owner chooses" onClick={() => { window.__cpPending = { kind: 'item', id: i.id, action: 'propose' }; onOpen(i); }}>+ Propose</button>;
+    };
+    const issueTitle = { ...title, under: (i) => <>{expanded && attached(i)}{social(i)}<PickIt ctx={ctx} kind="issue" row={i} /></> };
     return [
       issueTitle,
       owner('Owner'),
@@ -247,7 +272,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
   }
   // A decision stays active until it's archived or deleted; edits keep the
   // earlier wording in its history.
-  return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true },
+  return [title, owner('Decided by'), { key: 'parent', label: 'Solves', value: parentTitle, filter: true, long: true },
     { key: 'decided', label: 'Decided', value: (i) => day(i.created_at), show: (i) => fmtDay(day(i.created_at)) },
     { key: 'worked', label: 'Did it work?', filter: true, value: (i) => (checkDue(i) ? 'Check now' : CHECK_RESULT[i.check_result] ?? (i.check_on ? 'Date set' : '')),
       show: (i) => (checkDue(i) ? <button className="xlink strong" onClick={() => onOpen(i)}>Check now</button>
@@ -257,9 +282,12 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes) {
 }
 
 export default function ItemTable({ ctx, kind, rows, labels, onOpen, extra, shows, filters, view, right, onTied, lead, add, empty, outcomes = false }) {
-  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied, outcomes), [kind, ctx, labels, outcomes]);
+  const expanded = useRowView()[0] === 'expanded';
+  const cols = useMemo(() => columnsFor(kind, ctx, labels, onOpen, onTied, outcomes, expanded), [kind, ctx, labels, outcomes, expanded]);
+  // Issues and decisions are a grid at every width; action items and outcomes are cards on a phone.
+  const tableClass = outcomes ? 'itemtable outcometable' : kind === 'commitment' ? 'itemtable' : 'itemgrid';
   return (
-    <DataTable cols={cols} rows={rows} noun={outcomes ? 'outcomes' : labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass={outcomes ? 'itemtable outcometable' : 'itemtable'}
+    <DataTable cols={cols} rows={rows} noun={outcomes ? 'outcomes' : labels[kind].many.toLowerCase()} extra={extra} shows={shows} tableClass={tableClass}
       filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }} initialQ={view?.q ?? ''} right={right} lead={lead} add={add} empty={empty} rowOpen={onOpen}
       search={(r) => [r.title, r.body].join(' ')}
       initialSort={view?.sort ?? { key: outcomes ? 'title' : kind === 'commitment' ? 'due_on' : kind === 'issue' ? 'priority' : 'created_at', dir: kind === 'decision' ? -1 : 1 }} />

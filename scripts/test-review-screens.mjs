@@ -100,3 +100,107 @@ test('a record page renders, and what goes before Activity sits above it', async
   assert.match(html(m.RecordShell, { initial: rec }), /ACTIVITY/);
   assert.match(html(m.PracticeFrame, { initial: rec, head: 'Head', before: 'STEPS' }), /STEPS[\s\S]*ACTIVITY/);
 });
+
+/* ------------------------------------------------------------ R11.28: Execute's grids, attached items, History */
+
+// A fresh copy of the screens for one row size: the size is read once per load.
+async function loadExecute(size) {
+  const out = await esbuild.build({
+    stdin: {
+      contents: `export { default as Execute } from './src/views/Execute.jsx'; export { default as Rocks, YearView, ThreeYearView } from './src/views/Rocks.jsx';
+        export { Activity } from './src/components/Activity.jsx';
+        export { default as React } from 'react'; export { renderToStaticMarkup } from 'react-dom/server';`,
+      resolveDir: root, loader: 'js'
+    },
+    bundle: true, write: false, platform: 'node', format: 'cjs', jsx: 'automatic', logLevel: 'silent',
+    loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [{
+      name: 'stand-ins',
+      setup(b) {
+        b.onResolve({ filter: /(^|\/)(api|supabase)\.js$/ }, () => ({ path: 'server', namespace: 'stub' }));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
+      }
+    }]
+  });
+  const store = (seed = {}) => ({ getItem: (k) => seed[k] ?? null, setItem: (k, v) => { seed[k] = v; }, removeItem: (k) => { delete seed[k]; } });
+  globalThis.sessionStorage = store({ 'cp.rowview': size });
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', out.outputFiles[0].text)(require, module, module.exports);
+  return module.exports;
+}
+
+const quarter = { id: 'q', scope: 'rocks', kind: 'quarter', status: 'current', starts_on: '2026-10-01', ends_on: '2026-12-31', fiscal_start: '2026-10-01' };
+const thing = (id, kind, title, more = {}) => ({ id, kind, title, state: 'open', level: 'org', created_at: '2026-12-01T12:00:00Z', ...more });
+const work = {
+  ...ctx, org: { id: 'o', name: 'Example Co', execute_enabled: true }, canLead: true, measures: [], counts: {}, teamMembers: [], behaviors: [],
+  strategy: { themes: [{ id: 't', title: 'Grow well', active: true }], initiatives: [], outcomes: [] },
+  items: [
+    thing('r', 'rock', 'Open the second site', { version_id: 'q' }),
+    thing('i1', 'issue', 'Permits are slow', { parent_id: 'r' }), thing('i2', 'issue', 'No site lead', { parent_id: 'r' }),
+    thing('i3', 'issue', 'Old worry', { parent_id: 'r', state: 'solved' }),
+    thing('d1', 'decision', 'Use the fast track', { parent_id: 'i1' }), thing('d2', 'decision', 'Borrow a lead', { parent_id: 'i1' })
+  ]
+};
+const data = { versions: [quarter], weeks: [], goals: [], values: [] };
+
+test('Execute has a Decisions tab, and issues and decisions are grids in both row sizes', async () => {
+  for (const size of ['compact', 'expanded']) {
+    const m = await loadExecute(size);
+    for (const tab of ['issue', 'decision']) {
+      window.__cpExecute = { tab };
+      const html = m.renderToStaticMarkup(m.React.createElement(m.Execute, { ctx: work }));
+      assert.match(html, />Issues \(2\)<\/button><button[^>]*>Decisions \(2\)</);
+      assert.equal(html.match(/class="tab" aria-pressed="true"/g).length, 1);
+      assert.match(html, /<table class="mtable ptable itemgrid"[^>]*--namew:260px/);
+      assert.match(html, /<td[^>]*class="sticky name titlecol[^"]*"><div class="titlebox"><div class="titleline" title="/);
+      assert.match(html, /role="separator"[^>]*aria-label="Title column width"/);
+      assert.doesNotMatch(html, /phonesort|aria-label="Show"/);
+      if (tab === 'issue') {
+        if (size === 'compact') assert.doesNotMatch(html, /rowlink decision|\+ Propose/);
+        else assert.match(html, /Decision: Use the fast track[\s\S]*Decision: Borrow a lead|Decision: Borrow a lead[\s\S]*Decision: Use the fast track/);
+        if (size === 'expanded') assert.match(html, /\+ Propose/);
+      }
+    }
+    window.__cpExecute = { tab: 'commitment' };
+    // Action items are reached by link: a tab of their own while open, and cards on a phone as before.
+    const html = m.renderToStaticMarkup(m.React.createElement(m.Execute, { ctx: { ...work, items: [...work.items, thing('c', 'commitment', 'Call the city')] } }));
+    assert.match(html, /class="tab" aria-pressed="true">Commitments/);
+    assert.match(html, /mtable ptable itemtable[\s\S]*sticky name titlecol/);
+  }
+});
+
+test('issues on a rock show under it only when rows are expanded', async () => {
+  for (const size of ['compact', 'expanded']) {
+    const m = await loadExecute(size);
+    const html = m.renderToStaticMarkup(m.React.createElement(m.Rocks, { ctx: work, data, reload() {} }));
+    assert.match(html, /Open the second site/);
+    if (size === 'compact') assert.doesNotMatch(html, /rowlink issue/);
+    else {
+      assert.equal(html.match(/rowlink issue/g).length, 2);
+      assert.doesNotMatch(html, /Old worry/);
+    }
+  }
+});
+
+test('Year and 3 Years draw for a leader', async () => {
+  const m = await loadExecute('compact');
+  const v = { ...quarter, id: 'y', kind: 'year', starts_on: '2026-01-01', ends_on: '2026-12-31', fiscal_start: '2026-01-01' };
+  const lead = { ...work, strategy: { ...work.strategy, initiatives: [{ id: 'n', title: 'New site', theme_id: 't', version_id: 'y', state: 'open' }] } };
+  const props = { ctx: lead, labels: { rock: { one: 'Rock', many: 'Rocks' }, initiative: { one: 'Initiative', many: 'Initiatives' }, theme: { one: 'Theme', many: 'Themes' } }, v, data: { versions: [v, quarter], weeks: [] }, onEdit() {}, onCount() {} };
+  assert.match(m.renderToStaticMarkup(m.React.createElement(m.YearView, { ...props, rocks: [] })), /titleline" title="New site"/);
+  assert.match(m.renderToStaticMarkup(m.React.createElement(m.ThreeYearView, { ...props, v: { ...v, kind: 'three_year' } })), /titleline" title="Grow well"/);
+});
+
+test('History is closed under the comments, and the History filter shows it open', async () => {
+  const m = await loadExecute('compact');
+  const rec = { kind: 'story', id: 's', comments: [], proposals: [], history: [{ id: 'h', field: 'created', at: '2026-12-01T12:00:00Z', name: 'Pat' }] };
+  const draw = (more) => m.renderToStaticMarkup(m.React.createElement(m.Activity, { ctx: work, rec, reload() {}, ...more }));
+  const all = draw();
+  assert.match(all, /No comments yet\.<\/p><button[^>]*histfold" aria-expanded="false"[\s\S]*History \(1\)/);
+  assert.doesNotMatch(all, /histline/);
+  const history = draw({ startFilter: 'history' });
+  assert.match(history, /histline/);
+  assert.doesNotMatch(history, /histfold/);
+  assert.doesNotMatch(draw({ rec: { ...rec, history: [] } }), /histfold/);
+});

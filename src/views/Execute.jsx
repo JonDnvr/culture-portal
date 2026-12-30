@@ -114,10 +114,14 @@ export default function Execute({ ctx }) {
         <button className="tab" aria-pressed={tab === 'themes'} onClick={() => goTab('themes')}>{labels.theme.many} ({strategy.themes.filter((t) => t.active).length}){offWord}</button>
         <button className="tab" aria-pressed={tab === 'measures'} onClick={() => goTab('measures')}>{labels.measure.many} ({(ctx.measures ?? []).filter((m) => m.active !== false).length}){offWord}</button>
         <button className="tab" aria-pressed={tab === 'rocks'} onClick={() => goTab('rocks')}>{labels.rock.many} ({items.filter((i) => i.kind === 'rock' && isOpen(i) && i.version_id === qv?.id).length}){offWord}</button>
-        {/* Decisions sit with Issues, as a switch (R10.8); action items are in the top bar and the Inbox. */}
-        <button className="tab" aria-pressed={LIST_KINDS.includes(tab)} onClick={() => goTab('issue')}>
-          {labels.issue.many} ({mineOrAll.filter((i) => i.kind === 'issue' && isOpen(i)).length}){offWord}
-        </button>
+        {/* Issues and Decisions each have a tab (R11.28). Action items are reached by link only (R10.8), from the
+            top bar and the Inbox; while their list is open it has a tab too, so one is always lit. */}
+        {['issue', 'decision'].map((k) => (
+          <button key={k} className="tab" aria-pressed={tab === k} onClick={() => goTab(k)}>
+            {labels[k].many} ({mineOrAll.filter((i) => i.kind === k && isOpen(i)).length}){offWord}
+          </button>
+        ))}
+        {tab === 'commitment' && <button className="tab" aria-pressed>{labels.commitment.many}{offWord}</button>}
       </div>
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows add={newButton()}
@@ -146,16 +150,9 @@ export default function Execute({ ctx }) {
         const toggles = tab === 'issue'
           ? [{ label: 'Solved', on: showSolved, set: setShowSolved }, { label: 'Dropped', on: showDropped, set: setShowDropped }]
           : [{ label: 'Closed', on: showClosed, set: setShowClosed }];
-        const kinds = (
-          <div className="seg small" role="group" aria-label="Show">
-            <button type="button" aria-pressed={tab === 'issue'} onClick={() => goTab('issue')}>{labels.issue.many}</button>
-            <button type="button" aria-pressed={tab === 'decision'} onClick={() => goTab('decision')}>{labels.decision.many} ({mineOrAll.filter((i) => i.kind === 'decision' && isOpen(i)).length})</button>
-            {tab === 'commitment' && <button type="button" aria-pressed>{labels.commitment.many}</button>}
-          </div>
-        );
         return <>
           {f.themeId && <p className="countedbar">Showing {labels[tab].many.toLowerCase()} for <b>{f.themeTitle}</b>. <button className="xlink" onClick={() => setFilters({})}>Show all</button></p>}
-          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink} lead={kinds} add={newButton()}
+          <ItemTable key={JSON.stringify(f)} ctx={ctx} kind={tab} rows={rows} labels={labels} onOpen={setOpen} shows={toggles} filters={f.priority ? { priority: f.priority } : {}} right={ritualLink} add={newButton()}
             empty={{ issue: `No ${labels.issue.many.toLowerCase()} yet. Raise one when something is in the way, so someone owns solving it.`,
               decision: `No ${labels.decision.many.toLowerCase()} yet. Write one down when it is made, so everyone works from the same answer.`,
               commitment: `No ${labels.commitment.many.toLowerCase()} yet. Add one when someone promises something by a date.` }[tab]}

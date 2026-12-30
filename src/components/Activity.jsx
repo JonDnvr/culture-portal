@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
@@ -236,9 +236,13 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
 }
 
 /** Comments, replies and history on one record, with the composer on top. */
-export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null, canPropose = false }) {
+export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null, canPropose = false, startFilter = 'all' }) {
   const toast = useToast();
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(startFilter);
+  // History is folded under the comments, closed on every record every time.
+  const [fold, setFold] = useState({ id: rec.id, open: false });
+  if (fold.id !== rec.id) setFold({ id: rec.id, open: false });
+  const histId = useId();
   const [order, setOrder] = useState('new');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -315,6 +319,10 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     ...(filter === 'comments' || filter === 'seen' ? [] : filter === 'proposals' ? propEvents.map((e) => ({ t: 'p', e, at: e.at, id: e.id })) : [...histShown.map((e) => ({ t: 'h', e, at: e.at, id: e.id })), ...(filter === 'all' ? propEvents.map((e) => ({ t: 'p', e, at: e.at, id: e.id })) : [])]
     )
   ].sort((a, b) => (order === 'new' ? -1 : 1) * String(a.at).localeCompare(String(b.at)));
+  // With All chosen, comments come first and everything else sits under History.
+  const folded = filter === 'all';
+  const shownFirst = folded ? entries.filter((x) => x.t === 'c') : entries;
+  const past = folded ? entries.filter((x) => x.t !== 'c') : [];
 
   async function post(parentId = null, body = text) {
     if (!body.trim()) return;
@@ -414,6 +422,11 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
     </div>
   );
 
+  const feedRow = (x) => (x.t === 'c'
+    ? renderComment(x.c)
+    : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}{x.e.chosen && <AnsweredConcerns id={x.e.chosen} />}</div></div>
+    : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>);
+
   return (
     <Section k="activity" title="Activity" id={`activity-${rec.id}`} className={ctx?.viewOnly?.(rec.kind, rec.id) ? 'threadactivity locked' : 'threadactivity'} startsOpen>
       <div className="threadhead">
@@ -469,12 +482,18 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
         </div>
       </div>
       <div className="threadfeed">
-        {entries.map((x) => (x.t === 'c'
-          ? renderComment(x.c)
-          : x.t === 'p' ? <div key={x.id} className="threadev"><span className="evic" style={{ color: 'var(--accent)' }}><Icon name={/^(chose|adopted)/.test(x.e.text) ? 'check' : 'bulb'} size={13} width={2} /></span><div className="meta histline">{fmtDayTime(x.e.at)} · <b>{x.e.who ?? 'Someone'}</b> {x.e.text} {viaWord(x.e.via)}{x.e.chosen && <AnsweredConcerns id={x.e.chosen} />}</div></div>
-          : <div key={x.id} className="threadev"><span className="evic"><Icon name={evIcon(x.e)} size={13} width={2} /></span><EventLine ctx={ctx} rec={rec} e={x.e} reload={reload} onItemChanged={onItemChanged} onGone={onGone} /></div>))}
+        {shownFirst.map(feedRow)}
         {!entries.length && <p className="threadempty">{filter === 'history' ? 'No changes yet. Edits, status moves, and closes show here.' : filter === 'comments' ? 'No comments yet. Comment to ask a question or add context; type @ to bring someone in.' : filter === 'proposals' ? 'No proposals yet. Propose a change and others can support it or raise a concern; the owner chooses one to close it.' : 'Nothing yet. Comment, react, or propose a change. Follow it to hear when something happens.'}</p>}
       </div>
+      {past.length > 0 && (
+        <>
+          {!shownFirst.length && <p className="meta">No comments yet.</p>}
+          <button type="button" className="foldbtn histfold" aria-expanded={fold.open} aria-controls={histId} onClick={() => setFold({ id: rec.id, open: !fold.open })}>
+            <span className="foldmark" aria-hidden="true">▸</span><span>History ({past.length})</span>
+          </button>
+          <div id={histId} className="threadfeed" hidden={!fold.open}>{fold.open ? past.map(feedRow) : null}</div>
+        </>
+      )}
     </Section>
   );
 }
