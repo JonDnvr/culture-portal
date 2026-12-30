@@ -6,9 +6,10 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
-import { react, listArchivedBehaviors, updateBehavior, createBehavior, finishDrafts, inviteIdeas } from '../lib/api.js';
-import { tagWord, draftCounts } from '../lib/drafts.js';
-import { useToast, confirmAction } from '../components/ui.jsx';
+import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
+import { tagWord } from '../lib/drafts.js';
+import { useToast } from '../components/ui.jsx';
+import { NameStrip } from '../components/CultureStrip.jsx';
 // The add form loads only when an admin opens it.
 const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
 import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
@@ -84,7 +85,7 @@ export default function Clarity({ ctx }) {
         ]}
         rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}
         shown={list.length} total={behaviors.length} />
-      {ctx.canEdit && <FinishDrafts ctx={ctx} />}
+      <NameStrip ctx={ctx} />
       {adding && (
         <Suspense fallback={null}>
           <BehaviorForm title={`New ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
@@ -191,35 +192,6 @@ export default function Clarity({ ctx }) {
           recentDays={badges.recentDays} onClose={() => setDetail(null)} />
       )}
     </>
-  );
-}
-
-/** Admins: what is still a draft, and one step to finish them all. */
-function FinishDrafts({ ctx }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [invite, setInvite] = useState(false);
-  if (ctx.org.has_example_content) return null;
-  const n = draftCounts(ctx.behaviors, ctx.values);
-  if (!n.behaviors && !n.values) return null;
-  const bits = [n.behaviors && `${n.behaviors} ${n.behaviors === 1 ? ctx.term.one : ctx.term.many}`, n.values && `${n.values} ${n.values === 1 ? 'value' : 'values'}`].filter(Boolean);
-  const line = `${bits.join(' and ')} ${n.behaviors + n.values === 1 ? 'is a draft' : 'are drafts'}`;
-  async function finish() {
-    if (!(await confirmAction({ title: 'Finish drafts?', body: `${line}. The Draft tag comes off all of them at once. The wording stays as it is.`, action: 'Finish drafts', danger: false }))) return;
-    setBusy(true);
-    try {
-      await finishDrafts(ctx.org.id);
-      if (invite) { const n = await inviteIdeas(ctx.org.id); toast(n ? `Drafts finished. ${n} ${n === 1 ? 'person is' : 'people are'} invited to add ideas.` : 'Drafts finished. Nobody new to invite.'); } else toast('Drafts finished.');
-      await ctx.reload();
-    } catch (e) { toast(e.message); }
-    setBusy(false);
-  }
-  return (
-    <div className="notice draftsline" role="status">
-      <span>{line}.</span>
-      {n.behaviors > 0 && <label className="checkline"><input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} /><span>Invite everyone to add ideas</span></label>}
-      <button type="button" className="btn small" onClick={finish} disabled={busy}>Finish drafts</button>
-    </div>
   );
 }
 

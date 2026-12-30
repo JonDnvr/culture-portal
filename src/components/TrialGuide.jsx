@@ -41,7 +41,7 @@ function WeekSteps({ steps }) {
   ));
 }
 
-const Progress = ({ done, of }) => (
+export const Progress = ({ done, of }) => (
   <>
     <p className="trialcount">{done} of {of} steps done</p>
     <div className="trialbar" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={of} aria-valuenow={done}><span style={{ width: `${(done / of) * 100}%` }} /></div>

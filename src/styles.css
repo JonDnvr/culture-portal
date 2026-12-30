@@ -2255,3 +2255,6 @@ fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0
 .capture .capadd.miles,.capadd.miles.atend{margin-left:auto}
 .otherway{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:6px}
 .otherway .btnrow,.trialstep .btnrow{margin:0}
+.culturestrip{gap:8px 10px;flex-wrap:wrap}
+.culturestrip .grow{flex:1 1 260px}
+.reviewour{justify-content:flex-end;margin-top:0}

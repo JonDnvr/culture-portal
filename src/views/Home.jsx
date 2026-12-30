@@ -17,6 +17,7 @@ import { ReadyHome } from '../components/lazy.jsx';
 import { anyHeld } from '../lib/filters.js';
 import { thankSeed } from '../components/NextStep.jsx';
 import TrialGuide from '../components/TrialGuide.jsx';
+import { RoundCard } from '../components/CultureStrip.jsx';
 import TipBar, { useTrialTips } from '../components/TrialTips.jsx';
 import SurveyPeople from '../components/SurveyPeople.jsx';
 
@@ -49,6 +50,7 @@ export default function Home({ ctx }) {
       <KeepCopy onOpen={() => openHandout(org, values, behaviors, false, term, showCats)} />
       {tips.claimed && <SurveyPeople org={org} />}
       {ctx.role === 'champion' && <TrialGuide ctx={ctx} tips={tips} />}
+      {ctx.role === 'champion' && !tips.facts?.guide && <RoundCard ctx={ctx} />}
       <WaitingStack ctx={ctx} />
       {ctx.canLead && heldFor.current === org.id && <ReadyHome ctx={ctx} />}
 
