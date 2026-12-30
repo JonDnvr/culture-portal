@@ -2258,3 +2258,7 @@ fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0
 /* The top bar's, on its own band. */
 .capadd.miles.milesbtn{margin-left:6px}
 .capadd.miles[aria-expanded="true"]{border-color:var(--accent)}
+a.btn,a.btn:hover{text-decoration:none}
+.culturestrip .grow{color:var(--ink)}
+.threadprops>p.meta{margin:0 14px 10px}
+.stepnext .btn{background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper))}

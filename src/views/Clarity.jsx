@@ -9,7 +9,7 @@ import { ListBar } from '../components/listTools.jsx';
 import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
 import { tagWord } from '../lib/drafts.js';
 import { useToast } from '../components/ui.jsx';
-import { NameStrip } from '../components/CultureStrip.jsx';
+import { NameStrip, ReviewOurs, useStanding } from '../components/CultureStrip.jsx';
 // The add form loads only when an admin opens it.
 const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
 import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
@@ -24,6 +24,7 @@ const UNAPPLIED = '__none__';
 export default function Clarity({ ctx }) {
   const { behaviors, values, systems, categories, rituals, openBehavior, org, term } = ctx;
   const badges = useBehaviorBadges(ctx);
+  const standing = useStanding(ctx);
   const [detail, setDetail] = useState(null);
   useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, []);
   const [value, setValue] = useState(ALL);
@@ -83,9 +84,9 @@ export default function Clarity({ ctx }) {
           { find: true, label: 'System', value: system, set: setSystem, always: true,
             options: [...systems.map((s) => [s.name, `${s.name} (${counts.system[s.name]})`]), [UNAPPLIED, `In no system (${counts.unapplied})`]] }
         ]}
-        rows add={ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}
+        rows add={<><ReviewOurs ctx={ctx} standing={standing} />{ctx.canEdit && <button type="button" className="capadd" onClick={() => setAdding(true)}>+ {term.One}</button>}</>}
         shown={list.length} total={behaviors.length} />
-      <NameStrip ctx={ctx} />
+      <NameStrip ctx={ctx} standing={standing} />
       {adding && (
         <Suspense fallback={null}>
           <BehaviorForm title={`New ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide

@@ -446,7 +446,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   if (isAsync && system?.seeded_from === 'culture_refresh') {
     return (
       <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="Culture review">
-        <ReviewRespond ctx={ctx} it={it} isLead={isLead} onClose={onClose} />
+        <ReviewRespond ctx={ctx} it={it} room={room} isLead={isLead} onClose={onClose} />
       </div>
     );
   }

@@ -39,3 +39,22 @@
 .sg-words{display:flex;flex-direction:column;gap:8px;flex-basis:100%}
 .rvdate{display:flex !important;align-items:center;gap:6px}
 .rvpage .rvdate .field{width:auto}
+/* Even gaps, the page-title font on headings, and the portal's small labels. */
+.rvpage section,.rvpage section.panel{margin:0}
+.rvpage h1,.rvpage h2,.rvpage h3{font-family:var(--headline);font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.rvpage h1.rvtitle{font-size:26px}
+.rvpage .rvrecaphead h1.rvtitle{font-size:30px}
+.rvpage h2{font-size:23px}
+.rvpage .rvhead h1{font-size:18px}
+.rvpage .fl,.sg-words .fl,.rvpage legend{display:block;font-family:"Archivo";font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;margin:0 0 6px}
+.rvchoice{font-family:"Archivo";font-size:13.5px}
+.rvchoice .meta{font-size:12.5px}
+.rvpage .rvpick{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:2px solid var(--line);border-radius:6px;cursor:pointer}
+.rvpage .rvpick.on{border-color:var(--btn,var(--spruce))}
+.rvpick input{flex:none;width:18px;height:18px;margin:2px 0 0}
+.rvpick span{display:block}
+.rvwording{font-size:16px;line-height:1.5}
+.rvhead .grow{flex:1 1 0}
+@media (min-width:900px){.rvhead{flex-wrap:nowrap}.rvhead > *{white-space:nowrap}.rvhead .grow{overflow:hidden;text-overflow:ellipsis}}
+.sg-words > .btn{align-self:flex-start;flex:none}
+@media (max-width:540px){.rvhead .grow{flex-basis:100%}}

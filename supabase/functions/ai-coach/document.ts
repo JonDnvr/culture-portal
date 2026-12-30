@@ -28,7 +28,7 @@ export async function draftFromDocument(db: any, svc: any, orgId: string, userId
   const [org, bs, vs, cs, rs, ss] = await Promise.all([
     db.from('organizations').select('name').eq('id', orgId).maybeSingle(),
     db.from('behaviors').select('number, title, description').eq('org_id', orgId).eq('archived', false).eq('is_draft', false).order('number'),
-    db.from('values_').select('name').eq('org_id', orgId).order('position'),
+    db.from('values_').select('name').eq('org_id', orgId).eq('archived', false).order('position'),
     db.from('categories').select('name').order('position'),
     db.from('rituals').select('name').eq('org_id', orgId).eq('archived', false).order('name'),
     db.from('system_categories').select('name').eq('org_id', orgId).order('position')

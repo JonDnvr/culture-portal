@@ -6,13 +6,11 @@ import React, { useEffect, useState } from 'react';
 import { cultureProgram, boardCall, finishDrafts, inviteIdeas, dismissNotice } from '../lib/api.js';
 import { draftCounts } from '../lib/drafts.js';
 import { useToast, confirmAction } from './ui.jsx';
-import { roundOf, Progress } from './TrialGuide.jsx';
+import { roundOf, reviewStanding, Progress } from './TrialGuide.jsx';
 import { openReview } from './reviewEvent.js';
 
-const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-
 /** Where the round and the review stand. `turn` re-reads after something changes. */
-function useStanding(ctx) {
+export function useStanding(ctx) {
   const [s, setS] = useState(null);
   const [turn, setTurn] = useState(0);
   const acts = !!(ctx.canLead || ctx.canEdit);
@@ -74,26 +72,32 @@ function FinishWithout({ ctx }) {
 
 const Btn = ({ label, onClick, ghost }) => <button type="button" className={ghost ? 'btn ghost small' : 'btn small'} onClick={onClick}>{label}</button>;
 
+/** The round as it stands for this person, or null. */
+const roundNow = (ctx, s) => (s.review.under_way && s.f.allowed ? roundOf(s.f, ctx.term, s.review) : null);
+
+/** Beside "+ Behavior": open a review, wherever the strip doesn't already offer one. */
+export function ReviewOurs({ ctx, standing: [s] }) {
+  if (!s || !s.review.can_open || s.review.open || s.review.due || (s.review.settle && s.review.can_settle) || roundNow(ctx, s)?.next?.key === 'review') return null;
+  return <button type="button" className="btn ghost small" onClick={() => openReview('setup')}>Review our culture</button>;
+}
+
 /** Name: one strip with the next step, or the review that is open or waiting; then the yearly notice. */
-export function NameStrip({ ctx }) {
+export function NameStrip({ ctx, standing: [s, again] }) {
   const toast = useToast();
-  const [s, again] = useStanding(ctx);
   if (!s) return null;
   const { review, f } = s;
   const drafts = draftLine(ctx);
-  const round = review.under_way && f.allowed ? roundOf(f, ctx.term) : null;
-  const next = round?.next;
+  const next = roundNow(ctx, s)?.next;
+  const waiting = reviewStanding(ctx, review);
   const without = ctx.canEdit && drafts && !review.open && <FinishWithout ctx={ctx} />;
   let strip = null;
-  let offers = false;
-  if (review.open) {
-    offers = true;
-    strip = <><span className="grow"><b>The Culture review is open</b>{review.open.until ? ` until ${day(review.open.until)}` : ''}, {review.open.responded} of {review.open.invited} responded.</span><Btn label="Open it" onClick={() => ctx.openLive(review.open.id)} /></>;
+  if (next?.key === 'review' && waiting) {
+    strip = <><span className="grow"><b>Next: {next.text}</b> {waiting.note}.</span>{waiting.label && <Btn label={waiting.label} onClick={waiting.go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
+  } else if (review.open) {
+    strip = <><span className="grow"><b>The Culture review is open.</b> {waiting.note}.</span><Btn label={waiting.label} onClick={waiting.go} /></>;
   } else if (review.settle && review.can_settle) {
-    offers = true;
-    strip = <><span className="grow"><b>The Culture review is ready to settle.</b></span><Btn label="Settle the review" onClick={() => openReview('settle', review.settle.id)} />{without}</>;
+    strip = <><span className="grow"><b>The Culture review is ready to settle.</b></span><Btn label={waiting.label} onClick={waiting.go} />{without}</>;
   } else if (next) {
-    offers = next.key === 'review';
     const [label, go] = stepButton(ctx, f, next.key);
     strip = <><span className="grow"><b>Next: {next.text}</b>{drafts ? ` ${drafts}` : ''}</span><Btn label={label} onClick={go} /><Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
   } else if (drafts) {
@@ -101,10 +105,9 @@ export function NameStrip({ ctx }) {
   }
   return (
     <>
-      {strip && <div className="notice draftsline culturestrip" role="status">{strip}</div>}
-      {review.can_open && !offers && !review.due && <div className="btnrow reviewour"><Btn ghost label="Review our culture" onClick={() => openReview('setup')} /></div>}
+      {strip && <div className="goldbanner culturestrip" role="status">{strip}</div>}
       {review.due && (
-        <div className="notice draftsline culturestrip" role="status">
+        <div className="goldbanner culturestrip" role="status">
           <span className="grow"><b>It’s been a year since your last review.</b> See what still fits, and what’s missing. Start whenever it suits you.</span>
           <Btn label="Start a review" onClick={() => openReview('setup')} />
           <Btn ghost label="Remind me next month" onClick={() => dismissNotice(`reviewdue:${ctx.org.id}`).then(again).catch((e) => toast(e.message))} />
@@ -119,17 +122,17 @@ export function RoundCard({ ctx }) {
   const [s] = useStanding(ctx);
   if (!s || s.f.on_home || !s.f.allowed || !s.review.under_way) return null;
   const { f, review } = s;
-  const round = roundOf(f, ctx.term);
+  const round = roundOf(f, ctx.term, review);
   if (!round.next) return null;
   const drafts = draftLine(ctx);
-  const [label, go] = review.open ? ['Open the review', () => ctx.openLive(review.open.id)]
-    : review.settle ? ['Settle the review', () => openReview('settle', review.settle.id)] : stepButton(ctx, f, round.next.key);
+  const waiting = round.next.key === 'review' ? reviewStanding(ctx, review) : null;
+  const [label, go] = waiting ? [waiting.label, waiting.go] : stepButton(ctx, f, round.next.key);
   return (
     <section className="panel trialguide" aria-label="Build your culture">
       <h2>Build your culture</h2>
       <Progress done={round.done} of={round.of} />
-      <p><b>Next: {round.next.text}.</b>{drafts ? ` ${drafts}` : ''}</p>
-      <div className="btnrow"><Btn label={label} onClick={go} /><Btn ghost label="See all steps" onClick={seeAll(ctx)} /></div>
+      <p><b>Next: {round.next.text}.</b> {waiting ? `${waiting.note}.` : drafts}</p>
+      <div className="btnrow">{label && <Btn label={label} onClick={go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} /></div>
     </section>
   );
 }

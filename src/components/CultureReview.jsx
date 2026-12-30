@@ -4,7 +4,7 @@
  * Every read and write goes through the review_* functions, which never say who wrote a suggestion or a comment.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { boardCall, joinLive, listAsyncEmails, sendRhythmEmail, closeAsync, subscribeLive } from '../lib/api.js';
+import { boardCall, joinLive, listAsyncEmails, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import { useToast, confirmAction } from './ui.jsx';
@@ -32,7 +32,7 @@ const Choice = ({ name, checked, set, label, sub }) => (
 );
 
 /** What to review, how, who, until when, and a note. An async review starts by itself. */
-function SetUp({ ctx, onClose }) {
+export function SetUp({ ctx, onClose }) {
   const toast = useToast();
   const w = words(ctx);
   const [what, setWhat] = useState('both');
@@ -119,7 +119,7 @@ function SetUp({ ctx, onClose }) {
 }
 
 /** One thing to mark: Keep, Reword, or Retire, with the words or comment that go with it. */
-function MarkRow({ row, mine, set, save, value }) {
+function MarkRow({ row, mine, set, save, typed, value }) {
   const m = mine?.mark ?? null;
   const pick = (mark) => {
     const next = m === mark ? null : { ...mine, mark, words: mine?.words ?? row.text ?? '' };
@@ -140,12 +140,12 @@ function MarkRow({ row, mine, set, save, value }) {
       </div>
       {m === 'reword' && (
         <label><span className="fl">How would you say it?</span>
-          <textarea rows={2} value={mine.words ?? ''} onChange={(e) => set(row.id, { ...mine, words: e.target.value })} onBlur={() => save(row.id, mine)} />
+          <textarea rows={2} value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
         </label>
       )}
       {(m === 'reword' || m === 'retire') && (
         <label><span className="fl">Comment (optional)</span>
-          <input className="field" type="text" value={mine.comment ?? ''} onChange={(e) => set(row.id, { ...mine, comment: e.target.value })} onBlur={() => save(row.id, mine)} />
+          <input className="field" type="text" value={mine.comment ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, comment: e.target.value }); }} onBlur={() => save(row.id, mine)} />
         </label>
       )}
     </div>
@@ -153,40 +153,81 @@ function MarkRow({ row, mine, set, save, value }) {
 }
 
 /** A box for one suggestion. */
-function Suggest({ label, placeholder, onAdd }) {
-  const [text, setText] = useState('');
-  const add = async () => { if (text.trim() && await onAdd(text.trim())) setText(''); };
+function Suggest({ label, text, setText, onAdd }) {
   return (
     <div className="rvsuggest">
-      <input className="field" type="text" aria-label={label} placeholder={placeholder ?? label} value={text}
-        onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
-      <button type="button" className="btn ghost small" onClick={add} disabled={!text.trim()}>Suggest it</button>
+      <input className="field" type="text" aria-label={label} placeholder={label} value={text}
+        onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onAdd(); }} />
+      <button type="button" className="btn ghost small" onClick={onAdd} disabled={!text.trim()}>Suggest it</button>
     </div>
   );
 }
 
 /** Answering, one value at a time, then what's missing. Saves as you go, and can change until it closes. */
-export function ReviewRespond({ ctx, it, isLead, onClose }) {
+export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }) {
   const toast = useToast();
   const w = words(ctx);
-  const [v, setV] = useState(null);
+  const [v, setV] = useState(initial);
   const [tab, setTab] = useState(0);
-  const [marks, setMarks] = useState({});
-  const [thanks, setThanks] = useState(false);
-  const [idea, setIdea] = useState({ body: '', value: '', name: '', meaning: '' });
+  const [marks, setMarks] = useState(initial?.marks ?? {});
+  const [thanks, setThanks] = useState(!!initial?.done);
+  const [idea, setIdea] = useState({ value: '', name: '', meaning: '' });
+  const [boxes, setBoxes] = useState({});      // suggestions typed and not yet sent: 'gap:<value>' or 'add'
+  const dirty = useRef(new Set());             // marks whose words are being typed
   const [err, setErr] = useState(null);
   const top = useRef(null);
   const load = () => boardCall('review_view', { p_iteration: it.id }).then((r) => { setV(r); return r; });
   useEffect(() => { load().then((r) => { setMarks(r.marks ?? {}); setThanks(r.done); }).catch((e) => setErr(e.message)); }, [it.id]);
-  useEffect(() => subscribeLive(it.id, ctx.org.id, ctx.userId, { onRoom: () => load().catch(() => {}), onSession: () => load().catch(() => {}) }), [it.id]);
+  // The session screen holds the one live subscription; its room and session changes come down to here.
+  useEffect(() => { if (v) load().catch(() => {}); }, [room, it.status, it.async_until]);
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, [tab]);
 
+  const set = (id, m) => setMarks((cur) => { const n = { ...cur }; if (m) n[id] = m; else delete n[id]; return n; });
+  const typed = (id) => dirty.current.add(id);
+  const save = async (id, m) => {
+    dirty.current.delete(id);
+    try { await boardCall('review_mark', { p_iteration: it.id, p_target: id, p_mark: m?.mark ?? null, p_words: m?.words ?? null, p_comment: m?.comment ?? null }); }
+    catch (e) { toast(e.message); }
+  };
+  const suggest = async (kind, value, name, body) => {
+    try { await boardCall('review_suggest', { p_iteration: it.id, p_kind: kind, p_value: value, p_name: name, p_body: body }); await load(); toast('Thank you. It’s in.'); return true; }
+    catch (e) { toast(e.message); return false; }
+  };
+  const unsuggest = (id) => boardCall('review_unsuggest', { p_iteration: it.id, p_id: id }).then(load).catch((e) => toast(e.message));
+  const box = (key) => ({ text: boxes[key] ?? '', setText: (t) => setBoxes((cur) => ({ ...cur, [key]: t })), onAdd: () => send(key) });
+  const send = async (key) => {
+    const text = (boxes[key] ?? '').trim();
+    if (!text) return true;
+    setBoxes((cur) => ({ ...cur, [key]: '' }));
+    const ok = await suggest('behavior', key === 'add' ? idea.value || null : key.slice(4), null, text);
+    if (!ok) setBoxes((cur) => ({ ...cur, [key]: text }));
+    return ok;
+  };
+  const sendValue = async () => {
+    const name = idea.name.trim(), meaning = idea.meaning.trim();
+    if (!name && !meaning) return true;
+    setIdea((cur) => ({ ...cur, name: '', meaning: '' }));
+    const ok = await suggest('value', null, name, meaning);
+    if (!ok) setIdea((cur) => ({ ...cur, name, meaning }));
+    return ok;
+  };
+  // Nothing typed is lost: moving on sends what is still in a box, and saves words still being typed.
+  const flush = async () => {
+    if (!v?.open) return true;
+    for (const id of [...dirty.current]) await save(id, marks[id]);
+    let ok = await sendValue();
+    for (const key of Object.keys(boxes)) ok = (await send(key)) && ok;
+    return ok;
+  };
+  const go = async (i) => { await flush(); setTab(i); };
+  const leave = async () => { if (await flush()) onClose(); };
+  const done = async () => {
+    if (!(await flush())) return;
+    try { await joinLive(it.id, false); await load(); setThanks(true); } catch (e) { toast(e.message); }
+  };
   const head = (
     <header className="panel rvhead">
-      <span className="tag">{v?.open === false ? 'Closed' : it.async_until ? `Open until ${long(it.async_until)}` : 'Open'}</span>
-      <h1>Culture review</h1>
-      <span className="meta grow">{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</span>
-      {isLead && v?.open && (
+      {isLead && v?.open ? (
         <label className="rvdate"><span className="meta">Open until</span>
           <input className="field" type="date" aria-label="Open until" defaultValue={it.async_until ? new Date(it.async_until).toLocaleDateString('en-CA') : ''}
             onChange={async (e) => {
@@ -195,13 +236,16 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
               catch (er) { toast(er.message); }
             }} />
         </label>
-      )}
-      {isLead && <button type="button" className="btn ghost" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
-      {isLead && <button type="button" className="btn ghost danger" onClick={async () => {
+      ) : <span className="tag">{v?.open === false ? 'Closed' : it.async_until ? `Open until ${long(it.async_until)}` : 'Open'}</span>}
+      <h1>Culture review</h1>
+      <span className="meta grow">{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</span>
+      {isLead && <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
+      {isLead && <button type="button" className="btn ghost small danger" onClick={async () => {
+        await flush();
         if (!(await confirmAction({ title: 'Close the review now?', body: 'Nobody can answer after it closes. Then you settle what was said.', action: 'Close it' }))) return;
         try { await closeAsync(it.id); onClose(); openReview('settle', it.id); ctx.refreshActivity?.({ recent: true }); } catch (e) { toast(e.message); }
       }}>Close it now</button>}
-      <button type="button" className="btn ghost" onClick={onClose}>Leave</button>
+      <button type="button" className="btn ghost small" onClick={leave}>Leave</button>
     </header>
   );
   if (!v) return <div className="rvpage">{head}<p className="meta">{err ?? 'Opening the review…'}</p></div>;
@@ -218,19 +262,6 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
   const g = groups[Math.min(tab, groups.length - 1)];
   const unmarked = groups.flatMap(targets).filter((id) => !marks[id]).length;
 
-  const set = (id, m) => setMarks((cur) => { const n = { ...cur }; if (m) n[id] = m; else delete n[id]; return n; });
-  const save = async (id, m) => {
-    try { await boardCall('review_mark', { p_iteration: it.id, p_target: id, p_mark: m?.mark ?? null, p_words: m?.words ?? null, p_comment: m?.comment ?? null }); }
-    catch (e) { toast(e.message); }
-  };
-  const suggest = async (kind, value, name, body) => {
-    try { await boardCall('review_suggest', { p_iteration: it.id, p_kind: kind, p_value: value, p_name: name, p_body: body }); await load(); toast('Thank you. It’s in.'); return true; }
-    catch (e) { toast(e.message); return false; }
-  };
-  const unsuggest = (id) => boardCall('review_unsuggest', { p_iteration: it.id, p_id: id }).then(load).catch((e) => toast(e.message));
-  const done = async () => {
-    try { await joinLive(it.id, false); await load(); setThanks(true); } catch (e) { toast(e.message); }
-  };
   const mineList = (list) => list.length > 0 && (
     <ul className="plainlist">{list.map((x) => (
       <li key={x.id}>Suggested: {x.name && x.name !== x.body ? <><b>{x.name}</b>: </> : null}{x.body} <button type="button" className="xlink" onClick={() => unsuggest(x.id)}>Take it back</button></li>
@@ -257,7 +288,7 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
         <nav className="panel rvnav" aria-label="In the session">
           <div className="partlabel">In the session</div>
           {[...groups.map((x) => [x.name, count(x)]), ['What’s missing?', '']].map(([name, n], i) => (
-            <button key={name} type="button" aria-current={i === tab ? 'step' : undefined} onClick={() => setTab(i)}><span>{name}</span><span className="meta">{n}</span></button>
+            <button key={name} type="button" aria-current={i === tab ? 'step' : undefined} onClick={() => go(i)}><span>{name}</span><span className="meta">{n}</span></button>
           ))}
           <p className="meta">Totals and suggestions are shown without names.</p>
         </nav>
@@ -267,19 +298,19 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
               {g.value && (
                 <section className="panel rvcard rvvalue">
                   <span className="partlabel">{cap(w.v)}</span>
-                  <MarkRow row={{ id: g.value.id, title: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} value={{ readOnly: !markValues }} />
+                  <MarkRow row={{ id: g.value.id, title: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} typed={typed} value={{ readOnly: !markValues }} />
                 </section>
               )}
               {g.items.length > 0 && (
                 <section className="panel rvcard">
-                  {g.items.map((b) => <MarkRow key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, text: b.text }} mine={marks[b.id]} set={set} save={save} />)}
+                  {g.items.map((b) => <MarkRow key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, text: b.text }} mine={marks[b.id]} set={set} save={save} typed={typed} />)}
                 </section>
               )}
               {markBehaviors && g.value && (
                 <section className="panel rvcard">
                   <h2>{g.items.length < 3 ? `${g.name} has only ${many(g.items.length, w.b, w.bs)}. What else shows it?` : 'Anything missing here?'}</h2>
                   {mineList(v.ideas.filter((x) => x.kind === 'behavior' && x.value_id === g.value.id))}
-                  <Suggest label={`Suggest a ${w.b} for ${g.name}`} onAdd={(t) => suggest('behavior', g.value.id, null, t)} />
+                  <Suggest label={`Suggest a ${w.b} for ${g.name}`} {...box(`gap:${g.value.id}`)} />
                 </section>
               )}
             </>
@@ -298,7 +329,7 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
                       <option value="">None of these</option>
                     </select>
                   )}
-                  <Suggest label={`A ${w.b} we should add`} onAdd={(t) => suggest('behavior', idea.value || null, null, t)} />
+                  <Suggest label={`A ${w.b} we should add`} {...box('add')} />
                 </div>
               )}
               {markValues && (
@@ -307,9 +338,7 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
                   <input id="rv-vname" className="field" type="text" value={idea.name} onChange={(e) => setIdea({ ...idea, name: e.target.value })} />
                   <label className="fl" htmlFor="rv-vmean">What does it mean here?</label>
                   <textarea id="rv-vmean" rows={2} value={idea.meaning} onChange={(e) => setIdea({ ...idea, meaning: e.target.value })} />
-                  <button type="button" className="btn ghost small" disabled={!idea.name.trim()} onClick={async () => {
-                    if (await suggest('value', null, idea.name.trim(), idea.meaning.trim())) setIdea({ ...idea, name: '', meaning: '' });
-                  }}>Suggest it</button>
+                  <button type="button" className="btn ghost small" disabled={!idea.name.trim()} onClick={sendValue}>Suggest it</button>
                 </div>
               )}
               {mineList(v.ideas.filter((x) => x.kind === 'value' || !values.some((y) => y.id === x.value_id)))}
@@ -319,7 +348,7 @@ export function ReviewRespond({ ctx, it, isLead, onClose }) {
             <span className="meta grow">{missing ? (unmarked ? `${unmarked} not marked yet. That’s fine; they count as no answer.` : 'You marked every one.') : 'Saved as you go.'}</span>
             {missing
               ? <button type="button" className="btn" onClick={done}>I’m done</button>
-              : <button type="button" className="btn" onClick={() => setTab(tab + 1)}>Next: {groups[tab + 1]?.name ?? 'What’s missing?'}</button>}
+              : <button type="button" className="btn" onClick={() => go(tab + 1)}>Next: {groups[tab + 1]?.name ?? 'What’s missing?'}</button>}
           </div>
         </div>
       </div>
@@ -334,9 +363,13 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
   const w = words(ctx);
   const c = row.choice;
   const options = isNew ? [] : [{ w: row.text, label: 'Wording now' }, ...row.words.map((x, i) => ({ ...x, label: `Suggestion ${i + 1}` }))];
-  const [from, setFrom] = useState(0);
+  // Starts from the first suggestion, or from what was chosen before; with neither, from the wording now.
+  const [from, setFrom] = useState(() => {
+    if (!c) return options.length > 1 ? 1 : 0;
+    return Math.max(0, options.findIndex((o) => (c.from ? o.proposal === c.from : o.w === c.text)));
+  });
   const [name, setName] = useState(c?.name ?? row.name ?? '');
-  const [text, setText] = useState(c?.text ?? row.text ?? '');
+  const [text, setText] = useState(c?.text ?? options[from]?.w ?? row.text ?? '');
   const [valueId, setValueId] = useState(c?.value_id ?? row.value_id ?? '');
   const kind = isNew ? `New ${row.kind === 'value' ? w.v : w.b}` : cap(row.kind === 'value' ? w.v : w.b);
   const valueName = values.find((x) => x.id === row.value_id)?.name;
@@ -352,6 +385,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
         <div className="grow">
           <span className="partlabel">{[kind, facts].filter(Boolean).join(' · ')}</span>
           <h3>{title}</h3>
+          {isNew && !open && row.name !== row.text && <p>{row.text}</p>}
           {c && <p className="rvresult">✓ {result}</p>}
         </div>
         {!open && <button type="button" className="btn ghost small" onClick={onOpen}>{c ? 'Change' : 'Open'}</button>}
@@ -361,7 +395,12 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
           {isNew ? <p>{row.text}</p> : (
             <fieldset>
               <legend>Start from</legend>
-              {options.map((o, i) => <Choice key={o.label} name={`from-${row.key}`} checked={from === i} set={() => pickFrom(i)} label={o.label} sub={o.w} />)}
+              {options.map((o, i) => (
+                <label key={o.label} className={from === i ? 'rvpick on' : 'rvpick'}>
+                  <input type="radio" name={`from-${row.key}`} checked={from === i} onChange={() => pickFrom(i)} />
+                  <span><span className="meta">{o.label}</span><span className="rvwording">{o.w}</span></span>
+                </label>
+              ))}
             </fieldset>
           )}
           {!isNew && row.comments.length > 0 && (
@@ -392,10 +431,10 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
 }
 
 /** Settle: what needs a decision, what most people kept, and Finish. Choices can change until then. */
-function Decide({ ctx, id, onClose, onFinished }) {
+export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
   const toast = useToast();
   const w = words(ctx);
-  const [v, setV] = useState(null);
+  const [v, setV] = useState(initial);
   const [open, setOpen] = useState(undefined);
   const [seeKept, setSeeKept] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -454,7 +493,7 @@ function Decide({ ctx, id, onClose, onFinished }) {
           {seeKept && <ul className="plainlist">{kept.map((x) => <li key={x.key}>{x.number ? `${x.number}. ` : ''}{x.name}{x.counts ? <span className="meta"> · {TALLY(x.counts)}</span> : null}</li>)}</ul>}
           <div className="btnrow">
             <button type="button" className="btn ghost" onClick={() => setSeeKept(!seeKept)}>{seeKept ? 'Hide' : 'See'} the {kept.length}</button>
-            <button type="button" className="btn" disabled={busy || allKept} onClick={keepAll}>{allKept ? `✓ All ${kept.length} kept` : `Keep all ${kept.length}`}</button>
+            <button type="button" className="btn ghost" disabled={busy || allKept} onClick={keepAll}>{allKept ? `✓ All ${kept.length} kept` : `Keep all ${kept.length}`}</button>
           </div>
         </section>
       )}
@@ -468,9 +507,9 @@ function Decide({ ctx, id, onClose, onFinished }) {
 }
 
 /** What was decided. Empty sections are left out. */
-function Recap({ ctx, id, onClose }) {
+export function Recap({ ctx, id, onClose, initial }) {
   const w = words(ctx);
-  const [r, setR] = useState(undefined);
+  const [r, setR] = useState(initial);
   const [err, setErr] = useState(null);
   useEffect(() => { boardCall('review_recap', { p_iteration: id }).then(setR).catch((e) => setErr(e.message)); }, [id]);
   const close = <button type="button" className="btn ghost" onClick={onClose}>Close</button>;
@@ -498,6 +537,7 @@ function Recap({ ctx, id, onClose }) {
       {kept && <section className="panel rvcard"><h2>Kept as they were</h2><p>{kept}</p></section>}
       {section('Taken to Refine', r.refine, (x) => <b>{x}</b>)}
       {section(`Suggested ${w.vs}`, r.values, (x) => <><b>{x.title}</b>{x.text && <p>{x.text}</p>}<span className="meta">{x.note === 'Not now' ? 'Not now · Kept here only' : x.note}</span></>)}
+      {section(`Other ${w.bs} people suggested`, r.ideas, (x) => <><b>{x.title}</b>{x.value && <span className="meta">{x.value}</span>}</>)}
       {section('Other wording people suggested', r.other, (x) => (
         <>
           <b>For {x.title}{x.value ? ` (${w.v})` : ''}</b>

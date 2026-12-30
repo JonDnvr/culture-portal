@@ -53,8 +53,8 @@ const ASKS = {
 };
 
 /** The record's shared parts, loaded once; reload after any change. */
-export function useSharedRecord(kind, id) {
-  const [rec, setRec] = useState(undefined);
+export function useSharedRecord(kind, id, initial) {
+  const [rec, setRec] = useState(initial);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!id) return undefined;
@@ -80,8 +80,8 @@ function openLabel(ctx, l) {
 }
 
 /** The page shell around a record. `body` is the kind's own content. */
-export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null }) {
-  const [rec, reload] = useSharedRecord(kind, id);
+export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null, initial }) {
+  const [rec, reload] = useSharedRecord(kind, id, initial);
   return (
     <article className="record recordshell">
       <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker={marker ?? KIND[kind]}
@@ -127,8 +127,8 @@ function StatusChip({ rec, kind }) {
  * is, Proposals, the social bar, then the kind's own lists and Activity, with
  * Details, Tied to, Miles, Related and Following in the sidebar.
  */
-export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, banner = null, children = null, after = null }) {
-  const [rec, reload] = useSharedRecord(kind, id);
+export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null, extraRelated = null, banner = null, before = null, children = null, after = null, initial }) {
+  const [rec, reload] = useSharedRecord(kind, id, initial);
   return (
     <article className="record recordshell">
       {typeof head === 'function' ? head(rec, reload) : head}
@@ -138,6 +138,7 @@ export function PracticeFrame({ ctx, kind, id, head, desc = null, details = null
       {rec && <SocialBar ctx={ctx} rec={rec} reload={reload} sub={kind} run={runWays(ctx, kind, id)} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
+          {before}
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
           {typeof children === 'function' ? children(rec, reload) : children}
           {after}

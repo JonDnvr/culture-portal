@@ -32,12 +32,50 @@ end $$;
 select pg_temp.patch('seed_system(uuid, text)', $a$'Culture refresh',$a$, $a$'Culture review',$a$);
 select pg_temp.patch('seed_system(uuid, text)', 'Yearly, about 1 hour: keep, reword, or retire each behavior.', 'Any time, about 1 hour: look at each value, then keep, reword, or retire each behavior.');
 
+/* ------------------------------------------------------------------- wording */
+
+-- The review takes values too, and is not only yearly. Copies someone edited stay as they are.
+do $$
+declare was_seeding text := coalesce(current_setting('cp.seeding', true), ''); was_rollout text := coalesce(current_setting('cp.rollout', true), '');
+  old_ text := 'Once a year, take each behavior in turn.'; new_ text := 'Take each value and behavior in turn.';
+begin
+  perform set_config('cp.seeding', 'on', true);
+  perform set_config('cp.rollout', 'on', true);
+  update rituals r set practice = replace(r.practice, old_, new_) from ritual_library l
+   where l.key = 'dyc_still' and r.library_key = l.key and trim(replace(r.practice, E'\r', '')) = trim(replace(l.practice, E'\r', ''));
+  update ritual_systems x set settings = jsonb_set(x.settings, '{practice}', to_jsonb(replace(x.settings ->> 'practice', old_, new_)))
+    from rituals r, ritual_library l
+   where r.id = x.ritual_id and l.key = 'dyc_still' and r.library_key = l.key and x.settings ->> 'practice' = l.practice;
+  update ritual_library set practice = replace(practice, old_, new_) where key = 'dyc_still';
+  update system_categories set description = 'Four weeks: gather what people see, write your values and behaviors, review them as a team, launch them, and start to practice.'
+   where seeded_from = 'build_culture' and description = 'Four weeks: gather what people see, write your values and behaviors, launch them, and start to practice.';
+  perform set_config('cp.seeding', was_seeding, true);
+  perform set_config('cp.rollout', was_rollout, true);
+end $$;
+select pg_temp.patch('seed_build(uuid)', 'write your values and behaviors, launch them,', 'write your values and behaviors, review them as a team, launch them,');
+
 /* ------------------------------------------------------------------- values */
 
 -- A value the review archives stays, out of the lists.
 alter table values_ add column if not exists archived boolean not null default false;
 
 select pg_temp.patch('sg_items(uuid, jsonb)', 'and y.org_id = o', 'and y.org_id = o and not y.archived');
+-- The boards pass over an archived value too; naming one on a values board brings it back.
+select pg_temp.patch('board_values_start(uuid)', 'where v.org_id = x.org_id and not (', 'where v.org_id = x.org_id and not v.archived and not (');
+select pg_temp.patch('board_send(uuid, uuid[], text, uuid, boolean)', 'from values_ where org_id = o order by', 'from values_ where org_id = o and not archived order by');
+select pg_temp.patch('board_save_values(uuid)', 'lower(btrim(v.name)) limit 1;',
+  'lower(btrim(v.name)) order by archived limit 1;
+    update values_ set archived = false where id = vid and archived;');
+-- Adopting a new value under an archived value's name brings that one back (a name is held once); renaming to it is still refused.
+select pg_temp.patch('adopt_value_proposal(uuid, text, text, text)', '(p.type = ''new_value'' or x.id <> v.id)',
+  '(p.type = ''new_value'' and not x.archived or p.type <> ''new_value'' and x.id <> v.id)');
+select pg_temp.patch('adopt_value_proposal(uuid, text, text, text)', 'if p.type = ''new_value'' then',
+  'if p.type = ''new_value'' and exists (select 1 from values_ x where x.org_id = v.org_id and x.archived and lower(btrim(x.name)) = lower(nm)) then
+    update values_ set archived = false, name = nm, description = ds
+     where id = (select x.id from values_ x where x.org_id = v.org_id and x.archived and lower(btrim(x.name)) = lower(nm) limit 1) returning id into nid;
+    update proposals set result_kind = ''value'', result_id = nid where id = p.id;
+    insert into record_follows (org_id, kind, record_id, user_id) values (v.org_id, ''value'', nid, p.user_id) on conflict do nothing;
+  elsif p.type = ''new_value'' then');
 
 /* ------------------------------------------------------------------- tables */
 
@@ -178,6 +216,7 @@ returns jsonb language sql stable security definer set search_path = public as $
            (select count(*) from session_people p where p.iteration_id = i.id and p.status in ('present', 'late', 'early'))))
     from iterations i left join system_categories s on s.id = i.system_category_id left join rituals r on r.id = i.ritual_id
    where i.org_id = o and not i.is_draft and not i.archived and not coalesce(i.is_example, false)
+     and not exists (select 1 from culture_reviews cr where cr.iteration_id = i.id and cr.finished_at is null)
      and coalesce(i.status, '') not in ('live', 'open') and i.held_at <= now() and i.held_at >= since and i.held_at < upto
      and case p_step when 'gather' then s.seeded_from = 'culture_gather' when 'refine' then s.seeded_from = 'culture_refine'
            when 'review' then s.seeded_from = 'culture_refresh' or r.library_key = 'dyc_review'
@@ -613,7 +652,7 @@ create or replace function review_finish(p_iteration uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare r culture_reviews; i iterations; o uuid; c record; ch jsonb; a text; nm text; tx text; pid uuid; vid uuid; nid uuid; n int;
   b behaviors; v values_; p proposals; kb int := 0; kv int := 0; changed jsonb := '[]'; added jsonb := '[]'; gone jsonb := '[]';
-  newvals jsonb := '[]'; other jsonb := '[]'; refine jsonb := '[]'; cards jsonb := '[]'; lines jsonb; wording text; made int; sys uuid; board uuid; card uuid; e jsonb;
+  newvals jsonb := '[]'; other jsonb := '[]'; refine jsonb := '[]'; cards jsonb := '[]'; turned jsonb := '[]'; ideas jsonb; lines jsonb; wording text; made int; sys uuid; board uuid; card uuid; e jsonb;
 begin
   r := review_for_settle(p_iteration);
   select * into r from culture_reviews where iteration_id = p_iteration for update;
@@ -717,9 +756,16 @@ begin
       if pid is not null then perform review_close_proposal(pid, true); end if;
     elsif a = 'refine' then
       refine := refine || to_jsonb(coalesce(nullif(btrim(ch ->> 'name'), ''), tx)); cards := cards || jsonb_build_object('title', coalesce(nullif(btrim(ch ->> 'name'), ''), tx));
-    elsif a = 'not_now' and pid is not null then perform review_close_proposal(pid, false);
+    elsif a = 'not_now' and pid is not null then
+      perform review_close_proposal(pid, false);
+      if nm = 'behavior' then turned := turned || jsonb_build_object('title', tx, 'value', (select name from values_ where id = vid and org_id = o)); end if;
     end if;
   end loop;
+  -- Suggested behaviors neither added nor sent to Refine are listed, so none disappear.
+  select coalesce(jsonb_agg(jsonb_build_object('title', x.body, 'value', (select name from values_ where id = x.value_id and org_id = o)) order by md5(x.body)), '[]') into ideas
+    from (select min(id::text) k, value_id, min(body) body from review_ideas where iteration_id = p_iteration and kind = 'behavior'
+           group by value_id, lower(btrim(body)), lower(btrim(coalesce(name, '')))) x
+   where coalesce(r.choices -> ('i:' || x.k) ->> 'action', '') not in ('add', 'refine');
   -- Suggested values not added show in the recap.
   for c in select name, body from review_ideas where iteration_id = p_iteration and kind = 'value' order by md5(body) loop
     continue when exists (select 1 from jsonb_array_elements(newvals) x where lower(x ->> 'title') = lower(coalesce(c.name, '')) or x ->> 'text' = c.body);
@@ -743,7 +789,7 @@ begin
     'date', now(), 'responded', (select count(*) from session_people where iteration_id = p_iteration and status in ('present', 'late', 'early')),
     'invited', coalesce(i.async_invited, cardinality(i.live_invites), 0),
     'changed', changed, 'added', added, 'archived', gone, 'kept', jsonb_build_object('behaviors', kb, 'values', kv),
-    'values', newvals, 'other', other, 'refine', refine)
+    'values', newvals, 'ideas', ideas || turned, 'other', other, 'refine', refine)
    where iteration_id = p_iteration;
   -- One recap for everyone who answered. The email goes from the portal, so the digest leaves it alone.
   insert into notifications (org_id, user_id, kind, record_kind, record_id, actor_id, text, digested_at)
@@ -821,7 +867,7 @@ alter table notifications add constraint notifications_kind_check check (kind in
 
 -- The review is step 4 and the survey is never counted; a step checked off another way counts.
 select pg_temp.patch('trial_facts(uuid, uuid)', $a$where i.org_id = o and r.library_key = 'dyc_review' and not i.is_draft and not i.archived$a$,
-  $a$where i.org_id = o and (r.library_key = 'dyc_review' or i.system_category_id in (select id from system_categories where org_id = o and seeded_from = 'culture_refresh')) and not i.is_draft and not i.archived$a$);
+  $a$where i.org_id = o and (r.library_key = 'dyc_review' or i.system_category_id in (select id from system_categories where org_id = o and seeded_from = 'culture_refresh')) and not exists (select 1 from culture_reviews cr where cr.iteration_id = i.id and cr.finished_at is null) and not i.is_draft and not i.archived$a$);
 select pg_temp.patch('trial_facts(uuid, uuid)', $a$from iterations i join rituals r on r.id = i.ritual_id
       where i.org_id = o and (r.library_key$a$, $a$from iterations i left join rituals r on r.id = i.ritual_id
       where i.org_id = o and (r.library_key$a$);

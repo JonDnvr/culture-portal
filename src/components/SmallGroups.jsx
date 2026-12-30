@@ -474,6 +474,12 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
     try { await boardCall('review_suggest', { p_iteration: itId, p_kind: 'behavior', p_value: null, p_name: null, p_body: idea.trim() }); setIdea(''); toast('Thank you. It’s in.'); }
     catch (e) { toast(e.message); }
   };
+  // A suggestion typed and not sent goes in when this leaves the screen.
+  const unsent = useRef('');
+  unsent.current = idea;
+  useEffect(() => () => {
+    if (itId && unsent.current.trim()) boardCall('review_suggest', { p_iteration: itId, p_kind: 'behavior', p_value: null, p_name: null, p_body: unsent.current.trim() }).catch(() => {});
+  }, [itId]);
   const bring = async () => {
     if (!(await ask({ title: 'Start a new board?', body: 'It gets a card for each one you kept or will reword. The board open in Refine now closes and stays readable.', action: 'Start it', danger: false }))) return;
     const n = await act('sg_to_board');
@@ -493,7 +499,8 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
               <li key={x.key}>
                 <div className="sg-grow">
                   <b>{x.title}</b>
-                  <span className="meta sg-body">{x.kind === 'value' ? x.body : record(x.key)}</span>
+                  <span className="sg-body">{x.body}</span>
+                  {x.kind !== 'value' && <span className="meta sg-body">{record(x.key)}</span>}
                   {shown && <span className="meta sg-body">{d.results[x.key]
                     ? CHOICES.map(([k, w]) => `${d.results[x.key][k] ?? 0} ${w.toLowerCase()}`).join(' · ')
                     : 'Fewer than three people answered, so no counts show.'}</span>}

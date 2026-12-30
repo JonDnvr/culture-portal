@@ -510,6 +510,7 @@ async function recapMails(org: Row, itId: string, recap: Row) {
   const keptLine = [kept.behaviors && count(kept.behaviors, 'behavior'), kept.values && count(kept.values, 'value')].filter(Boolean).join(' and ');
   const html = list('New wording', recap.changed, named) + list('Added', recap.added, named) + list('Archived', recap.archived, named) +
     (keptLine ? `<h3 style="font-size:15px;margin:18px 0 6px">Kept as they were</h3><p>${keptLine}</p>` : '') +
+    list('Other behaviors people suggested', recap.ideas, (x) => `${named(x)}${x.value ? ` <i>${esc(x.value)}</i>` : ''}`) +
     list('Suggested values', recap.values, (x) => `${named(x)} <i>${esc(x.note ?? '')}</i>`) +
     `<p>${button('See what was decided', link(`review:${itId}`))}</p>`;
   return people.map((p: Row) => reviewMail(org, p, 'Culture review: what was decided', html, null, `you answered ${org.name}'s Culture review`));

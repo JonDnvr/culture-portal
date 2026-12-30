@@ -4,7 +4,7 @@
  * same way, for a round anyone leading can run again.
  */
 import React, { useEffect, useState } from 'react';
-import { dismissNotice, isDismissed, cultureProgram, setCultureStep, listMyTeamChecks, seedSystem } from '../lib/api.js';
+import { dismissNotice, isDismissed, cultureProgram, setCultureStep, boardCall, listMyTeamChecks, seedSystem } from '../lib/api.js';
 import { openReview } from './reviewEvent.js';
 import { MilesAsk } from './MilesAskButton.jsx';
 import { startBuildDraft } from '../lib/buildDraft.js';
@@ -14,6 +14,7 @@ import { LAUNCH_NOTE } from '../lib/off.js';
 import { CS } from '../checks/cultureQuestions.js';
 import { lowestOf } from './teamCheckParts.jsx';
 import { longDate } from '../lib/billing.js';
+import { denverDay } from '../lib/dates.js';
 import { useToast } from './ui.jsx';
 
 /** Steps under their weeks: done, next, or still to do. An optional one says so and is never next. */
@@ -140,7 +141,7 @@ export const buildSteps = (term) => [
 
 /** How a step was done, in a line. */
 function howDone(s) {
-  const when = s.at ? `Run ${longDate(String(s.at).slice(0, 10))}` : 'Run';
+  const when = s.at ? `Run ${longDate(denverDay(s.at))}` : 'Run';
   const all = s.note ? `${s.note}` : null;
   if (s.how === 'document') return all ? `${all} from your document, all in draft.` : 'From your document.';
   if (s.how === 'miles') return all ? `Miles drafted ${all} for you to edit.` : 'Miles asked about your team.';
@@ -153,15 +154,27 @@ function howDone(s) {
  * Where the current round stands: the next step still to do that counts. Used by the list, Name's strip, and Home's
  * card, so they never disagree.
  */
-export function roundOf(f, term) {
+export function roundOf(f, term, review = null) {
   const rows = buildSteps(term).map(([key, text]) => {
     if (key === 'survey') return { key, text, done: !!f.survey, optional: true };
     const s = f.steps?.[key] ?? {};
     return { key, text, done: !!s.done || !!s.before, before: !s.done && !!s.before, optional: !!s.optional, how: s };
   });
   const counted = rows.filter((r) => r.key !== 'survey' && !r.optional);
-  const next = counted.find((r) => !r.done)?.key ?? null;
+  // A review open or waiting to be settled stays the next step until it is finished.
+  const waiting = (review?.open || review?.settle) && rows.some((r) => r.key === 'review' && !r.done);
+  const next = waiting ? 'review' : counted.find((r) => !r.done)?.key ?? null;
   return { rows: rows.map((r) => ({ ...r, next: r.key === next })), done: counted.filter((r) => r.done).length, of: counted.length, next: rows.find((r) => r.key === next) ?? null };
+}
+
+/** Where an open or waiting review stands, and its button (null for someone who can't settle it). */
+export function reviewStanding(ctx, review) {
+  if (review?.open) {
+    const until = review.open.until ? `Open until ${new Date(review.open.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}` : 'Open now';
+    return { note: `${until}, ${review.open.responded} of ${review.open.invited} responded`, label: 'Open the review', go: () => ctx.openLive(review.open.id) };
+  }
+  if (review?.settle) return { note: 'Ready to settle', label: review.can_settle ? 'Settle the review' : null, go: () => openReview('settle', review.settle.id) };
+  return null;
 }
 
 const NOTES = {
@@ -178,6 +191,7 @@ export function BuildProgram({ ctx, system }) {
   const { org, openRecord, openBehavior, goto, canLead, canEdit, term } = ctx;
   const [f, setF] = useState(null);
   const [surveys, setSurveys] = useState([]);
+  const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [turn, setTurn] = useState(0);
   const toast = useToast();
@@ -185,6 +199,7 @@ export function BuildProgram({ ctx, system }) {
     let live = true;
     cultureProgram(org.id).then((r) => live && setF(r)).catch((e) => toast(e.message));
     listMyTeamChecks(org.id).then((r) => live && setSurveys(r ?? [])).catch(() => {});
+    boardCall('review_status', { o: org.id }).then((r) => live && setReview(r)).catch(() => {});
     return () => { live = false; };
   }, [org.id, turn, ctx.behaviors.length]);
   if (!f) return <p className="meta">Loading…</p>;
@@ -193,6 +208,7 @@ export function BuildProgram({ ctx, system }) {
   const off = !f.allowed || !!ctx.viewOnly?.('system', system.id);
   const marker = canEdit || !!ctx.isSuper;
   const button = (label, onClick, kind = 'btn ghost small') => <button type="button" className={kind} disabled={busy} onClick={onClick}>{label}</button>;
+  const standing = reviewStanding(ctx, review);
   const run = async (work, said) => {
     setBusy(true);
     try { await work(); if (said) toast(said); setTurn((n) => n + 1); ctx.reload?.(); }
@@ -211,7 +227,7 @@ export function BuildProgram({ ctx, system }) {
       : <span className="btnrow">{links.teams.map((t) => <a key={t.href} className="btn ghost small" href={t.href}>Take the survey: {t.team}</a>)}</span>,
     gather: session('culture_gather', 'Gather'),
     refine: session('culture_refine', 'Refine'),
-    review: button('Set up the review', () => openReview('setup')),
+    review: standing ? (standing.label ? button(standing.label, standing.go) : null) : button('Set up the review', () => openReview('setup')),
     launch: f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch'),
     practice: f.behavior ? button('Practice', () => openBehavior(f.behavior)) : button(`Write a ${term.one}`, () => goto('clarity'))
   };
@@ -219,9 +235,10 @@ export function BuildProgram({ ctx, system }) {
     gather: session('culture_gather', 'Gather', 'Run it again'),
     refine: session('culture_refine', 'Refine', 'Run it again')
   };
-  const round = roundOf(f, term);
+  const round = roundOf(f, term, review);
   const note = (r) => {
     if (r.key === 'survey') return r.done ? (f.survey_people > 0 ? `Taken by ${f.survey_people} ${f.survey_people === 1 ? 'person' : 'people'}.` : 'Taken.') : NOTES.survey;
+    if (r.key === 'review' && standing && !r.done) return standing.note;
     if (r.before) return 'Done before';
     if (r.done) return howDone(r.how ?? {});
     if (r.key === 'launch' && f.launch_held) return `${LAUNCH_NOTE} Practice can go ahead without it.`;
@@ -242,7 +259,7 @@ export function BuildProgram({ ctx, system }) {
       {off && (
         <p className="meta">Off. {LAUNCH_NOTE} Nothing was deleted.{canLead && <> <button type="button" className="xlink" onClick={() => ctx.openOff('build')}>See the plans</button></>}</p>
       )}
-      {f.since && <p className="meta">Round {f.round}, started {longDate(String(f.since).slice(0, 10))}.</p>}
+      {f.since && <p className="meta">Round {f.round}, started {longDate(denverDay(f.since))}.</p>}
       <Progress done={round.done} of={round.of} />
       <ol>
         {round.rows.map((r) => (
@@ -255,7 +272,7 @@ export function BuildProgram({ ctx, system }) {
               </span>
               {canLead && !off && (
                 <span className="btnrow">
-                  {(r.next || (r.key === 'survey' && !r.done) || (r.key === 'launch' && r.optional && !r.done)) && acts[r.key]}
+                  {r.next ? <span className="stepnext">{acts[r.key]}</span> : ((r.key === 'survey' && !r.done) || (r.key === 'launch' && r.optional && !r.done)) && acts[r.key]}
                   {r.before && again[r.key]}
                   {marker && ['gather', 'refine'].includes(r.key) && !r.done && button('Mark imported', () => run(() => setCultureStep(org.id, r.key, 'imported'), 'Marked as imported.'), 'xlink')}
                 </span>

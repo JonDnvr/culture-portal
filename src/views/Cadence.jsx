@@ -1063,6 +1063,11 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
         const carriedBs = [...new Set(slots.flatMap((x) => (x.ritual.applies_to_all ? [] : behaviors.filter((b) => b.rituals.some((r) => r.id === x.ritual.id)))))];
         return (
           <PracticeFrame key={s.id} ctx={ctx} kind="system" id={s.id} head={head}
+            before={program && (
+              <Section k="system.steps" title="Steps" startsOpen>
+                {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} system={s} />}
+              </Section>
+            )}
             banner={(rec, rel) => <PracticeChanges rec={rec} reload={rel} onMake={(made) => setModal({ kind: 'agenda', s, made })} />}
             desc={s.description ? <p>{s.description}</p> : <p className="quiet">{ctx.viewOnly?.('system', s.id) ? 'No description.' : `No description yet.${canEditSys(s) ? ' Choose Edit to add one.' : ''}`}</p>}
             details={<>
@@ -1078,11 +1083,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                 ...carriedBs.slice(0, 8).map((b) => ({ kind: 'behavior', word: ctx.term.One, id: b.id, name: `${pad(b.number)}. ${b.title}`, open: () => openBehavior(b.id) }))
               ]} />
             </>}>
-            {() => (program ? (
-              <Section k="system.steps" title="Steps" startsOpen>
-                {s.held_by_package ? <p className="quiet">This is off right now. Nothing was deleted.</p> : <BuildProgram ctx={ctx} system={s} />}
-              </Section>
-            ) : <>
+            {() => (program ? null : <>
               <Section k="system.agenda" title="Agenda">{body}</Section>
               <SystemSessions ctx={ctx} runs={runs} />
             </>)}
@@ -1153,7 +1154,7 @@ function SlotWords({ ctx, row, ritual, filter, onChange }) {
 const minWords = (m) => (m ? `${m} min` : '');
 /** The seeded systems, from the Rhythm Meeting Cheat Sheets. */
 export const SYSTEM_LIBRARY = [
-  { key: 'build_culture', name: 'Build your culture', about: 'Four weeks: gather what people see, write your values and behaviors, launch them, and start to practice.' },
+  { key: 'build_culture', name: 'Build your culture', about: 'Four weeks: gather what people see, write your values and behaviors, review them as a team, launch them, and start to practice.' },
   { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos, and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 55 minutes. The direct report leads.' },

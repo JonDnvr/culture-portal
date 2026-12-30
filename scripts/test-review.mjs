@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
+import { denverDay } from '../src/lib/dates.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const NAME = '2027-02-16-r11.27-review.sql';
@@ -227,4 +228,108 @@ test('the yearly notice: a year after the last finished review, for the champion
   assert.equal(await due(), false);
   await db.query(`update notice_dismissals set at = now() - interval '31 days'`);
   assert.equal(await due(), true);
+});
+
+test('a review counts only once it is finished; an older run without one still counts', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const state = async () => [(await call(db, w.champion, 'culture_program', w.org)).steps.review.done,
+    (await val(db, 'select trial_facts($1, $2)', [w.org, w.champion])).input];
+  const it = await start(db, w);
+  await call(db, w.m[0], 'review_mark', it, w.b[0], 'keep', null, null);
+  await close(db, w, it);
+  // trial_facts answers for a trial only.
+  await db.query(`update organizations set trial_ends_at = portal_today() + 20, paid_through = null, billing_cycle = null where id = $1`, [w.org]);
+  await db.query('update rollouts set trial_path = true where org_id = $1', [w.org]);
+  assert.deepEqual(await state(), [false, false], 'closed, not settled');
+  await call(db, w.champion, 'review_finish', it);
+  assert.deepEqual(await state(), [true, true]);
+  const old = await world(db);
+  await db.query(`insert into iterations (org_id, system_category_id, held_at, recorded_by) values ($1, $2, now() - interval '1 hour', $3)`, [old.org, old.sys, old.champion]);
+  await db.query('delete from culture_reviews where org_id = $1', [old.org]);
+  assert.equal((await call(db, old.champion, 'culture_program', old.org)).steps.review.done, true);
+});
+
+test('suggested behaviors not added are listed in the recap, with their value and no name', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w);
+  await call(db, w.m[0], 'review_suggest', it, 'behavior', w.values[1], null, 'Left undecided');
+  await call(db, w.m[1], 'review_suggest', it, 'behavior', null, null, 'Turned away');
+  await call(db, w.m[2], 'review_suggest', it, 'behavior', w.values[0], null, 'Taken up');
+  await close(db, w, it);
+  const v = await call(db, w.champion, 'review_settle_view', it);
+  const key = (t) => v.new.find((x) => x.text === t).key;
+  await call(db, w.champion, 'review_choose', it, key('Turned away'), JSON.stringify({ action: 'not_now' }));
+  await call(db, w.champion, 'review_choose', it, key('Taken up'), JSON.stringify({ action: 'add', name: 'Taken up', text: 'Taken up' }));
+  await call(db, w.champion, 'review_finish', it);
+  const recap = await call(db, w.m[0], 'review_recap', it);
+  assert.deepEqual(recap.ideas.map((x) => [x.title, x.value]).sort(), [['Left undecided', 'Care'], ['Turned away', null]]);
+});
+
+test('the wording names values and the review, only in copies nobody edited', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < NAME);
+  const w = await world(db);
+  const rid = await val(db, `select id from rituals where org_id = $1 and library_key = 'dyc_still'`, [w.org]);
+  const other = await world(db);
+  await db.query(`update rituals set practice = 'Ours: once a year, take each behavior in turn.' where org_id = $1 and library_key = 'dyc_still'`, [other.org]);
+  await db.query(`update system_categories set description = 'Our own words.' where org_id = $1 and seeded_from = 'build_culture'`, [other.org]);
+  await applyFile(db, `${repo}supabase/migrations/${NAME}`);
+  await applyFile(db, `${repo}supabase/migrations/${NAME}`);
+  const practice = await val(db, 'select practice from rituals where id = $1', [rid]);
+  assert.match(practice, /Take each value and behavior in turn\./);
+  assert.match(await val(db, `select practice from ritual_library where key = 'dyc_still'`), /Take each value and behavior in turn\./);
+  assert.match(await val(db, `select description from system_categories where org_id = $1 and seeded_from = 'build_culture'`, [w.org]), /review them as a team/);
+  assert.equal(await val(db, `select practice from rituals where org_id = $1 and library_key = 'dyc_still'`, [other.org]), 'Ours: once a year, take each behavior in turn.');
+  assert.equal(await val(db, `select description from system_categories where org_id = $1 and seeded_from = 'build_culture'`, [other.org]), 'Our own words.');
+  const fresh = await world(db);
+  assert.match(await val(db, `select description from system_categories where org_id = $1 and seeded_from = 'build_culture'`, [fresh.org]), /review them as a team/);
+});
+
+test('a step’s day is the local one, not the UTC one', () => {
+  assert.equal(denverDay('2026-12-30T03:00:00Z'), '2026-12-29');
+});
+
+test('the boards leave an archived value alone, and naming it on a values board brings it back', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, `${repo}supabase/migrations/${NAME}`);
+  const w = await world(db);
+  const [candor, care] = w.values;
+  await db.query('update values_ set archived = true where id = $1', [candor]);
+  const sys = await val(db, `select id from system_categories where org_id = $1 and seeded_from = 'culture_gather'`, [w.org]);
+  const it = await val(db, `insert into iterations (org_id, system_category_id, held_at, started_at, status, is_draft, recorded_by, run_by, recorded_by_name, live_blocks)
+    values ($1, $2, now(), now(), 'live', false, $3, $3, 'x', '[]') returning id`, [w.org, sys, w.champion]);
+  await done(db, w, w.champion, it);
+  const board = await call(db, w.champion, 'board_join', it);
+
+  await call(db, w.champion, 'board_values_start', board);
+  assert.deepEqual((await all(db, 'select name from board_values where board_id = $1', [board])).map((x) => x.name), ['Care']);
+
+  const note = await call(db, w.champion, 'board_add', board, 'Speak plainly');
+  const card = (await call(db, w.champion, 'board_view', board)).notes.find((n) => n.id === note).card;
+  await call(db, w.champion, 'board_choose', board, card, 'in');
+
+  // A new value proposed from the board hangs on a value still in use.
+  await db.query('update values_ set position = -1 where id = $1', [candor]);
+  await call(db, w.champion, 'board_send', board, [card], null, null, true);
+  const p = (await all(db, `select id, record_id from proposals where org_id = $1 and type = 'new_value'`, [w.org]))[0];
+  assert.equal(p.record_id, care);
+
+  await call(db, w.champion, 'board_drafts', board);
+  const other = await call(db, w.champion, 'board_value', board, null, 'candor');
+  const mine = await val(db, `select id from board_values where board_id = $1 and name = 'Care'`, [board]);
+  const second = await call(db, w.champion, 'board_add', board, 'Ask first');
+  const card2 = (await call(db, w.champion, 'board_view', board)).notes.find((n) => n.id === second).card;
+  await call(db, w.champion, 'board_choose', board, card2, 'in');
+  await call(db, w.champion, 'board_drafts', board);
+  await call(db, w.champion, 'board_place', board, [card], other);
+  await call(db, w.champion, 'board_place', board, [card2], mine);
+  await call(db, w.champion, 'board_save_values', board);
+  assert.equal(await val(db, 'select archived from values_ where id = $1', [candor]), false);
+  assert.equal(await val(db, `select count(*)::int from values_ where org_id = $1 and lower(name) = 'candor'`, [w.org]), 1);
+
+  // An archived name is free for an adopted value.
+  await db.query('update values_ set archived = true where id = $1', [candor]);
+  await call(db, w.champion, 'adopt_value_proposal', p.id, 'Candor', 'Say it kindly.', null);
+  assert.equal(await val(db, `select count(*)::int from values_ where org_id = $1 and name = 'Candor' and not archived`, [w.org]), 1);
 });

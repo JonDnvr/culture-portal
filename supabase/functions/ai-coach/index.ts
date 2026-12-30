@@ -254,7 +254,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes, liveVersions, itemEvents, itemWeeks] = await Promise.all([
     db.from('outcomes').select('theme_id, title').eq('org_id', orgId),
     db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id, execute_enabled').eq('id', orgId).single(),
-    db.from('values_').select('id, name, description').eq('org_id', orgId).order('position'),
+    db.from('values_').select('id, name, description').eq('org_id', orgId).eq('archived', false).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
       .eq('org_id', orgId).eq('archived', false).order('number'),
     db.from('behavior_values').select('behavior_id, value_id'),
