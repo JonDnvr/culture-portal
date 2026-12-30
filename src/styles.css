@@ -1068,6 +1068,9 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .mtable.ptable .titlecol{width:1%}
 .mtable.ptable td.titlecol{min-width:0;white-space:normal}
 .titlebox{width:var(--namew,260px)}
+/* The icons and counts wrap inside a narrow title column. */
+.titlecol .rowsocial{min-width:0;max-width:100%}
+.titlecol :is(.rowquick,.rowcounts){flex-wrap:wrap;min-width:0;max-width:100%}
 .titleline{display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;overflow:hidden}
 .titleline>:first-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .titleline>:not(:first-child){flex:none}
