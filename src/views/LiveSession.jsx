@@ -24,6 +24,7 @@ import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay, fmtDayTime, fmtClock } from '../lib/dates.js';
 import { CaptureBar } from '../components/CaptureBar.jsx';
 import { liveCredit, offerAsyncShare } from '../components/startSession.jsx';
+import { ReviewRespond } from '../components/CultureReview.jsx';
 import { saveQueue } from '../lib/saveQueue.js';
 import SearchPick from '../components/SearchPick.jsx';
 import { MovesSlot } from '../lib/movesSlot.js';
@@ -439,6 +440,15 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     );
   }
   if (!it) return <div className="liveoverlay"><div className="livewrap"><p className="meta">Opening the session…</p></div></div>;
+
+  // The Culture review on your own time has its own screen.
+  if (isAsync && system?.seeded_from === 'culture_refresh') {
+    return (
+      <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="Culture review">
+        <ReviewRespond ctx={ctx} it={it} isLead={isLead} onClose={onClose} />
+      </div>
+    );
+  }
 
   const title = about ? `Proposals: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
   return (

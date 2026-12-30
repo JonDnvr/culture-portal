@@ -23,7 +23,7 @@ export const FEATURES = [
   { key: 'context', name: 'Three-year context', rank: 4, line: 'Where you are headed in three years, kept beside your work.' },
   { key: 'build', name: 'Build your culture', rank: 4, pkg: 'define_culture', systems: ['build_culture', 'culture_gather', 'culture_refine'], line: 'Gather what people see, then write your behaviors.' },
   { key: 'launch', name: 'Launch your culture', rank: 4, pkg: 'define_culture', systems: ['culture_launch'], line: 'One session to read the behaviors and start one.' },
-  { key: 'review', name: 'Annual culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Once a year: keep, reword, or retire each behavior.' }
+  { key: 'review', name: 'Culture review', rank: 4, pkg: 'define_culture', systems: ['culture_refresh'], line: 'Keep, reword, or retire each value and behavior, any time.' }
 ];
 export const FEATURE = Object.fromEntries(FEATURES.map((f) => [f.key, f]));
 

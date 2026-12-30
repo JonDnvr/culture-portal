@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { getInbox, inboxRead } from '../lib/api.js';
 import { fmtDayTime } from '../lib/dates.js';
 import { PARTS } from '../lib/ideas.js';
+import { openReview } from './reviewEvent.js';
 
 /**
  * The Inbox (R10.7): mentions of you and replies to you, on a page of its own
@@ -85,6 +86,8 @@ export function InboxPage({ ctx }) {
     if (i.kind === 'weekly' || i.kind === 'weekly_preview') { ctx.openRecord(i.kind === 'weekly' ? 'weekly' : 'weeklydesk', i.record_id); return; }
     if (i.kind === 'feature_ask') { ctx.openOff?.(i.record_kind.split(':')[1]); return; }
     if (i.kind === 'recommend') { window.dispatchEvent(new CustomEvent('cp-target', { detail: 'recommend' })); return; }
+    if (i.kind === 'review_open') { ctx.openLive(i.record_id); return; }
+    if (i.kind === 'review_recap') { openReview('recap', i.record_id); return; }
     // Opens the record at the comment it is about (R10.10).
     const action = i.comment_id ? `comment:${i.comment_id}` : ['asked', 'miles_added', 'declined'].includes(i.kind) ? 'proposals' : null;
     if (i.record_kind === 'behavior') { if (action) window.__cpPending = { kind: 'behavior', id: i.record_id, action }; ctx.openBehavior?.(i.record_id); }
@@ -128,9 +131,10 @@ export function InboxPage({ ctx }) {
               <span className="t">{i.kind === 'weekly' ? <><b>Your weekly email</b> · {i.title}</>
                 : i.kind === 'weekly_preview' ? <><b>To look over</b> · {i.title}</>
                   : i.kind === 'recommend' || i.kind === 'feature_ask' ? <b>{i.title}</b>
+                  : i.kind === 'review_open' || i.kind === 'review_recap' ? <b>{i.text}</b>
                   : i.kind === 'miles_added' ? <><b>Miles</b> added to your proposal on {i.title || 'a record'}</>
                   : <><b>{i.mine ? 'You' : i.name ?? 'Someone'}</b> {did(i)} {i.title || 'a record'}</>}</span>
-              {i.text && <span className="meta inboxtext">{i.text}</span>}
+              {i.text && !i.kind.startsWith('review_') && <span className="meta inboxtext">{i.text}</span>}
               <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
             </button>
           ))}

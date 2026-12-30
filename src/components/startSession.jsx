@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useToast, Modal, CheckOption } from './ui.jsx';
 import { agendaOf, runOff } from '../lib/agenda.js';
 import { liveAudience } from '../lib/teams.js';
 import { startLive, startAsync } from '../lib/api.js';
 import { LIVE_OFF, VIEW_ONLY } from '../lib/off.js';
 import SearchPick from './SearchPick.jsx';
+import { openReview } from './reviewEvent.js';
 
 // Starting a session, live or on everyone's own time. The session screen itself is views/LiveSession.jsx,
 // which only loads once one is open.
@@ -23,6 +24,8 @@ function liveBlocksFor(ctx, { system = null, ritual = null, fromSystem = null })
  */
 export async function goLive(ctx, { system = null, ritual = null, rhythm = null, date = null, teamId = null, here = false, parentId = null, min = null, behaviorIds = null, fromSystem = null, about = null }) {
   if (runOff(ctx, { ritual, system })) throw new Error(VIEW_ONLY);
+  // The Culture review is set up first: what, how, and who.
+  if (system?.seeded_from === 'culture_refresh' && !here && !rhythm) { openReview('setup'); return null; }
   const blocks = liveBlocksFor(ctx, { system, ritual, fromSystem: fromSystem ?? rhythm?.system_category_id ?? null }).map((b) => (min && ritual ? { ...b, min } : b));
   if (!here && ctx.oneScreen?.(system ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === (fromSystem ?? rhythm?.system_category_id)))) throw new Error(LIVE_OFF);
   if (here) {
@@ -80,6 +83,8 @@ export function liveCredit(ctx, blocks) {
  */
 export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, date = null, teamId = null, behaviorIds = null, fromSystem = null, onClose }) {
   const toast = useToast();
+  const isReview = system?.seeded_from === 'culture_refresh' && !rhythm;
+  useEffect(() => { if (isReview) { onClose(); openReview('setup'); } }, [isReview]);
   const local = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
   const [until, setUntil] = useState(() => {
     const t = rhythm?.ends_at ?? rhythm?.starts_at;
@@ -108,6 +113,7 @@ export function AsyncStart({ ctx, system = null, ritual = null, rhythm = null, d
       if (share) offerAsyncShare(row);
     } catch (e) { toast(e.message); setBusy(false); }
   };
+  if (isReview) return null;
   return (
     <Modal title={`Run ${name} on everyone's own time`} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open it'}</button></>}>

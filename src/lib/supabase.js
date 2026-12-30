@@ -360,6 +360,7 @@ export async function listValues(orgId) {
     .from('values_')
     .select('*')
     .eq('org_id', orgId)
+    .eq('archived', false)
     .order('position');
   if (error) throw error;
   return data;

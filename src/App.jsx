@@ -96,6 +96,7 @@ const WeeklyIssuePage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ d
 const WeeklyDeskPage = lazy(() => import('./views/Weekly.jsx').then((m) => ({ default: m.WeeklyDeskPage })));
 const RecommendationsPage = lazy(() => import('./views/Recommendations.jsx'));
 const AsyncStart = lazy(() => import('./components/startSession.jsx').then((m) => ({ default: m.AsyncStart })));
+const ReviewScreen = lazy(() => import('./components/CultureReview.jsx'));
 const SignIn = lazy(() => import('./views/SignIn.jsx'));
 const SetNewPassword = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.SetNewPassword })));
 const EmailLink = lazy(() => import('./views/SignIn.jsx').then((m) => ({ default: m.EmailLink })));
@@ -183,11 +184,13 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-run', run);
     const source = () => setOpen({ kind: 'source' });
     window.addEventListener('cp-source', source);
+    const review = (e) => setOpen({ kind: 'review', mode: e.detail.mode, id: e.detail.id });
+    window.addEventListener('cp-review', review);
     const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
     const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-run', run); window.removeEventListener('cp-source', source); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-run', run); window.removeEventListener('cp-source', source); window.removeEventListener('cp-review', review); window.removeEventListener('cp-recognize', recognize); };
   }, []);
   const answer = (ok) => { setAsk(null); ask.resolve?.(ok); };
   return (
@@ -222,6 +225,7 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
   if (open.kind === 'source') return <Suspense fallback={null}><ImportBehaviors ctx={ctx} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'review') return <Suspense fallback={null}><ReviewScreen ctx={ctx} mode={open.mode} id={open.id} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} system={open.system ?? null} ritual={open.ritual} rhythm={open.rhythm ?? null} date={open.date ?? null} behaviorIds={open.behaviorIds ?? null} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
@@ -432,6 +436,8 @@ async function openTarget(ctx, target) {
       if (a) window.__cpPending = { kind: 'item', id, action: a };
     }
     else if (kind === 'rhythm' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord('rhythm', id); }
+    // A review's recap, or the settling of one.
+    else if (kind === 'review' && UUID.test(id ?? '')) setTimeout(() => window.dispatchEvent(new CustomEvent('cp-review', { detail: { mode: a === 'settle' ? 'settle' : 'recap', id } })), 0);
     else if (kind === 'async' && id) ctx.openLive(id, a || b ? { ritualId: a || null, miles: b === 'miles', decide: b === 'decide' } : null);
     else if (kind === 'run' && id && a) ctx.openRhythm(id, { ritualId: a, date: b ?? null });
     else if (kind === 'rsvp' && id && a && ['accepted', 'declined'].includes(b)) {

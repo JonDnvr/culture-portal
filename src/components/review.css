@@ -1,0 +1,39 @@
+/* The Culture review (R11.27). */
+.rvoverlay{overflow:auto}
+.rvpage{max-width:1044px;width:100%;margin:0 auto;padding:24px clamp(12px,4vw,40px);box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+.rvpage h1,.rvpage h2,.rvpage h3,.rvpage p{margin:0}
+.rvpage h2{font-size:18px}
+.rvpage h3{font-size:17px}
+.rvpage label{display:block}
+.rvpage fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rvpage legend{font-family:"Archivo";font-size:12px;font-weight:600;padding:0;margin-bottom:8px}
+.rvpage .btnrow{margin-top:0}
+.rvpage textarea,.rvpage .field{width:100%;box-sizing:border-box}
+.rvpage .grow{flex:1 1 260px;min-width:0}
+.rvcard{display:flex;flex-direction:column;gap:14px}
+.rvcard.on,.rvvalue{border-color:var(--gold)}
+.rvnarrow{max-width:664px;width:100%;margin:0 auto;box-sizing:border-box}
+.rvtitle{font-size:26px}
+.rvchoice{display:flex !important;gap:10px;align-items:flex-start;min-height:28px;cursor:pointer}
+.rvchoice input{flex:none;margin-top:3px}
+.rvchoice .meta{display:block}
+.rvuntil{max-width:260px}
+.rvhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.rvhead h1{font-size:18px}
+.rvnote{white-space:pre-wrap}
+.rvcols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.rvnav{flex:1 1 200px;display:flex;flex-direction:column;gap:6px}
+.rvnav button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rvnav button[aria-current]{background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}
+.rvnav button[aria-current] .meta{color:inherit}
+.rvmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.rvrow{display:flex;flex-direction:column;gap:10px}
+.rvrow + .rvrow{border-top:1px solid var(--line);padding-top:14px}
+.rvrowtop{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:flex-start}
+.rvmarks{display:flex;gap:6px;flex:none}
+.rvsuggest{display:flex;flex-wrap:wrap;gap:8px}
+.rvsuggest .field{flex:1 1 240px;width:auto}
+.rvfoot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rvresult{font-family:"Archivo";font-size:13px}
+.rvrecaphead{display:flex;flex-direction:column;gap:8px}
+.sg-words{display:flex;flex-direction:column;gap:8px;flex-basis:100%}

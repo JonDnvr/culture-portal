@@ -434,6 +434,9 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
     const done = new Set([...(a ?? []), ...(p ?? [])].map((x: Row) => x.user_id));
     people = people.filter((x) => !done.has(x.user_id));
   }
+  if ((await admin.from('culture_reviews').select('iteration_id').eq('iteration_id', it.id).maybeSingle()).data) {
+    return reviewMails(it, org, people, optedOut, opts);
+  }
   const rituals = await asyncRituals(it);
   const owned = await ownedBy(org.id, people.map((p) => p.user_id));
   const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
@@ -465,6 +468,51 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
   return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
+}
+
+/** A review's email: one button, and no reply address, so nothing said in it can carry a name (R11.27). */
+function reviewMail(org: Row, p: Row, subject: string, html: string, replyTo: string | null, why: string) {
+  const m = mailFor(org, { name: 'Culture review' }, p, [{ subject, title: 'Culture review', html }], false, replyTo);
+  m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+    `You get this because ${esc(why)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
+  m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
+  return m;
+}
+
+async function reviewMails(it: Row, org: Row, people: Row[], optedOut: Row[], opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null }) {
+  const { reminder = false, to = null, note = null } = opts;
+  const sender = opts.sender ?? (await admin.from('memberships').select('display_name, email').eq('org_id', org.id).eq('user_id', it.recorded_by).maybeSingle()).data;
+  const by = sender?.display_name ?? it.recorded_by_name ?? 'Someone';
+  const mails = people.map((p) => {
+    const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
+      (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
+      `<p>${reminder ? 'The <b>Culture review</b> is still open for you' : `${esc(by)} opened a <b>Culture review</b>`}. It closes ${esc(deadline(it.async_until))}.</p>` +
+      `<p>${button(reminder ? 'Answer now' : 'Start the review', link(`async:${it.id}`))}</p>` +
+      `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Totals and suggestions are shown without names. You can change your answers until it closes.</p>`;
+    const subject = reminder ? `Still open: Culture review, answer by ${deadline(it.async_until)}` : `Culture review: please answer by ${deadline(it.async_until)}`;
+    return reviewMail(org, p, subject, html, sender?.email ?? null, `${org.name} asked for your answers to its Culture review`);
+  });
+  const has = (list: Row[], e: string) => list.some((p) => String(p.email).toLowerCase() === e.toLowerCase());
+  const missing = to ? to.filter((e) => !has(people, e) && !has(optedOut, e)) : [];
+  return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
+}
+
+/** What was decided, to everyone who answered. */
+async function recapMails(org: Row, itId: string, recap: Row) {
+  const { data: ids } = await admin.rpc('review_answered', { p_iteration: itId });
+  if (!ids?.length) return [];
+  const people = (await asyncMembers(org.id, ids)).filter((p: Row) => p.async_emails !== false);
+  const list = (title: string, rows: Row[], line: (x: Row) => string) => (rows?.length
+    ? `<h3 style="font-size:15px;margin:18px 0 6px">${title}</h3><ul style="padding-left:18px">${rows.map((x) => `<li style="margin:0 0 6px">${line(x)}</li>`).join('')}</ul>` : '');
+  const named = (x: Row) => `<b>${esc(x.title)}</b>${x.text ? `<br>${esc(x.text)}` : ''}`;
+  const kept = recap.kept ?? {};
+  const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const keptLine = [kept.behaviors && count(kept.behaviors, 'behavior'), kept.values && count(kept.values, 'value')].filter(Boolean).join(' and ');
+  const html = list('New wording', recap.changed, named) + list('Added', recap.added, named) + list('Archived', recap.archived, named) +
+    (keptLine ? `<h3 style="font-size:15px;margin:18px 0 6px">Kept as they were</h3><p>${keptLine}</p>` : '') +
+    list('Suggested values', recap.values, (x) => `${named(x)} <i>${esc(x.note ?? '')}</i>`) +
+    `<p>${button('See what was decided', link(`review:${itId}`))}</p>`;
+  return people.map((p: Row) => reviewMail(org, p, 'Culture review: what was decided', html, null, `you answered ${org.name}'s Culture review`));
 }
 
 /** The morning run's part for async runs: close those past their deadline; remind those closing within a day. */
@@ -1502,7 +1550,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, orgId: forOrg, captureNotice: captureFor, weeklyPreview, recommendLook } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, recapId, orgId: forOrg, captureNotice: captureFor, weeklyPreview, recommendLook } = await req.json().catch(() => ({}));
   if (recommendLook) {
     const { data: may } = await asUser.rpc('can_edit', { p_org: recommendLook });
     if (!may) return json({ error: 'Only a champion or admin can ask Miles to look.' }, 403);
@@ -1595,6 +1643,16 @@ Deno.serve(async (req) => {
     const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
     const addr = await replyToken(org, null, 'notes', { rhythm_id: r.id }, '2999-12-31T00:00:00Z');
     return json({ address: addr });
+  }
+  if (recapId) {
+    const { data: r } = await admin.from('culture_reviews').select('org_id, recap, finished_by').eq('iteration_id', recapId).maybeSingle();
+    if (!r?.recap || r.finished_by !== user.id) return json({ error: 'Only whoever finished it sends the recap.' }, 403);
+    const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
+    try {
+      const mails = await recapMails(org, recapId, r.recap);
+      await deliver(mails);
+      return json({ sent: mails.length });
+    } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
   if (asyncId) {
     // Sent by hand, as a story is: to the addresses chosen, each email made for its person.

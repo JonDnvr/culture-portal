@@ -1,0 +1,226 @@
+// R11.27: the Culture review and the one Build your culture list. Needs PGlite, like test-small-groups.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { replay, applyFile } from './db-chain.mjs';
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+const NAME = '2027-02-16-r11.27-review.sql';
+const PGlite = await import(process.env.PGLITE ? pathToFileURL(process.env.PGLITE).href : '@electric-sql/pglite')
+  .then((m) => m.PGlite, () => null);
+const skip = PGlite ? false : 'PGlite is not installed';
+
+test('the migration applies twice', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  await applyFile(db, `${repo}supabase/migrations/${NAME}`);
+});
+
+const all = async (db, sql, args) => (await db.query(sql, args)).rows;
+const val = async (db, sql, args) => Object.values((await all(db, sql, args))[0] ?? { v: null })[0];
+async function as(db, user, fn) {
+  await db.query(`select set_config('test.uid', $1, false)`, [user]);
+  await db.exec('set role authenticated');
+  try { return await fn(); } finally {
+    await db.exec('reset role');
+    await db.query(`select set_config('test.uid', '', false)`);
+  }
+}
+const q = (db, user, sql, args) => as(db, user, () => all(db, sql, args));
+const call = async (db, user, fn, ...args) => (await q(db, user, `select ${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) v`, args))[0].v;
+
+async function member(db, org, role) {
+  const email = `${role}${Math.random().toString(36).slice(2, 9)}@x.test`;
+  const user = await val(db, 'insert into auth.users (email) values ($1) returning id', [email]);
+  await db.query('insert into memberships (org_id, user_id, role, display_name, email) values ($1, $2, $3::member_role, $3::text, $4)', [org, user, role, email]);
+  return user;
+}
+/** An organization with Build your culture, two values, and three draft behaviors. */
+async function world(db, { members = 4, drafts = true } = {}) {
+  const org = await val(db, `insert into organizations (slug, name, plan, paid_through, billing_cycle)
+    values ($1, $1, 'unlimited', portal_today() + 30, 'yearly') returning id`, [`o${Math.random().toString(36).slice(2, 8)}`]);
+  const w = { org, m: [] };
+  w.champion = await member(db, org, 'champion');
+  for (let i = 0; i < members; i += 1) w.m.push(await member(db, org, 'member'));
+  await db.query(`insert into org_billing (org_id, bundle) values ($1, 'complete') on conflict (org_id) do update set bundle = 'complete'`, [org]);
+  await db.query('select rollout_row($1)', [org]);
+  await db.query(`update rollouts set not_offered = '{}' where org_id = $1`, [org]);
+  await db.query(`insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Behavior of the Week', true, 'Weekly', 'Everyone')`, [org]);
+  await call(db, w.champion, 'seed_system', org, 'build_culture');
+  await call(db, w.champion, 'seed_system', org, 'culture_refresh');
+  w.values = [];
+  for (const [i, name] of ['Candor', 'Care'].entries()) w.values.push(await val(db, 'insert into values_ (org_id, name, description, position, is_example) values ($1, $2, $3, $4, $5) returning id', [org, name, `${name} means this.`, i, drafts]));
+  w.b = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const id = await val(db, `insert into behaviors (org_id, number, title, description, is_example) values ($1, $2, $3, $4, $5) returning id`, [org, i, `Behavior ${i}`, `What ${i} looks like.`, drafts]);
+    w.b.push(id);
+    await db.query('insert into behavior_values (behavior_id, value_id) values ($1, $2)', [id, w.values[i === 3 ? 1 : 0]]);
+  }
+  w.sys = await val(db, `select id from system_categories where org_id = $1 and seeded_from = 'culture_refresh'`, [org]);
+  w.ritual = await val(db, `select x.ritual_id from ritual_systems x where x.system_category_id = $1 and x.part = 'meeting' order by position limit 1`, [w.sys]);
+  w.blocks = JSON.stringify([{ ritual_id: w.ritual }]);
+  return w;
+}
+const start = (db, w, { user = w.champion, what = 'both', how = 'async', days = 5, who = null } = {}) => call(db, user, 'review_start', w.org, what, how, w.blocks,
+  how === 'async' ? new Date(Date.now() + days * 86400000).toISOString() : null, 'Tell us what fits.', who, null);
+const done = (db, w, u, it) => q(db, u, `insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present') on conflict (iteration_id, user_id) do update set status = 'present'`, [it, u]);
+const close = (db, w, it) => call(db, w.champion, 'close_async', it);
+
+test('the system is the Culture review, and one is open at a time', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  assert.equal(await val(db, 'select name from system_categories where id = $1', [w.sys]), 'Culture review');
+  await assert.rejects(start(db, w, { user: w.m[0] }), /Only leaders/);
+  const it = await start(db, w);
+  const row = (await all(db, 'select status, live_invites, async_invited from iterations where id = $1', [it]))[0];
+  assert.deepEqual([row.status, row.live_invites.length, row.async_invited], ['open', 5, 5]);
+  assert.equal(await val(db, `select count(*)::int from notifications where record_kind = 'review' and kind = 'review_open'`), 4);
+  await assert.rejects(start(db, w), /already open/);
+});
+
+test('answers are private: no table can be read, totals need three, and words carry no name', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w);
+  for (const t of ['culture_reviews', 'review_marks', 'review_ideas', 'culture_steps']) await assert.rejects(q(db, w.champion, `select * from ${t}`), /permission denied/);
+  await call(db, w.m[0], 'review_mark', it, w.b[0], 'reword', 'Say it sooner.', 'Too long.');
+  await call(db, w.m[1], 'review_mark', it, w.b[0], 'keep', null, null);
+  await call(db, w.m[1], 'review_suggest', it, 'behavior', w.values[1], null, 'Ask how people are');
+  await assert.rejects(call(db, w.champion, 'review_settle_view', it), /Close the review first/);
+  await assert.rejects(call(db, w.m[0], 'review_settle_view', it), /champion or admin/);
+  const mine = await call(db, w.champion, 'review_view', it);
+  assert.deepEqual([mine.marks, mine.ideas], [{}, []], 'nobody sees anyone else’s');
+  assert.equal(mine.content.items.length, 3);
+  assert.ok(mine.content.items.every((x) => x.draft));
+  await done(db, w, w.m[0], it);
+  await close(db, w, it);
+  await assert.rejects(call(db, w.m[1], 'review_mark', it, w.b[1], 'keep', null, null), /closed/);
+  let v = await call(db, w.champion, 'review_settle_view', it);
+  const one = v.items.find((x) => x.key === w.b[0]);
+  assert.equal(one.counts, null, 'two answers show no totals');
+  assert.deepEqual(one.words, [{ w: 'Say it sooner.', proposal: null }]);
+  assert.deepEqual(one.comments, ['Too long.']);
+  assert.ok(!JSON.stringify(v).includes(w.m[0]) && !JSON.stringify(v).includes(w.m[1]), 'no user ids anywhere');
+});
+
+test('settle and finish: applied, drafts final, unused words become unsigned proposals, one recap each', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  // Open proposals are brought in.
+  const prop = await val(db, `insert into proposals (org_id, kind, record_id, type, body, user_id) values ($1, 'behavior', $2, 'change', 'From the page.', $3) returning id`, [w.org, w.b[1], w.m[3]]);
+  const it = await start(db, w);
+  for (const u of w.m.slice(0, 3)) {
+    await call(db, u, 'review_mark', it, w.b[0], 'keep', null, null);
+    await call(db, u, 'review_mark', it, w.b[2], 'retire', null, 'Overlaps.');
+  }
+  await call(db, w.m[0], 'review_mark', it, w.b[0], 'reword', 'First wording.', null);
+  await call(db, w.m[1], 'review_mark', it, w.b[0], 'reword', 'Second wording.', null);
+  await call(db, w.m[0], 'review_mark', it, w.values[0], 'reword', 'Candor, said better.', null);
+  await call(db, w.m[0], 'review_suggest', it, 'value', null, 'Curious', 'We ask first.');
+  await call(db, w.m[2], 'review_suggest', it, 'behavior', w.values[1], null, 'Finish it');
+  await done(db, w, w.m[0], it);
+  await close(db, w, it);
+  const v = await call(db, w.champion, 'review_settle_view', it);
+  assert.deepEqual(v.items.find((x) => x.key === w.b[1]).words, [{ w: 'From the page.', proposal: prop }]);
+  assert.deepEqual(v.items.find((x) => x.key === w.b[2]).counts, { keep: 0, reword: 0, retire: 3 });
+  const idea = v.new.find((x) => x.kind === 'behavior');
+  const choose = (key, c) => call(db, w.champion, 'review_choose', it, key, JSON.stringify(c));
+  await choose(w.b[0], { action: 'accept', name: 'Behavior one', text: 'First wording.' });
+  await choose(w.b[1], { action: 'keep' });
+  await choose(w.b[2], { action: 'archive' });
+  await choose(idea.key, { action: 'add', name: 'Finish what we start', text: 'Close it out.' });
+  assert.equal(await val(db, 'select count(*)::int from behaviors where org_id = $1', [w.org]), 3, 'nothing changes before Finish');
+  await call(db, w.champion, 'review_finish', it);
+  const b = await all(db, 'select number, title, description, is_example, is_draft, archived from behaviors where org_id = $1 order by number', [w.org]);
+  assert.deepEqual(b.map((x) => [x.number, x.title, x.is_example, x.archived]),
+    [[1, 'Behavior one', false, false], [2, 'Behavior 2', false, false], [3, 'Behavior 3', true, true], [4, 'Finish what we start', false, false]]);
+  assert.equal(await val(db, 'select state from proposals where id = $1', [prop]), 'not_chosen');
+  assert.deepEqual(await all(db, `select body, user_id, from_review from proposals where org_id = $1 and state = 'open'`, [w.org]), [{ body: 'Second wording.', user_id: null, from_review: true }]);
+  assert.ok((await val(db, `select count(*)::int from record_events where kind = 'behavior' and record_id = $1 and field = 'description' and by = $2`, [w.b[0], w.champion])) > 0, 'history');
+  const recap = await call(db, w.m[0], 'review_recap', it);
+  assert.equal(recap.changed.length, 1);
+  assert.equal(recap.added.length, 1);
+  assert.equal(recap.archived.length, 1);
+  assert.deepEqual(recap.kept, { behaviors: 1, values: 0 });
+  assert.deepEqual(recap.values.map((x) => [x.title, x.note]), [['Curious', 'Not now']]);
+  assert.deepEqual(recap.other.map((x) => [x.title, x.proposals ?? x.lines]), [['Candor', ['Candor, said better.']], ['1. Behavior one', 1]]);
+  assert.equal(await val(db, `select count(*)::int from notifications where kind = 'review_recap'`), 3, 'each who answered');
+  await assert.rejects(call(db, w.champion, 'review_finish', it), /finished/);
+  const record = await call(db, w.champion, 'get_record', 'behavior', w.b[0]);
+  assert.equal(record.proposals.find((p) => p.state === 'open').from_review, true);
+});
+
+test('values only, behaviors with no value, and an organization with no values', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w, { what: 'values' });
+  await assert.rejects(call(db, w.m[0], 'review_mark', it, w.b[0], 'keep', null, null), /isn’t up|isn.t up/);
+  await call(db, w.m[0], 'review_mark', it, w.values[0], 'keep', null, null);
+  const bare = await world(db);
+  await db.query('delete from behavior_values where behavior_id = any ($1)', [bare.b]);
+  await db.query('delete from values_ where org_id = $1', [bare.org]);
+  const it2 = await start(db, bare);
+  const v = await call(db, bare.m[0], 'review_view', it2);
+  assert.deepEqual([v.content.values, v.content.items.map((x) => x.value_id)], [[], [null, null, null]]);
+});
+
+test('live: the room marks values too, counts in the review, and can be settled after it ends', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w, { how: 'live' });
+  for (const u of [w.champion, ...w.m.slice(0, 3)]) await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present') on conflict do nothing`, [it, u]);
+  const run = await call(db, w.champion, 'sg_open', it, w.ritual);
+  await call(db, w.champion, 'sg_make', run);
+  const sg = await call(db, w.champion, 'sg_view', run);
+  assert.deepEqual(sg.content.items.map((x) => x.kind), ['value', 'behavior', 'behavior', 'value', 'behavior']);
+  for (const u of w.m.slice(0, 3)) await call(db, u, 'sg_mark', run, w.values[0], 'reword', true);
+  await call(db, w.m[0], 'review_mark', it, w.values[0], 'reword', 'Better words.', null);
+  await call(db, w.champion, 'sg_show', run);
+  await db.query(`update iterations set status = 'closed', ended_at = now() where id = $1`, [it]);
+  await call(db, w.champion, 'sg_settle', run, w.values[0], 'keep');
+  const v = await call(db, w.champion, 'review_settle_view', it);
+  const x = v.items.find((i) => i.key === w.values[0]);
+  assert.deepEqual([x.counts, x.room, x.words.map((y) => y.w)], [{ keep: 0, reword: 3, retire: 0 }, 'keep', ['Better words.']]);
+});
+
+test('one list: the steps, a later round, marking a step, and Launch optional once launched', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db, { drafts: false });
+  const steps = async () => (await call(db, w.champion, 'culture_program', w.org)).steps;
+  await db.query(`update behaviors set is_draft = true, created_at = now() - interval '5 days' where org_id = $1`, [w.org]);
+  let s = await steps();
+  assert.deepEqual(Object.keys(s).sort(), ['gather', 'launch', 'practice', 'refine', 'review']);
+  assert.deepEqual([s.gather.done, s.refine.done], [false, false]);
+  await assert.rejects(call(db, w.m[0], 'set_culture_step', w.org, 'gather', 'imported'), /champion or admin/);
+  await call(db, w.champion, 'set_culture_step', w.org, 'gather', 'imported');
+  await call(db, w.champion, 'set_culture_step', w.org, 'refine', 'document');
+  s = await steps();
+  assert.deepEqual([s.gather.done, s.gather.how, s.refine.how, s.refine.note], [true, 'imported', 'document', '0 values and 3 behaviors']);
+  // Round one: all five done, then the next review starts round two.
+  const ran = (key) => db.query(`insert into iterations (org_id, system_category_id, held_at, recorded_by)
+    values ($1, (select id from system_categories where org_id = $1 and seeded_from = $2), now() - interval '1 hour', $3)`, [w.org, key, w.champion]);
+  await db.query(`update behaviors set is_draft = false where org_id = $1`, [w.org]);
+  await ran('culture_refresh'); await ran('culture_launch');
+  await db.query(`insert into iterations (org_id, ritual_id, held_at, recorded_by) values ($1, (select id from rituals where org_id = $1 and applies_to_all), now() - interval '1 hour', $2)`, [w.org, w.champion]);
+  s = await steps();
+  assert.ok(s.review.done && s.launch.done && s.practice.done && !s.launch.optional);
+  await start(db, w);
+  const p = await call(db, w.champion, 'culture_program', w.org);
+  assert.equal(p.round, 2);
+  assert.deepEqual([p.steps.review.done, p.steps.review.before, p.steps.gather.before, p.steps.launch.optional], [false, false, true, true]);
+});
+
+test('the yearly notice: a year after the last finished review, for the champion, put off a month', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const due = async (u = w.champion) => (await call(db, u, 'review_status', w.org)).due;
+  assert.equal(await due(), false);
+  const it = await start(db, w);
+  await close(db, w, it);
+  await db.query(`update culture_reviews set finished_at = now() - interval '13 months' where iteration_id = $1`, [it]);
+  assert.equal(await due(), true);
+  assert.equal(await due(w.m[0]), false);
+  await call(db, w.champion, 'dismiss_notice', `reviewdue:${w.org}`);
+  assert.equal(await due(), false);
+  await db.query(`update notice_dismissals set at = now() - interval '31 days'`);
+  assert.equal(await due(), true);
+});

@@ -252,7 +252,7 @@ test('a member leads one with only Brainstorm on, with their own list and no beh
   assert.equal((await view(t, t.m[0], r.id)).content.items.length, 3, 'still readable');
 });
 
-test('Draft-tagged behaviors are used when nothing is final, unpublished drafts never', { skip }, async () => {
+test('Draft-tagged behaviors are used when nothing is final; unpublished drafts only in a review', { skip }, async () => {
   const t = await world({ behaviors: 0 });
   await t.db.query(`insert into behaviors (org_id, number, title, description, is_draft, is_example) values
     ($1, 1, 'Tagged one', '', false, true), ($1, 2, 'Tagged two', '', false, true), ($1, 3, 'Secret', 'Not yet', true, false)`, [t.w.org]);
@@ -263,8 +263,10 @@ test('Draft-tagged behaviors are used when nothing is final, unpublished drafts 
       if (made) await go(t, t.w.user, 'sg_make', r.id);
       for (const u of [t.m[0], t.w.user]) {
         const v = await view(t, u, r.id);
-        assert.deepEqual(v.content.items.map((x) => x.title), ['Tagged one', 'Tagged two'], name);
-        assert.ok(!JSON.stringify(v).includes('Secret'));
+        // A Culture review includes every draft, unpublished ones too (R11.27).
+        const review = name === 'Keep, reword, or retire each behavior';
+        assert.deepEqual(v.content.items.map((x) => x.title), review ? ['Tagged one', 'Tagged two', 'Secret'] : ['Tagged one', 'Tagged two'], name);
+        if (!review) assert.ok(!JSON.stringify(v).includes('Secret'));
       }
     }
     if (name !== 'Keep, reword, or retire each behavior') continue;
@@ -437,7 +439,7 @@ test('the package lists four systems, off hides them and runs stay readable', { 
   const fresh = await makeOrg(t.db, 'Fresh');
   await offer(t.db, fresh);
   const p = await call(t.db, fresh.user, 'rollout_preview', fresh.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture review']);
   assert.ok(['Keep, reword, or retire each behavior', 'Pick your favorite and your hardest', 'Choose what to practice first'].every((n) => p.new.includes(n)));
   assert.equal(await t.val(`select count(*)::int from system_categories where org_id = $1 and seeded_from like 'culture%'`, [fresh.org]), 0);
 });

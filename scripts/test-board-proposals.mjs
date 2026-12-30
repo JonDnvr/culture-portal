@@ -76,13 +76,13 @@ test('the first time an add-on is turned on, the confirm lists what it will make
     + 1000000 * (select count(*) from ritual_systems x join rituals r on r.id = x.ritual_id where r.org_id = $1) + 0`, [w.org]);
   const before = [await count(), await addons(db, w)];
   const p = await call(db, w.user, 'rollout_preview', w.org, null, ['define_culture']);
-  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture refresh']);
+  assert.deepEqual(p.systems.map((s) => s.name), ['Gather', 'Refine', 'Launch your culture', 'Culture review']);
   assert.ok(p.systems.every((s) => s.id === null && s.key));
   assert.ok(p.new.includes('Brainstorm') && p.new.includes('Turn values into behaviors'));
   assert.deepEqual([await count(), await addons(db, w)], before, 'nothing was made');
   await on(db, w, ['define_culture']);
   const made = await all(`select name from system_categories where org_id = $1 and seeded_from in ('brainstorm', 'culture_gather', 'culture_refine', 'culture_launch', 'culture_refresh') order by name`, [w.org]);
-  assert.deepEqual(made.map((s) => s.name), ['Culture refresh', 'Gather', 'Launch your culture', 'Refine']);
+  assert.deepEqual(made.map((s) => s.name), ['Culture review', 'Gather', 'Launch your culture', 'Refine']);
   const rituals = (await all('select name from rituals where org_id = $1', [w.org])).map((r) => r.name);
   assert.ok(p.new.every((n) => rituals.includes(n)), 'every ritual listed is now there');
 });

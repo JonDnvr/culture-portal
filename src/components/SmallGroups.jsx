@@ -12,6 +12,7 @@ import { ItemDialog } from './items.jsx';
 import { SituationRows, cleanGroups } from './GroupSettings.jsx';
 import './smallgroups.css';
 import SearchPick from './SearchPick.jsx';
+import { openReview } from './reviewEvent.js';
 
 /*
  * Small groups (R11.14): one filter, three ways. A few at a time with two quiet
@@ -434,7 +435,7 @@ function useRecord(ctx) {
   };
 }
 
-function StillTrue({ ctx, d, c, act, lead, running, recap }) {
+function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
   const record = useRecord(ctx);
   const toast = useToast();
   const [done, setDone] = useState('');
@@ -460,6 +461,19 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
     }
     catch (e) { toast(e.message); }
   };
+  // In a Culture review (its items say their kind), words and suggestions go to the review, unsigned (R11.27).
+  const itId = live?.it?.id ?? null;
+  const review = !!itId && c.items.some((x) => x.kind);
+  const [own, setOwn] = useState({});
+  const [idea, setIdea] = useState('');
+  useEffect(() => { if (review && !recap) boardCall('review_view', { p_iteration: itId }).then((r) => setOwn(r.marks ?? {})).catch(() => {}); }, [itId, review]);
+  const write = (key, patch) => setOwn((cur) => ({ ...cur, [key]: { ...cur[key], ...patch } }));
+  const saveWords = (key, mark) => boardCall('review_mark', { p_iteration: itId, p_target: key, p_mark: mark, p_words: own[key]?.words ?? null, p_comment: own[key]?.comment ?? null }).catch((e) => toast(e.message));
+  const suggest = async () => {
+    if (!idea.trim()) return;
+    try { await boardCall('review_suggest', { p_iteration: itId, p_kind: 'behavior', p_value: null, p_name: null, p_body: idea.trim() }); setIdea(''); toast('Thank you. It’s in.'); }
+    catch (e) { toast(e.message); }
+  };
   const bring = async () => {
     if (!(await ask({ title: 'Start a new board?', body: 'It gets a card for each one you kept or will reword. The board open in Refine now closes and stays readable.', action: 'Start it', danger: false }))) return;
     const n = await act('sg_to_board');
@@ -479,7 +493,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
               <li key={x.key}>
                 <div className="sg-grow">
                   <b>{x.title}</b>
-                  <span className="meta sg-body">{record(x.key)}</span>
+                  <span className="meta sg-body">{x.kind === 'value' ? x.body : record(x.key)}</span>
                   {shown && <span className="meta sg-body">{d.results[x.key]
                     ? CHOICES.map(([k, w]) => `${d.results[x.key][k] ?? 0} ${w.toLowerCase()}`).join(' · ')
                     : 'Fewer than three people answered, so no counts show.'}</span>}
@@ -494,8 +508,20 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
                     {CHOICES.map(([k, w]) => <button key={k} type="button" className="pill small" aria-pressed={d.settled[x.key] === k} onClick={() => act('sg_settle', settle(x.key, k))}>{w}</button>)}
                   </div>
                 ) : <span className="sg-tag">{CHOICES.find(([k]) => k === d.settled[x.key])?.[1] ?? 'Not settled'}</span>)}
-                {shown && !recap && current(x.key) && d.settled[x.key] === 'reword' && <button type="button" className="btn ghost small" onClick={() => propose(x.key)}>Propose new wording<span className="srword"> for {x.title}</span></button>}
-                {shown && !recap && d.settled[x.key] === 'retire' && (current(x.key)
+                {review && !shown && running && ['reword', 'retire'].includes(mine(i)) && (
+                  <div className="sg-words">
+                    {mine(i) === 'reword' && (
+                      <label><span className="fl">How would you say it?</span>
+                        <textarea className="field" rows={2} value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                      </label>
+                    )}
+                    <label><span className="fl">Comment (optional)</span>
+                      <input className="field" type="text" value={own[x.key]?.comment ?? ''} onChange={(e) => write(x.key, { comment: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                    </label>
+                  </div>
+                )}
+                {!review && shown && !recap && current(x.key) && d.settled[x.key] === 'reword' && <button type="button" className="btn ghost small" onClick={() => propose(x.key)}>Propose new wording<span className="srword"> for {x.title}</span></button>}
+                {!review && shown && !recap && d.settled[x.key] === 'retire' && (current(x.key)
                   ? (ctx.canEdit ? <button type="button" className="btn ghost small" onClick={() => retire(x)}>Archive<span className="srword"> {x.title}</span></button> : <span className="meta">A champion or admin can archive it.</span>)
                   : <span className="meta">Archived.</span>)}
               </li>
@@ -503,11 +529,21 @@ function StillTrue({ ctx, d, c, act, lead, running, recap }) {
           </ul>
         </React.Fragment>
       ))}
+      {review && !recap && running && (
+        <div className="sg-words">
+          <label className="fl" htmlFor="sg-missing">What’s missing? Suggestions show without names.</label>
+          <input id="sg-missing" className="field" type="text" value={idea} onChange={(e) => setIdea(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') suggest(); }} />
+          <button type="button" className="btn ghost small" disabled={!idea.trim()} onClick={suggest}>Suggest it</button>
+        </div>
+      )}
+      {review && shown && !recap && ctx.canEdit && (
+        <div className="btnrow"><button type="button" className="btn small" onClick={() => openReview('settle', itId)}>Settle the wording</button></div>
+      )}
       {lead && running && (
         <div className="sg-act">
           <span className="sg-grow" role="status">{done}</span>
           {!shown && <button type="button" className="btn small" data-then="home" onClick={() => act('sg_show', {}, { at: d.at })}>Show the room</button>}
-          {shown && ctx.canLead && (ctx.systems ?? []).some((s) => s.seeded_from === 'culture_refine' && !s.archived) &&
+          {!review && shown && ctx.canLead && (ctx.systems ?? []).some((s) => s.seeded_from === 'culture_refine' && !s.archived) &&
             <button type="button" className="btn ghost small" disabled={!kept} onClick={bring}>Bring what we have to a new board</button>}
         </div>
       )}
