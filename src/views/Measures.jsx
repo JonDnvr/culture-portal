@@ -205,8 +205,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     if (c.key === 'theme') return { ...c, optional: true, alwaysFilter: true };
     if (c.key !== 'name') return c;
     return { ...c, under: (r) => <>
-      <div><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></div>
       {expanded && issuesFor(r).map((x) => <button key={x.id} className="xlink rowlink issue" onClick={() => setOpenItem(x)}>{labels.issue.one}: {x.title} ↗</button>)}
+      <div className="rowsocial"><ListSocial ctx={ctx} kind="measure" id={r.id} title={r.name} /></div>
       <PickIt ctx={ctx} kind="measure" row={r} /></> };
   });
 

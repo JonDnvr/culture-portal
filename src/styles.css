@@ -1062,7 +1062,8 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .tablefilters input[type=search]{width:220px;padding:5px 8px;font-family:"Archivo";font-size:12.5px}
 .sorthead{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 .sorthead:hover{color:var(--ink)}
-.itemtable td,.itemgrid td{font-size:14px;vertical-align:middle}
+.itemtable td{font-size:14px;vertical-align:middle}
+.itemgrid td{font-size:14px}
 /* The title column of an Execute grid (R11.28): a set width (--namew, dragged by the grip), one line in compact rows. */
 .mtable.ptable .titlecol{width:1%}
 .mtable.ptable td.titlecol{min-width:0;white-space:normal}
@@ -1129,7 +1130,7 @@ tr.focused td{outline:2px solid var(--accent);outline-offset:-2px}
 .codepick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .codesel.faux{display:inline-block;width:30px;line-height:18px}
 .colshow{display:inline-flex;gap:10px;align-items:center}
-.rowlink{display:block;font-size:12px;margin-top:2px;font-weight:600}
+.rowlink{display:block;font-size:12px;margin-top:2px;font-weight:600;text-align:left}
 .rowlink.issue{color:var(--flag)}
 .rowlink.raise{color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
 .resultchip{white-space:nowrap}
@@ -1925,7 +1926,7 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
   .itemtable tr>td:not(.name){display:flex;gap:8px;align-items:baseline}
   .itemtable tr>td:not(.name)::before{content:attr(data-label);flex:0 0 96px;font-family:"Archivo";font-size:12px;color:var(--muted)}
   .itemtable tr>td:not(.name):has(>.gap:only-child){display:none}
-  .itemtable tr>td.titlecol{position:static}
+  .mtable.ptable.itemtable tr>td.titlecol{position:static;width:auto;min-width:0;white-space:normal}
   .itemtable .titlebox{width:auto}
   .itemtable .titleline{display:block;white-space:normal}
   .rv-expanded .itemtable tr:has(.rowmore)>td{padding-bottom:2px}

@@ -138,8 +138,8 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
   const cols = [
     { key: 'title', label: labels.rock.one, value: (r) => r.title, titleCol: true, td: 'rockname',
       line: (r) => <><button className="xlink strong" onClick={() => onOpen(r)}>{r.title}</button>{r.carried_from && <span className="meta"> · carried in</span>}</>,
-      under: (r) => <>{r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
-        {expanded && issuesFor(r).map((x) => <button key={x.id} className="xlink rowlink issue" onClick={() => onOpen(x)}>{labels.issue.one}: {x.title} ↗</button>)}
+      under: (r) => <>{expanded && issuesFor(r).map((x) => <button key={x.id} className="xlink rowlink issue" onClick={() => onOpen(x)}>{labels.issue.one}: {x.title} ↗</button>)}
+        {r.id && <div className="rowsocial"><RowSocial ctx={ctx} item={r} /></div>}
         <PickIt ctx={ctx} kind="rock" row={r} /></> },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap', long: true },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true, long: true },
