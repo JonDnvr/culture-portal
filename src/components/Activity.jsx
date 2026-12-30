@@ -40,7 +40,8 @@ export const STATUS = { open: 'Open', done: 'Done', solved: 'Solved', dropped: '
 /** An open issue takes proposals; other records are comment-only for now. */
 export function canProposeOn(ctx, rec) {
   if (PRACTICE_KINDS.includes(rec.kind)) return !rec.archived;
-  if (rec.kind === 'value') return true;
+  // New wording and new values come up in the Culture review only (R11.27); ones already open stay.
+  if (rec.kind === 'value') return false;
   if (rec.kind === 'theme') return (ctx.strategy?.themes ?? []).find((t) => t.id === rec.id)?.active !== false;
   if (rec.kind === 'measure') return keepsKind(ctx.org, 'measure') && (ctx.measures ?? []).find((m) => m.id === rec.id)?.active !== false;
   if (rec.kind !== 'item') return false;
@@ -305,7 +306,7 @@ export function Activity({ ctx, rec, reload, onItemChanged = null, onGone = null
   const hist = rec.history ?? [];
   // The proposal events: who proposed what, and what was chosen or adopted.
   const propEvents = (rec.proposals ?? []).flatMap((p) => [
-    { id: `pp-${p.id}`, at: p.at, who: p.user_id === null ? 'Miles' : p.name, text: `proposed ${p.type === 'new_value' ? 'a new value, ' : ''}“${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
+    { id: `pp-${p.id}`, at: p.at, who: p.from_review ? 'The Culture review' : p.user_id === null ? 'Miles' : p.name, text: `proposed ${p.type === 'new_value' ? 'a new value, ' : ''}“${p.short ?? String(p.body).slice(0, 80)}”`, via: p.via },
     ...(p.state === 'chosen' && p.chosen_at ? [{ id: `pc-${p.id}`, at: p.chosen_at, who: p.chosen_by_name ?? personName(ctx, p.chosen_by) ?? "The owner", text: `${isB || isR ? 'adopted' : 'chose'} “${p.short ?? String(p.body).slice(0, 80)}”`, via: 'portal', chosen: p.id }] : [])
   ]);
   const histShown = hist.filter((e) => !['proposal', 'proposal_chosen', 'adopted'].includes(e.field ?? e.kind));

@@ -33,7 +33,6 @@ export function ValuePage({ ctx, id }) {
             pills={v.is_example && <Tag type="warn">{tagWord(org)}</Tag>}
             actions={<>
               <AskButton ctx={ctx} rec={rec} reload={again} />
-              <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-propose-open', { detail: { kind: 'value', id: v.id, as: 'new_value' } }))}>+ Propose a value</button>
               {canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
               <MoreMenu items={[
                 { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/value/${v.id}`) },

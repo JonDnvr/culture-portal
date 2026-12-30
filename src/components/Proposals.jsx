@@ -78,7 +78,7 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
     if ((rec.proposals ?? []).length) recordMiles(rec.kind, rec.id).then((m) => live && setMiles(m ?? {})).catch(() => {});
     return () => { live = false; };
   }, [rec]);
-  const nameOf = (p) => (p.user_id === null ? 'Miles' : p.name);
+  const nameOf = (p) => (p.from_review ? `From the Culture review, ${fmtDay(p.at)}` : p.user_id === null ? 'Miles' : p.name);
   const isB = rec.kind === 'behavior';
   const isR = rec.kind === 'ritual';
   // Systems and rhythms: the adopted words wait, and someone makes the change with Edit.
@@ -179,7 +179,7 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
         </div>
         <div className="threadpropbody">
           <div className="meta threadpropmeta">
-            <b>{nameOf(p) ?? 'Someone'}</b> · {fmtDayTime(p.at)}{p.via === 'coach' ? ' · drafted with Miles' : p.via !== 'portal' && viaWord(p.via) ? ` · ${viaWord(p.via)}` : ''}
+            <b>{nameOf(p) ?? 'Someone'}</b>{p.from_review ? '' : ` · ${fmtDayTime(p.at)}`}{p.via === 'coach' ? ' · drafted with Miles' : p.via !== 'portal' && viaWord(p.via) ? ` · ${viaWord(p.via)}` : ''}
             {(isR || isP) && <Tag type="plain">Change</Tag>}
             {isV && <Tag type="plain">{p.type === 'new_value' ? 'New value' : 'Change'}</Tag>}
             {isB && <Tag type="plain">{p.type === 'new_behavior' ? 'New behavior' : 'Change'}</Tag>}
@@ -188,7 +188,7 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
             {p.state === 'withdrawn' && <Tag type="plain">Withdrawn</Tag>}
             {isOpen && t && t.teams >= 2 && <Tag type="ritual">Broad support</Tag>}
           </div>
-          {p.user_id === null && <div><b>{p.short}</b></div>}
+          {p.user_id === null && !p.from_review && <div><b>{p.short}</b></div>}
           <div className="shellcommentbody">{p.body}</div>
           <MilesSaw seen={miles[p.id]?.seen} />
           {miles[p.id]?.reason && <div className="meta">Why not: {miles[p.id].reason}</div>}
@@ -220,7 +220,7 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                 {p.mine === 'concern' ? 'Your concern' : 'Concern'}
               </button>
-              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{adopts ? 'Adopt' : 'Choose'}</button>}
+              {canAct && <button type="button" className="btn small" onClick={() => setChoosing(choosing?.id === p.id ? null : startChoose(p))}>{isB ? 'Edit and adopt' : adopts ? 'Adopt' : 'Choose'}</button>}
               {adopts && ctx.canEdit && <button type="button" className="threadib" onClick={() => { setChoosing(null); setDown(down?.id === p.id ? null : { id: p.id, reason: '' }); }}>Turn down</button>}
               {p.user_id === ctx.userId && <button type="button" className="threadib" onClick={() => withdraw(p)}><Icon name="trash" size={15} />Withdraw</button>}
             </div>
@@ -397,17 +397,18 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
           {past && closed.map(card)}
         </>
       )}
+      {isB && list.some((p) => p.state === 'open') && <p className="meta">The next review brings in any still open.</p>}
       {canPropose && (composing ? (
         <div className="threadcompose proposecompose">
           {composing === 'new_behavior' && <label className="fl">Propose a new {ctx.term?.one ?? 'behavior'}</label>}
           {composing === 'new_value' && <label className="fl">Propose a new value</label>}
           <textarea ref={pbox} rows={1} value={ptext} onChange={(e) => setPtext(e.target.value)} aria-label="Your proposal"
-            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How should it read instead?') : isV ? (composing === 'new_value' ? 'Name it on the first line, then say what it means' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
+            placeholder={isB ? (composing === 'new_behavior' ? 'Describe the new behavior' : 'How would you say it?') : isV ? (composing === 'new_value' ? 'Name it on the first line, then say what it means' : 'How should it read instead?') : isR || isP ? 'What should change: when, how often, or how it runs?' : 'How could this be solved?'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) propose(); if (e.key === 'Escape') setComposing(null); }} />
           <div className="threadtools">
             <span className="meta">People can support it or raise a concern. Everyone following hears.</span>
             <button type="button" className="btn ghost small" onClick={() => { setComposing(null); setPtext(''); }}>Cancel</button>
-            <button type="button" className="btn small threadpost" disabled={pbusy || !ptext.trim()} onClick={propose}>{pbusy ? 'Posting…' : 'Propose'}</button>
+            <button type="button" className="btn small threadpost" disabled={pbusy || !ptext.trim()} onClick={propose}>{pbusy ? 'Posting…' : isB && composing !== 'new_behavior' ? 'Propose it' : 'Propose'}</button>
           </div>
         </div>
       ) : !asking && !bare && (

@@ -75,8 +75,7 @@ export default function Home({ ctx }) {
       </section>
 
       <section>
-        <div className="sectionhead"><h2>Values</h2><span className="note">Each one carried by {term.many}
-          {values.length > 0 && <>{' '}<button type="button" className="capadd" onClick={() => { ctx.openRecord('value', values[0].id); sendThread('value', values[0].id, 'propose_new'); }}>+ Propose a value</button></>}</span></div>
+        <div className="sectionhead"><h2>Values</h2><span className="note">Each one carried by {term.many}</span></div>
         <div className="vgrid">
           {values.map((v) => {
             const carried = behaviors.filter((b) => b.values.some((x) => x.id === v.id));
