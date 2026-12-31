@@ -56,4 +56,11 @@
 .rvhead .grow{flex:1 1 0}
 @media (min-width:900px){.rvhead{flex-wrap:nowrap}.rvhead > *{white-space:nowrap}.rvhead .grow{overflow:hidden;text-overflow:ellipsis}}
 .sg-words > .btn{align-self:flex-start;flex:none}
-@media (max-width:540px){.rvhead .grow{flex-basis:100%}}
+/* Narrow: the title, then the organization and count, then the date, then the buttons. */
+@media (max-width:640px){
+  .rvhead h1{order:-3;flex-basis:100%}
+  .rvhead .grow{order:-2;flex-basis:100%}
+  .rvhead > .rvdate,.rvhead > .tag{order:-1}
+  .rvhead::after{content:"";flex-basis:100%;margin-top:-8px}
+  .rvhead > .btn{order:1}
+}

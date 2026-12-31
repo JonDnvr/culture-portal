@@ -23,12 +23,22 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const long = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
 const DEFAULT_NOTE = 'These are drafts. Tell us what fits, what needs better words, and what’s missing.';
 
-const Choice = ({ name, checked, set, label, sub }) => (
+const Choice = ({ name, checked, set, label, sub, disabled = false }) => (
   <label className="rvchoice">
-    <input type="radio" name={name} checked={checked} onChange={set} />
+    <input type="radio" name={name} checked={checked} onChange={set} disabled={disabled} />
     <span>{label}{sub && <span className="meta">{sub}</span>}</span>
   </label>
 );
+
+/**
+ * How many values and behaviors a review would hold, by the rule of the database's review_content: once an
+ * organization has a behavior of its own, its example content is left out. Drafts count.
+ */
+export function reviewCounts(org, values, behaviors) {
+  const ex = !!org.has_example_content && behaviors.some((b) => !b.archived && !b.is_example);
+  const held = (rows) => rows.filter((r) => !r.archived && !(ex && r.is_example)).length;
+  return { nV: held(values), nB: held(behaviors), left: held(values) < values.filter((r) => !r.archived).length || held(behaviors) < behaviors.filter((r) => !r.archived).length };
+}
 
 /** What to review, how, who, until when, and a note. An async review starts by itself. */
 export function SetUp({ ctx, onClose }) {
@@ -44,8 +54,9 @@ export function SetUp({ ctx, onClose }) {
   const system = (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === 'culture_refresh' && !s.archived);
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   const add = (...ids) => setPeople((cur) => [...new Set([...cur, ...ids.filter(Boolean)])]);
-  const nV = ctx.values.length;
-  const nB = ctx.behaviors.length + (ctx.draftBehaviors ?? []).length;
+  const { nV, nB, left } = reviewCounts(ctx.org, ctx.values, [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])]);
+  const holds = [nV && many(nV, w.v, w.vs), nB && many(nB, w.b, w.bs)].filter(Boolean).join(' and ');
+  const nothing = what === 'values' ? !nV : what === 'behaviors' ? !nB : !nV && !nB;
 
   const go = async () => {
     if (!system) return toast('The Culture review isn’t on Systems yet.');
@@ -76,9 +87,9 @@ export function SetUp({ ctx, onClose }) {
       <h1 className="rvtitle">Set up the Culture review</h1>
       <fieldset>
         <legend>What to review</legend>
-        <Choice name="what" checked={what === 'both'} set={() => setWhat('both')} label={`${cap(w.vs)} and ${w.bs}`} sub={`${many(nV, w.v, w.vs)} and ${many(nB, w.b, w.bs)}`} />
-        <Choice name="what" checked={what === 'behaviors'} set={() => setWhat('behaviors')} label={`${cap(w.bs)} only`} />
-        <Choice name="what" checked={what === 'values'} set={() => setWhat('values')} label={`${cap(w.vs)} only`} />
+        <Choice name="what" checked={what === 'both'} set={() => setWhat('both')} label={`${cap(w.vs)} and ${w.bs}`} disabled={!nV && !nB} sub={left ? `${holds ? `${holds}. ` : ''}Example content is left out.` : holds} />
+        <Choice name="what" checked={what === 'behaviors'} set={() => setWhat('behaviors')} label={`${cap(w.bs)} only`} disabled={!nB} />
+        <Choice name="what" checked={what === 'values'} set={() => setWhat('values')} label={`${cap(w.vs)} only`} disabled={!nV} />
       </fieldset>
       <fieldset>
         <legend>How</legend>
@@ -110,7 +121,7 @@ export function SetUp({ ctx, onClose }) {
         </>
       )}
       <div className="btnrow">
-        <button type="button" className="btn" onClick={go} disabled={busy}>{busy ? 'Opening…' : 'Open the review'}</button>
+        <button type="button" className="btn" onClick={go} disabled={busy || nothing}>{busy ? 'Opening…' : 'Open the review'}</button>
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
       </div>
     </section>

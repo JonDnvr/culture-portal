@@ -89,6 +89,20 @@ test('every review screen renders', async () => {
   assert.equal(html(m.ReviewOurs, { standing }), '');
 });
 
+test('the set up form counts what the review will hold', async () => {
+  const m = await load();
+  const values = [{ id: 'v1', name: 'Care', is_example: true }];
+  const behaviors = [{ id: 'b1', is_example: true }, { id: 'b2', is_draft: true }];
+  const example = { ...ctx.org, has_example_content: true };
+  assert.deepEqual(m.reviewCounts(example, values, behaviors), { nV: 0, nB: 1, left: true });
+  assert.deepEqual(m.reviewCounts(ctx.org, values, behaviors), { nV: 1, nB: 2, left: false });
+  // Nothing of their own yet: the examples are what there is.
+  assert.deepEqual(m.reviewCounts(example, values, [behaviors[0]]), { nV: 1, nB: 1, left: false });
+  const html = m.renderToStaticMarkup(m.React.createElement(m.SetUp, { ctx: { ...ctx, org: example, values, behaviors }, onClose() {} }));
+  assert.match(html, /1 behavior\. Example content is left out\./);
+  assert.match(html, /disabled=""\/><span>Values only/);
+});
+
 test('a record page renders, and what goes before Activity sits above it', async () => {
   const m = await load();
   const html = (C, props) => m.renderToStaticMarkup(m.React.createElement(C, { ctx, kind: 'system', id: 's', ...props }));
