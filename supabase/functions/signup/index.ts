@@ -38,13 +38,13 @@ const EXAMPLE = {
   systems: ['Onboarding', 'Recognition'],
   // Where each example behavior is built into a system, by behavior number.
   placements: [
-    { number: 1, system: 'Onboarding', owner: 'Hiring manager', cadence: 'First week',
+    { number: 1, system: 'Onboarding', cadence: 'First week',
       artifact: 'A first promise with a date',
       template: 'In the first week, ask the new person to name one thing they will do and by when. Check it with them on the day.' },
-    { number: 2, system: 'Onboarding', owner: 'Hiring manager', cadence: 'First week',
+    { number: 2, system: 'Onboarding', cadence: 'First week',
       artifact: 'A first-week check-in',
       template: 'On day five, ask the new person: what have you noticed that nobody has said out loud yet?' },
-    { number: 3, system: 'Recognition', owner: 'Team lead', cadence: 'Weekly',
+    { number: 3, system: 'Recognition', cadence: 'Weekly',
       artifact: 'One named credit in the weekly note',
       template: 'Name the person, what they did, and the difference it made. One line is enough.' }
   ],
@@ -302,7 +302,7 @@ Deno.serve(async (req) => {
         .filter((p) => behaviorId[p.number] && systemId[p.system])
         .map((p) => ({
           org_id: org.id, behavior_id: behaviorId[p.number], system_category_id: systemId[p.system],
-          owner: p.owner, cadence: p.cadence, artifact: p.artifact, template: p.template
+          cadence: p.cadence, artifact: p.artifact, template: p.template
         })));
       if (ritual) {
         await admin.from('behavior_rituals').insert(ritualFor

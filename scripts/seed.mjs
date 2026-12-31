@@ -228,7 +228,6 @@ for (const b of src.foundations) {
         org_id: org.id,
         behavior_id: row.id,
         system_category_id: systemByName[p.s],
-        owner: p.owner,
         cadence: p.cadence,
         artifact: p.artifact,
         template: p.tmpl ?? null

@@ -3,9 +3,12 @@
  * parts. Miles can draft; a draft is kept for the next editor; nothing reaches the behavior until someone approves it.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { boardCall, draftPracticeFor, getAiUsage, getRecord } from '../lib/api.js';
+import { boardCall, draftPracticeFor, getAiUsage, getRecord, updateBehavior } from '../lib/api.js';
 import { PRACTICE_PARTS, linesOf, newOnly } from '../../supabase/functions/_shared/practice.js';
 import { PracticeList } from './Ideas.jsx';
+import BehaviorOwner, { canOwn } from './BehaviorOwner.jsx';
+import PersonPicker from './PersonPicker.jsx';
+import { ownerChoices } from './CloseOptions.jsx';
 import { longDate } from '../lib/billing.js';
 import { denverDay } from '../lib/dates.js';
 import { useToast } from './ui.jsx';
@@ -73,6 +76,13 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
     <section className="panel rvcard">
       <h2>{b.number}. {b.title}</h2>
       <p>{b.description}</p>
+      {ctx.canEdit ? (
+        <div className="rvpart"><span className="fl">Owner</span>
+          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={b.owner_id ?? null} noneLabel="Nobody" placeholder="Nobody" label="Owner"
+            onChange={async (v) => { try { await updateBehavior(b.id, { owner_id: v || null }); await changed(); } catch (e) { toast(e.message); } }} />
+          {canOwn(ctx, b) && <button type="button" className="xlink" onClick={async () => { try { await boardCall('claim_behavior', { p_behavior: b.id }); } catch (e) { toast(e.message); } await changed(); }}>Own this</button>}
+        </div>
+      ) : <p><BehaviorOwner ctx={{ ...ctx, reload: changed }} b={b} /></p>}
       {state.approved_at && <p className="meta">✓ Approved{state.approved_by ? ` by ${state.approved_by}` : ''} on {longDate(denverDay(state.approved_at))}.</p>}
       {PRACTICE_PARTS.map((p) => (
         <div key={p.field} className="rvpart">
@@ -110,6 +120,7 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
   const [coach, setCoach] = useState(null);
   const [noCoach, setNoCoach] = useState(false);
   const [drafting, setDrafting] = useState({});
+  const [mine, setMine] = useState(false);
   const [errors, setErrors] = useState([]);
   const load = () => boardCall('practice_state', { o: ctx.org.id }).then(setState).catch((e) => toast(e.message));
   useEffect(() => {
@@ -122,7 +133,9 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
   const final = all.filter(isFinal);
   const approved = final.filter((b) => state?.[b.id]?.approved_at).length;
   const missing = final.filter((b) => state?.[b.id]?.can && statusOf(b, state[b.id]) === 'Not started');
-  const open = all.find((b) => b.id === sel) ?? final.find((b) => !state?.[b.id]?.approved_at) ?? final[0];
+  const listed = mine ? all.filter((b) => b.owner_id === ctx.userId) : all;
+  const unfinished = listed.filter(isFinal);
+  const open = listed.find((b) => b.id === sel) ?? unfinished.find((b) => !state?.[b.id]?.approved_at) ?? unfinished[0];
 
   const draft = async (b) => {
     setDrafting((d) => ({ ...d, [b.id]: true }));
@@ -161,7 +174,8 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
         {state && (
           <div className="rvcols">
             <nav className="panel rvnav" aria-label={`Each ${ctx.term.one}`}>
-              {all.map((b) => (isFinal(b) ? (
+              {(mine || all.some((b) => b.owner_id === ctx.userId)) && <label className="checkline"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>Mine</span></label>}
+              {listed.map((b) => (isFinal(b) ? (
                 <button key={b.id} type="button" aria-current={b.id === open?.id ? 'step' : undefined} onClick={() => setSel(b.id)}>
                   <span>{b.number}. {b.title}</span><span className="meta">{drafting[b.id] ? 'Drafting…' : statusOf(b, state[b.id])}</span>
                 </button>

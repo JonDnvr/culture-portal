@@ -189,6 +189,10 @@ const FIELD = {
   award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team',
   // Rituals and systems (R12).
   practice: () => 'edited how to practice it',
+  // A behavior's owner and how to practice it (R11.30).
+  owner_id: (e, labels, term, who) => `changed the owner from ${who(e.from_val)} to ${who(e.to_val)}`,
+  quick_tip: () => 'edited “Try this”', hard_rule: () => 'edited the rule', failure_state: () => 'edited “When we miss”',
+  coaching_tips: () => 'edited the coaching tips', teaching_points: () => 'edited the teaching points', questions: () => 'edited the discussion questions',
   rules: () => 'edited the rules',
   cadence: (e) => `changed how often from "${e.from_val || 'none'}" to "${e.to_val || 'none'}"`,
   filter: (e, labels) => `changed what it shows from ${filterName(e.from_val, labels)} to ${filterName(e.to_val, labels)}`,
@@ -228,7 +232,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   }
   return (
     <div className="meta histline">
-      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one)} {e.field === 'brainstormed' ? '' : viaWord(e.via)}
+      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one, (id) => (id ? personName(ctx, id) || 'someone' : 'Nobody'))} {e.field === 'brainstormed' ? '' : viaWord(e.via)}
       {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
       {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
     </div>

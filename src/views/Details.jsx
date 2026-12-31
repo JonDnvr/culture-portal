@@ -195,7 +195,7 @@ export function IterationPage({ ctx, id }) {
       <div className="recordpanel">
         {it.system ? (
           <>
-            {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.owner} / {it.system.cadence}</p>}
+            {it.system.artifact && <p className="meta">{it.system.artifact} / {it.system.cadence}</p>}
             {it.system.template && <Rich text={it.system.template} />}
           </>
         ) : (
@@ -693,7 +693,7 @@ export function PlacementPage({ ctx, id }) {
           <MoreMenu items={[ctx.canEdit && !ctx.viewOnly?.('system', p.systemId) && { label: 'Remove', danger: true, onClick: async () => { if (await dropPlacement(ctx, b, sys, p, toast)) ctx.back(); } }]} />
         </>} />
       <p className="recordbody">{p.artifact}</p>
-      <p className="byline">{p.owner} &nbsp;/&nbsp; {p.cadence}</p>
+      <p className="byline">{p.cadence}</p>
       <div className="tagrow"><BehaviorTag behavior={b} onClick={() => ctx.openBehavior(b.id)} /></div>
 
       <Section k="placement.template" title="The template">

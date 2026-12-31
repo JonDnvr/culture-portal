@@ -71,6 +71,7 @@ function setup({ responses, canEdit = true, provider = 'anthropic', behavior = B
     return next;
   };
   const db = fake({ organizations: { name: 'Acme Pumps' }, behaviors: behavior, behavior_values: [{ value_id: 'v1' }] });
+  db.rpc = async () => ({ data: canEdit });   // can_practice (R11.30)
   const svc = fake({ ai_models: { provider, model: 'claude-haiku-5-5' }, ai_prices: { input_per_m: 0.1, output_per_m: 0.5 } });
   const run = () => draftPracticeCard({
     db, svc, orgId: 'o', userId: 'u', said, deadline, once: { used: false },

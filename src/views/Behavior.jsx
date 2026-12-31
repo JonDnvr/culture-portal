@@ -9,6 +9,8 @@ import {
 import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { KeepDraft } from '../components/records.jsx';
 import { openHowto } from '../components/reviewEvent.js';
+import PersonPicker from '../components/PersonPicker.jsx';
+import { ownerChoices } from '../components/CloseOptions.jsx';
 import { RemoveExample } from '../components/examples.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
@@ -152,8 +154,8 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
-      {canEdit && !b.archived && <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>}
-      {canEdit && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}
+      {(canEdit || b.owner_id === ctx.userId) && !b.archived && <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>}
+      {(canEdit || b.owner_id === ctx.userId) && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}
       </Section>} after={<>
 
       <Section k="behavior.systems" title={`Systems (${held.length})`}>
@@ -190,7 +192,7 @@ export default function Behavior({ ctx, id }) {
           <div key={p.id} className="placement sys">
             <div className="ph">
               <span className="psys">{p.system}</span>
-              <span className="pmeta">{p.owner} / {p.cadence}</span>
+              <span className="pmeta">{p.cadence}</span>
             </div>
             <p className="pact">{p.artifact}</p>
             <div className="btnrow">
@@ -284,7 +286,7 @@ export default function Behavior({ ctx, id }) {
       {modal?.kind === 'async' && <AsyncStart ctx={ctx} system={modal.system ?? null} ritual={modal.ritual ?? null} behaviorIds={modal.behaviorIds ?? null} onClose={() => setModal(null)} />}
       {modal?.kind === 'editBehavior' && (
         <BehaviorForm behavior={b} values={values} categories={categories} toast={toast} wide term={term}
-          title={`Edit ${term.one}`} keepable={isDraftText(org, b)}
+          title={`Edit ${term.one}`} keepable={isDraftText(org, b)} ctx={ctx}
           onClose={() => setModal(null)}
           onSave={async (fields) => { await updateBehavior(b.id, fields); toast(`${term.One} updated.`); setModal(null); reload(); }} />
       )}
@@ -400,7 +402,7 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
 }
 
 /** One form for creating and editing a behavior; lists are one item per line. */
-export function BehaviorForm({ behavior, values, categories, onSave, onClose, toast, wide, term = DEFAULT_TERM, title = `Edit ${term.one}`, keepable = false }) {
+export function BehaviorForm({ behavior, values, categories, onSave, onClose, toast, wide, term = DEFAULT_TERM, title = `Edit ${term.one}`, keepable = false, ctx = null }) {
   const [f, setF] = useState({
     number: behavior?.number ?? '',
     title: behavior?.title ?? '',
@@ -413,7 +415,8 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
     questions: (behavior?.questions ?? []).join('\n'),
     failure_state: behavior?.failure_state ?? '',
     hard_rule: behavior?.hard_rule ?? '',
-    valueIds: (behavior?.values ?? []).map((v) => v.id)
+    valueIds: (behavior?.values ?? []).map((v) => v.id),
+    owner_id: behavior?.owner_id ?? ''
   });
   const [busy, setBusy] = useState(false);
   const [keepDraft, setKeepDraft] = useState(false);
@@ -446,6 +449,7 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
         failure_state: f.failure_state.trim(),
         hard_rule: f.hard_rule.trim(),
         valueIds: f.valueIds,
+        ...((f.owner_id || null) !== (behavior?.owner_id ?? null) ? { owner_id: f.owner_id || null } : {}),
         ...(keepable && keepDraft ? { keepDraft: true } : {})
       });
     } catch (e) { toast(e.message); } finally { setBusy(false); }
@@ -463,6 +467,11 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
       <input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       <label className="fl">Description</label>
       <textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      {ctx?.canEdit && <>
+        <label className="fl" htmlFor="beh-owner">Owner</label>
+        <PersonPicker ctx={ctx} id="beh-owner" people={ownerChoices(ctx)} value={f.owner_id || null} noneLabel="Nobody" placeholder="Nobody" label="Owner"
+          onChange={(v) => setF({ ...f, owner_id: v || '' })} />
+      </>}
       <label className="fl">Values this carries</label>
       <div className="tagrow">
         {values.map((v) => (
@@ -501,11 +510,11 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
 function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
   const used = new Set(behavior.placements.map((p) => p.systemId));
   const available = systems.filter((s) => !used.has(s.id));
-  const [f, setF] = useState({ systemId: available[0]?.id, owner: '', cadence: '', artifact: '', template: '' });
+  const [f, setF] = useState({ systemId: available[0]?.id, cadence: '', artifact: '', template: '' });
 
   async function save() {
-    if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim())
-      return toast('Owner, cadence, and artifact are all required.');
+    if (!f.cadence.trim() || !f.artifact.trim())
+      return toast('Cadence and artifact are both required.');
     try {
       await applySystem(ctx.org.id, behavior.id, f);
       toast(f.template ? 'System applied with its template.' : 'System applied.');
@@ -523,9 +532,6 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
         <>
           <label className="fl">System category</label>
           <SearchPick value={f.systemId ?? ''} onChange={(v) => setF({ ...f, systemId: v })} label="System category" items={available.map((s) => ({ id: s.id, name: s.name }))} />
-          <label className="fl">Owner</label>
-          <input type="text" placeholder="Chair, hiring manager, accountability role"
-            value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
           <label className="fl">Cadence</label>
           <input type="text" placeholder="Every meeting, at hire, quarterly"
             value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })} />

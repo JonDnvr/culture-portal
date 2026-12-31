@@ -6,6 +6,7 @@ import { AskButton } from './DecideAsync.jsx';
 import { RecordSide, Ties, useSharedRecord } from './RecordShell.jsx';
 import Section from './Section.jsx';
 import { IdeaOpener } from './Ideas.jsx';
+import BehaviorOwner from './BehaviorOwner.jsx';
 import { publishBehavior, publishBehaviorChange, publishRitualChange, finishPracticeChange, deleteBehavior, updateBehavior } from '../lib/api.js';
 import { FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { fmtDay } from '../lib/dates.js';
@@ -106,7 +107,8 @@ export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null
           {after}
         </div>
         <RecordSide ctx={ctx} rec={rec} reload={reload}
-          details={<Box title="Tied to">{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></Box>} />
+          details={<><Box title="Details"><BehaviorOwner ctx={ctx} b={b} /></Box>
+            <Box title="Tied to">{tags && <div className="tagrow">{tags}</div>}<Ties ctx={ctx} rec={rec} only={['behavior', 'theme', 'team', 'rock', 'measure', 'ritual', 'purpose', 'vision']} /></Box></>} />
       </div>
     </div>
     </>

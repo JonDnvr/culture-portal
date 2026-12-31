@@ -855,7 +855,7 @@ export async function listBehaviors(orgId) {
       *,
       behavior_values ( value_id ),
       behavior_categories ( category ),
-      placements ( id, owner, cadence, artifact, template, system_category_id )
+      placements ( id, cadence, artifact, template, system_category_id )
     `)
     .eq('org_id', orgId)
     .eq('archived', false)
@@ -879,14 +879,13 @@ async function setBehaviorValues(behaviorId, valueIds) {
 
 /* --------------------------------------------------------------- placements */
 
-export async function applySystem(orgId, behaviorId, { systemId, owner, cadence, artifact, template }) {
+export async function applySystem(orgId, behaviorId, { systemId, cadence, artifact, template }) {
   const { data, error } = await supabase
     .from('placements')
     .insert({
       org_id: orgId,
       behavior_id: behaviorId,
       system_category_id: systemId,
-      owner,
       cadence,
       artifact,
       template: template || null
@@ -899,7 +898,7 @@ export async function applySystem(orgId, behaviorId, { systemId, owner, cadence,
 
 export async function updatePlacement(placementId, fields) {
   const row = {};
-  for (const k of ['owner', 'cadence', 'artifact', 'template']) if (fields[k] !== undefined) row[k] = fields[k];
+  for (const k of ['cadence', 'artifact', 'template']) if (fields[k] !== undefined) row[k] = fields[k];
   const { error } = await supabase.from('placements').update(row).eq('id', placementId);
   if (error) throw error;
 }
@@ -940,7 +939,7 @@ export function shapeLibrary({ behaviors, values, systems, rituals }) {
       // R7: the 6Cs this behavior carries. Values carry none.
       categories: (b.behavior_categories ?? []).map((c) => c.category),
       placements: (b.placements ?? []).map((p) => ({
-        id: p.id, owner: p.owner, cadence: p.cadence, artifact: p.artifact, template: p.template,
+        id: p.id, cadence: p.cadence, artifact: p.artifact, template: p.template,
         systemId: systemBy[p.system_category_id]?.id, system: systemBy[p.system_category_id]?.name
       })),
       rituals: ritualsOf.get(b.id) ?? []
@@ -1233,7 +1232,7 @@ export async function getIteration(id) {
   if (row.system && row.behavior_ids?.length) {
     const { data: p } = await supabase
       .from('placements')
-      .select('template, artifact, owner, cadence')
+      .select('template, artifact, cadence')
       .eq('system_category_id', row.system_category_id)
       .in('behavior_id', row.behavior_ids)
       .limit(1);

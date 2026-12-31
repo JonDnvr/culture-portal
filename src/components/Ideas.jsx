@@ -97,7 +97,7 @@ function Idea({ ctx, rec, reload, c }) {
         <button type="button" className="threadib" aria-expanded={open} onClick={() => setOpen(!open)}>
           {count ? `${count} ${noun[count === 1 ? 0 : 1]}` : c.part === 'question' ? 'Answer' : 'Reply'}
         </button>
-        {ctx.canEdit && words === null && <button type="button" className="threadib" onClick={() => setWords(c.body)}>Add to {p.list}</button>}
+        {(ctx.canEdit || (ctx.behaviors ?? []).find((b) => b.id === rec.id)?.owner_id === ctx.userId) && words === null && <button type="button" className="threadib" onClick={() => setWords(c.body)}>Add to {p.list}</button>}
       </div>
       {words !== null && (
         <div className="ideaform">

@@ -15,6 +15,7 @@ const WORD = { mention: 'mentioned you', reply: 'replied to you', activity: 'wro
 function did(i) {
   const idea = PARTS[i.part]?.one;
   if (i.kind === 'dri') return 'made you the DRI of';
+  if (i.kind === 'owner') return 'made you the owner of';
   if (i.kind === 'idea_added') return `added your ${idea ?? 'idea'} to the list on`;
   if (i.kind === 'final') return 'made final:';
   if (i.kind === 'declined') return 'turned down your proposal on';

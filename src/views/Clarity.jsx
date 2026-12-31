@@ -9,6 +9,7 @@ import { ListBar } from '../components/listTools.jsx';
 import { listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
 import { tagWord } from '../lib/drafts.js';
 import { RemoveExample } from '../components/examples.jsx';
+import BehaviorOwner from '../components/BehaviorOwner.jsx';
 import { useToast } from '../components/ui.jsx';
 import { NameStrip, ReviewOurs, useStanding } from '../components/CultureStrip.jsx';
 // The add form loads only when an admin opens it.
@@ -90,7 +91,7 @@ export default function Clarity({ ctx }) {
       <NameStrip ctx={ctx} standing={standing} />
       {adding && (
         <Suspense fallback={null}>
-          <BehaviorForm title={`New ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
+          <BehaviorForm ctx={ctx} title={`New ${term.one}`} term={term} values={ctx.values} categories={ctx.categories} toast={toast} wide
             onClose={() => setAdding(false)}
             onSave={async (fields) => {
               const b = await createBehavior(ctx.org.id, fields);
@@ -148,6 +149,7 @@ export default function Clarity({ ctx }) {
                   </div>
                 </div>
                 <div className="chips">
+                  {b.owner_id && <BehaviorOwner ctx={ctx} b={b} claim={false} />}
                   {/* Stories and recognition for it, each opening the list it counts (R10.10). */}
                   {(cnt(b.id)?.stories ?? 0) > 0 && (
                     <button className="chip gold" title="Stories about it" onClick={() => { window.__cpPending = { kind: 'behavior', id: b.id, action: 'seen' }; openBehavior(b.id); }}>

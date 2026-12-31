@@ -251,10 +251,12 @@ export async function draftPracticeCard(x: {
   db: any; svc: any; orgId: string; userId: string; ctx: any; args: any; said: string[]; deadline: number; once: { used: boolean };
 }) {
   const { db, svc, orgId, userId, ctx, args } = x;
-  if (!ctx.canEdit) throw new AiError("Only a champion or admin can draft this. Anyone can suggest a practice idea on the behavior's page, under How to practice it.", 403);
   if (x.once.used) throw new AiError('One behavior is drafted per message. Offer to do the next one when they ask.');
   const known = ctx.behaviors.find((b: any) => Number(b.number) === Number(args?.behavior_number));
   if (!known) throw new AiError(`There is no behavior ${args?.behavior_number}.`);
+  // A champion, an admin, or this one's owner (R11.30): the database says which.
+  const { data: may } = await db.rpc('can_practice', { p_behavior: known.id });
+  if (!may) throw new AiError("Only a champion, an admin, or its owner can draft this. Anyone can suggest a practice idea on the behavior's page, under How to practice it.", 403);
 
   const [org, full, tagged] = await Promise.all([
     db.from('organizations').select('name').eq('id', orgId).maybeSingle(),

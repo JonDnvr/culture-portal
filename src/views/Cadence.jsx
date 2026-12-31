@@ -1033,7 +1033,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
                       <span className="psys btn2" onClick={() => openBehavior(b.id)}>
                         <span className="bnum">{pad(b.number)}.</span> {b.title}
                       </span>
-                      <span className="pmeta">{p.owner} / {p.cadence}</span>
+                      <span className="pmeta">{p.cadence}</span>
                     </div>
                     <p className="pact">{p.artifact}</p>
                     <div className="btnrow">
@@ -1358,25 +1358,23 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
   );
 }
 
-/** Edit how a behavior is built into a system: who, how often, what happens, the template. */
+/** Edit how a behavior is built into a system: how often, what happens, the template. */
 export function PlacementForm({ system, placement, behavior, toast, onClose, onDone }) {
   const [f, setF] = useState({
-    owner: placement.owner ?? '', cadence: placement.cadence ?? '',
+    cadence: placement.cadence ?? '',
     artifact: placement.artifact ?? '', template: placement.template ?? ''
   });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function save() {
-    if (!f.owner.trim() || !f.cadence.trim() || !f.artifact.trim()) return toast('Owner, cadence, and what happens are all required.');
+    if (!f.cadence.trim() || !f.artifact.trim()) return toast('Cadence and what happens are both required.');
     try { await updatePlacement(placement.id, { ...f, template: f.template.trim() || null }); toast('System placement saved.'); onDone(); }
     catch (e) { toast(e.message); }
   }
   return (
     <Modal title={`Edit ${system?.name ?? placement.system}: ${pad(behavior.number)}. ${behavior.title}`} onClose={onClose} wide
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Save</button></>}>
-      <div className="tworow">
-        <div><label className="fl">Owner</label><input type="text" value={f.owner} onChange={set('owner')} /></div>
-        <div><label className="fl">Cadence</label><input type="text" value={f.cadence} onChange={set('cadence')} /></div>
-      </div>
+      <label className="fl">Cadence</label>
+      <input type="text" value={f.cadence} onChange={set('cadence')} />
       <label className="fl">What happens (the artifact)</label>
       <input type="text" value={f.artifact} onChange={set('artifact')} />
       <label className="fl">Template, optional</label>
@@ -2118,7 +2116,7 @@ function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = 
                     </button>
                     {open && (
                       <div className="xbody">
-                        <p className="meta">{p.owner} / {p.cadence}</p>
+                        <p className="meta">{p.cadence}</p>
                         {p.template ? <div className="practicewhole"><Rich text={p.template} /></div> : <p className="quiet">No template written yet.</p>}
                       </div>
                     )}

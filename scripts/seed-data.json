@@ -223,14 +223,12 @@
     "p": [
      {
       "s": "Onboarding",
-      "owner": "Chair",
       "cadence": "At join",
       "artifact": "Member agreement signed",
       "tmpl": "Onboarding step 2 of 7\n\nRead aloud with the new member, then sign:\n\n\"What happens here stays here. I will share what I learned, never what someone said or who said it. If I am unsure which side of that line I am on, I ask before I speak.\"\n\nChair keeps the signed copy. Reread at the annual agreement review."
      },
      {
       "s": "Selection",
-      "owner": "Chair",
       "cadence": "Each candidate",
       "artifact": "Interview question",
       "tmpl": "Candidate interview, question 4\n\n\"Tell me about a time you held something in confidence when repeating it would have helped you. What made that hard?\"\n\nListen for: a real instance, discomfort named, no hedging."
@@ -273,14 +271,12 @@
     "p": [
      {
       "s": "Accountability",
-      "owner": "Historian",
       "cadence": "Monthly",
       "artifact": "Attendance log",
       "tmpl": "Attendance log fields\n\nMember / Present / Arrived late / Left early / Notified team in advance\n\nThe notified column is the one that matters. Absence with notice is respect. Absence without it is the behavior we are tracking."
      },
      {
       "s": "Onboarding",
-      "owner": "Chair",
       "cadence": "At join",
       "artifact": "Expectation set"
      }
@@ -320,13 +316,11 @@
     "p": [
      {
       "s": "Onboarding",
-      "owner": "Chair",
       "cadence": "At join",
       "artifact": "Norm walkthrough"
      },
      {
       "s": "Accountability",
-      "owner": "Penalty flag",
       "cadence": "Every meeting",
       "artifact": "Device basket at the door"
      }
@@ -366,7 +360,6 @@
     "p": [
      {
       "s": "Accountability",
-      "owner": "Accountability",
       "cadence": "Monthly",
       "artifact": "Issues processed log"
      }
@@ -403,13 +396,11 @@
     "p": [
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Half-yearly",
       "artifact": "Feedback survey"
      },
      {
       "s": "Selection",
-      "owner": "Chair",
       "cadence": "Each candidate",
       "artifact": "Carefrontation screen",
       "tmpl": "Candidate interview, question 6\n\n\"Tell me about the last time someone told you something about yourself that you did not want to hear. What did you do with it?\"\n\nListen for: specifics, no deflection, evidence they changed something. A candidate who cannot take a challenge will make the room safer and worse."
@@ -450,19 +441,16 @@
     "p": [
      {
       "s": "Accountability",
-      "owner": "Accountability",
       "cadence": "Every meeting",
       "artifact": "Commitment log"
      },
      {
       "s": "1:1s",
-      "owner": "Chair",
       "cadence": "Monthly",
       "artifact": "Goal review"
      },
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Quarterly",
       "artifact": "Annual goal review"
      }
@@ -502,7 +490,6 @@
     "p": [
      {
       "s": "Recognition",
-      "owner": "Members",
       "cadence": "Ongoing",
       "artifact": "Peer recognition"
      }
@@ -539,13 +526,11 @@
     "p": [
      {
       "s": "Recognition",
-      "owner": "Members",
       "cadence": "Ongoing",
       "artifact": "Milestone posts"
      },
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Yearly",
       "artifact": "Year in review"
      }
@@ -584,7 +569,6 @@
     "p": [
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Yearly",
       "artifact": "Development goal"
      }
@@ -621,7 +605,6 @@
     "p": [
      {
       "s": "Recognition",
-      "owner": "Members",
       "cadence": "Ongoing",
       "artifact": "Gratitude posts"
      }
@@ -661,14 +644,12 @@
     "p": [
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Each speaker",
       "artifact": "Speaker survey",
       "tmpl": "Speaker survey, sent within an hour of the session\n\n1. What will you do differently because of today? (If nothing, say nothing.)\n2. What did the speaker get wrong or leave out?\n3. Would you recommend this speaker to another team? Why or why not.\n\nDue in 48 hours. The chair reports completion rate at the next meeting, by name."
      },
      {
       "s": "1:1s",
-      "owner": "Chair",
       "cadence": "Monthly",
       "artifact": "Two-way feedback"
      }
@@ -705,13 +686,11 @@
     "p": [
      {
       "s": "1:1s",
-      "owner": "Member",
       "cadence": "Monthly",
       "artifact": "Agenda sent day before"
      },
      {
       "s": "Accountability",
-      "owner": "Chair",
       "cadence": "Monthly",
       "artifact": "Goals reviewed"
      }
@@ -751,13 +730,11 @@
     "p": [
      {
       "s": "1:1s",
-      "owner": "Chair",
       "cadence": "Monthly",
       "artifact": "What are you not telling me"
      },
      {
       "s": "Onboarding",
-      "owner": "Chair",
       "cadence": "At join",
       "artifact": "Norm set at join"
      }
@@ -796,7 +773,6 @@
     "p": [
      {
       "s": "Accountability",
-      "owner": "Accountability",
       "cadence": "Within 48 hours",
       "artifact": "Commitments sent"
      }
@@ -833,14 +809,12 @@
     "p": [
      {
       "s": "Selection",
-      "owner": "Members",
       "cadence": "Yearly",
       "artifact": "Referral expectation",
       "tmpl": "Referral standard\n\nEvery member brings at least one qualified referral per year, named at the annual agreement review.\n\nQualified means: runs a real P&L, will take a challenge, and would give as much as they get.\n\nTwo members interview each candidate separately, then compare before the chair decides."
      },
      {
       "s": "Reviews",
-      "owner": "Chair",
       "cadence": "Yearly",
       "artifact": "Agreement review"
      }
@@ -880,7 +854,6 @@
     "p": [
      {
       "s": "Recognition",
-      "owner": "Members",
       "cadence": "Ongoing",
       "artifact": "Milestone celebrations"
      }
@@ -1050,13 +1023,11 @@
     "p": [
      {
       "s": "Tracking",
-      "owner": "Managing editor",
       "cadence": "Weekly",
       "artifact": "Assignment board"
      },
      {
       "s": "Hiring",
-      "owner": "Managing editor",
       "cadence": "Each hire",
       "artifact": "Interview question"
      }
@@ -1095,13 +1066,11 @@
     "p": [
      {
       "s": "Onboarding",
-      "owner": "Desk editors",
       "cadence": "At hire",
       "artifact": "Corrections policy"
      },
      {
       "s": "Tracking",
-      "owner": "Managing editor",
       "cadence": "Monthly",
       "artifact": "Corrections count"
      }
@@ -1140,7 +1109,6 @@
     "p": [
      {
       "s": "Tracking",
-      "owner": "Publisher",
       "cadence": "Weekly",
       "artifact": "Open block"
      }
@@ -1179,13 +1147,11 @@
     "p": [
      {
       "s": "Onboarding",
-      "owner": "Production",
       "cadence": "At hire",
       "artifact": "Handoff standard"
      },
      {
       "s": "Tracking",
-      "owner": "Production",
       "cadence": "Weekly",
       "artifact": "Late page log"
      }
@@ -1221,13 +1187,11 @@
     "p": [
      {
       "s": "Hiring",
-      "owner": "Publisher",
       "cadence": "Each hire",
       "artifact": "Community question"
      },
      {
       "s": "Recognition",
-      "owner": "All",
       "cadence": "Ongoing",
       "artifact": "Callouts"
      }
@@ -1266,19 +1230,16 @@
     "p": [
      {
       "s": "Hiring",
-      "owner": "Managing editor",
       "cadence": "Each hire",
       "artifact": "Editing test"
      },
      {
       "s": "Tracking",
-      "owner": "Managing editor",
       "cadence": "Monthly",
       "artifact": "Error log"
      },
      {
       "s": "Onboarding",
-      "owner": "Desk editors",
       "cadence": "At hire",
       "artifact": "Standards training"
      }
@@ -1318,13 +1279,11 @@
     "p": [
      {
       "s": "Recognition",
-      "owner": "All",
       "cadence": "Ongoing",
       "artifact": "Recognition feed"
      },
      {
       "s": "Onboarding",
-      "owner": "Managers",
       "cadence": "At hire",
       "artifact": "First-week credit"
      }
@@ -1363,7 +1322,6 @@
     "p": [
      {
       "s": "Tracking",
-      "owner": "Publisher",
       "cadence": "Monthly",
       "artifact": "Postmortem format"
      }
