@@ -216,7 +216,11 @@ test('Mountain Vistage: its two rituals become coaching tips, and a missing beha
 test('rituals and systems keep a history, and only signed-in people can seed', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const { all, val } = helpers(db);
-  const { org, user } = await makeOrg(db);
+  // On a plan with everything before the systems are seeded: without one, packages are view only and these writes are refused.
+  const { org, user } = await makeOrg(db, 'Test Org', { seed: false });
+  await db.query(`update organizations set plan = 'unlimited', paid_through = portal_today() + 30, billing_cycle = 'yearly' where id = $1`, [org]);
+  await db.query(`insert into org_billing (org_id, bundle) values ($1, 'complete') on conflict (org_id) do update set bundle = 'complete'`, [org]);
+  await db.query('select seed_r9_systems($1)', [org]);
   await db.query(`select set_config('test.uid', $1, false)`, [user]);
   const ritual = await val(`select id from rituals where org_id = $1 and name = 'Coaching'`, [org]);
   const sys = await val(`select id from system_categories where org_id = $1 and seeded_from = 'leadership_team'`, [org]);
