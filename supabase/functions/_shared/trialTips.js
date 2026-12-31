@@ -32,7 +32,27 @@ export const stepsDone = (f) => ({
 export const optionalStep = (f, key) => key === 'survey' || (key === 'launch' && !!f.launch_held && !f.launch);
 export function nextStep(f) {
   const done = stepsDone(f);
-  return stepList().map(([k]) => k).find((k) => !done[k] && !optionalStep(f, k)) ?? null;
+  const passed = guidePassed(f);
+  return stepList().map(([k]) => k).find((k) => !done[k] && !optionalStep(f, k) && !passed.includes(k)) ?? null;
+}
+
+/* The round goes forward (R11.30). The furthest step actually run or recorded (it has a `how`) passes over any
+   earlier one not done: that one is skipped, is never next, and doesn't hold the round open. Practice never passes
+   anything over. culture_round_skips in the database is the same rule. */
+export const ROUND = ['gather', 'refine', 'review', 'launch', 'practice'];
+const ANCHORS = ROUND.filter((k) => k !== 'practice');
+export function passedSteps(steps) {
+  const at = Math.max(-1, ...ANCHORS.filter((k) => steps[k]?.how).map((k) => ROUND.indexOf(k)));
+  return ROUND.filter((k, i) => i < at && steps[k] && !steps[k].done && !steps[k].before);
+}
+/** The same for the 30-day guide's facts, by the guide's own keys (its "input" is the review). */
+export function guidePassed(f) {
+  const done = stepsDone(f);
+  const ran = (k) => !!f.recorded?.includes(k);
+  return passedSteps({
+    gather: { done: done.gather, how: done.gather }, refine: { done: done.refine, how: f.refine_run || ran('refine') },
+    review: { done: done.input, how: done.input }, launch: { done: done.launch, how: done.launch }, practice: { done: done.practice }
+  }).map((k) => (k === 'review' ? 'input' : k));
 }
 
 const TERM = { one: 'behavior', many: 'behaviors' };
@@ -89,10 +109,11 @@ export function tipFor(f, { now = Date.now(), term = TERM, low = null } = {}) {
       .find(([id, done]) => !done && !hidden(f, id, now));
     return next ? words(next[0], f, term, low) : null;
   }
+  const passed = guidePassed(f);
   const open = [
     ['content', f.example], ['source', !f.real], ['gather', !f.gather && !f.recorded?.includes('gather')], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
-    ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false && !f.practice], ['launch', f.published > 0 && f.launch_held === false && !f.launch && !f.practice], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
-  ].filter(([id, applies]) => applies && !hidden(f, id, now)).map(([id]) => id);
+    ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false], ['launch', f.published > 0 && f.launch_held === false && !f.launch], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
+  ].filter(([id, applies]) => applies && !passed.includes(id) && !hidden(f, id, now)).map(([id]) => id);
   if (!open.length) return null;
   const idle = f.left > 7 && f.last_at && now - new Date(f.last_at).getTime() >= 5 * DAY;
   if (!idle) return words(open[0], f, term, low);

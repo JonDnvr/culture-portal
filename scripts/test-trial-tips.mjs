@@ -18,7 +18,7 @@ const skip = PGlite ? false : 'PGlite is not installed';
 
 const NOW = Date.parse('2027-02-20T12:00:00Z');
 const ago = (days) => new Date(NOW - days * 86400000).toISOString();
-const fresh = { role: 'champion', launch_held: true, input: true, off: false, example: true, example_word: 'example', real: false, published: 0, drafts: 0, old_drafts: false,
+const fresh = { role: 'champion', launch_held: true, input: null, off: false, example: true, example_word: 'example', real: false, published: 0, drafts: 0, old_drafts: false,
   gather: false, surveyed: false, practice: false, recognized: false, plan: false, left: 29, last_at: ago(0), dismissed: {} };
 const tip = (more, opt) => tipFor({ ...fresh, ...more }, { now: NOW, ...opt });
 const id = (more, opt) => tip(more, opt)?.id ?? null;
@@ -89,7 +89,7 @@ test('the guide marks the same next step, in any order of doing', () => {
   assert.match(stepList('ways')[2][1], /ways/);
   assert.equal(nextStep(fresh), 'gather');
   assert.equal(nextStep({ ...fresh, surveyed: true, practice: true }), 'gather');
-  assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, published: 2 }), 'practice');
+  assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, input: true, published: 2 }), 'practice');
   assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, published: 2, old_drafts: true }), 'refine');
   for (const f of ['src/components/TrialGuide.jsx', 'src/components/TrialTips.jsx']) assert.match(source(f), /_shared\/trialTips\.js/);
   assert.doesNotMatch(source('src/components/TrialGuide.jsx'), /Week \d|Next: take the check/);

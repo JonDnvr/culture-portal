@@ -9,7 +9,7 @@ import { openReview } from './reviewEvent.js';
 import { MilesAsk } from './MilesAskButton.jsx';
 import { startBuildDraft } from '../lib/buildDraft.js';
 import { lowestCs, ritualsFor, checkLinks } from '../lib/teamChecks.js';
-import { stepList, stepsDone, nextStep, optionalStep } from '../../supabase/functions/_shared/trialTips.js';
+import { stepList, stepsDone, nextStep, optionalStep, guidePassed, passedSteps } from '../../supabase/functions/_shared/trialTips.js';
 import { LAUNCH_NOTE } from '../lib/off.js';
 import { CS } from '../checks/cultureQuestions.js';
 import { lowestOf } from './teamCheckParts.jsx';
@@ -32,7 +32,7 @@ function WeekSteps({ steps }) {
                 {s.optional && <span className="meta"> (optional)</span>}
                 {s.note && <span className="meta trialnote">{s.note}</span>}
               </span>
-              {s.act}
+              {s.next ? <span className="stepnext">{s.act}</span> : s.act}
             </div>
             {s.more}
           </li>
@@ -54,7 +54,13 @@ export default function TrialGuide({ ctx, tips }) {
   const { facts: f, survey, go, links } = tips;
   const [model, setModel] = useState(false);    // "Meet the model", until they close it
   const toast = useToast();
+  const [review, setReview] = useState(null);
   const shown = !!f?.guide;
+  useEffect(() => {
+    let live = true;
+    if (shown) boardCall('review_status', { o: org.id }).then((r) => live && setReview(r)).catch(() => {});
+    return () => { live = false; };
+  }, [org.id, shown]);
   useEffect(() => {
     let live = true;
     if (shown) isDismissed(`model:${org.id}`).then((seen) => live && setModel(!seen)).catch(() => {});
@@ -72,12 +78,17 @@ export default function TrialGuide({ ctx, tips }) {
   const gatherNote = low.length
     ? `They rated these two lowest: ${low.map((c) => c.name).join(' and ')}.`
     : survey ? `They rated these lowest: ${lowestOf(survey.result).map((x) => x.t).join(', ')}.` : null;
+  const done = stepsDone(f);
+  const passed = guidePassed(f);
+  // Every step keeps a button: run it again, or run one that was passed over.
+  const again = (key, words) => (done[key] ? 'Run it again' : passed.includes(key) ? 'Run it' : words);
+  const standing = reviewStanding(ctx, review);
   const steps = {
-    gather: { note: gatherNote, act: button('Open Gather', go.gather) },
+    gather: { note: gatherNote, act: button(again('gather', 'Open Gather'), go.gather) },
     survey: { act: take },
     refine: {
       note: f.drafts ? `${f.drafts} ${f.drafts === 1 ? `${term.one} is` : `${term.many} are`} still a draft.` : null,
-      act: f.drafts ? button('See the drafts', go.behaviors) : button('Open Refine', go.refine)
+      act: f.drafts && !done.refine ? button('See the drafts', go.behaviors) : button(again('refine', 'Open Refine'), go.refine)
     },
     practice: {
       act: button('Practice', go.practice),
@@ -87,19 +98,18 @@ export default function TrialGuide({ ctx, tips }) {
         </p>
       )
     },
-    input: { act: button('Set up the review', () => openReview('setup')) },
+    input: { act: standing ? (standing.label ? button(standing.label, standing.go) : null) : button(done.input ? 'Review again' : 'Set up the review', () => openReview('setup')) },
     launch: f.launch_held
       ? { note: `Optional for now. ${LAUNCH_NOTE}`, act: button('See the plans', () => goto('admin', { tab: 'billing' })) }
-      : { act: button('Open Launch', go.launch) },
+      : { act: button(again('launch', 'Open Launch'), go.launch) },
     decide: { note: 'Pick a plan. Launch your culture is included with any annual plan, or with Complete.', act: button('Plan and billing', () => goto('admin', { tab: 'billing' })) }
   };
-  const done = stepsDone(f);
   const next = nextStep(f);
   const rows = stepList(term.many, term.one).map(([key, text, week]) => ({
-    key, text, week, done: done[key], next: key === next, optional: optionalStep(f, key),
-    note: done[key] ? null : steps[key].note, act: done[key] ? null : steps[key].act, more: done[key] ? null : steps[key].more
+    key, text, week, done: done[key], next: key === next, optional: optionalStep(f, key), skipped: passed.includes(key),
+    note: done[key] ? null : passed.includes(key) ? 'Skipped' : steps[key].note, act: steps[key].act, more: done[key] ? null : steps[key].more
   }));
-  const counted = rows.filter((r) => !r.optional);
+  const counted = rows.filter((r) => !r.optional && !r.skipped);
   return (
     <section className="panel trialguide" aria-label="Build your culture in 30 days">
       <div className="trialhead">
@@ -160,9 +170,11 @@ export function roundOf(f, term, review = null) {
     const s = f.steps?.[key] ?? {};
     return { key, text, done: !!s.done || !!s.before, before: !s.done && !!s.before, optional: !!s.optional, how: s };
   });
-  const counted = rows.filter((r) => r.key !== 'survey' && !r.optional);
   // A review open or waiting to be settled stays the next step until it is finished.
   const waiting = (review?.open || review?.settle) && rows.some((r) => r.key === 'review' && !r.done);
+  const passed = passedSteps(f.steps ?? {});
+  rows.forEach((r) => { r.skipped = passed.includes(r.key) && !(waiting && r.key === 'review'); });
+  const counted = rows.filter((r) => r.key !== 'survey' && !r.optional && !r.skipped);
   const next = waiting ? 'review' : counted.find((r) => !r.done)?.key ?? null;
   return { rows: rows.map((r) => ({ ...r, next: r.key === next })), done: counted.filter((r) => r.done).length, of: counted.length, next: rows.find((r) => r.key === next) ?? null };
 }
@@ -222,24 +234,25 @@ export function BuildProgram({ ctx, system }) {
       : button(`Add ${label}`, () => run(() => seedSystem(org.id, key === 'culture_launch' ? key : 'build_culture'), `${label} is on Systems.`));
   };
   const links = checkLinks(surveys);
-  const acts = {
-    survey: links.href ? <a className="btn ghost small" href={links.href}>Take the survey</a>
-      : <span className="btnrow">{links.teams.map((t) => <a key={t.href} className="btn ghost small" href={t.href}>Take the survey: {t.team}</a>)}</span>,
-    gather: session('culture_gather', 'Gather'),
-    refine: session('culture_refine', 'Refine'),
-    review: standing ? (standing.label ? button(standing.label, standing.go) : null) : button('Set up the review', () => openReview('setup')),
-    launch: f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch'),
-    practice: f.behavior ? button('Practice', () => openBehavior(f.behavior)) : button(`Write a ${term.one}`, () => goto('clarity'))
-  };
-  const again = {
-    gather: session('culture_gather', 'Gather', 'Run it again'),
-    refine: session('culture_refine', 'Refine', 'Run it again')
+  // Every step has a button, in any order: its action, or running it (again).
+  const act = (r) => {
+    const words = r.done ? 'Run it again' : r.skipped ? 'Run it' : undefined;
+    if (r.key === 'survey') {
+      return links.href ? <a className="btn ghost small" href={links.href}>Take the survey</a>
+        : <span className="btnrow">{links.teams.map((t) => <a key={t.href} className="btn ghost small" href={t.href}>Take the survey: {t.team}</a>)}</span>;
+    }
+    if (r.key === 'gather') return session('culture_gather', 'Gather', words);
+    if (r.key === 'refine') return session('culture_refine', 'Refine', words);
+    if (r.key === 'review') return standing ? (standing.label ? button(standing.label, standing.go) : null) : button(r.done ? 'Review again' : 'Set up the review', () => openReview('setup'));
+    if (r.key === 'launch') return f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch', words);
+    return f.behavior ? button('Practice', () => openBehavior(f.behavior)) : button(`Write a ${term.one}`, () => goto('clarity'));
   };
   const round = roundOf(f, term, review);
   const note = (r) => {
     if (r.key === 'survey') return r.done ? (f.survey_people > 0 ? `Taken by ${f.survey_people} ${f.survey_people === 1 ? 'person' : 'people'}.` : 'Taken.') : NOTES.survey;
     if (r.key === 'review' && standing && !r.done) return standing.note;
     if (r.before) return 'Done before';
+    if (r.skipped) return 'Skipped';
     if (r.done) return howDone(r.how ?? {});
     if (r.key === 'launch' && f.launch_held) return `${LAUNCH_NOTE} Practice can go ahead without it.`;
     return NOTES[r.key].replace('behaviors', term.many);
@@ -272,8 +285,7 @@ export function BuildProgram({ ctx, system }) {
               </span>
               {canLead && !off && (
                 <span className="btnrow">
-                  {r.next ? <span className="stepnext">{acts[r.key]}</span> : ((r.key === 'survey' && !r.done) || (r.key === 'launch' && r.optional && !r.done)) && acts[r.key]}
-                  {r.before && again[r.key]}
+                  {r.next ? <span className="stepnext">{act(r)}</span> : act(r)}
                   {marker && ['gather', 'refine'].includes(r.key) && !r.done && button('Mark imported', () => run(() => setCultureStep(org.id, r.key, 'imported'), 'Marked as imported.'), 'xlink')}
                 </span>
               )}
