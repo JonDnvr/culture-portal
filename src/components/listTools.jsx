@@ -107,6 +107,7 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
           {p.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       )))}
+      <span className="boxbreak" aria-hidden="true" />
       {visible.length > 0 && <span className="meta">Show</span>}
       {visible.map((s) => <Check key={s.label} on={!!s.on} set={s.set}>{s.label}</Check>)}
       {extra}

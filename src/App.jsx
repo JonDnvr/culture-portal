@@ -986,6 +986,8 @@ function App() {
     <OneScreen.Provider value={ctx.oneScreen}>
     <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C', '--on-accent': textOn(org.accent || '#9C7A3C') }}>
       <header className="topbar">
+        {/* A phone's search, first in the bar; wider screens search from the rail. */}
+        <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
           <OrgMark org={org} />
           <span className="orgname">{org.name}</span>
@@ -1000,7 +1002,6 @@ function App() {
           ))}
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
-          <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
           <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count} inSession={!!(liveId || liveAt?.draft)}
             onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />

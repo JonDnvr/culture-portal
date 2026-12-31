@@ -934,7 +934,6 @@ td.ccell,.answers th.ccell{text-align:center}
 .milesmeter{margin:0;padding:0 14px 10px;font-family:"Archivo";font-size:12px;color:var(--flag)}
 @media (max-width:540px){
   .milespanel{top:0;width:100vw;z-index:60;border-left:0}
-  .milesbtn{margin-left:2px}
 }
 @media print{.milespanel{display:none !important}}
 
@@ -1501,10 +1500,15 @@ body.in-session .milespanel{top:0;z-index:53}
   .sectionhead{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
   .sectionhead h2,.sectionhead h3{text-align:left;min-width:0}
   .sectionhead .note{text-align:right;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* Filters: search on its own line, then two dropdowns to a row, never one under another. */
+  /* Filters: search and every filter box two to a row at one width, then everything else. */
   .tablefilters{flex-wrap:wrap}
-  .tablefilters input[type=search].field.inline{width:100%;flex:1 1 100%}
-  .tablefilters select.field.inline{width:auto;flex:1 1 calc(50% - 6px);max-width:calc(50% - 3px);min-width:0}
+  .tablefilters>*{order:2}
+  .tablefilters>input[type=search].field.inline,.tablefilters>select.field.inline,.tablefilters>.searchpick{
+    order:0;flex:0 0 calc(50% - 4px);width:calc(50% - 4px);max-width:calc(50% - 4px);min-width:0;text-overflow:ellipsis}
+  /* A search with no filters beside it keeps the whole line. */
+  .tablefilters>input[type=search].field.inline:not(:has(~ select,~ .searchpick)){flex-basis:100%;width:100%;max-width:100%}
+  /* Ends the boxes' rows, so an odd one out stays half a line. */
+  .tablefilters>.boxbreak{display:block;order:1;flex:0 0 100%;margin-top:-8px}
 }
 .checkins{margin:0 0 12px}
 .checkin{margin:6px 0 10px}
@@ -1915,8 +1919,24 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .runway{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-family:"Archivo";font-size:14px;cursor:pointer}
 .runway input{margin-top:3px}
 .runway small{display:block;font-size:12.5px;color:var(--muted)}
-.phonesearch,.phonesort{display:none}
-@media (max-width:760px){.phonesearch{display:inline-flex}}
+.phonesearch,.phonesort,.boxbreak{display:none}
+@media (max-width:760px){
+  /* First in the bar, at the far left. */
+  .phonesearch{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;min-width:36px;min-height:36px}
+  .topbar{padding-left:6px}
+}
+/* A narrow phone shows the organization's mark alone; its name is still read aloud. */
+@media (max-width:480px){
+  .topbar .brandmark{position:relative}
+  .topbar .orgname{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .topbar .orglogo{max-width:min(96px,100%)}
+}
+/* The smallest phones: tighter, so nothing runs off the bar. */
+@media (max-width:360px){
+  .topbar{padding:0 4px 0 2px;gap:4px}
+  .topbar .topbtn{padding-left:2px;padding-right:2px}
+  .topbar .mebtn{margin-left:0}
+}
 /* Phones: an item table's rows are cards, each cell named, instead of a table to scroll sideways. */
 @media (max-width:540px){
   .phonesort{display:inline-block}
@@ -2313,6 +2333,10 @@ fieldset.threadprop{border-width:1px 0 0;border-style:solid;margin:0;min-width:0
 .reviewour{justify-content:flex-end;margin-top:0}
 /* The top bar's, on its own band. */
 .capadd.miles.milesbtn{margin-left:6px}
+/* A phone stacks it like its neighbors: the picture, "Miles" under it. */
+@media (max-width:540px){
+  .capadd.miles.milesbtn{flex-direction:column;gap:2px;margin-left:2px;padding:3px 5px;font-family:"Archivo";font-size:10.5px;line-height:1.2}
+}
 .capadd.miles[aria-expanded="true"]{border-color:var(--accent)}
 a.btn,a.btn:hover{text-decoration:none}
 .culturestrip .grow{color:var(--ink)}
