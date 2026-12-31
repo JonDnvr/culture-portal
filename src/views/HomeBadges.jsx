@@ -144,7 +144,7 @@ export default function HomeBadges({ ctx, fixed = null }) {
         <Modal title={`Practiced ${unit.this}`} onClose={() => setListOpen(false)} wide
           footer={<button className="btn ghost" onClick={() => setListOpen(false)}>Close</button>}>
           <p className="meta">
-            {practice.thisWeek.length} ritual and system run{practice.thisWeek.length === 1 ? '' : 's'} recorded
+            {practice.thisWeek.length} ritual and system run{practice.thisWeek.length === 1 ? '' : 's'} recorded{' '}
             {unit.this} for {scopeName}. Each opens its record.
           </p>
           <RunList ctx={ctx} rows={practice.thisWeek} onClose={() => setListOpen(false)}

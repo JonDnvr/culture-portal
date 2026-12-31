@@ -10,6 +10,7 @@ import { SessionRun } from '../lib/sessionRun.js';
 import { saveItem } from '../lib/execute.js';
 import Section from '../components/Section.jsx';
 import { labelsFor, isOpen, personName } from '../components/items.jsx';
+import { keepsKind } from '../lib/itemCore.js';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
 import {
@@ -805,6 +806,12 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
   const name = rhythm?.name ?? (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.name
     ?? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id)?.name ?? 'This session';
   const audience = liveAudience(ctx, it);
+  // A Culture review's email is one button, not a meeting's rituals.
+  const review = (ctx.allSystems ?? ctx.systems).find((s) => s.id === it.system_category_id)?.seeded_from === 'culture_refresh';
+  // The organization's own words, for the kinds it keeps.
+  const labels = labelsFor(org);
+  const kinds = ['rock', 'commitment', 'issue', 'measure'].filter((k) => keepsKind(org, k)).map((k) => labels[k].many.toLowerCase());
+  const theirs = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')}, and ${kinds.at(-1)}` : kinds[0];
   const forThem = (list) => list.filter((m) => !audience || audience.has(m.userId));
 
   useEffect(() => {
@@ -845,9 +852,9 @@ export function AsyncShareDialog({ ctx, it, onClose }) {
       <label className="fl" htmlFor="asyncNote">Add a note, optional</label>
       <RichTextArea id="asyncNote" rows={3} value={note} onChange={setNote} />
       <p className="meta" style={{ marginTop: 12 }}>
-        Each person gets their own email: every ritual in it, with their own {ctx.org.execute_enabled ? 'rocks, commitments, issues, and measures' : labelsFor(ctx.org).commitment.many.toLowerCase()}
-        where a ritual asks for them, and links that open the portal right at each ritual. Update with Miles opens Miles
-        there to make the updates. Preview shows the first person's.
+        {review
+          ? "Each person gets their own email with one button that opens the review. Totals and suggestions are shown without names. Preview shows the first person's."
+          : `Each person gets their own email: every ritual in it, with their own ${theirs} where a ritual asks for them, and links that open the portal right at each ritual. Update with Miles opens Miles there to make the updates. Preview shows the first person's.`}
       </p>
       {preview && (
         <div className="mailpreview">
