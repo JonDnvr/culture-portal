@@ -6,6 +6,7 @@
 // Miles writes at most one edition for the organization and one per team.
 
 import { cardEmail } from '../_shared/card.ts';
+import { optOut } from '../_shared/unsubscribe.js';
 import { weeklyConfig, due, nextSend, addDays, prompt, parseLines, draftOrg, draftTeam, recheck, compose, prefsOf, renderHtml, renderText, shortDay } from '../_shared/weekly.js';
 
 // deno-lint-ignore no-explicit-any
@@ -126,11 +127,11 @@ export async function tell(d: Deps, org: Row, date: string) {
       show.map((e) => `<p style="margin:14px 0 2px"><b>${esc(name(e))}</b></p>${e.lines.length ? list(e) : '<p>Nothing drafted.</p>'}`).join('') +
       (orphans.length ? `<p>No DRI, so these are yours to look over too: ${esc(orphans.map(name).join(', '))}.</p>` : '') +
       `<p><a href="${esc(d.link(open))}">Look it over</a></p>`;
-    mails.push({
+    mails.push(optOut({
       from: d.from, to: [p.email], subject: title,
       html: cardEmail({ accent: org.accent, orgName: org.name, kicker: 'Weekly email', title: "What's planned", inner: `<div style="padding:12px 30px 20px;font-size:16px">${body}</div>` }),
       text: `It goes out ${when} unless you hold it.\n\n${show.map((e) => `${name(e)}\n${e.lines.map((l: Row) => `- ${said(l)}`).join('\n') || 'Nothing drafted.'}`).join('\n\n')}\n\nLook it over: ${d.link(open)}`
-    });
+    }, org.id, p.user_id, 'email_opt_out'));
   }
   await d.admin.from('weekly_editions').update({ told_at: new Date().toISOString() }).in('id', eds.map((e) => e.id));
   if (mails.length) await d.deliver(mails).catch((e) => console.error(org.name, 'weekly preview', e));
@@ -193,7 +194,7 @@ async function emailIssues(d: Deps, org: Row, since: string) {
     const { data: claimed } = await d.admin.from('weekly_issues').update({ emailed_at: new Date().toISOString() }).eq('id', i.id).is('emailed_at', null).select('id');
     if (!claimed?.length) continue;
     const replyTo = await d.replyToken(org, p, 'week', { on_date: i.on_date }, new Date(Date.now() + 10 * DAY).toISOString());
-    mails.push(mailOf(d, org, p, i.content, replyTo)); ids.push(i.id);
+    mails.push(optOut(mailOf(d, org, p, i.content, replyTo), org.id, p.user_id, 'week_emails')); ids.push(i.id);
   }
   let sent = 0;
   for (let k = 0; k < mails.length; k += 100) {

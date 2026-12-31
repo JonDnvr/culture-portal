@@ -430,6 +430,7 @@ test('drafted, told once, sent once; a copy in the Inbox even with email off', {
   assert.equal(await tell(d, org, date), 0, 'told once');
   assert.deepEqual(d.mail.map((m) => m.to[0]).sort(), ['Cleo.Park@test.example', 'Dana.Lee@test.example']);
   assert.doesNotMatch(d.mail.find((m) => m.to[0].startsWith('Dana')).text, /Open on Saturdays/, 'a DRI is shown their own section');
+  assert.ok(d.mail.every((m) => m.unsub.pref === 'email_opt_out' && m.unsub.org === w.o), 'the preview to champion and DRI');
   d.mail.length = 0;
 
   const r = await send(d, org, date);
@@ -440,6 +441,7 @@ test('drafted, told once, sent once; a copy in the Inbox even with email off', {
   assert.ok(!(await issues(db)).some((i) => i.user_id === w.who.leader), 'inactive people get nothing');
   assert.equal((await send(d, org, date)).kept, 0, 'no double sends');
   assert.equal(d.mail.length, 5);
+  assert.ok(d.mail.every((m) => m.unsub.pref === 'week_emails' && m.unsub.org === w.o && m.unsub.user), 'the weekly email');
 
   const dana = d.mail.find((m) => m.to[0].startsWith('Dana'));
   assert.ok(dana.reply_to && dana.text.includes('Ops morning huddle') && dana.html.includes('emailprefs'));
@@ -617,6 +619,7 @@ test('an empty organization gets nothing, and Preview mine and a test send stay 
   assert.equal(t.sent, 1);
   assert.deepEqual(d.mail.map((m) => m.to), [['Cleo.Park@test.example']]);
   assert.match(d.mail[0].subject, /^\[Test\] /);
+  assert.equal(d.mail[0].unsub, undefined, 'a test has no unsubscribe header');
   assert.equal(await val('select count(*)::int from weekly_issues'), 0);
 });
 

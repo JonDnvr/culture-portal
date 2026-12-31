@@ -31,6 +31,7 @@ import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 import { isOneToOne, isOwnTime, allMayRead } from '../_shared/oneToOne.js';
 import { unscored } from '../_shared/decisionRights.js';
+import { optOut, withUnsubscribe } from '../_shared/unsubscribe.js';
 import * as weekly from './weekly.ts';
 import * as recommend from './recommend.ts';
 
@@ -48,6 +49,13 @@ const CLOSED = new Set(['done', 'cancelled', 'dropped', 'solved', 'carried']);
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
+};
+// A name in a subject stays on one line.
+const oneLine = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
+/** "Jon at Example Co", or the organization alone when the sender has no name. */
+const asking = (org: Row, name: unknown) => {
+  const first = oneLine(name).split(' ')[0];
+  return first ? `${first} at ${oneLine(org.name)}` : oneLine(org.name);
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -230,7 +238,7 @@ function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, repl
   // The one email design (shared/card.ts), with the sender's note, if any, above everything.
   const said = note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '';
   const html = cardEmail({
-    accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].subject,
+    accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].headline ?? parts[0].subject,
     inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${hi}${body}${after}</div>`, foot
   });
   const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li[^>]*>/g, '\n- ').replace(/<\/(li|ul|ol)>/g, '\n').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
@@ -265,7 +273,8 @@ type Due = { slot: Row; date: string };
 async function deliver(all: Row[]) {
   if (all.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
   // Nothing goes to someone who was invited and hasn't confirmed their address yet.
-  const mails = all.length ? confirmedOnly(all, (await admin.rpc('unconfirmed_emails')).data) : all;
+  const kept = all.length ? confirmedOnly(all, (await admin.rpc('unconfirmed_emails')).data) : all;
+  const mails = await withUnsubscribe(kept, URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const plain = mails.filter((m: Row) => !m.attachments);
   const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
   for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));
@@ -458,25 +467,27 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
       rituals.filter((r) => r.key !== 'attendance').map((r) => asyncBlock(it, org, r, owned[p.user_id],
         replyTo && !NOT_BY_REPLY.includes(r.key) ? rituals.filter((x) => !NOT_BY_REPLY.includes(x.key)).indexOf(r) + 1 : 0)).join('') +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46;margin-top:18px">Each link opens the portal right at that ritual. Update with Miles opens Miles there too: tell it what changed, and it proposes the updates for you to save. When you've answered, press I'm done.</p>`;
-    const subject = reminder ? `Still open: ${name}, answer by ${deadline(it.async_until)}` : `${name}: please answer by ${deadline(it.async_until)}`;
-    const m = mailFor(org, { name }, p, [{ subject, title: name ?? 'Session', html }], false, replyTo ?? sender?.email ?? null);
+    const session = oneLine(name ?? 'Session');
+    const subject = reminder ? `Still open: ${session} at ${oneLine(org.name)}, answer by ${deadline(it.async_until)}`
+      : `${asking(org, sender?.display_name ?? it.recorded_by_name)} asks for your answers: ${session}`;
+    const m = mailFor(org, { name }, p, [{ subject, headline: reminder ? 'Still open' : 'Your answers are wanted', title: name ?? 'Session', html }], false, replyTo ?? sender?.email ?? null);
     // Its own opt-out, not meeting emails.
     m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
       `You get this because ${esc(org.name)} asked for your answers to ${esc(name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
     m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${org.name} asked for your answers to ${name}. Email preferences turns these emails off: ${link('emailprefs')}`);
-    return m;
+    return optOut(m, org.id, p.user_id, 'async_emails');
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
   return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
 }
 
 /** A review's email: one button, and no reply address, so nothing said in it can carry a name (R11.27). */
-function reviewMail(org: Row, p: Row, subject: string, html: string, replyTo: string | null, why: string) {
-  const m = mailFor(org, { name: 'Culture review' }, p, [{ subject, title: 'Culture review', html }], false, replyTo);
+function reviewMail(org: Row, p: Row, subject: string, headline: string, html: string, replyTo: string | null, why: string) {
+  const m = mailFor(org, { name: 'Culture review' }, p, [{ subject, headline, title: 'Culture review', html }], false, replyTo);
   m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
     `You get this because ${esc(why)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
   m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
-  return m;
+  return optOut(m, org.id, p.user_id, 'async_emails');
 }
 
 async function reviewMails(it: Row, org: Row, people: Row[], optedOut: Row[], opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null }) {
@@ -489,8 +500,9 @@ async function reviewMails(it: Row, org: Row, people: Row[], optedOut: Row[], op
       `<p>${reminder ? 'The <b>Culture review</b> is still open for you' : `${esc(by)} opened a <b>Culture review</b>`}. It closes ${esc(deadline(it.async_until))}.</p>` +
       `<p>${button(reminder ? 'Answer now' : 'Start the review', link(`async:${it.id}`))}</p>` +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Totals and suggestions are shown without names. You can change your answers until it closes.</p>`;
-    const subject = reminder ? `Still open: Culture review, answer by ${deadline(it.async_until)}` : `Culture review: please answer by ${deadline(it.async_until)}`;
-    return reviewMail(org, p, subject, html, sender?.email ?? null, `${org.name} asked for your answers to its Culture review`);
+    const subject = reminder ? `Still open: ${oneLine(org.name)}'s Culture review, answer by ${deadline(it.async_until)}`
+      : `${asking(org, sender?.display_name ?? it.recorded_by_name)} asks for your Culture review`;
+    return reviewMail(org, p, subject, reminder ? 'Still open' : 'Your answers are wanted', html, sender?.email ?? null, `${org.name} asked for your answers to its Culture review`);
   });
   const has = (list: Row[], e: string) => list.some((p) => String(p.email).toLowerCase() === e.toLowerCase());
   const missing = to ? to.filter((e) => !has(people, e) && !has(optedOut, e)) : [];
@@ -513,7 +525,7 @@ async function recapMails(org: Row, itId: string, recap: Row) {
     list('Other behaviors people suggested', recap.ideas, (x) => `${named(x)}${x.value ? ` <i>${esc(x.value)}</i>` : ''}`) +
     list('Suggested values', recap.values, (x) => `${named(x)} <i>${esc(x.note ?? '')}</i>`) +
     `<p>${button('See what was decided', link(`review:${itId}`))}</p>`;
-  return people.map((p: Row) => reviewMail(org, p, 'Culture review: what was decided', html, null, `you answered ${org.name}'s Culture review`));
+  return people.map((p: Row) => reviewMail(org, p, `What ${oneLine(org.name)} decided in its Culture review`, 'What was decided', html, null, `you answered ${org.name}'s Culture review`));
 }
 
 /** The morning run's part for async runs: close those past their deadline; remind those closing within a day. */
@@ -689,7 +701,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
       : '';
     const addr = preview ? null : await replyToken(org, p, 'rhythm', { rhythm_id: r.id, on_date: date, about: [{ key: 'brief', part: 'before' }] }, new Date(Date.parse(`${addDays(date, 1)}T23:59:00Z`)).toISOString());
     const part = { subject: `Brief: ${r.name}, ${dayWords(date)}`, title: 'Brief', html: `<p>Tomorrow, <b>${esc(r.name)}</b>. Miles's brief:</p>${briefHtml}${yours}<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>` };
-    mails.push(mailFor(org, r, p, [part], false, addr, null, addr ? replyBox(['brief'], org.execute_enabled) : ''));
+    mails.push(optOut(mailFor(org, r, p, [part], false, addr, null, addr ? replyBox(['brief'], org.execute_enabled) : ''), org.id, p.user_id, 'brief_emails'));
   }
   if (preview) return `${org.name} · ${r.name}: a brief would go to ${mails.length} for ${date}:\n${text}`;
   await deliver(mails);
@@ -745,7 +757,7 @@ async function reminders(org: Row, now: string, preview: boolean) {
     m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns them off.`);
     m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. Email preferences turns them off: ${link('emailprefs')}`);
     if (!preview) {
-      await deliver([m]);
+      await deliver([optOut(m, org.id, p.user_id, 'reminders')]);
       await admin.from('reminder_sends').insert({ user_id: p.user_id, org_id: org.id, on_date: today, kinds });
     }
     out.push(`${org.name}: ${preview ? 'would remind' : 'reminded'} ${p.display_name ?? 'someone'} (${kinds.join(', ')})`);
@@ -785,7 +797,8 @@ async function runRhythm(r: Row, org: Row, due: Due[], opts: { onlyTo?: Row; to?
     const date = due[0]?.date ?? nowMountain().slice(0, 10);
     const addr = opts.preview ? null : await replyToken(org, p, 'rhythm', { rhythm_id: r.id, on_date: date, about: parts.map((x) => x.about).filter(Boolean) },
       new Date(Date.parse(`${addDays(date, 3)}T23:59:00Z`)).toISOString());
-    return mailFor(org, r, p, parts, !!opts.onlyTo, addr ?? opts.replyTo ?? null, opts.note ?? null, addr || opts.preview ? replyBox(parts.map((x) => x.about?.key), org.execute_enabled) : '');
+    const m = mailFor(org, r, p, parts, !!opts.onlyTo, addr ?? opts.replyTo ?? null, opts.note ?? null, addr || opts.preview ? replyBox(parts.map((x) => x.about?.key), org.execute_enabled) : '');
+    return opts.onlyTo ? m : optOut(m, org.id, p.user_id, 'meeting_emails');
   }));
   if (opts.preview) return { sent: 0, counts, preview: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html, ics: !!m.attachments })) };
   await deliver(mails);
@@ -1046,7 +1059,7 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
       (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a ' + (PRACTICE.includes(item.kind) ? 'change' : 'solution') + ', or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
       `<p>${button(mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
     const subject = mine && !reminder ? name : reminder ? `Still wanted: your view on ${item.title}` : `Weigh in by ${when}: ${item.title}`;
-    return itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`);
+    return optOut(itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`), org.id, p.user_id, 'async_emails');
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
   return { mails, optedOut: optedOut.map((p) => p.display_name ?? p.email), missing };
@@ -1340,7 +1353,7 @@ async function commentNotice(id: string, preview = false) {
     const html = `<p><b>${esc(who)}</b> ${did} <b>${esc(title)}</b>${c.via === 'email' ? ' (by email)' : c.via === 'coach' ? ' (with Miles)' : ''}:</p>` +
       `<p style="margin:10px 0;padding:8px 14px;border-left:3px solid #D5DBD8;color:#151A18">${quote}</p>` +
       `${replyTo ? '<p style="font-size:14px;color:#3E4A46">Reply to this email to answer. Your reply goes on the thread, word for word.</p>' : ''}<p>${button('Open the ' + word, open)}</p>`;
-    mails.push(itemMail(org, p, title, idea ? `${who} ${did} ${title}` : `${who} commented on ${title}`, html, replyTo, idea ? 'you are part of this conversation' : `you are on this ${word}'s thread`));
+    mails.push(optOut(itemMail(org, p, title, idea ? `${who} ${did} ${title}` : `${who} commented on ${title}`, html, replyTo, idea ? 'you are part of this conversation' : `you are on this ${word}'s thread`), org.id, p.user_id, 'email_opt_out'));
   }
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, reply_to: m.reply_to ?? null, text: m.text })) };
   if (mails.length) {
@@ -1369,7 +1382,7 @@ async function ideasInvite(orgId: string, behaviorId: string, by: string | null,
   const many = String(org.behavior_label_plural || 'behaviors').toLowerCase();
   const html = `<p>The wording of our ${esc(many)} is settled. Now add what helps you practice them: a coaching tip, a teaching point, or a question for discussion.</p>` +
     `<p style="margin:14px 0 4px">Start with <b>${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button('Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
-  const mails = to.map((p: Row) => itemMail(org, p, 'Add your ideas', `Add your ideas, starting with ${b.title}`, html, null, `you belong to ${org.name}`));
+  const mails = to.map((p: Row) => optOut(itemMail(org, p, 'Add your ideas', `Add your ideas, starting with ${b.title}`, html, null, `you belong to ${org.name}`), org.id, p.user_id, 'email_opt_out'));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
   if (mails.length) await deliver(mails);
   return { sent: mails.length };
@@ -1424,7 +1437,7 @@ async function digest(org: Row, now: string, preview: boolean) {
     const m = itemMail(org, p, 'Your daily digest', subject, html, null, 'you follow these records');
     m.html = m.html.replace('turns these emails off.', 'turns the daily digest off.');
     if (!preview) {
-      await deliver([m]);
+      await deliver([optOut(m, org.id, p.user_id, 'digest_emails')]);
       await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
     }
     out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} the digest (${mine.length} on ${groups.size})`);
