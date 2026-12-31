@@ -35,6 +35,7 @@ import { weeklyConfig, nextSend, EVERY } from '../../supabase/functions/_shared/
 import { WEEKDAYS } from '../lib/rhythm.js';
 import { weeklyPreview, weeklyChangeLoses, lookForRecommendations } from '../lib/api.js';
 import SearchPick from '../components/SearchPick.jsx';
+import { START } from '../../supabase/functions/_shared/button.js';
 
 /** Miles's recommendations (R11.11): on or off, when Miles last looked, and a look now. */
 function RecommendSetting({ ctx, toast }) {
@@ -989,11 +990,11 @@ function LogoPanel({ org, toast, refreshOrgs }) {
 }
 
 function AccentPicker({ org, toast, refreshOrgs }) {
-  const [hex, setHex] = useState(org.accent ?? '#9C7A3C');
+  const [hex, setHex] = useState(org.accent ?? START);
 
   async function apply(value) {
     const v = value.trim();
-    if (!/^#[0-9a-fA-F]{6}$/.test(v)) return toast('Use a six digit hex value, like #9C7A3C.');
+    if (!/^#[0-9a-fA-F]{6}$/.test(v)) return toast(`Use a six digit hex value, like ${START}.`);
     try { await updateOrganization(org.id, { accent: v }); await refreshOrgs(); }
     catch (e) { toast(e.message); }
   }
@@ -1014,7 +1015,7 @@ function AccentPicker({ org, toast, refreshOrgs }) {
 function PurposeForm({ org, onClose, onDone, toast }) {
   const [f, setF] = useState({
     name: org.name, subtitle: org.subtitle ?? '', initials: org.initials ?? '',
-    accent: org.accent ?? '#9C7A3C', mission: org.mission ?? '', vision: org.vision ?? '', creed: org.creed ?? ''
+    accent: org.accent ?? START, mission: org.mission ?? '', vision: org.vision ?? '', creed: org.creed ?? ''
   });
   const [busy, setBusy] = useState(false);
 
@@ -1144,7 +1145,7 @@ function SetPassword({ member, onClose, toast }) {
 }
 
 function NewOrganization({ onClose, onDone, toast }) {
-  const [f, setF] = useState({ name: '', subtitle: '', initials: '', accent: '#9C7A3C', mission: '', vision: '', creed: '' });
+  const [f, setF] = useState({ name: '', subtitle: '', initials: '', accent: START, mission: '', vision: '', creed: '' });
   const [busy, setBusy] = useState(false);
 
   async function save() {

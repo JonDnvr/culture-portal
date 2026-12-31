@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
+import { ownColor } from '../supabase/functions/_shared/button.js';
 import { installLongPress } from './lib/longPress.js';
 import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
@@ -980,13 +981,15 @@ function App() {
   const section = sectionOf(view, detail, r8);
   navRef.current = { view, depth: history.length, back: ctx.back };
   const owed = owedCount(data.items, userId);
+  // The organization's own color. With the starting navy the theme supplies it, lighter on dark surfaces.
+  const own = ownColor(org.accent);
 
   return (
     <OneScreen.Provider value={ctx.oneScreen}>
-    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={{ '--accent': org.accent || '#9C7A3C', '--on-accent': textOn(org.accent || '#9C7A3C') }}>
+    <div className={`${ctx.showCats ? 'shell' : 'shell hide-cats'}${milesOpen ? ' with-miles' : ''}`} style={own ? { '--accent': own, '--on-accent': textOn(own), '--accent-ink': '#fff' } : undefined}>
       <header className="topbar">
         {/* A phone's search, first in the bar; wider screens search from the rail. */}
-        <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
+        <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: own || 'var(--accent)' }}><Icon name="search" size={18} /></span></button>
         <button className="brandmark" onClick={() => ctx.goto('home')} title={`${org.name} culture home`}>
           <OrgMark org={org} />
           <span className="orgname">{org.name}</span>
@@ -994,7 +997,7 @@ function App() {
         <div className="topnav">
           {foot.map((n) => (
             <button key={n.id} className="topbtn" aria-current={section === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
-              <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><NavIcon id={n.id} /></span>
+              <span className="navicon" style={{ color: own || 'var(--accent)' }}><NavIcon id={n.id} /></span>
               <span className="tlabel">{n.id === 'mine' ? labelsFor(org).commitment.many : n.label}</span>
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
@@ -1010,10 +1013,10 @@ function App() {
       <div className="frame">
         <aside className={railMin ? 'rail min' : 'rail'}>
           <button type="button" className="railsearch" onClick={() => window.dispatchEvent(new Event('cp-jump'))} title="Search any page or record (Ctrl K)" aria-label="Search any page or record" aria-keyshortcuts="Control+K Meta+K">
-            <span className="navicon" style={{ color: org.accent || 'var(--accent)' }}><Icon name="search" size={16} /></span><span className="railsearchtext">Search</span>
+            <span className="navicon" style={{ color: own || 'var(--accent)' }}><Icon name="search" size={16} /></span><span className="railsearchtext">Search</span>
           </button>
           <nav className="mainnav" aria-label="Sections">
-            {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={section === n.id} onGo={ctx.goto} accent={org.accent} />)}
+            {nav.map((n) => <NavButton key={n.id} n={n} term={term} current={section === n.id} onGo={ctx.goto} accent={own} />)}
           </nav>
           <button type="button" className="railtoggle" onClick={toggleRail} aria-pressed={railMin} aria-label={railMin ? 'Expand the menu' : 'Collapse the menu'} title={railMin ? 'Expand the menu' : 'Collapse the menu'}>
             <span aria-hidden="true">{railMin ? '»' : '«'}</span><span className="railtoggletext">Collapse</span>

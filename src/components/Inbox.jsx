@@ -3,6 +3,7 @@ import { getInbox, inboxRead } from '../lib/api.js';
 import { fmtDayTime } from '../lib/dates.js';
 import { PARTS } from '../lib/ideas.js';
 import { openReview } from './reviewEvent.js';
+import { ownColor } from '../../supabase/functions/_shared/button.js';
 
 /**
  * The Inbox (R10.7): mentions of you and replies to you, on a page of its own
@@ -56,7 +57,7 @@ export function InboxButton({ ctx, current }) {
   }, [load]);
   return (
     <button className="topbtn" aria-current={current ? 'page' : undefined} onClick={() => ctx.goto('inbox')} title="Mentions of you and replies to you">
-      <span className="navicon" aria-hidden="true" style={{ color: ctx.org?.accent || 'var(--accent)' }}>
+      <span className="navicon" aria-hidden="true" style={{ color: ownColor(ctx.org?.accent) || 'var(--accent)' }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 13l2-7h12l2 7v5H4z" /><path d="M4 13h4l1 2h6l1-2h4" /></svg>
       </span>
       <span className="tlabel">Inbox</span>

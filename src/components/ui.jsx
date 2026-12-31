@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useLayoutEffect } from
 import CategoryPractices from './CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { MilesAsk } from './MilesAskButton.jsx';
+import { ownColor, START } from '../../supabase/functions/_shared/button.js';
 
 export const pad = (n) => String(n).padStart(2, '0');
 
@@ -430,7 +431,8 @@ export function PulseBar({ score, spread }) {
 /** The organization's logo when it has one, otherwise its initials in its color. */
 export function OrgMark({ org }) {
   if (org?.logo_url) return <img className="orglogo" src={org.logo_url} alt={`${org.name} logo`} />;
-  return <span className="chip" style={{ background: org?.accent }}>{org?.initials}</span>;
+  const own = ownColor(org?.accent);
+  return <span className={own ? 'chip' : 'chip start'} style={own ? { background: own } : undefined}>{org?.initials}</span>;
 }
 
 /**
@@ -441,7 +443,7 @@ export function celebrate() {
   if (typeof window === 'undefined') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  const colors = [accent || '#9C7A3C', '#E8A820', '#2F6B6B', '#B5541C', '#6E4B86', '#4F7052'];
+  const colors = [accent || START, '#E8A820', '#2F6B6B', '#B5541C', '#6E4B86', '#4F7052'];
   const layer = document.createElement('div');
   layer.className = 'confetti';
   layer.setAttribute('aria-hidden', 'true');

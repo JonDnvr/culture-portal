@@ -11,7 +11,7 @@ create table organizations (
   name          text not null,
   subtitle      text,
   initials      text,
-  accent        text default '#9C7A3C',
+  accent        text default '#0E3A52',
   vision        text,
   mission       text,
   creed         text,

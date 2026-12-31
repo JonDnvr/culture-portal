@@ -368,6 +368,10 @@ body{margin:0;background:var(--hlg-sand)}
 .chk-org{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;font-weight:700}
 .chk-org > span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chk-mark{width:30px;height:30px;border-radius:3px;flex:none;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+/* The starting navy, for an organization with no color of its own. */
+.chk-mark.start{background:#0E3A52}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .chk-mark.start{background:#9CC7DD;color:#0E1614} }
+:root[data-theme="dark"] .chk-mark.start{background:#9CC7DD;color:#0E1614}
 .chk-logo{max-height:32px;max-width:120px;flex:none}
 .chk-mark,.chk-logo{box-shadow:0 0 0 1px #D4DAD6}   /* a pale mark still shows on white */
 .chk-bar a.chk-back{margin-left:auto;flex:none;display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid #D4DAD6;border-radius:5px;font-size:14px}

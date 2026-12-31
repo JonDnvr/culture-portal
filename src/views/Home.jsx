@@ -20,6 +20,7 @@ import TrialGuide from '../components/TrialGuide.jsx';
 import { RoundCard } from '../components/CultureStrip.jsx';
 import TipBar, { useTrialTips } from '../components/TrialTips.jsx';
 import SurveyPeople from '../components/SurveyPeople.jsx';
+import { colorOr } from '../../supabase/functions/_shared/button.js';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -219,7 +220,7 @@ function openHandout(org, values, behaviors, full, term, showCats = true) {
 <style>
   :root{
     --ink:#151A18;--soft:#3E4A46;--muted:#5F6C67;--line:#D4DAD6;
-    --accent:${esc(org.accent || '#9C7A3C')};
+    --accent:${esc(colorOr(org.accent))};
     --value:#B5541C;--category:#4F7052;
   }
   *{box-sizing:border-box}

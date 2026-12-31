@@ -13,6 +13,8 @@ export const TABS = [
 
 export const headerKind = (user, answering) => (answering ? 'simple' : !user ? 'out' : user.hasOrg ? 'portal' : 'in');
 
+import { ownColor } from '../../supabase/functions/_shared/button.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (s) => String(s ?? '').trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
@@ -20,7 +22,7 @@ const face = (user) => (user.avatar ? `<img class="chk-av" src="${esc(user.avata
 
 function portalBar(user) {
   const o = user.portal ?? {};
-  const mark = o.logo ? `<img class="chk-logo" src="${esc(o.logo)}" alt="" />` : `<span class="chk-mark" style="background:${esc(o.accent || '#9C7A3C')}" aria-hidden="true">${esc(o.initials || initials(o.name))}</span>`;
+  const mark = o.logo ? `<img class="chk-logo" src="${esc(o.logo)}" alt="" />` : `<span class="chk-mark${ownColor(o.accent) ? `" style="background:${esc(o.accent)}` : ' start'}" aria-hidden="true">${esc(o.initials || initials(o.name))}</span>`;
   return `<div class="chk-bar"><a class="chk-org" href="/">${mark}<span>${esc(o.name || 'Culture Portal')}</span></a>
     <a class="chk-back" href="/"><span class="lg">← Back to the portal</span><span class="sm">← Portal</span></a>
     <div class="chk-me"><button type="button" class="chk-mebtn" aria-haspopup="true" aria-expanded="false" aria-label="Your menu">${face(user)}<span>${esc(String(user.name || user.email).split(' ')[0])}</span></button>
