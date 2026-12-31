@@ -1,5 +1,5 @@
 /**
- * A behavior's one owner (R11.30): their name and face, or "Nobody". A leader can claim one nobody owns, once; a
+ * A behavior's one owner (R11.30): their name and face, or "None". A leader can claim one nobody owns, once; a
  * champion or admin sets or changes it in the edit form. The database holds both rules.
  */
 import React, { useState } from 'react';
@@ -13,7 +13,7 @@ export default function BehaviorOwner({ ctx, b, label = true, claim = true }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const person = b.owner_id ? (ctx.people ?? []).find((p) => p.user_id === b.owner_id) : null;
-  const name = b.owner_id ? personName(ctx, b.owner_id) || 'Someone' : 'Nobody';
+  const name = b.owner_id ? personName(ctx, b.owner_id) || 'Someone' : 'None';
   const own = async () => {
     setBusy(true);
     // Someone may have claimed it first: say so, and show who.

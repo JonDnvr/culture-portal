@@ -1071,7 +1071,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
             desc={s.description ? <p>{s.description}</p> : <p className="quiet">{ctx.viewOnly?.('system', s.id) ? 'No description.' : `No description yet.${canEditSys(s) ? ' Choose Edit to add one.' : ''}`}</p>}
             details={<>
               <SideBox title="Details" rows={[
-                ['Owner', personName(ctx, s.owner_id) || 'Nobody'],
+                ['Owner', personName(ctx, s.owner_id) || 'None'],
                 s.created_by && ['Added by', personName(ctx, s.created_by)],
                 !program && ['Rituals', slots.length],
                 mins && ['In the session', `${mins} min`],
@@ -1229,7 +1229,7 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
       <label className="fl" htmlFor="sys-desc">What it's for, optional</label>
       <input id="sys-desc" type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <label className="fl" htmlFor="sys-owner">Owner, optional</label>
-      <PersonPicker ctx={ctx} id="sys-owner" value={f.owner_id ?? ''} onChange={(v) => setF({ ...f, owner_id: v || null })} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
+      <PersonPicker ctx={ctx} id="sys-owner" value={f.owner_id ?? ''} onChange={(v) => v && setF({ ...f, owner_id: v })} placeholder="None" label="Owner" />
     </Modal>
   );
 }
@@ -1311,7 +1311,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       <label className="fl" htmlFor="sysed-desc">What it's for</label>
       <input id="sysed-desc" type="text" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
       <label className="fl" htmlFor="sysed-owner">Owner</label>
-      <PersonPicker ctx={ctx} id="sysed-owner" value={meta.owner_id ?? ''} onChange={(v) => setMeta({ ...meta, owner_id: v || null })} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
+      <PersonPicker ctx={ctx} id="sysed-owner" value={meta.owner_id ?? ''} onChange={(v) => v && setMeta({ ...meta, owner_id: v })} placeholder="None" label="Owner" />
       <label className="fl" htmlFor="sysed-rules">Rules to keep in view, one a line, optional</label>
       <textarea id="sysed-rules" rows={meta.rules ? 4 : 2} value={meta.rules} onChange={(e) => setMeta({ ...meta, rules: e.target.value })} placeholder="They stay beside the agenda while it runs." />
       <label className="fl">The agenda</label>
@@ -1442,7 +1442,7 @@ export function RitualForm({ ctx = null, title, initial, behaviors, selected = [
         <div className="tworow">
           <div>
             <label className="fl" htmlFor="rit-owner">Owner</label>
-            <PersonPicker ctx={ctx} id="rit-owner" value={f.owner_id ?? ''} onChange={(v) => set('owner_id', v || null)} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
+            <PersonPicker ctx={ctx} id="rit-owner" value={f.owner_id ?? ''} onChange={(v) => v && set('owner_id', v)} placeholder="None" label="Owner" />
           </div>
           <div>
             <label className="fl" htmlFor="rit-role">Role that looks after it, optional</label>

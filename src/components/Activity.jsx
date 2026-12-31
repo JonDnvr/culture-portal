@@ -232,7 +232,7 @@ function EventLine({ ctx, rec, e, reload, onItemChanged, onGone }) {
   }
   return (
     <div className="meta histline">
-      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one, (id) => (id ? personName(ctx, id) || 'someone' : 'Nobody'))} {e.field === 'brainstormed' ? '' : viaWord(e.via)}
+      {fmtDayTime(e.at)} · {e.via === 'migration' ? 'Portal update' : e.name ?? personName(ctx, e.by) ?? (e.via === 'miles' ? 'Miles' : 'The system')} {(FIELD[e.field] ?? (() => `changed ${e.field}`))(e, labelsFor(ctx.org), ctx.term.one, (id) => (id ? personName(ctx, id) || 'someone' : 'None'))} {e.field === 'brainstormed' ? '' : viaWord(e.via)}
       {e.from_val != null && LONG.includes(e.field) && <> · <button type="button" className="xlink" onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide' : 'See'} the earlier version</button></>}
       {earlier && <div className="earlier" style={{ whiteSpace: 'pre-wrap' }}>{String(e.from_val).replace(/<[^>]+>/g, ' ')}</div>}
     </div>

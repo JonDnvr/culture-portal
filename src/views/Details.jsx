@@ -364,7 +364,7 @@ function SessionRoom({ ctx, room: given = null, it = null }) {
               <div key={st} className="recaprow">
                 <span className={`att at-${st}`} aria-hidden="true" />
                 <span className="recapk">{t}</span>
-                <span>{who || (st === 'absent' ? 'Nobody' : 'Nobody marked')}</span>
+                <span>{who || (st === 'absent' ? 'None' : 'Nobody marked')}</span>
               </div>
             );
           })}
@@ -622,7 +622,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
   const details = (
     <>
       <SideBox title="Details" rows={[
-        ['Owner', personName(ctx, full.owner_id) || (ritual.owner ? null : 'Nobody') || ritual.owner],
+        ['Owner', personName(ctx, full.owner_id) || (ritual.owner ? null : 'None') || ritual.owner],
         full.owner_id && ritual.owner && ['Role', ritual.owner],
         ritual.created_by && ['Added by', personName(ctx, ritual.created_by)],
         ritual.minutes && ['Minutes', ritual.minutes],

@@ -54,7 +54,7 @@ export default function CouncilRecaps({ ctx, st = {} }) {
   const got = data?.key === key ? data : null;
   const sessions = got?.sessions ?? [];
   const nameOfSession = (s) => sessionName(s, { teams: ctx.allTeams ?? ctx.teams, rhythms: ctx.rhythms });
-  const personOf = (id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Nobody';
+  const personOf = (id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'None';
   // The themes first, then what the three-year context noted on each group.
   const groups = [
     ...groupNotes(got?.notes, { sessions, themes: ctx.strategy?.themes, word: labels.theme.one }),

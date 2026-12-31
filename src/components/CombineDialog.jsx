@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { combineRocks } from '../lib/api.js';
-import OwnerField from './OwnerField.jsx';
+import OwnerField, { hasOwner } from './OwnerField.jsx';
 import { combinedDone, widerView } from '../lib/reviews.js';
 import { Modal, useToast } from './ui.jsx';
 import { labelsFor } from './items.jsx';
@@ -28,6 +28,7 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
   const save = async () => {
     setErr('');
     if (!title.trim()) { setErr('Give it a title.'); return; }
+    if (!hasOwner(ctx, owner)) { setErr(`Choose an owner. Every ${rock} has one.`); return; }
     setBusy(true);
     try {
       await combineRocks(keep.id, other.id, { title: title.trim(), ownerId: owner, doneMeans: done });

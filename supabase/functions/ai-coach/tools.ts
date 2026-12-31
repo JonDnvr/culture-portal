@@ -171,7 +171,7 @@ export const TOOLS = [
         item_ref: { type: 'string', description: 'The REF in [[i:REF]].' },
         state: { type: 'string', enum: ['open', 'working', 'done', 'cancelled', 'dropped', 'solved'], description: 'working: action items and issues being worked on.' },
         due_on: { type: 'string', description: 'YYYY-MM-DD' },
-        owner_name: { type: 'string', description: 'Exactly as in PEOPLE, or Nobody.' },
+        owner_name: { type: 'string', description: 'Exactly as in PEOPLE.' },
         title: { type: 'string' },
         week_code: { type: 'string', enum: ['G', 'Y', 'R', 'C', 'D'], description: "A rock's code for THIS WEEK, the week shown as THIS WEEK in the status detail (it is saved to that week, not to an earlier one): G on schedule, Y at risk, R blocked, C complete, D dropped. To carry a rock's latest code into this week, propose that same code here." },
         theme_ref: { type: 'string', description: 'The REF in [[t:REF]].' }
@@ -429,9 +429,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
       if (!isDate(a.due_on)) throw new Error('Dates must be YYYY-MM-DD.');
       if (a.due_on !== i.due_on) { changes.due_on = a.due_on; before.due_on = i.due_on; said.push(`move it to ${a.due_on}`); }
     }
-    if (a.owner_name === 'Nobody') {
-      if (i.owner_id) { changes.owner_id = null; before.owner_id = i.owner_id; said.push('leave it with nobody'); }
-    } else if (a.owner_name) {
+    if (a.owner_name) {
       const p = person(ctx, a.owner_name);
       if (p.user_id !== i.owner_id) { changes.owner_id = p.user_id; before.owner_id = i.owner_id; said.push(`give it to ${p.display_name}`); }
     }

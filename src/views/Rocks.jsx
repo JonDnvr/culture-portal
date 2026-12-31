@@ -143,7 +143,7 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
         <PickIt ctx={ctx} kind="rock" row={r} /></> },
     { key: 'theme', label: labels.theme.one, value: (r) => themeOf(ctx, r.theme_id)?.title ?? '', filter: true, alwaysFilter: true, optional: true, td: 'nowrap', long: true },
     { key: 'initiative', label: labels.initiative.one, value: (r) => { const i = initOf(ctx, r.initiative_id); return i && !i.is_default ? i.title : ''; }, filter: true, optional: true, long: true },
-    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id) || 'Nobody', filter: true, mine: (r) => r.owner_id === ctx.userId,
+    { key: 'owner', label: 'Owner', value: (r) => personName(ctx, r.owner_id) || 'None', filter: true, mine: (r) => r.owner_id === ctx.userId,
       show: (r) => <OwnerPick ctx={ctx} id={r.owner_id} canSet={!locked && (ctx.canLead || r.owner_id === ctx.userId) && !r.archived && v.status !== 'closed'} label={`Owner of ${r.title}`}
         onChange={async (o) => { try { await saveItem(ctx.org.id, { id: r.id, owner_id: o }); await ctx.refreshItems(); } catch (e) { window.alert(e.message); } }} /> },
     { key: 'status', label: 'Status', value: (r) => rockStatus(r, v)[1], filter: true, sort: (r) => { const c = r.status_code; return c ? CODE_ORDER.indexOf(c) : 9; },
@@ -247,7 +247,7 @@ export function YearView({ ctx, whose = () => true, labels, v, data, rocks, onEd
     { key: 'title', label: labels.initiative.one, value: (i) => i.title, titleCol: true,
       line: (i) => <>{i.none ? <i>{i.title}</i> : !locked && ctx.canLead && v.status !== 'closed' ? <button className="xlink strong" onClick={() => onEdit('initiatives', i)}>{i.title}</button> : <b>{i.title}</b>}{i.carried_from && <span className="meta"> · carried in</span>}</> },
     { key: 'theme', label: labels.theme.one, value: (i) => themeOf(ctx, i.theme_id)?.title ?? '', filter: true, td: 'nowrap', long: true },
-    { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id) || 'Nobody', filter: true, mine: (i) => i.owner_id === ctx.userId, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
+    { key: 'owner', label: 'Owner', value: (i) => personName(ctx, i.owner_id) || 'None', filter: true, mine: (i) => i.owner_id === ctx.userId, show: (i) => <Owner8 ctx={ctx} id={i.owner_id} /> },
     ...(showNow ? [] : [{ key: 'status', label: v.status === 'closed' ? 'Final' : 'Status', value: (i) => label(statusOf(i)) || STATE_WORD[i.state] || '', filter: true,
       show: (i) => (statusOf(i) ? <Status s={statusOf(i)} /> : <span className="meta">{STATE_WORD[i.state] ?? 'No status'}</span>) }]),
     ...(showNow ? [{

@@ -427,7 +427,7 @@ export function TiedPage({ ctx, tie }) {
       <>
         <Box title="Details">
           <div className="threadkv">{[
-            (m || t) && kv('Owner', personName(ctx, (m ?? t).owner_id) || 'Nobody'),
+            (m || t) && kv('Owner', personName(ctx, (m ?? t).owner_id) || 'None'),
             m && kv('Status', m.active === false ? 'Archived' : 'Active')
           ].filter(Boolean)}</div>
           {!m && <People ctx={ctx} rec={rec} />}

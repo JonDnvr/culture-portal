@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
-import OwnerField from './OwnerField.jsx';
+import OwnerField, { hasOwner } from './OwnerField.jsx';
 import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink, Box } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
@@ -168,7 +168,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
   const save = async (opts = null) => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
-    if (!f.owner_id && f.level === 'private') { setErr('A private one keeps an owner.'); return; }
+    if (isNew && !hasOwner(ctx, f.owner_id)) { setErr('Choose an owner. Every item has one.'); return; }
     if (f.kind === 'commitment' && !f.due_on && !f.decision_right) { setErr('A commitment needs a date.'); return; }
     if (f.level === 'private' && f.owner_id !== ctx.userId) { setErr('Only me works for something you own. Pick who can see it.'); return; }
     if (f.kind === 'rock' && !f.initiative_id && !f.theme_id && themes.length) { setErr(`Pick the ${labels.initiative.one.toLowerCase()} or ${labels.theme.one.toLowerCase()} this moves.`); return; }
@@ -233,7 +233,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
       <div className="grid2">
         <div>
           <label className="fl" htmlFor="it-owner">{f.kind === 'issue' ? 'Owns solving it' : f.kind === 'decision' ? 'Decided by' : 'Owner'}</label>
-          <OwnerField ctx={ctx} id="it-owner" keepOne={f.level === 'private'} value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+          <OwnerField ctx={ctx} id="it-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
         </div>
         {['commitment', 'rock'].includes(f.kind) && (
           <div>
@@ -503,8 +503,8 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   const rows = [
     f.kind !== 'decision' && row('state', 'Status', <StateChip item={f} />,
       sel('d-state', f.state, (STATES[f.kind] ?? []).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ state: v }))),
-    row('owner', f.kind === 'issue' ? 'Owns solving' : f.kind === 'decision' ? 'Decided by' : 'Owner', personName(ctx, f.owner_id) || 'Nobody',
-      <OwnerField ctx={ctx} id="d-owner" keepOne={f.level === 'private'} value={f.owner_id} onChange={(v) => persist({ owner_id: v })} />),
+    row('owner', f.kind === 'issue' ? 'Owns solving' : f.kind === 'decision' ? 'Decided by' : 'Owner', personName(ctx, f.owner_id) || 'None',
+      <OwnerField ctx={ctx} id="d-owner" value={f.owner_id} onChange={(v) => persist({ owner_id: v })} />),
     f.kind === 'issue' && row('type', 'Type', ISSUE_TYPE[f.issue_type ?? 'blocker'],
       sel('d-type', f.issue_type ?? 'blocker', Object.entries(ISSUE_TYPE).map(([v, t]) => <option key={v} value={v}>{t}</option>), (v) => persist({ issue_type: v }))),
     f.kind === 'issue' && row('prio', 'Priority', f.priority ? { 1: 'High', 2: 'Medium', 3: 'Low' }[f.priority] : 'Not set',
@@ -1047,7 +1047,7 @@ export function IssueCloseDialog({ ctx, item, state, onDone, intro = null, title
         <button className="btn" onClick={go} disabled={busy}>{d.on || a.on ? `Add and ${verb.toLowerCase()} it` : `${verb} it anyway`}</button>
       </>}>
       {intro ?? <p className="confirmbody">No {labels.decision.one.toLowerCase()} or {labels.commitment.one.toLowerCase()} is attached to this {labels.issue.one.toLowerCase()}. Add one or both, tied to it, before it {state === 'dropped' ? 'drops' : 'closes'}?</p>}
-      <CloseOptions ctx={ctx} keepOwner={item.level === 'private'} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} />
+      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} />
       <label className="fl" htmlFor="close-comment">A comment, optional</label>
       <textarea id="close-comment" className="field" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Everyone following hears what was decided, with this." />
     </Modal>

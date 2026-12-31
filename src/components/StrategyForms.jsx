@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
-import OwnerField from './OwnerField.jsx';
+import OwnerField, { hasOwner } from './OwnerField.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
 import { personName, MilesDraftButton, LinkedItems } from './items.jsx';
 import { AskForInputButton, measureAsItem, themeAsItem } from './DecideAsync.jsx';
@@ -26,6 +26,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
   const save = async () => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
+    if (isNew && !hasOwner(ctx, f.owner_id)) { setErr(`Choose an owner. Every ${L.one.toLowerCase()} has one.`); return; }
     const money = table === 'initiatives' ? parseMoney(budget) : {};
     if (money.error) { setErr(money.error); return; }
     try {
@@ -143,6 +144,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
     setErr('');
     const row = { ...f, ...patch };
     if (!String(row.name ?? '').trim()) { setErr('Name the measure first.'); return; }
+    if (isNew && !hasOwner(ctx, row.owner_id)) { setErr('Choose an owner. Every measure has one.'); return; }
     const fields = {
       name: row.name.trim(), note: row.note?.trim() || null, unit: row.unit?.trim() || null,
       direction: row.direction, rollup: row.rollup || 'last', owner_id: row.owner_id, theme_id: row.theme_id || null, active: row.active
@@ -159,7 +161,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   if (!canEdit) {
     return (
       <Modal title={f.name} onClose={onClose} footer={<>{ctx.org?.execute_enabled && <AskForInputButton item={measureAsItem(measure)} onClose={onClose} />}<button className="btn" onClick={onClose}>Close</button></>}>
-        <p className="meta">Owner: {personName(ctx, f.owner_id) || 'Nobody'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
+        <p className="meta">Owner: {personName(ctx, f.owner_id) || 'None'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
         {f.note && <p>{f.note}</p>}
         <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />
       </Modal>

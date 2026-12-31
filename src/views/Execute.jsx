@@ -126,7 +126,7 @@ export default function Execute({ ctx }) {
       {tab === 'themes' && (
         <ListBar q={themeQ} setQ={setThemeQ} placeholder={`Search ${labels.theme.many.toLowerCase()}`} rows add={newButton()}
           picks={[{ find: true, label: 'Owner', value: scope, set: setScope, all: 'all', always: usedOwners.size > 1 || scope !== 'all',
-            options: [['mine', 'Mine'], ['nobody', 'Nobody'], ...owners.map((p) => [p.user_id, p.display_name])] }]}
+            options: [['mine', 'Mine'], ['nobody', 'None'], ...owners.map((p) => [p.user_id, p.display_name])] }]}
           shows={[{ label: 'Archived', on: showArchived, set: setShowArchived }]}
           shown={strategy.themes.filter((t) => (t.active || showArchived) && whose(t.owner_id, t.created_by) && themeMatch(t)).length}
           total={strategy.themes.filter((t) => t.active || showArchived).length} />
@@ -258,7 +258,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
               )}
             </div>
             <p className="meta themedesc">
-              {labels.theme.one} owner: {t.owner_id ? personName(ctx, t.owner_id) : 'Nobody'}{t.description ? ` · ${t.description}` : ''}
+              {labels.theme.one} owner: {t.owner_id ? personName(ctx, t.owner_id) : 'None'}{t.description ? ` · ${t.description}` : ''}
             </p>
             <div className="fcardsocial hasquick"><ListSocial ctx={ctx} kind="theme" id={t.id} title={t.title} onOpen={(id, a) => { ctx.openTied?.({ kind: 'theme', id, name: t.title }); if (a) sendThread('theme', id, a); }} /></div>
             {t.success_outcome && <p className="themeoutcome"><span className="kindtag k-outcome">3-year outcome</span> {t.success_outcome}</p>}
@@ -289,7 +289,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
               {sec(t, 'm') && ms.map(({ m, v, z, s, tp }) => (
                   <div key={m.id} className="msline">
                     <button className="xlink strong" onClick={() => onMeasure(m)}>{m.name}</button>
-                    <span className="meta">{personName(ctx, m.owner_id) || 'Nobody'}</span>
+                    <span className="meta">{personName(ctx, m.owner_id) || 'None'}</span>
                     <span className="msval">{v ? `${fmtNum(v.value)}${m.unit && m.unit.length <= 2 ? m.unit : ''}` : '—'}</span>
                     <ZoneChip z={z} s={s} onClick={() => onShowMeasure(m)} />
                     <TrendArrow now={tp?.now} prior={tp?.before} direction={m.direction} />
@@ -310,7 +310,7 @@ function Themes({ ctx, whose, match = () => true, showArchived, labels, strategy
                     {ini.is_default
                       ? <span className="meta">{realInits.length ? `Straight under the ${labels.theme.one.toLowerCase()}` : `No ${labels.initiative.many.toLowerCase()} yet; ${labels.rock.many.toLowerCase()} link to the ${labels.theme.one.toLowerCase()}`}</span>
                       : <><b>{ini.title}</b>
-                        <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'Nobody'}</span>
+                        <span className="meta">{ini.owner_id ? personName(ctx, ini.owner_id) : 'None'}</span>
                         {canStrategy && <button className="xlink" onClick={() => onEdit('initiatives', ini)}><Icon name="pencil" size={14} /> Edit</button>}</>}
                     {!ctx.viewOnly?.('execute') && <button className="xlink" onClick={() => onNew({ kind: 'rock', level: 'org', theme_id: t.id, initiative_id: ini.id, version_id: qv?.id, due_on: quarter.end })}>+ {labels.rock.one}</button>}
                   </div>

@@ -78,8 +78,8 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
       <p>{b.description}</p>
       {ctx.canEdit ? (
         <div className="rvpart"><span className="fl">Owner</span>
-          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={b.owner_id ?? null} noneLabel="Nobody" placeholder="Nobody" label="Owner"
-            onChange={async (v) => { try { await updateBehavior(b.id, { owner_id: v || null }); await changed(); } catch (e) { toast(e.message); } }} />
+          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={b.owner_id ?? null} placeholder="None" label="Owner"
+            onChange={async (v) => { if (!v) return; try { await updateBehavior(b.id, { owner_id: v }); await changed(); } catch (e) { toast(e.message); } }} />
           {canOwn(ctx, b) && <button type="button" className="xlink" onClick={async () => { try { await boardCall('claim_behavior', { p_behavior: b.id }); } catch (e) { toast(e.message); } await changed(); }}>Own this</button>}
         </div>
       ) : <p><BehaviorOwner ctx={{ ...ctx, reload: changed }} b={b} /></p>}

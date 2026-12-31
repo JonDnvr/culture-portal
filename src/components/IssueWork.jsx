@@ -142,7 +142,7 @@ function SolveStep({ ctx, item, act, may, run }) {
     <>
       <p className="steplead">End with a {labels.decision.one.toLowerCase()}, an owner and a date, or drop it.</p>
       {on.length > 0 && <ul className="plainlist">{on.map((x) => <li key={x.id}><span className={`kindtag k-${x.kind}`}>{labels[x.kind].one}</span> {x.title}</li>)}</ul>}
-      <CloseOptions ctx={ctx} keepOwner={item.level === 'private'} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} idPrefix={`st-${item.id}`} />
+      <CloseOptions ctx={ctx} d={d} setD={setD} a={a} setA={setA} b={bs} setB={setBs} idPrefix={`st-${item.id}`} />
       {err && <p className="err" role="alert">{err}</p>}
       <div className="btnrow">
         <button type="button" className="btn small" disabled={busy} onClick={solve}>{busy ? 'Saving…' : 'Solve it'}</button>

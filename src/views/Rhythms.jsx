@@ -263,8 +263,8 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
   const details = (
     <>
       <SideBox title="Details" rows={[
-        ['Owner', personName(ctx, r.owner_id) || 'Nobody'],
-        ['Facilitator', personName(ctx, r.facilitator_id) || 'Nobody'],
+        ['Owner', personName(ctx, r.owner_id) || 'None'],
+        ['Facilitator', personName(ctx, r.facilitator_id) || 'None'],
         ['For', forWords(ctx, r)],
         ['Repeats', scheduleWords(r)],
         next && !r.paused_at && ['Next', `${fmtDate(next)}${time(r)}`],
@@ -922,7 +922,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
       )}
       {f.audience === 'org' && <p className="meta">Everyone in {ctx.org.name} is invited, such as an all-hands.</p>}
       <label className="fl" htmlFor="rh-owner">Owner, optional</label>
-      <PersonPicker ctx={ctx} id="rh-owner" value={f.owner_id ?? ''} onChange={(v) => set('owner_id', v || null)} noneLabel="Nobody" placeholder="Nobody" label="Owner" />
+      <PersonPicker ctx={ctx} id="rh-owner" value={f.owner_id ?? ''} onChange={(v) => v && set('owner_id', v)} placeholder="None" label="Owner" />
 
       <details className="finetune" open={tune} onToggle={(e) => setTune(e.currentTarget.open)}>
         <summary>Fine-tune <span className="meta">· {VIS.find(([v]) => v === f.visibility)?.[1] ?? ''}; ritual leads and email timing from {sys?.name ?? 'the system'}</span></summary>

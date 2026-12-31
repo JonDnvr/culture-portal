@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import ItemTable from './ItemTable.jsx';
-import OwnerField from './OwnerField.jsx';
+import OwnerField, { hasOwner } from './OwnerField.jsx';
 import OpenItem from './OpenItem.jsx';
 import { saveItem } from '../lib/api.js';
 import { useSessionRun } from '../lib/sessionRun.js';
@@ -42,6 +42,7 @@ function OutcomeForm({ ctx, run, onClose }) {
     e.preventDefault();
     if (!f.title.trim()) return setErr('Name the outcome.');
     if (!f.decision_right) return setErr('Pick who decides.');
+    if (!hasOwner(ctx, f.owner_id)) return setErr('Choose an owner. Every item has one.');
     setBusy(true); setErr('');
     try {
       const saved = await saveItem(ctx.org.id, {

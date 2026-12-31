@@ -469,8 +469,8 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
       <textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       {ctx?.canEdit && <>
         <label className="fl" htmlFor="beh-owner">Owner</label>
-        <PersonPicker ctx={ctx} id="beh-owner" people={ownerChoices(ctx)} value={f.owner_id || null} noneLabel="Nobody" placeholder="Nobody" label="Owner"
-          onChange={(v) => setF({ ...f, owner_id: v || '' })} />
+        <PersonPicker ctx={ctx} id="beh-owner" people={ownerChoices(ctx)} value={f.owner_id || null} placeholder="None" label="Owner"
+          onChange={(v) => v && setF({ ...f, owner_id: v })} />
       </>}
       <label className="fl">Values this carries</label>
       <div className="tagrow">

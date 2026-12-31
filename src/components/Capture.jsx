@@ -1,5 +1,6 @@
 import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
+import { hasOwner } from './OwnerField.jsx';
 import { useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
 import PersonPicker from './PersonPicker.jsx';
@@ -42,13 +43,15 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
     try {
       let n = 0;
       if (status === 'applied') {
+        const bare = (d.proposals ?? []).find((x) => x.keep && x.title?.trim() && x.kind !== 'decision' && !hasOwner(ctx, x.owner_id));
+        if (bare) { toast(`Choose an owner for “${bare.title.trim()}”.`); setBusy(false); return; }
         const level = rhythm?.audience === 'team' && rhythm?.team_id ? 'team' : 'org';
         const pairOnly = isOneToOne((ctx.allSystems ?? ctx.systems ?? []).find((s) => s.id === rhythm?.system_category_id));
         for (const p of (d.proposals ?? []).filter((x) => x.keep && x.title?.trim())) {
           // Made with Miles: its history says so, with Undo on the session's lists.
           const item = {
             kind: p.kind, title: p.title.trim(), body: [p.details, p.quote ? `“${p.quote}”${p.at ? ` (${p.at})` : ''}` : null].filter(Boolean).join('\n\n') || null,
-            owner_id: p.owner_id ?? null, due_on: p.due_on ?? null, priority: p.kind === 'issue' ? p.priority ?? 2 : null,
+            owner_id: p.owner_id ?? (p.kind === 'decision' ? ctx.userId : null), due_on: p.due_on ?? null, priority: p.kind === 'issue' ? p.priority ?? 2 : null,
             source_iteration_id: sid, source: 'coach', behavior_ids: [], level, team_id: level === 'team' ? rhythm.team_id : null
           };
           await saveItem(ctx.org.id, pairOnly ? keptBetween(item, ctx.userId, (rhythm.people ?? []).map((x) => x.user_id)) : item);
@@ -102,7 +105,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
                 <label><input type="checkbox" checked={!!p.keep} onChange={(e) => set('proposals', i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
                 <input className="inline" value={p.title} onChange={(e) => set('proposals', i, 'title', e.target.value)} aria-label="Title" />{' '}
                 {p.kind !== 'decision' && (
-                  <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" noneLabel="Nobody" placeholder="Nobody" />
+                  <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" placeholder="None" />
                 )}
                 {p.kind === 'commitment' && <input type="date" className="inline" value={p.due_on ?? ''} onChange={(e) => set('proposals', i, 'due_on', e.target.value || null)} aria-label="Due" />}
                 {p.kind !== 'commitment' && p.due_on && <span className="meta"> due {fmtDate(p.due_on)}</span>}

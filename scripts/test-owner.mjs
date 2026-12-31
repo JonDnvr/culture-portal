@@ -49,6 +49,7 @@ test('claiming, changing, and what an owner may do', { skip }, async () => {
   const w = await world(db);
   await applyFile(db, file(NAME));
   await applyFile(db, file(NAME));
+  await applyFile(db, file('2027-02-24-r11.30g-nobody.sql'));
 
   await assert.rejects(call(db, w.member, 'claim_behavior', w.b), /Only a leader/);
   await call(db, w.lead, 'claim_behavior', w.b);
@@ -72,7 +73,8 @@ test('claiming, changing, and what an owner may do', { skip }, async () => {
   await q(db, w.champion, 'update behaviors set owner_id = $1 where id = $2', [w.member, w.b]);
   assert.equal(await notices(db, w.member), 1);
   await q(db, w.admin, 'update behaviors set owner_id = $1 where id = $2', [w.lead2, w.b]);
-  await q(db, w.admin, 'update behaviors set owner_id = null where id = $1', [w.b]);
+  await assert.rejects(q(db, w.admin, 'update behaviors set owner_id = null where id = $1', [w.b]), /not removed/);
+  await db.query('update behaviors set owner_id = null where id = $1', [w.b]);   // maintenance, with no signed-in person
   await call(db, w.lead, 'claim_behavior', w.b);
   await q(db, w.champion, 'update behaviors set owner_id = $1 where id = $2', [w.member, w.b]);
   assert.ok((await all(db, `select 1 from record_events where record_id = $1 and field = 'owner_id'`, [w.b])).length);
@@ -115,21 +117,39 @@ test('the typed owner: not required after the first step, gone after the second'
   await call(db, w.lead, 'claim_behavior', w.b);
 });
 
-test('Nobody is a choice, except where someone has to own it', { skip }, async () => {
+test('a set owner can’t be emptied by a signed-in person; leaving and deleting an account still empty it', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f !== DROP);
-  await applyFile(db, file('2027-02-24-r11.30g-nobody.sql'));
   const w = await world(db);
-  const add = (level) => val(db, `insert into items (org_id, kind, title, owner_id, level, state) values ($1, 'issue', 'Late trucks', $2, $3, 'open') returning id`, [w.org, w.lead, level]);
-  const clear = (id) => q(db, w.champion, 'update items set owner_id = null where id = $1 returning id', [id]);
-  const open = await add('org');
-  assert.equal((await clear(open)).length, 1);
-  const mine = await add('private');
-  await assert.rejects(q(db, w.lead, 'update items set owner_id = null where id = $1', [mine]), /private one keeps an owner/);
-  const asked = await add('org');
-  const rit = await val(db, `insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Ask', true, 'Weekly', 'Everyone') returning id`, [w.org]);
-  await db.query(`insert into iterations (org_id, ritual_id, about_item_id, status, held_at) values ($1, $2, $3, 'open', now())`, [w.org, rit, asked]);
-  await assert.rejects(clear(asked), /round is open/);
-  await db.query('select leave_org($1, $2)', [w.org, w.lead]);
-  assert.equal(await val(db, 'select owner_id from items where id = $1', [asked]), null, 'leaving still clears it');
-  assert.ok((await val(db, `select prosrc from pg_proc where proname = 'choose_proposal'`)).includes('00000000-0000-0000-0000-000000000000'));
+  const system = async (name) => val(db, 'insert into system_categories (org_id, name, owner_id) values ($1, $2, $3) returning id', [w.org, name, w.lead]);
+  const theme = await val(db, `insert into themes (org_id, title, owner_id) values ($1, 'T', $2) returning id`, [w.org, w.lead]);
+  const made = async (who) => {
+    const one = (sql, args) => val(db, sql, args);
+    return {
+      items: await one(`insert into items (org_id, kind, title, owner_id, level, state) values ($1, 'issue', 'I', $2, 'org', 'open') returning id`, [w.org, who]),
+      measures: await one(`insert into measures (org_id, name, owner_id) values ($1, 'M' || random(), $2) returning id`, [w.org, who]),
+      themes: await one(`insert into themes (org_id, title, owner_id) values ($1, 'T2', $2) returning id`, [w.org, who]),
+      initiatives: await one(`insert into initiatives (org_id, theme_id, year, title, owner_id) values ($1, $2, 2027, 'N', $3) returning id`, [w.org, theme, who]),
+      rituals: await one(`insert into rituals (org_id, name, applies_to_all, cadence, owner, owner_id) values ($1, 'R' || random(), true, 'Weekly', 'Everyone', $2) returning id`, [w.org, who]),
+      system_categories: await one(`insert into system_categories (org_id, name, owner_id) values ($1, 'S' || random(), $2) returning id`, [w.org, who]),
+      rhythms: await one(`insert into rhythms (org_id, system_category_id, name, owner_id) values ($1, $2, 'R', $3) returning id`, [w.org, await system('H' + Math.random()), who]),
+      behaviors: await one(`insert into behaviors (org_id, number, title, description, owner_id) values ($1, (random() * 100000)::int + 10, 'B', 'D', $2) returning id`, [w.org, who])
+    };
+  };
+  const owners = async (ids) => Object.fromEntries(await Promise.all(Object.entries(ids).map(async ([t, id]) => [t, await val(db, `select owner_id from ${t} where id = $1`, [id])])));
+  const empty = (ids) => Object.fromEntries(Object.keys(ids).map((t) => [t, null]));
+
+  const theirs = await made(w.lead2);
+  for (const [t, id] of Object.entries(theirs)) {
+    await db.query(`select set_config('test.uid', $1, false)`, [w.champion]);
+    await assert.rejects(db.query(`update ${t} set owner_id = null where id = $1`, [id]), /not removed/, t);
+    await db.query(`update ${t} set owner_id = $1 where id = $2`, [w.member, id]);
+    await db.query(`select set_config('test.uid', '', false)`);
+  }
+  await db.query('select leave_org($1, $2)', [w.org, w.member]);   // leaving and being removed
+  assert.deepEqual(await owners(theirs), empty(theirs));
+
+  const gone = await made(w.lead2);
+  await db.query('delete from memberships where user_id = $1', [w.lead2]);
+  await db.query('delete from auth.users where id = $1', [w.lead2]);
+  assert.deepEqual(await owners(gone), empty(gone));
 });
