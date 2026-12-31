@@ -94,13 +94,12 @@ test('the set up form counts what the review will hold', async () => {
   const values = [{ id: 'v1', name: 'Care', is_example: true }];
   const behaviors = [{ id: 'b1', is_example: true }, { id: 'b2', is_draft: true }];
   const example = { ...ctx.org, has_example_content: true };
-  assert.deepEqual(m.reviewCounts(example, values, behaviors), { nV: 0, nB: 1, left: true });
-  assert.deepEqual(m.reviewCounts(ctx.org, values, behaviors), { nV: 1, nB: 2, left: false });
-  // Nothing of their own yet: the examples are what there is.
-  assert.deepEqual(m.reviewCounts(example, values, [behaviors[0]]), { nV: 1, nB: 1, left: false });
+  assert.deepEqual(m.reviewCounts(values, behaviors), { nV: 1, nB: 2 });
+  assert.deepEqual(m.reviewCounts(values, [behaviors[0], { id: 'b3', archived: true }]), { nV: 1, nB: 1 });
+  // Examples are in it, whether or not the organization has anything of its own.
   const html = m.renderToStaticMarkup(m.React.createElement(m.SetUp, { ctx: { ...ctx, org: example, values, behaviors }, onClose() {} }));
-  assert.match(html, /1 behavior\. Example content is left out\./);
-  assert.match(html, /disabled=""\/><span>Values only/);
+  assert.match(html, /1 value and 2 behaviors/);
+  assert.doesNotMatch(html, /left out/);
 });
 
 test('a record page renders, and what goes before Activity sits above it', async () => {
@@ -233,9 +232,9 @@ test('the note a review starts with names the drafts it holds, in the organizati
   assert.deepEqual(notes(made(false, false)), [ours('behaviors and values'), ours('behaviors'), ours('values')]);
   // A kind the review doesn't hold isn't named.
   assert.equal(m.reviewNote(made(false, false, { values: [] }), 'both'), ours('behaviors'));
-  // Archived rows, and example content that is left out, are no drafts.
+  // Archived rows are no drafts; an example is in the review and acts like one.
   assert.equal(m.reviewNote(made(false, false, { values: [{ id: 'v' }, { id: 'x', is_example: true, archived: true }] }), 'both'), ours('behaviors and values'));
-  assert.equal(m.reviewNote(made(false, false, { org: { ...ctx.org, has_example_content: true }, values: [{ id: 'v' }, { id: 'x', is_example: true }] }), 'both'), ours('behaviors and values'));
+  assert.equal(m.reviewNote(made(false, false, { org: { ...ctx.org, has_example_content: true }, values: [{ id: 'v' }, { id: 'x', is_example: true }] }), 'both'), draft('values'));
   const own = made(true, true, { term: { one: 'fundamental', many: 'fundamentals', One: 'Fundamental', Many: 'Fundamentals' } });
   assert.equal(m.reviewNote(own, 'both'), draft('fundamentals and values'));
   // Set up shows it in the box.

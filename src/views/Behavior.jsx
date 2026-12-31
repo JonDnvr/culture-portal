@@ -8,6 +8,7 @@ import {
 } from '../lib/api.js';
 import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { KeepDraft } from '../components/records.jsx';
+import { RemoveExample } from '../components/examples.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { termFor } from '../lib/term.js';
@@ -106,6 +107,7 @@ export default function Behavior({ ctx, id }) {
         pills={b.is_example && <Tag type="warn">{org.has_example_content ? 'Example, edit it to make it yours' : 'Draft, edit it to make it final'}</Tag>}
         actions={<>
           {ask}
+          <RemoveExample ctx={ctx} kind="behavior" row={b} onDone={() => goto('clarity')} />
           {canEdit && <button className="btn ghost small" onClick={() => setModal({ kind: 'editBehavior' })}><Icon name="pencil" size={14} /> Edit</button>}
           <MoreMenu items={[
             { label: 'Copy link', onClick: () => copyLink(`${window.location.origin}/behavior/${b.id}`) },

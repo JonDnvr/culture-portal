@@ -7,7 +7,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { boardCall, joinLive, listAsyncEmails, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
-import { useToast, confirmAction } from './ui.jsx';
+import { useToast, confirmAction, Tag } from './ui.jsx';
+import { RemoveExample, useLeftovers, leftoverWords } from './examples.jsx';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
 import './review.css';
@@ -29,19 +30,11 @@ const Choice = ({ name, checked, set, label, sub, disabled = false }) => (
   </label>
 );
 
-/**
- * How many values and behaviors a review would hold, by the rule of the database's review_content: once an
- * organization has a behavior of its own, its example content is left out. Drafts count.
- */
-export function reviewCounts(org, values, behaviors) {
-  const held = reviewHeld(org, behaviors);
-  const nV = held(values).length, nB = held(behaviors).length;
-  return { nV, nB, left: nV < values.filter((r) => !r.archived).length || nB < behaviors.filter((r) => !r.archived).length };
+/** How many values and behaviors a review would hold, by the rule of the database's review_content: all but archived ones. */
+export function reviewCounts(values, behaviors) {
+  return { nV: reviewHeld(values).length, nB: reviewHeld(behaviors).length };
 }
-function reviewHeld(org, behaviors) {
-  const ex = !!org.has_example_content && behaviors.some((b) => !b.archived && !b.is_example);
-  return (rows) => rows.filter((r) => !r.archived && !(ex && r.is_example));
-}
+const reviewHeld = (rows) => rows.filter((r) => !r.archived);
 
 /**
  * The note a review's email starts with. It names the kinds in the review that
@@ -50,10 +43,9 @@ function reviewHeld(org, behaviors) {
  */
 export function reviewNote(ctx, what, behaviors = [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])]) {
   const w = words(ctx);
-  const held = reviewHeld(ctx.org, behaviors);
   const kinds = [
-    what !== 'values' && { name: w.bs, rows: held(behaviors), draft: (b) => b.is_draft || b.is_example },
-    what !== 'behaviors' && { name: w.vs, rows: held(ctx.values), draft: (v) => v.is_example }
+    what !== 'values' && { name: w.bs, rows: reviewHeld(behaviors), draft: (b) => b.is_draft || b.is_example },
+    what !== 'behaviors' && { name: w.vs, rows: reviewHeld(ctx.values), draft: (v) => v.is_example }
   ].filter(Boolean);
   const named = (list) => list.map((k) => k.name).join(' and ');
   const drafts = kinds.filter((k) => k.rows.some(k.draft));
@@ -79,7 +71,7 @@ export function SetUp({ ctx, onClose }) {
   const system = (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === 'culture_refresh' && !s.archived);
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';
   const add = (...ids) => setPeople((cur) => [...new Set([...cur, ...ids.filter(Boolean)])]);
-  const { nV, nB, left } = reviewCounts(ctx.org, ctx.values, [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])]);
+  const { nV, nB } = reviewCounts(ctx.values, [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])]);
   const holds = [nV && many(nV, w.v, w.vs), nB && many(nB, w.b, w.bs)].filter(Boolean).join(' and ');
   const nothing = what === 'values' ? !nV : what === 'behaviors' ? !nB : !nV && !nB;
 
@@ -112,7 +104,7 @@ export function SetUp({ ctx, onClose }) {
       <h1 className="rvtitle">Set up the Culture review</h1>
       <fieldset>
         <legend>What to review</legend>
-        <Choice name="what" checked={what === 'both'} set={() => setWhat('both')} label={`${cap(w.vs)} and ${w.bs}`} disabled={!nV && !nB} sub={left ? `${holds ? `${holds}. ` : ''}Example content is left out.` : holds} />
+        <Choice name="what" checked={what === 'both'} set={() => setWhat('both')} label={`${cap(w.vs)} and ${w.bs}`} disabled={!nV && !nB} sub={holds} />
         <Choice name="what" checked={what === 'behaviors'} set={() => setWhat('behaviors')} label={`${cap(w.bs)} only`} disabled={!nB} />
         <Choice name="what" checked={what === 'values'} set={() => setWhat('values')} label={`${cap(w.vs)} only`} disabled={!nV} />
       </fieldset>
@@ -396,7 +388,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
 const TALLY = (c) => (c ? [['keep', c.keep], ['reword', c.reword], ['retire', c.retire]].filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(' · ') : '');
 
 /** One thing to decide: the wording now, every suggested wording, and all the comments, together. */
-function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
+function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, onRemoved }) {
   const w = words(ctx);
   const c = row.choice;
   const options = isNew ? [] : [{ w: row.text, label: 'Wording now' }, ...row.words.map((x, i) => ({ ...x, label: `Suggestion ${i + 1}` }))];
@@ -421,11 +413,12 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
       <div className="rvrowtop">
         <div className="grow">
           <span className="partlabel">{[kind, facts].filter(Boolean).join(' · ')}</span>
-          <h3>{title}</h3>
+          <h3>{title}{example && <> <Tag type="warn">Example</Tag></>}</h3>
           {isNew && !open && row.name !== row.text && <p>{row.text}</p>}
           {c && <p className="rvresult">✓ {result}</p>}
         </div>
         {!open && <button type="button" className="btn ghost small" onClick={onOpen}>{c ? 'Change' : 'Open'}</button>}
+        {!open && example && <RemoveExample ctx={ctx} kind={row.kind} row={example} onDone={onRemoved} />}
       </div>
       {open && (
         <>
@@ -460,6 +453,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
             <button type="button" className="btn" disabled={!name.trim()} onClick={() => act(isNew ? 'add' : same ? 'keep' : 'accept')}>{isNew ? 'Add it' : same ? 'Keep it as it is' : 'Accept this wording'}</button>
             <button type="button" className="btn ghost" onClick={() => act('refine')}>Take it to Refine</button>
             <button type="button" className="btn ghost" onClick={() => act(isNew ? 'not_now' : 'archive')}>{isNew ? 'Not now' : 'Archive it'}</button>
+            {example && <RemoveExample ctx={ctx} kind={row.kind} row={example} onDone={onRemoved} className="btn ghost" />}
           </div>
         </>
       )}
@@ -476,11 +470,16 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
   const [seeKept, setSeeKept] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [clearOthers, setClearOthers] = useState(true);
+  const leftovers = useLeftovers(ctx);
   const load = () => boardCall('review_settle_view', { p_iteration: id }).then((r) => { setV(r); return r; });
   useEffect(() => { load().then((r) => { if (r.finished) onFinished(); }).catch((e) => setErr(e.message)); }, [id]);
   if (!v) return <section className="panel rvcard"><p className="meta">{err ?? 'Opening…'}</p><div className="btnrow"><button type="button" className="btn ghost" onClick={onClose}>Close</button></div></section>;
 
-  const talked = (x) => x.words.length || x.comments.length || x.reworded || x.retired;
+  // An example is decided one by one, whatever was said about it.
+  const exampleOf = (x) => (ctx.org.has_example_content
+    ? (x.kind === 'value' ? ctx.values : ctx.behaviors).find((r) => r.id === x.key && r.is_example) ?? null : null);
+  const talked = (x) => x.words.length || x.comments.length || x.reworded || x.retired || !!exampleOf(x);
   const needs = [...v.items.filter(talked), ...v.new.map((x) => ({ ...x, isNew: true }))];
   const kept = v.items.filter((x) => !talked(x));
   const settled = needs.filter((x) => x.choice).length;
@@ -503,10 +502,25 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
     } catch (e) { toast(e.message); }
     setBusy(false);
   };
+  const examples = needs.filter((x) => !x.isNew && exampleOf(x));
+  const { n: others, list: otherList } = leftoverWords(leftovers);
+  const removeAll = async () => {
+    setBusy(true);
+    try {
+      for (const x of examples) await boardCall('remove_example', { p_kind: x.kind, p_id: x.key });
+      await ctx.refreshOrgs?.();
+      await ctx.reload?.();
+      await load();
+      toast('Examples removed.');
+    } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
   const finish = async () => {
     setBusy(true);
     try {
       await boardCall('review_finish', { p_iteration: id });
+      if (clearOthers && others) await boardCall('remove_other_examples', { o: ctx.org.id }).catch((e) => toast(`Finished, but the examples are still there: ${e.message}`));
+      await ctx.refreshOrgs?.();
       sendRhythmEmail({ recapId: id }).catch((e) => toast(`Finished, but the recap email didn’t go: ${e.message}`));
       await ctx.reload?.();
       onFinished();
@@ -522,7 +536,8 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
       </header>
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
-      {needs.map((x) => <DecideCard key={x.key} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} />)}
+      {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
+      {needs.map((x) => <DecideCard key={x.key} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} example={x.isNew ? null : exampleOf(x)} onRemoved={load} />)}
       {kept.length > 0 && (
         <section className="panel rvcard">
           <h2>Most people kept these</h2>
@@ -537,6 +552,10 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
       <section className="panel rvcard">
         <h2>Finish the review</h2>
         <p>What you settled becomes final, and everyone who answered gets the recap by email. Anything not settled stays a draft and won’t show in Launch.</p>
+        {others > 0 && (
+          <label className="checkline"><input type="checkbox" checked={clearOthers} onChange={(e) => setClearOthers(e.target.checked)} />
+            <span>Remove the remaining examples ({others}): {otherList}.</span></label>
+        )}
         <div className="btnrow"><button type="button" className="btn" disabled={busy} onClick={finish}>{busy ? 'Working…' : 'Finish and see the recap'}</button></div>
       </section>
     </>

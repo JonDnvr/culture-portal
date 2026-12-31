@@ -6,6 +6,7 @@ import { updateValue, makeFinal } from '../lib/api.js';
 import { isDraftText, tagWord } from '../lib/drafts.js';
 import { Icon } from '../components/icons.jsx';
 import { KeepDraft } from '../components/records.jsx';
+import { RemoveExample } from '../components/examples.jsx';
 
 /**
  * A value as a record of its own: the same thread as everything else. Members and leaders change its
@@ -32,6 +33,7 @@ export function ValuePage({ ctx, id }) {
           <ItemHead back={ctx.back} backLabel={ctx.backLabel} marker="Value" title={v.name}
             pills={v.is_example && <Tag type="warn">{tagWord(org)}</Tag>}
             actions={<>
+              <RemoveExample ctx={ctx} kind="value" row={v} onDone={ctx.back} />
               <AskButton ctx={ctx} rec={rec} reload={again} />
               {canEdit && <button type="button" className="btn ghost small" onClick={() => setEditing(true)}><Icon name="pencil" size={14} /> Edit</button>}
               <MoreMenu items={[

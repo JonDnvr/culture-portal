@@ -8,6 +8,7 @@ import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } fr
 import { ListBar } from '../components/listTools.jsx';
 import { listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
 import { tagWord } from '../lib/drafts.js';
+import { RemoveExample } from '../components/examples.jsx';
 import { useToast } from '../components/ui.jsx';
 import { NameStrip, ReviewOurs, useStanding } from '../components/CultureStrip.jsx';
 // The add form loads only when an admin opens it.
@@ -143,6 +144,7 @@ export default function Clarity({ ctx }) {
                       <FluencyBadge f={f} size={46} />
                     </button>
                     {b.is_example && <Tag type="warn">{tagWord(org)}</Tag>}
+                    <RemoveExample ctx={ctx} kind="behavior" row={b} className="linkbtn" />
                   </div>
                 </div>
                 <div className="chips">

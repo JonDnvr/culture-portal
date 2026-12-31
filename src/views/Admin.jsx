@@ -19,7 +19,7 @@ import { BUNDLES } from '../../supabase/functions/_shared/bundles.js';
 import { planName } from './Bundles.jsx';
 import { ChampionBilling, SuperBilling } from './Billing.jsx';
 import { mailingCsv } from '../lib/campaign.js';
-import { ClearExamplesButton } from '../components/examples.jsx';
+import { ClearExamplesButton, LeftoverExamples } from '../components/examples.jsx';
 import { isDraftText } from '../lib/drafts.js';
 import { accessState, STATUS_LABEL, STATUS_TONE, longDate } from '../lib/billing.js';
 import { pad, N, Tag, Modal, Avatar, findPerson, useToast, confirmAction, OrgMark, PasswordInput, Switch, CheckOption } from '../components/ui.jsx';
@@ -282,6 +282,7 @@ export default function Admin({ ctx }) {
 
       {tab === 'about' && (
       <>
+      {!org.has_example_content && <LeftoverExamples ctx={ctx} />}
       {/* First on the tab, so it is found while there is anything to clear. */}
       {org.has_example_content && (
         <section>

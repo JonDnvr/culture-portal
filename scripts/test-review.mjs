@@ -332,3 +332,38 @@ test('the boards leave an archived value alone, and naming it on a values board 
   await call(db, w.champion, 'adopt_value_proposal', p.id, 'Candor', 'Say it kindly.', null);
   assert.equal(await val(db, `select count(*)::int from values_ where org_id = $1 and name = 'Candor' and not archived`, [w.org]), 1);
 });
+
+test('examples: in the review, removable, gone as a tag after Finish, and the rest counted before it goes', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  await db.query('update organizations set has_example_content = true where id = $1', [w.org]);
+  const own = await val(db, `insert into behaviors (org_id, number, title, description) values ($1, 4, 'Ours', 'Our own.') returning id`, [w.org]);
+  const sys = await val(db, `insert into system_categories (org_id, name, is_example) values ($1, 'Example system', true) returning id`, [w.org]);
+  const used = await val(db, `insert into system_categories (org_id, name, is_example) values ($1, 'Used system', true) returning id`, [w.org]);
+  await db.query(`insert into iterations (org_id, system_category_id, held_at, recorded_by) values ($1, $2, now(), $3)`, [w.org, used, w.champion]);
+  await db.query(`insert into stories (org_id, behavior_id, body, author_id, author_name, is_example) values ($1, $2, 'Made up.', $3, 'A', true)`, [w.org, w.b[0], w.champion]);
+  await db.query(`insert into stories (org_id, behavior_id, body, author_id, author_name) values ($1, $2, 'Real.', $3, 'A')`, [w.org, w.b[1], w.champion]);
+
+  const it = await start(db, w);
+  const shown = await call(db, w.m[0], 'review_view', it);
+  assert.equal(shown.content.items.length, 4, 'examples are in the review beside their own');
+  await done(db, w, w.m[0], it);
+  await close(db, w, it);
+
+  await assert.rejects(call(db, w.m[0], 'remove_example', 'behavior', w.b[0]), /Only a champion/);
+  await assert.rejects(call(db, w.champion, 'remove_example', 'behavior', own), /isn.t an example/);
+  assert.equal(await call(db, w.champion, 'remove_example', 'behavior', w.b[0]), 'removed');
+  assert.equal(await call(db, w.champion, 'remove_example', 'behavior', w.b[1]), 'archived', 'a real story stays');
+  assert.equal(await val(db, `select count(*)::int from stories where body = 'Real.'`), 1);
+
+  const counts = await call(db, w.champion, 'example_leftovers', w.org);
+  assert.equal(counts.systems, 1, 'a system with a real session is not counted');
+  await call(db, w.champion, 'review_finish', it);
+  assert.equal(await val(db, 'select has_example_content from organizations where id = $1', [w.org]), false);
+  assert.equal(await val(db, 'select count(*)::int from system_categories where id = $1', [sys]), 1, 'kept until asked');
+  assert.equal(await call(db, w.champion, 'remove_other_examples', w.org), Object.values(counts).reduce((a, b) => a + b, 0));
+  assert.deepEqual(await call(db, w.champion, 'example_leftovers', w.org), {});
+  assert.equal(await val(db, 'select count(*)::int from system_categories where id = any ($1)', [[sys, used]]), 1);
+  assert.equal(await val(db, 'select count(*)::int from behaviors where id = $1', [w.b[2]]), 1, 'an unsettled one stays, as a draft');
+  assert.equal(await val(db, 'select count(*)::int from iterations where system_category_id = $1', [used]), 1);
+});
