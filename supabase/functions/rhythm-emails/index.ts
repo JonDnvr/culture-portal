@@ -25,6 +25,7 @@ import { confirmedOnly } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
 import { renderRich, plainText } from '../_shared/format.js';
+import { buttonColors } from '../_shared/button.js';
 import { cardEmail } from '../_shared/card.ts';
 import { htmlToText, oneLine } from '../_shared/html-text.js';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
@@ -125,8 +126,10 @@ async function sessionFor(r: Row, date: string) {
   return it && it.status !== 'live' ? it : null;
 }
 
-const button = (label: string, href: string, ghost = false) =>
-  `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;${ghost ? 'color:#3F5951;background:#fff;border:1px solid #3F5951' : 'color:#fff;background:#3F5951;border:1px solid #3F5951'};padding:9px 16px;border-radius:4px;text-decoration:none;display:inline-block;margin:0 6px 8px 0">${esc(label)}</a>`;
+const button = (accent: unknown, label: string, href: string, ghost = false) => {
+  const c = buttonColors(accent);
+  return `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;${ghost ? 'color:#151A18;background:#fff' : `color:${c.text};background:${c.fill}`};border:1px solid ${c.fill};padding:9px 16px;border-radius:4px;text-decoration:none;display:inline-block;margin:0 6px 8px 0">${esc(label)}</a>`;
+};
 
 type Section = { subject: string; title: string; html: string; ics?: string; about?: Row };
 
@@ -166,12 +169,12 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
 
   if (key === 'invite') {
     subject = `Invitation: ${name}, ${dayWords(date)}`;
-    body = `<p>You're invited to <b>${esc(name)}</b>, ${esc(when)}. The invite is attached for your calendar.</p>${practice}${st.link === 'behaviors' ? `<p><a href="${esc(link('name'))}">Read them before we meet.</a></p>` : ''}<p>${button('Open the rhythm', open)}</p>`;
+    body = `<p>You're invited to <b>${esc(name)}</b>, ${esc(when)}. The invite is attached for your calendar.</p>${practice}${st.link === 'behaviors' ? `<p><a href="${esc(link('name'))}">Read them before we meet.</a></p>` : ''}<p>${button(org.accent, 'Open the rhythm', open)}</p>`;
     ics = icsFor(r, date, org);
   } else if (key === 'rsvp') {
     subject = `Are you coming? ${name}, ${dayWords(date)}`;
     const links = (st.links ?? []).filter((l: Row) => l.url);
-    body = `<p>Are you coming to <b>${esc(name)}</b>, ${esc(when)}?</p>${practice}<p>${button("I'm coming", link(`rsvp:${r.id}:${date}:accepted`))}${button("Can't make it", link(`rsvp:${r.id}:${date}:declined`), true)}</p>` +
+    body = `<p>Are you coming to <b>${esc(name)}</b>, ${esc(when)}?</p>${practice}<p>${button(org.accent, "I'm coming", link(`rsvp:${r.id}:${date}:accepted`))}${button(org.accent, "Can't make it", link(`rsvp:${r.id}:${date}:declined`), true)}</p>` +
       (links.length ? `<p>${links.map((l: Row) => `<a href="${esc(l.url)}">${esc(l.label || l.url)}</a>`).join(' · ')}</p>` : '');
   } else if (key === 'status_request') {
     const { data: mine } = await admin.from('items').select('kind, title, due_on, state').eq('org_id', r.org_id).eq('owner_id', p.user_id)
@@ -179,14 +182,14 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
     const open_ = (mine ?? []).filter((i: Row) => !CLOSED.has(i.state));
     if (!open_.length) return null;
     subject = `Status for ${name}, ${dayWords(date)}`;
-    body = `<p>Before ${esc(name)} on ${esc(when)}, please update yours:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul>${practice}<p>${button('Update yours', link('mine'))}</p>`;
+    body = `<p>Before ${esc(name)} on ${esc(when)}, please update yours:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul>${practice}<p>${button(org.accent, 'Update yours', link('mine'))}</p>`;
   } else if (key === 'items_owned') {
     if (!session) return null;
     const { data: mine } = await admin.from('items').select('id, kind, title, due_on, state').eq('source_iteration_id', session.id).eq('owner_id', p.user_id);
     const open_ = (mine ?? []).filter((i: Row) => i.kind !== 'notice' && !CLOSED.has(i.state));
     if (!open_.length) return null;
     subject = `What you own from ${name}`;
-    body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button('Open your list', link('mine'))}</p>`;
+    body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${open_.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button(org.accent, 'Open your list', link('mine'))}</p>`;
   } else if (key === 'wrap_up') {
     if (!session) return null;
     const { data: raised } = await admin.from('items').select('kind, title, owner_id, due_on, state, level, requested_by, created_by').eq('source_iteration_id', session.id).neq('kind', 'notice');
@@ -204,24 +207,24 @@ async function section(ctx: { r: Row; org: Row; ritual: Row; key: string; date: 
     body = `<p>The recap of <b>${esc(name)}</b> on ${esc(dayWords(date))}.</p>` +
       (shown.length ? `<ul>${shown.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}</li>`).join('')}</ul>` : '<p>Nothing was raised in it.</p>') +
       (avg ? `<p>Rated ${avg} on average, from ${rates!.length}.</p>` : '') +
-      `<p>${askRating ? button('Rate the session', link(`iteration:${session.id}`)) : ''}${button('Open the recap', link(`iteration:${session.id}`), askRating)}</p>`;
+      `<p>${askRating ? button(org.accent, 'Rate the session', link(`iteration:${session.id}`)) : ''}${button(org.accent, 'Open the recap', link(`iteration:${session.id}`), askRating)}</p>`;
     // Miles's short summary, written once per session and kept on it.
     const summary = await recapSummary(session, r, (raised ?? []).filter((i: Row) => allMayRead(i, [''])), avg);   // the session keeps it, for anyone who opens it
     if (summary) body = `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46"><b>In short.</b> ${esc(summary)}</p>${body}`;
     if (mine.length) {
       subject = `What you own from ${name}`;
-      body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${mine.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button('Open your list', link('mine'))}</p>${body}`;
+      body = `<p>From ${esc(name)} on ${esc(dayWords(date))}, these are yours now:</p><ul>${mine.map((i: Row) => `<li><b>${esc(one(i.kind))}</b> ${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul><p>${button(org.accent, 'Open your list', link('mine'))}</p>${body}`;
     }
   } else if (SCREEN_KEYS.includes(key)) {
     body = `<p>${ctx.part === 'before' ? `Before ${esc(name)} on ${esc(when)}` : `After ${esc(name)} on ${esc(dayWords(date))}`}: <b>${esc(ritual.name)}</b>. ${esc(screenAsks(key, labels))}</p>${practice}${askList(key, st)}` +
-      `<p>${button(key === 'attendance' ? 'Mark who was there' : 'Open it in the portal', answer)}</p>`;
+      `<p>${button(org.accent, key === 'attendance' ? 'Mark who was there' : 'Open it in the portal', answer)}</p>`;
   } else if (ctx.part === 'before') {
     const prompts = key === 'check_in' ? (st.prompts ?? ['Yesterday', 'Today', 'Blocked']).filter(Boolean) : [];
     body = `<p>Before ${esc(name)} on ${esc(when)}: <b>${esc(ritual.name)}</b>.</p>${practice}` +
       (prompts.length ? `<p>${prompts.map((x: string) => `<b>${esc(x)}</b>`).join(' · ')}</p>` : '') + askList(key, st) +
-      `<p>${button(key === 'headlines' ? 'Add your headlines' : key === 'check_in' ? 'Answer in the portal' : 'Open it in the portal', answer)}</p>`;
+      `<p>${button(org.accent, key === 'headlines' ? 'Add your headlines' : key === 'check_in' ? 'Answer in the portal' : 'Open it in the portal', answer)}</p>`;
   } else {
-    body = `<p>After ${esc(name)} on ${esc(dayWords(date))}: <b>${esc(ritual.name)}</b>.</p>${practice}${askList(key, st)}<p>${button('Open it in the portal', answer)}</p>`;
+    body = `<p>After ${esc(name)} on ${esc(dayWords(date))}: <b>${esc(ritual.name)}</b>.</p>${practice}${askList(key, st)}<p>${button(org.accent, 'Open it in the portal', answer)}</p>`;
   }
 
   return { subject, title: ritual.name, html: body, ics, about: { ritual_id: ritual.id, key, part: ctx.part } };
@@ -399,8 +402,8 @@ function asyncBlock(it: Row, org: Row, ritual: Row, mine: Row, n = 0) {
       (p ? `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46">${esc(p)}</p>` : '') + askList(key, ritual.st);
   }
   const buttons = MILES_KINDS.has(key)
-    ? `${button('Update with Miles', miles)}${button('Open it', go, true)}`
-    : button(key === 'wrap_up' ? 'Rate it' : SCREEN_KEYS.includes(key) ? 'Open it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
+    ? `${button(org.accent, 'Update with Miles', miles)}${button(org.accent, 'Open it', go, true)}`
+    : button(org.accent, key === 'wrap_up' ? 'Rate it' : SCREEN_KEYS.includes(key) ? 'Open it' : 'Answer it', go, key !== 'check_in' && key !== 'discussion');
   return `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${n ? `${n}. ` : ''}${esc(ritual.name)}</h3>${body}<p>${buttons}</p>`;
 }
 
@@ -459,7 +462,7 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${reminder ? `<b>${esc(name)}</b> is still open for you` : `${esc(by)} opened <b>${esc(name)}</b> for everyone to answer on their own time`}. It closes ${esc(deadline(it.async_until))}.</p>` +
-      `<p>${button(reminder ? 'Answer now' : 'Start answering', link(`async:${it.id}`))}</p>` +
+      `<p>${button(org.accent, reminder ? 'Answer now' : 'Start answering', link(`async:${it.id}`))}</p>` +
       byReply +
       // Numbered as a reply reads them (email-inbound): what a reply can't answer has no number.
       // Attendance marks itself in an async run: whoever answered was there.
@@ -498,7 +501,7 @@ async function reviewMails(it: Row, org: Row, people: Row[], optedOut: Row[], op
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${reminder ? 'The <b>Culture review</b> is still open for you' : `${esc(by)} opened a <b>Culture review</b>`}. It closes ${esc(deadline(it.async_until))}.</p>` +
       `<p>The Culture Portal is where ${esc(org.name)} keeps its values and behaviors, and practices them.</p>` +
-      `<p>${button(reminder ? 'Answer now' : 'Start the review', link(`async:${it.id}`))}</p>` +
+      `<p>${button(org.accent, reminder ? 'Answer now' : 'Start the review', link(`async:${it.id}`))}</p>` +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Button not working? Copy this link into your browser:<br><a href="${esc(link(`async:${it.id}`))}" style="word-break:break-all">${esc(link(`async:${it.id}`))}</a></p>` +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Totals and suggestions are shown without names. You can change your answers until it closes.</p>`;
     const subject = reminder ? `Still open: ${oneLine(org.name)}'s Culture review, answer by ${deadline(it.async_until)}`
@@ -525,7 +528,7 @@ async function recapMails(org: Row, itId: string, recap: Row) {
     (keptLine ? `<h3 style="font-size:15px;margin:18px 0 6px">Kept as they were</h3><p>${keptLine}</p>` : '') +
     list('Other behaviors people suggested', recap.ideas, (x) => `${named(x)}${x.value ? ` <i>${esc(x.value)}</i>` : ''}`) +
     list('Suggested values', recap.values, (x) => `${named(x)} <i>${esc(x.note ?? '')}</i>`) +
-    `<p>${button('See what was decided', link(`review:${itId}`))}</p>`;
+    `<p>${button(org.accent, 'See what was decided', link(`review:${itId}`))}</p>`;
   return people.map((p: Row) => reviewMail(org, p, `What ${oneLine(org.name)} decided in its Culture review`, 'What was decided', html, null, `you answered ${org.name}'s Culture review`));
 }
 
@@ -701,7 +704,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
       ? `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">Yours</h3><ul>${mine.map((i: Row) => `<li>${i.kind === 'rock' ? `<b>${esc(i.code ?? '–')}</b> ` : ''}${esc(i.title)}${i.due_on ? ` · due ${esc(dayWords(i.due_on))}` : ''}</li>`).join('')}</ul>`
       : '';
     const addr = preview ? null : await replyToken(org, p, 'rhythm', { rhythm_id: r.id, on_date: date, about: [{ key: 'brief', part: 'before' }] }, new Date(Date.parse(`${addDays(date, 1)}T23:59:00Z`)).toISOString());
-    const part = { subject: `Brief: ${r.name}, ${dayWords(date)}`, title: 'Brief', html: `<p>Tomorrow, <b>${esc(r.name)}</b>. Miles's brief:</p>${briefHtml}${yours}<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>` };
+    const part = { subject: `Brief: ${r.name}, ${dayWords(date)}`, title: 'Brief', html: `<p>Tomorrow, <b>${esc(r.name)}</b>. Miles's brief:</p>${briefHtml}${yours}<p>${button(org.accent, 'Open the rhythm', link(`rhythm:${r.id}`))}</p>` };
     mails.push(optOut(mailFor(org, r, p, [part], false, addr, null, addr ? replyBox(['brief'], org.execute_enabled) : ''), org.id, p.user_id, 'brief_emails'));
   }
   if (preview) return `${org.name} · ${r.name}: a brief would go to ${mails.length} for ${date}:\n${text}`;
@@ -748,7 +751,7 @@ async function reminders(org: Row, now: string, preview: boolean) {
       overdue.length ? `<p><b>Overdue</b></p><ul>${overdue.map(li).join('')}</ul>` : '',
       uncoded.length ? `<p><b>Code this week</b> (G on schedule, Y at risk, R blocked, C complete)</p><ul>${uncoded.map((i: Row) => `<li>${esc(i.title)}</li>`).join('')}</ul>` : '',
       unentered.length ? `<p><b>Enter this week's number</b></p><ul>${unentered.map((m: Row) => `<li>${esc(m.name)}${m.unit ? ` (${esc(m.unit)})` : ''}</li>`).join('')}</ul>` : '',
-      `<p>${button('Open your list', link('mine'))}</p>`
+      `<p>${button(org.accent, 'Open your list', link('mine'))}</p>`
     ].join('');
     const kinds = [tomorrow.length && 'tomorrow', overdue.length && 'overdue', uncoded.length && 'codes', unentered.length && 'measures'].filter(Boolean) as string[];
     const subject = tomorrow.length ? `Due tomorrow: ${tomorrow[0].title}${tomorrow.length + overdue.length > 1 ? ' and more' : ''}`
@@ -1058,7 +1061,7 @@ async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boole
       `<p>${intro}</p>` +
       `<div style="border-left:3px solid #9C7A3C;padding:2px 0 2px 14px;margin:14px 0">${item.body ? renderRich(item.body) : `<p><i>${item.kind === 'rhythm' ? 'Open it to see its schedule and agenda.' : 'No description yet.'}</i></p>`}</div>` +
       (replyTo ? `<p style="font-family:Arial,sans-serif;font-size:14px;background:#F4F1EA;border-left:3px solid #9C7A3C;padding:10px 14px;margin:14px 0"><b>Reply to this email with your comments</b>, in your own words.${issue ? ' Start your reply with "Propose:" to suggest a ' + (PRACTICE.includes(item.kind) ? 'change' : 'solution') + ', or "+1" to support the one you name.' : ''} Miles adds them as yours, unchanged; you can see or undo them in the portal.</p>` : '') +
-      `<p>${button(mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
+      `<p>${button(org.accent, mine && !reminder ? 'Open it' : 'Weigh in', open)}</p>`;
     const subject = mine && !reminder ? name : reminder ? `Still wanted: your view on ${item.title}` : `Weigh in by ${when}: ${item.title}`;
     return optOut(itemMail(org, p, name, subject, html, replyTo ?? sender?.email ?? null, `${org.name} asked for your input on ${item.title}`), org.id, p.user_id, 'async_emails');
   }));
@@ -1128,9 +1131,9 @@ async function aboutReady(itId: string, why: 'all' | 'deadline', preview = false
     props + ((answers ?? []).length ? `<ul>${(answers ?? []).map((a: Row) => `<li><b>${esc(who[a.user_id] ?? 'Someone')}</b>${a.via === 'email' ? ' (by email)' : ''}: <span style="white-space:pre-wrap">${esc(a.answer)}</span></li>`).join('')}</ul>` : tk ? '' : '<p>No comments came in.</p>') +
     (issue
       ? tk
-        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : item.kind === 'value' ? 'the value changes at once' : PRACTICE.includes(item.kind) ? 'the change is saved, not yet published' : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button('Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
-        : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button('Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
-      : `<p>${button('Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
+        ? `<p>Choose a proposal: ${tk === 'item' ? `the decision and the action item that follows are added, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes` : item.kind === 'value' ? 'the value changes at once' : PRACTICE.includes(item.kind) ? 'the change is saved, not yet published' : 'an action item follows to take it on'}. Or keep it open and ask the same people again by a new date.</p><p>${button(org.accent, 'Choose a proposal', link(`${tk}:${item.id}:choose`))}</p>`
+        : `<p>Decide: say what was decided and add the action items that follow, and the ${esc(kindWord(org, 'issue').toLowerCase())} closes. Or keep it open and ask the same people again by a new date.</p><p>${button(org.accent, 'Decide', link(`async:${it.id}:${rid ?? ''}:decide`))}</p>`
+      : `<p>${button(org.accent, 'Open it', link(`async:${it.id}${rid ? `:${rid}` : ''}`))}</p>`);
   const name = aboutName(org, item);
   const mails = owners.map((p) => itemMail(org, p, name, `${allIn ? 'All input is in' : 'Time to decide'}: ${item.title}`, html, null, item.owner_id && !PRACTICE.includes(item.kind) ? `you own ${item.title}` : `you can choose on ${item.title}`));
   const [mail] = mails;
@@ -1158,11 +1161,11 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string, comment: s
     const p0 = got?.[0];
     if (!p0) return [];
     return people.map((p) => itemMail(org, p, name, `Adopted: ${item.title}`,
-      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}${concerns}<p>${item.kind === 'value' ? 'The value reads this way now.' : `The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.`}</p><p>${button('Open it', link(`${item.kind}:${item.id}`))}</p>`,
+      `<p>${esc(who[by] ?? 'Someone')} adopted a proposal on <b>${esc(item.title)}</b>, with everyone's input in hand:</p><p style="margin:10px 0;padding:8px 14px;border-left:3px solid #9C7A3C">${esc(p0.short ?? p0.body)}</p>${p0.chosen_comment ? `<p>${esc(p0.chosen_comment)}</p>` : ''}${concerns}<p>${item.kind === 'value' ? 'The value reads this way now.' : `The change shows once it is ${item.kind === 'behavior' || item.kind === 'ritual' ? 'published' : 'made'}.`}</p><p>${button(org.accent, 'Open it', link(`${item.kind}:${item.id}`))}</p>`,
       null, `you were asked for your input on ${item.title}`));
   }
   return people.map((p) => itemMail(org, p, name, `Decided: ${item.title}`,
-    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}${comment ? `<p style="white-space:pre-wrap">${esc(comment)}</p>` : ''}${concerns}<p>${button('Open it', link(`item:${item.id}`))}</p>`,
+    `<p>${esc(who[by] ?? 'The owner')} decided <b>${esc(item.title)}</b>, with everyone's comments in hand.</p>${list}${comment ? `<p style="white-space:pre-wrap">${esc(comment)}</p>` : ''}${concerns}<p>${button(org.accent, 'Open it', link(`item:${item.id}`))}</p>`,
     null, `you were asked for your input on ${item.title}`));
 }
 
@@ -1278,7 +1281,7 @@ async function captureNotice(r: Row, preview = false) {
   const pair = isOneToOne(sys);
   const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript, or a meeting summary (from Zoom, Teams, or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues, and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
     `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pair ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
-    `<p>${button('Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
+    `<p>${button(org.accent, 'Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
   await deliver(mails);
@@ -1353,7 +1356,7 @@ async function commentNotice(id: string, preview = false) {
     const did = c.part ? `added ${PART_A[c.part]} to` : c.parent_id && idea ? `replied to ${PART_A[idea.part]} on` : `commented on the ${word}`;
     const html = `<p><b>${esc(who)}</b> ${did} <b>${esc(title)}</b>${c.via === 'email' ? ' (by email)' : c.via === 'coach' ? ' (with Miles)' : ''}:</p>` +
       `<p style="margin:10px 0;padding:8px 14px;border-left:3px solid #D5DBD8;color:#151A18">${quote}</p>` +
-      `${replyTo ? '<p style="font-size:14px;color:#3E4A46">Reply to this email to answer. Your reply goes on the thread, word for word.</p>' : ''}<p>${button('Open the ' + word, open)}</p>`;
+      `${replyTo ? '<p style="font-size:14px;color:#3E4A46">Reply to this email to answer. Your reply goes on the thread, word for word.</p>' : ''}<p>${button(org.accent, 'Open the ' + word, open)}</p>`;
     mails.push(optOut(itemMail(org, p, title, idea ? `${who} ${did} ${title}` : `${who} commented on ${title}`, html, replyTo, idea ? 'you are part of this conversation' : `you are on this ${word}'s thread`), org.id, p.user_id, 'email_opt_out'));
   }
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, reply_to: m.reply_to ?? null, text: m.text })) };
@@ -1382,7 +1385,7 @@ async function ideasInvite(orgId: string, behaviorId: string, by: string | null,
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out && p.user_id !== by);
   const many = String(org.behavior_label_plural || 'behaviors').toLowerCase();
   const html = `<p>The wording of our ${esc(many)} is settled. Now add what helps you practice them: a coaching tip, a teaching point, or a question for discussion.</p>` +
-    `<p style="margin:14px 0 4px">Start with <b>${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button('Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
+    `<p style="margin:14px 0 4px">Start with <b>${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button(org.accent, 'Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
   const mails = to.map((p: Row) => optOut(itemMail(org, p, 'Add your ideas', `Add your ideas, starting with ${b.title}`, html, null, `you belong to ${org.name}`), org.id, p.user_id, 'email_opt_out'));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
   if (mails.length) await deliver(mails);
@@ -1431,7 +1434,7 @@ async function digest(org: Row, now: string, preview: boolean) {
       const cids = ns.filter((n: Row) => n.kind !== 'idea_added' && n.comment_id).map((n: Row) => n.comment_id);
       const { data: ideas } = cids.length ? await admin.from('record_comments').select('part').in('id', cids).not('part', 'is', null) : { data: [] };
       const counted = ideaCount((ideas ?? []).map((x: Row) => x.part));
-      blocks.push(`<p style="margin:16px 0 4px"><b>${esc(title)}</b> <span style="color:#5F6C67">· ${counted && counted.length ? `${counted} · ` : ''}${ns.length} new from ${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ' and others' : ''}</span></p><ul style="margin:4px 0">${said}</ul><p style="margin:4px 0">${button('Open it', link(`${kind}:${rid}`))}</p>`);
+      blocks.push(`<p style="margin:16px 0 4px"><b>${esc(title)}</b> <span style="color:#5F6C67">· ${counted && counted.length ? `${counted} · ` : ''}${ns.length} new from ${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ' and others' : ''}</span></p><ul style="margin:4px 0">${said}</ul><p style="margin:4px 0">${button(org.accent, 'Open it', link(`${kind}:${rid}`))}</p>`);
     }
     const subject = `${groups.size === 1 ? first : `${groups.size} records`}: ${mine.length} new on what you follow`;
     const html = `<p>Here is what happened on the records you follow.</p>${blocks.join('')}`;

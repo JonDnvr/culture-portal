@@ -10,7 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { welcomeMail } from '../_shared/welcome.js';
 import { APP_URL, plain, sendConfirm, sendPasswordLink } from '../_shared/send.ts';
-import { HAVE_ONE, linkInfo, openLink, renewLink, sendLink, startTrial, trialEndsOn, unconfirmedUser, type LinkDeps } from '../_shared/accounts.ts';
+import { accentOf, HAVE_ONE, linkInfo, openLink, renewLink, sendLink, startTrial, trialEndsOn, unconfirmedUser, type LinkDeps } from '../_shared/accounts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -145,10 +145,10 @@ const EXAMPLE = {
   }
 };
 
-async function sendWelcome(orgName: string, to: string, name: string, role: string) {
+async function sendWelcome(orgName: string, to: string, name: string, role: string, accent: string | null = null) {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return;
-  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', rituals: 'the weekly practice session, the rituals, and the systems that carry them.' });
+  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', rituals: 'the weekly practice session, the rituals, and the systems that carry them.', accent });
   await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -201,7 +201,7 @@ Deno.serve(async (req) => {
       let mail: { sent: boolean };
       if (has?.confirmed) {
         // Not a confirmation: an ordinary password link, with Supabase's short expiry.
-        ({ mail } = await sendPasswordLink(admin, { email, existing: true, next, check, subject: 'You already have an account', button: 'Choose a new password',
+        ({ mail } = await sendPasswordLink(admin, { email, accent: await accentOf(admin, has.org_id), existing: true, next, check, subject: 'You already have an account', button: 'Choose a new password',
           lines: ['Someone, probably you, asked for a Horizon Line Group account with this email. You already have one, and it works for both the surveys and the Culture Portal.', 'Sign in with your password as usual, or choose a new one here.'] }));
       } else {
         id = has?.id ?? await unconfirmedUser({ admin }, email, name);
@@ -363,7 +363,7 @@ Deno.serve(async (req) => {
       // Which campaign brought this trial. A failure here never holds up the new portal.
       await admin.rpc('campaign_trial', { p_source: source ?? {} });
 
-      await sendWelcome(org.name, email, championName.trim(), 'culture champion');
+      await sendWelcome(org.name, email, championName.trim(), 'culture champion', org.accent);
       {
         await admin.from('billing_events').insert({
           org_id: org.id, kind: 'trial-started',

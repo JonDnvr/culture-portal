@@ -31,7 +31,7 @@ export type MailDeps = {
   admin: Any;
   appUrl: string;
   ip?: string;
-  sendConfirm: (to: string, mail: ReturnType<typeof confirmMail>, url: string) => Promise<Mail>;
+  sendConfirm: (to: string, mail: ReturnType<typeof confirmMail>, url: string, accent?: string | null) => Promise<Mail>;
 };
 export type LinkDeps = MailDeps & {
   ip: string;
@@ -44,14 +44,20 @@ export type LinkDeps = MailDeps & {
 type Details = { name?: string; role?: string; orgName?: string; subtitle?: string; source?: unknown; next?: string; check?: string; choice?: unknown; inviter?: Inviter };
 type Inviter = { name: string; email: string };
 
-const send = (d: MailDeps, kind: Kind, email: string, token: string, details: Details) =>
-  d.sendConfirm(email, confirmMail(kind, details), `${d.appUrl}/?verify=${token}`);
+/** The organization's color as it is now, for an email's button; none without an organization. */
+export async function accentOf(admin: Any, orgId?: string | null): Promise<string | null> {
+  if (!orgId) return null;
+  return (await admin.from('organizations').select('accent').eq('id', orgId).maybeSingle()).data?.accent ?? null;
+}
+
+const send = async (d: MailDeps, kind: Kind, email: string, token: string, details: Details, orgId?: string | null) =>
+  d.sendConfirm(email, confirmMail(kind, details), `${d.appUrl}/?verify=${token}`, await accentOf(d.admin, orgId));
 
 /** Makes a new link (the earlier one of its kind stops working) and emails it. */
 export async function sendLink(d: MailDeps, kind: Kind, o: { email: string; userId?: string | null; orgId?: string | null; details: Details }): Promise<Mail> {
   const { data, error } = await d.admin.rpc('link_hold', { p_kind: kind, p_email: o.email, p_user: o.userId ?? null, p_org: o.orgId ?? null, p_details: o.details });
   if (error) return { sent: false, reason: error.message };
-  return send(d, kind, o.email, data.token, o.details);
+  return send(d, kind, o.email, data.token, o.details, o.orgId);
 }
 
 /** An account nobody can sign in to yet: no password, address unconfirmed. */
@@ -116,7 +122,9 @@ export async function renewLink(d: LinkDeps, token: string): Promise<Reply> {
   const { data, error } = await d.admin.rpc('link_renew', { p_token: token, p_ip: d.ip });
   if (error) return reply({ error: error.message }, /Too many/.test(error.message) ? 429 : 400);
   if (data.state !== 'renewed') return reply({ error: DEAD[data.state] ?? DEAD.unknown, state: data.state }, 410);
-  const mail = await send(d, data.kind, data.email, data.token, { ...data.details, orgName: data.org_name });
+  // The renewed link's answer names no organization; its row does.
+  const row = (await d.admin.from('email_links').select('org_id').eq('email', data.email).eq('kind', data.kind).maybeSingle()).data;
+  const mail = await send(d, data.kind, data.email, data.token, { ...data.details, orgName: data.org_name }, row?.org_id);
   // The new token never goes to the browser: only the inbox gets it.
   if (!mail.sent) {
     await d.admin.rpc('link_restore', { p_old: token, p_new: data.token });

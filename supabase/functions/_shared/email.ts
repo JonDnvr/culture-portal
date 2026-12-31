@@ -2,6 +2,7 @@
 // uses for welcome and share emails. RESEND_API_KEY and STORY_FROM_EMAIL are
 // already set as secrets; BILLING_COPY_TO is optional (defaults to Jon).
 
+import { buttonColors } from './button.js';
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'Culture Portal <jon@horizonlinegroup.com>';
 const COPY_TO = Deno.env.get('BILLING_COPY_TO') ?? 'jon@horizonlinegroup.com';
@@ -13,21 +14,22 @@ const APP_URL = (Deno.env.get('PUBLIC_APP_URL') ?? '').replace(/\/+$/, '');
 /** A button for the step the email asks for: a full url, or a path in the portal. */
 export type EmailAction = { label: string; url?: string; path?: string };
 
-function actionButton(a?: EmailAction | null) {
+function actionButton(a?: EmailAction | null, accent: string | null = null) {
+  const c = buttonColors(accent);
   const href = a?.url ?? (a?.path && APP_URL ? `${APP_URL}/${a.path.replace(/^\//, '')}` : '');
   if (!a || !href) return { html: '', text: '' };
   return {
-    html: `<p style="margin:22px 0 6px"><a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none;display:inline-block">${esc(a.label)}</a></p>`,
+    html: `<p style="margin:22px 0 6px"><a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;color:${c.text};background:${c.fill};padding:10px 18px;border-radius:4px;text-decoration:none;display:inline-block">${esc(a.label)}</a></p>`,
     text: `\n\n${a.label}: ${href}`
   };
 }
 
-export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null, also?: EmailAction | null, copy = true) {
+export async function sendBillingEmail(to: string[], subject: string, body: string, action?: EmailAction | null, also?: EmailAction | null, copy = true, accent: string | null = null) {
   if (!RESEND_API_KEY || !to.length) return { skipped: true };
   // The button goes after the message, above the sign-off.
   const parts = body.split('\n\n');
   const signoff = parts.length > 1 && parts[parts.length - 1] === 'Horizon Line Group' ? parts.pop()! : null;
-  const [first, second] = [actionButton(action), actionButton(also)];
+  const [first, second] = [actionButton(action, accent), actionButton(also, accent)];
   const btn = { html: first.html + second.html, text: first.text + second.text };
   const html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#13262F;max-width:560px">` +
     parts.map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') + btn.html +

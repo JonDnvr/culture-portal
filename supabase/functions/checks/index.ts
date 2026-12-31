@@ -27,17 +27,17 @@ Deno.serve(async (req) => {
     const { data: name } = await admin.rpc('account_name', { p_user: user.id });
     const { data: runner } = await admin.from('memberships').select('role').eq('user_id', user.id).limit(1).maybeSingle();
     const who = plain(name, 60) || (runner?.role === 'member' ? 'The person running this survey' : 'Your team leader'); const label = plain(s.label, 80) || 'the team';
-    const { data: org } = s.org_id ? await admin.from('organizations').select('name').eq('id', s.org_id).maybeSingle() : { data: null };
+    const { data: org } = s.org_id ? await admin.from('organizations').select('name, accent').eq('id', s.org_id).maybeSingle() : { data: null };
     const lead = { inspire: { name: 'Inspirational Leadership Check', n: 18, min: 7 }, maturity: { name: 'Leadership Maturity Check', n: 10, min: 4 } }[s.kind as string];
     const first = who.split(' ')[0];
     const leadMail = (to: string, token: string, again: boolean) => sendNote(to, `${again ? 'Reminder: ' : ''}${who} asked for your feedback`,
       [`${again ? 'A quick reminder. ' : ''}${who} would like to know how you see their leadership. It’s ${lead!.n} questions and takes about ${lead!.min} minutes. You don’t need an account.`,
         `${first} sees answers only once 3 people respond, without names. Comments are shown word for word. No one else sees them.`],
-      { label: `Give ${first} feedback`, url: `${APP_URL}/checks?check=${s.kind}&code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.');
+      { label: `Give ${first} feedback`, url: `${APP_URL}/checks?check=${s.kind}&code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.', null, org?.accent);
     const mail = (to: string, token: string, again: boolean) => lead ? leadMail(to, token, again) : sendNote(to, `${again ? 'Reminder: ' : ''}${who} invited you to the Team Culture Check`,
       [`${again ? 'A quick reminder. ' : ''}${who} is asking everyone on “${label}” to rate how the team works today. It’s 24 questions and takes about 8 minutes. You don’t need an account.`,
         `${who} sees answers only once 3 people respond, without names. Comments are shown word for word.${org ? ` Combined scores also show in the ${plain(org.name, 80)} Culture Portal.` : ''}`],
-      { label: 'Take the Team Culture Check', url: `${APP_URL}/checks?code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.');
+      { label: 'Take the Team Culture Check', url: `${APP_URL}/checks?code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.', null, org?.accent);
     // One allowance a day for each account, counting every email.
     const allowed = async () => (await admin.rpc('within_limit', { p_key: `checkmail:${user.id}`, p_max: PER_DAY, p_window: '1 day' })).data === true;
     const state = async () => (await admin.rpc('check_state_by_id', { p_survey: s.id })).data;

@@ -13,6 +13,7 @@
 import { withoutUnconfirmed } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { renderRich } from '../_shared/format.js';
+import { buttonColors, colorOr } from '../_shared/button.js';
 import { cardEmail } from '../_shared/card.ts';
 import { htmlToText, oneLine } from '../_shared/html-text.js';
 
@@ -62,6 +63,7 @@ function layout(o: {
   values?: string[]; note?: string | null; body: string; byline: string; links: Link[];
   rich?: boolean; open?: string;
 }) {
+  const c = buttonColors(o.accent);
   const pics = o.links.filter((l) => l.kind === 'image');
   const rest = o.links.filter((l) => l.kind !== 'image');
   return cardEmail({
@@ -90,7 +92,7 @@ function layout(o: {
     <p style="font-family:Arial,sans-serif;font-size:11px;color:#8B9A95;margin:6px 0 0">Links work for seven days.</p>
   </div>` : ''}
   <div style="padding:22px 30px 26px">
-    ${APP_URL ? `<a href="${APP_URL}${o.open ? `/?open=${encodeURIComponent(o.open)}` : ''}" style="font-family:Arial,sans-serif;font-size:13px;color:#fff;background:#3F5951;padding:9px 16px;border-radius:4px;text-decoration:none">${o.open ? 'Open it in the portal' : 'Open the culture portal'}</a>` : ''}
+    ${APP_URL ? `<a href="${APP_URL}${o.open ? `/?open=${encodeURIComponent(o.open)}` : ''}" style="font-family:Arial,sans-serif;font-size:13px;color:${c.text};background:${c.fill};padding:9px 16px;border-radius:4px;text-decoration:none">${o.open ? 'Open it in the portal' : 'Open the culture portal'}</a>` : ''}
   </div>
 `
   });
@@ -163,7 +165,7 @@ Deno.serve(async (req) => {
         : s.tie === 'purpose' || s.tie === 'vision' ? `a story about our ${b.label.toLowerCase()}` : `a story about ${b.title}`;
       subject = `${org.name}: ${about}`;
       html = layout({
-        accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'A story',
+        accent: colorOr(org.accent), orgName: org.name, kicker: 'A story',
         title: `${s.author_name} shared a story`, behavior: b, note, body: s.body, rich: true, open: `story:${id}`,
         byline: fmtDate(s.created_at), links: await sign(asUser, s.story_attachments)
       });
@@ -181,7 +183,7 @@ Deno.serve(async (req) => {
       const org = r.organizations as { name: string; accent: string };
       subject = `${org.name}: ${r.author_name} recognized ${r.recipient}`;
       html = layout({
-        accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'Recognition',
+        accent: colorOr(org.accent), orgName: org.name, kicker: 'Recognition',
         title: r.recipient, subtitle: r.title ? `★ ${r.title}` : undefined, behavior: b, note, body: r.body, rich: true, open: `recognition:${id}`,
         byline: `Recognized by ${r.author_name}, ${fmtDate(r.created_at)}`,
         links: await sign(asUser, r.recognition_attachments)
@@ -202,7 +204,7 @@ Deno.serve(async (req) => {
       const values = (t?.award_type_values ?? []).map((v: any) => v.values_?.name).filter(Boolean);
       subject = `${org.name}: ${t?.name ?? 'Award'} for ${g.recipient_name}`;
       html = layout({
-        accent: org.accent || '#9C7A3C', orgName: org.name, kicker: 'Award',
+        accent: colorOr(org.accent), orgName: org.name, kicker: 'Award',
         title: t?.name ?? 'Award',
         subtitle: `Conferred on ${g.team_id ? `the ${g.recipient_name} team` : g.recipient_name}`,
         values, note, body: g.citation, open: 'awards',

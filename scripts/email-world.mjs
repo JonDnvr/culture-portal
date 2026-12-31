@@ -48,12 +48,12 @@ export async function load(entry, exports = []) {
     plugins: [{
       name: 'stubs',
       setup(b) {
-        b.onResolve({ filter: /^https:|_shared\/ai\.ts$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+        b.onResolve({ filter: /^https:|^npm:|_shared\/ai\.ts$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
         b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({
-          contents: a.path.startsWith('https:') ? 'export const createClient = () => globalThis.__db;'
+          contents: a.path.startsWith("npm:") ? "export default class {}" : a.path.startsWith("https:") ? 'export const createClient = () => globalThis.__db;'
             : "export const chat = async () => ({ text: '- One thing is due.' }); export const modelFor = async () => ({}); export const recordRun = async () => {};"
         }));
-        if (exports.length) b.onLoad({ filter: /rhythm-emails[\\/]index\.ts$/ }, (a) => ({ contents: `${readFileSync(a.path, 'utf8')}\nexport { ${exports.join(', ')} };`, loader: 'ts' }));
+        if (exports.length) b.onLoad({ filter: /\.ts$/ }, (a) => (!a.path.replaceAll('\\', '/').endsWith(entry) ? undefined : { contents: `${readFileSync(a.path, 'utf8')}\nexport { ${exports.join(', ')} };`, loader: 'ts' }));
       }
     }]
   });

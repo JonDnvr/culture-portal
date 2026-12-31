@@ -9,7 +9,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { APP_URL, plain, sendConfirm, sendNote, sendPasswordLink } from '../_shared/send.ts';
 import { replyAddress } from '../_shared/confirm-mail.js';
 import { welcomeMail } from '../_shared/welcome.js';
-import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
+import { accentOf, addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -29,12 +29,12 @@ type Delivery = { sent: boolean; reason?: string };
  * rather than failing silently, so the admin who added the person is told
  * when an email did not go out and why.
  */
-async function sendWelcome(orgName: string, to: string, name: string, role: string): Promise<Delivery> {
+async function sendWelcome(orgName: string, to: string, name: string, role: string, accent: string | null): Promise<Delivery> {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return { sent: false, reason: 'RESEND_API_KEY is not set in Supabase secrets' };
   const from = Deno.env.get('STORY_FROM_EMAIL');
   if (!from) return { sent: false, reason: 'STORY_FROM_EMAIL is not set in Supabase secrets' };
-  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', password: true });
+  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', password: true, accent });
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
       if (has?.org_id === orgId) return json({ error: 'That person is already in this organization.' }, 400);
       // An account nobody has confirmed, and in no organization, is as good as new: they get the link below.
       if (has && (has.confirmed || has.org_id)) {
-        const { data: to } = await admin.from('organizations').select('name').eq('id', orgId).single();
+        const { data: to } = await admin.from('organizations').select('name, accent').eq('id', orgId).single();
         await admin.from('org_invites').delete().eq('org_id', orgId).eq('email', clean);
         const { data: inv, error: invErr } = await admin.from('org_invites')
           .insert({ org_id: orgId, email: clean, name: plain(name), role: role ?? 'member', team_id: body.teamId || null, created_by: caller.id }).select('token').single();
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
           [by ? `${by} invited you to join ${joining} on the Culture Portal.` : `You’ve been invited to join ${joining} on the Culture Portal.`,
             `The Culture Portal is where ${joining} keeps its values and behaviors, and practices them.`,
             'You already have an account with this email, so sign in with it and accept. Your own survey results stay private to you.'],
-          { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.', by ? replyAddress(inviter!.email) : null);
+          { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.', by ? replyAddress(inviter!.email) : null, to?.accent);
         return json({ invited: true, email: clean, welcome: mail });
       }
       const { data: org } = await admin.from('organizations').select('name').eq('id', orgId).single();
@@ -137,11 +137,11 @@ Deno.serve(async (req) => {
         .from('memberships').select('org_id, role, display_name, email').eq('user_id', userId).maybeSingle();
       if (!target) return json({ error: 'No such person' }, 404);
       assertCanManage(target.org_id);
-      const { data: org } = await admin.from('organizations').select('name').eq('id', target.org_id).single();
+      const { data: org } = await admin.from('organizations').select('name, accent').eq('id', target.org_id).single();
       const unconfirmed = !(await isConfirmed(invites, userId));
       const welcome = unconfirmed
         ? await sendInvite(invites, { userId, orgId: target.org_id, email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role, inviter })
-        : await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role);
+        : await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role, org?.accent ?? null);
       return json({ ok: true, welcome, unconfirmed });
     }
 
@@ -169,7 +169,7 @@ Deno.serve(async (req) => {
       const { data: priv, error: privErr } = await admin.rpc('has_private_checks', { p_user: userId });
       if (privErr) return json({ error: privErr.message }, 400);
       if (priv && userId !== caller.id) {
-        const { mail } = await sendPasswordLink(admin, { email: target.email, existing: true, next: 'portal', subject: 'Choose a new password', button: 'Choose a new password',
+        const { mail } = await sendPasswordLink(admin, { email: target.email, accent: await accentOf(admin, target.org_id), existing: true, next: 'portal', subject: 'Choose a new password', button: 'Choose a new password',
           lines: ['An admin in your organization asked us to help you reset your password.', 'Your account also holds your own survey results, so only you can choose the new one.'] });
         return mail.sent ? json({ ok: true, emailed: true }) : json({ error: `We could not send the reset link: ${mail.reason}` }, 502);
       }

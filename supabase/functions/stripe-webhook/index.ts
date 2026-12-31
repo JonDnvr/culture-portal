@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
           const paid = await store.billing(orgId);
           const r = receiptEmail({ ...org, bundle_name: paid?.bundle ? BUNDLE[paid.bundle]?.name : null }, { amount: amount - (invoice.tax ?? 0) / 100, paidThrough });
           await sendBillingEmail([to], r.subject, r.body,
-            invoice.hosted_invoice_url ? { label: 'View receipt', url: invoice.hosted_invoice_url } : null);
+            invoice.hosted_invoice_url ? { label: 'View receipt', url: invoice.hosted_invoice_url } : null, true, org.accent);
         }
         break;
       }

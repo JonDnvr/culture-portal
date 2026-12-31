@@ -2,7 +2,7 @@
 // is writing, and links to the portal only. No network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { world, sent, load } from './email-world.mjs';
+import { world, sent, load, db } from './email-world.mjs';
 import { htmlToText } from '../supabase/functions/_shared/html-text.js';
 import { welcomeMail } from '../supabase/functions/_shared/welcome.js';
 import { confirmMail, renderConfirm } from '../supabase/functions/_shared/confirm-mail.js';
@@ -111,7 +111,7 @@ test('the inviter goes with the link, so a new one still names them', async () =
   const held = [];
   const d = {
     appUrl: 'https://app.test', sendConfirm: send.sendConfirm,
-    admin: { rpc: async (name, args) => { held.push(args); return { data: { token: 't' }, error: null }; } }
+    admin: { rpc: async (name, args) => { held.push(args); return { data: { token: 't' }, error: null }; }, from: db.from }
   };
   world();
   const inviter = { name: 'Robin Vale', email: 'robin@x.test' };

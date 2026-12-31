@@ -1,12 +1,14 @@
 // The welcome note to someone who can already sign in: from manage-users (an
 // admin sends it again) and from signup (a new trial's champion).
 
+import { buttonColors } from './button.js';
 import { htmlDoc, htmlToText, oneLine } from './html-text.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** `rituals` is the Practice line; `password` adds how to sign in without one yet. */
-export function welcomeMail({ orgName, to, name, role, appUrl, password = false, rituals = 'the weekly practice session, the rotation, the rituals, and the systems.' }) {
+export function welcomeMail({ orgName, to, name, role, appUrl, password = false, rituals = 'the weekly practice session, the rotation, the rituals, and the systems.', accent = null }) {
+  const c = buttonColors(accent);
   const org = esc(oneLine(orgName));
   const subject = `Welcome to the ${oneLine(orgName)} culture portal`;
   const body = `
@@ -17,7 +19,7 @@ export function welcomeMail({ orgName, to, name, role, appUrl, password = false,
     <strong>Signing in</strong><br>
     Email: ${esc(to)}<br>
     ${password ? 'Use your existing password. If you do not have one, choose Forgot password on the sign-in page to set it.<br>' : ''}
-    ${appUrl ? `<a href="${esc(appUrl)}" style="display:inline-block;margin:8px 0;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
+    ${appUrl ? `<a href="${esc(appUrl)}" style="display:inline-block;margin:8px 0;font-size:14px;color:${c.text};background:${c.fill};padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
   </p>
   <p><strong>What you will find</strong></p>
   <ul style="font-size:15px;color:#3E4A46">

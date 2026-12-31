@@ -58,7 +58,7 @@ async function sendTips(org: any) {
     await mine().update({ sent_at: new Date(now).toISOString() }).eq('org_id', org.id).eq('user_id', p.user_id).eq('key', tip!.id);
     await sendBillingEmail([p.email], `${org.name}: ${tip!.title}`,
       `${tip!.text}\n\nTo stop these emails, choose "Turn off trial tips" in the portal.\n\nHorizon Line Group`,
-      { label: tip!.plain.label, path: tip!.path }, null, false);
+      { label: tip!.plain.label, path: tip!.path }, null, false, org.accent);
     out.push(`${org.name}: tip ${tip!.id}`);
   }
   return out;
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       if (n.kind === 'trial-7' || n.kind === 'trial-2') await forWarning(org, global, (await store.billing(org.id))?.prices);
       const m = noticeEmail(n.kind, org, today);
       try {
-        if (to) await sendBillingEmail([to], m.subject, m.body, m.action, m.also);
+        if (to) await sendBillingEmail([to], m.subject, m.body, m.action, m.also, true, org.accent);
         await admin.from('billing_notices').insert({ org_id: org.id, notice_key: n.key, kind: n.kind, sent_to: to });
         await admin.from('billing_events').insert({ org_id: org.id, kind: 'notice', detail: { kind: n.kind, subject: m.subject } });
         sent.push(`${org.name}: ${n.kind}`);

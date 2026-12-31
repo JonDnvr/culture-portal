@@ -19,6 +19,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import PostalMime from 'npm:postal-mime@2';
+import { buttonColors } from '../_shared/button.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
@@ -722,15 +723,20 @@ function replyMail(o: { org: Row; to: string; replyTo: string | null; mail: Row;
 }
 
 const undoLink = (id: string) => `${APP_URL}/?undo=${id}`;
-const btn = (label: string, href: string) => `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;color:#fff;background:#3F5951;padding:9px 16px;border-radius:4px;text-decoration:none;display:inline-block;margin:6px 0">${esc(label)}</a>`;
-const small = (label: string, href: string, color = '#3F5951') => `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:12px;color:${color};border:1px solid ${color};border-radius:3px;padding:2px 8px;text-decoration:none;margin-left:6px;white-space:nowrap">${esc(label)}</a>`;
+const btn = (accent: unknown, label: string, href: string) => {
+  const c = buttonColors(accent);
+  return `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:14px;color:${c.text};background:${c.fill};padding:9px 16px;border-radius:4px;text-decoration:none;display:inline-block;margin:6px 0">${esc(label)}</a>`;
+};
+/** Outlined: in the organization's color with dark words, or in `meaning`, a color that says something. */
+const small = (accent: unknown, label: string, href: string, meaning = '') =>
+  `<a href="${esc(href)}" style="font-family:Arial,sans-serif;font-size:12px;color:${meaning || '#151A18'};border:1px solid ${meaning || buttonColors(accent).fill};border-radius:3px;padding:2px 8px;text-decoration:none;margin-left:6px;white-space:nowrap">${esc(label)}</a>`;
 
 /** The changes, one row each, grouped under the ritual they came from; then what wasn't done. */
-function changeList(w: Where, made: Made[], skipped: Row[], tok: Row) {
+function changeList(org: Row, w: Where, made: Made[], skipped: Row[], tok: Row) {
   const groups = [...w.rituals.map((r) => ({ n: r.n as number | null, title: w.kind === 'async' ? `${r.n}. ${r.name}` : r.name })), { n: null, title: w.rituals.length ? 'Also' : 'Changes' }];
   const row = (c: Made) => {
     const edit = c.open ?? openOf({ ...c, iteration_id: w.it?.id ?? null, rhythm_id: w.r?.id ?? null, on_date: w.date, user_id: tok.user_id });
-    return `<li style="margin:0 0 10px">${esc(c.label)}<br>${small('Undo', undoLink(c.id), '#8E3B2F')}${small(c.kind === 'recognition' ? 'Check it and post it' : 'Edit in portal', edit)}</li>`;
+    return `<li style="margin:0 0 10px">${esc(c.label)}<br>${small(org.accent, 'Undo', undoLink(c.id), '#8E3B2F')}${small(org.accent, c.kind === 'recognition' ? 'Check it and post it' : 'Edit in portal', edit)}</li>`;
   };
   const body = groups.map((g) => {
     const rows = made.filter((c) => (c.n ?? null) === g.n || (g.n === null && c.n != null && !w.rituals.some((r) => r.n === c.n)));
@@ -901,7 +907,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
     await inbound(`${what} for ${r.name}, but ${practice ? 'Capture' : 'Practice'} is off`, 'rejected', { user_id: sender?.user_id ?? null, body: null });
     const no = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: practice ? 'Capture is off for this rhythm' : `Practice is off for ${org.name}`,
       lines: !practice ? `<p>You sent ${what} for <b>${esc(r.name)}</b>. Capture is part of Practice, which is off for ${esc(org.name)}, so nothing was kept.</p>` : `<p>You sent ${what} for <b>${esc(r.name)}</b>, and Capture is off for it, so nothing was kept. Whoever runs the rhythm can turn Capture on in its Email options; everyone invited is told.</p>`,
-      after: `<p>${btn('Open the rhythm', link(`rhythm:${r.id}`))}</p>`, foot: 'The email was not stored.' });
+      after: `<p>${btn(org.accent, 'Open the rhythm', link(`rhythm:${r.id}`))}</p>`, foot: 'The email was not stored.' });
     if (!preview) await send(no);
     return { status: 'rejected' };
   }
@@ -917,7 +923,7 @@ async function receiveNotes(mail: Row, tok: Row, fromAddr: string, checks: strin
   await admin.from('inbound_emails').update({ status: 'applied', reason: `scribe notes for ${r.name}` }).eq('id', row.id);
   const m = replyMail({ org, to: fromAddr, replyTo: null, mail, name: r.name, kicker: r.name, title: 'Your notes are waiting as a draft',
     lines: `<p>Your notes for <b>${esc(r.name)}</b>${it ? ` (the session of ${esc(when(it.held_at))})` : ''} are on the rhythm's page as a draft${proposals.length ? `, with ${proposals.length} item${proposals.length === 1 ? '' : 's'} Miles found in them` : ''}. Whoever runs it checks them and applies them to the session, or dismisses them.</p>${summary ? `<p style="border-left:3px solid #9C7A3C;padding-left:12px;color:#3E4A46">${esc(summary)}</p>` : ''}`,
-    after: `<p>${btn('Open the draft', link(`rhythm:${r.id}`))}</p>`, foot: 'Nothing changes until someone who runs the rhythm applies the draft.' });
+    after: `<p>${btn(org.accent, 'Open the draft', link(`rhythm:${r.id}`))}</p>`, foot: 'Nothing changes until someone who runs the rhythm applies the draft.' });
   return { status: 'applied', import: imp.id, summary, proposals, mail: preview ? m : (await send(m), m) };
 }
 
@@ -961,7 +967,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
     await inbound(reason, 'rejected');
     if (!owner) return { status: 'rejected', reason };
     const m = replyMail({ org, to: owner, replyTo: null, mail, name, kicker: name, title: 'Your reply was not saved',
-      lines: `<p>${esc(words)}</p>`, after: w ? `<p>${btn('Open it in the portal', w.open)}</p>` : '' });
+      lines: `<p>${esc(words)}</p>`, after: w ? `<p>${btn(org.accent, 'Open it in the portal', w.open)}</p>` : '' });
     return { status: 'rejected', reason, mail: await out(m) };
   };
   if (!who || who.inactive || !org) { await inbound('not a member now', 'rejected'); return { status: 'rejected' }; }
@@ -1006,7 +1012,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
         const open = link(`${onThread.kind}:${onThread.id}`);
         const m = replyMail({ org, to: owner, replyTo, mail, name, kicker: name, title: c.kind === 'proposal' ? 'Miles filed your reply as a proposal' : 'Miles read your reply as a vote',
           lines: `<p>${esc(c.label)}</p><p style="font-size:14px;color:#3E4A46">${c.kind === 'proposal' ? 'Others can now support it or raise a concern, and the owner can choose it.' : 'Your vote is saved on it.'} If that's not what you meant, Undo ${c.kind === 'proposal' ? 'posts it as a comment instead' : 'takes the vote back and posts your words as a comment'}.</p>`,
-          after: `<p>${small('Undo', undoLink(c.id), '#8E3B2F')}${small('Open it', open)}</p>` });
+          after: `<p>${small(org.accent, 'Undo', undoLink(c.id), '#8E3B2F')}${small(org.accent, 'Open it', open)}</p>` });
         await out(m);
       }
       return { status: 'applied', ...said };
@@ -1029,7 +1035,7 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
     const list = w.rituals.map((r) => `<li>${w.kind === 'async' ? `${r.n}. ` : ''}${esc(r.name)}</li>`).join('');
     const m = replyMail({ org, to: owner, replyTo, mail, name, kicker: name, title: 'Nothing was saved yet',
       lines: `<p>${read ? "Your reply didn't have anything we could save." : w.kind === 'async' ? "We couldn't tell which ritual each part of your reply answers." : "Miles couldn't read your reply just now."}${list ? ' Reply again, saying which each part is for:' : ' Reply again, or use the portal.'}</p>${list ? `<ul>${list}</ul>` : ''}`,
-      after: `<p>${btn('Open it in the portal', w.open)}</p>` });
+      after: `<p>${btn(org.accent, 'Open it in the portal', w.open)}</p>` });
     return { status: 'nothing', read, mail: await out(m) };
   }
   const undoKey = newId();
@@ -1042,14 +1048,14 @@ async function receive(raw: ArrayBuffer, envTo: string, preview: boolean) {
   const { made, skipped } = res;
   await admin.from('inbound_emails').update({ status: made.length ? 'applied' : 'nothing', reason: read!.how }).eq('id', row.id);
   const lines = made.length || skipped.length
-    ? changeList(w, made, skipped, tok)
+    ? changeList(org, w, made, skipped, tok)
     : '<p>Everything in your reply was already saved, so nothing changed.</p>';
   const left = w.kind === 'async' ? w.rituals.filter((r) => r.key !== 'wrap_up' && !r.items && !made.some((c) => c.n === r.n)) : [];
   const m = replyMail({ org, to: owner, replyTo, mail, name, kicker: name,
     title: made.length ? `Miles made ${made.length} ${made.length === 1 ? 'change' : 'changes'} from your reply` : 'Nothing new to save',
     lines,
-    after: `${made.length > 1 ? `<p style="font-family:Arial,sans-serif;font-size:13px">${small(`Undo all ${made.length}`, undoLink(`all.${undoKey}`), '#8E3B2F')}</p>` : ''}` +
-      `${left.length && !read!.done ? `<p style="font-size:14px;color:#3E4A46">Still to answer: ${left.map((r) => `${r.n}. ${esc(r.name)}`).join(', ')}. Reply again any time before it closes ${esc(when(w.it.async_until))}.</p>` : ''}<p>${btn('Open it in the portal', w.open)}</p>` });
+    after: `${made.length > 1 ? `<p style="font-family:Arial,sans-serif;font-size:13px">${small(org.accent, `Undo all ${made.length}`, undoLink(`all.${undoKey}`), '#8E3B2F')}</p>` : ''}` +
+      `${left.length && !read!.done ? `<p style="font-size:14px;color:#3E4A46">Still to answer: ${left.map((r) => `${r.n}. ${esc(r.name)}`).join(', ')}. Reply again any time before it closes ${esc(when(w.it.async_until))}.</p>` : ''}<p>${btn(org.accent, 'Open it in the portal', w.open)}</p>` });
   return { status: made.length ? 'applied' : 'nothing', read, changes: made, skipped, mail: await out(m) };
 }
 

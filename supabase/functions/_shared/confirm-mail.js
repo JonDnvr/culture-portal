@@ -1,5 +1,6 @@
 // The emails that confirm a new account: one heading (also the subject), one large button right under it, the link in
 // plain text below that, then what it is about. Used only by these; other emails keep their own look.
+import { buttonColors, contrast } from './button.js';
 import { plain } from './plain.js';
 
 export const HEADING = 'Confirm your email for your Culture Portal account with Horizon Line Group';
@@ -41,16 +42,19 @@ export function confirmMail(kind, { name, orgName, role = 'member', inviter } = 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** The message itself. Table layout and inline styles, so mail programs keep the button's size and color. */
-export function renderConfirm(m, url) {
+export function renderConfirm(m, url, accent = null) {
   const u = esc(url);
+  const c = buttonColors(accent);
+  // On the dark card a dark button keeps its fill and gets a thin light edge, so it is still seen as a button.
+  const edge = contrast(c.fill, '#1B222A') < 3 ? ';border:1px solid #B9C4CF!important' : '';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.heading)}</title>
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
-<style>@media (prefers-color-scheme: dark){.cm-page{background:#12161B!important}.cm-card{background:#1B222A!important}.cm-text,.cm-text h1,.cm-text p{color:#F2F5F8!important}.cm-quiet,.cm-quiet p,.cm-quiet a{color:#B9C4CF!important}.cm-btn{background:#FFD166!important}.cm-btn a{color:#111418!important}}</style></head>
+<style>@media (prefers-color-scheme: dark){.cm-page{background:#12161B!important}.cm-card{background:#1B222A!important}.cm-text,.cm-text h1,.cm-text p{color:#F2F5F8!important}.cm-quiet,.cm-quiet p,.cm-quiet a{color:#B9C4CF!important}.cm-btn{background:${c.fill}!important${edge}}.cm-btn a{color:${c.text}!important}}</style></head>
 <body class="cm-page" style="margin:0;padding:0;background:#F1F4F7">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="cm-page" style="background:#F1F4F7"><tr><td align="center" style="padding:16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="cm-card" style="max-width:560px;background:#FFFFFF;border-radius:10px"><tr><td class="cm-text" style="padding:24px 22px;font-family:Arial,sans-serif;color:#14202B;line-height:1.55;font-size:16px">
 <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:#14202B">${esc(m.heading)}</h1>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="cm-btn" align="center" bgcolor="#0B4F8A" style="background:#0B4F8A;border-radius:8px"><a href="${u}" style="display:block;padding:18px 24px;font-size:20px;font-weight:bold;color:#FFFFFF;text-decoration:none">${esc(m.button)}</a></td></tr></table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="cm-btn" align="center" bgcolor="${c.fill}" style="background:${c.fill};border-radius:8px"><a href="${u}" style="display:block;padding:18px 24px;font-size:20px;font-weight:bold;color:${c.text};text-decoration:none">${esc(m.button)}</a></td></tr></table>
 <div class="cm-quiet" style="color:#4A5866;font-size:13px"><p style="margin:12px 0 22px">Button not working? Copy this link into your browser:<br><a href="${u}" style="color:#0B4F8A;word-break:break-all">${u}</a></p></div>
 ${m.lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join('\n')}
 <div class="cm-quiet" style="color:#4A5866;font-size:13px"><p style="margin:18px 0 6px">${esc(m.foot)}</p><p style="margin:0">Horizon Line Group</p></div>

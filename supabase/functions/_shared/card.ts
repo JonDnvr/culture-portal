@@ -4,6 +4,7 @@
  * content and a small footer. Stories, recognition, awards, meeting
  * emails and async runs all use it. It returns a whole HTML document.
  */
+import { colorOr } from './button.js';
 import { htmlDoc } from './html-text.js';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -12,7 +13,7 @@ export function cardEmail(o: {
   accent?: string | null; orgName: string; kicker: string; title: string; subtitle?: string | null;
   top?: string; inner: string; foot?: string | null;
 }) {
-  const accent = o.accent || '#9C7A3C';
+  const accent = colorOr(o.accent);
   return htmlDoc(o.title, `
 <div style="background:#EFF1EE;padding:24px 0">
 <div style="font-family:Georgia,serif;max-width:600px;margin:0 auto;background:#fff;color:#151A18;line-height:1.55;border-top:4px solid ${esc(accent)}">

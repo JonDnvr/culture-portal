@@ -536,3 +536,31 @@ test('both invitations name who sent them, the super admin included, and a reply
   await sendNote('a@x.test', 'S', ['L'], { label: 'B', url: 'https://portal.test' });
   assert.equal(world.mail.at(-1).replyTo, null);
 });
+
+test('the buttons take the organization’s color, or navy without one', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  const { o, champ, old } = await org(q, val);
+  await q(`insert into auth.users (email, encrypted_password, email_confirmed_at) values ('has@x.test', 'pw', now())`);
+  const color = () => world.mail.at(-1).html.match(/background:(#[0-9a-fA-F]{6})[;"][^>]*>(?:<a|[^<]*<\/a>)/)?.[1];
+  // Each way manage-users writes to someone: a new person, one with an account, a welcome, and a new invitation link.
+  const colors = async (tag) => {
+    const got = [];
+    const added = await call('manage-users', { action: 'create', orgId: o, email: `new-${tag}@x.test`, name: 'Sam', role: 'member' }, champ);
+    got.push(color());
+    await call('manage-users', { action: 'send-welcome', userId: added.id }, champ);
+    got.push(color());
+    await q(`delete from org_invites`);
+    await call('manage-users', { action: 'create', orgId: o, email: 'has@x.test', name: 'Has', role: 'member' }, champ);
+    got.push(color());
+    await call('manage-users', { action: 'send-welcome', userId: old }, champ);
+    got.push(color());
+    return got;
+  };
+  await q(`update organizations set accent = null where id = $1`, [o]);
+  assert.deepEqual(await colors('a'), Array(4).fill('#0E3A52'));
+  await q(`update organizations set accent = '#1f3a93' where id = $1`, [o]);
+  assert.deepEqual(await colors('b'), Array(4).fill('#1f3a93'));
+  // A password email to someone who belongs to an organization, asked for on the sign-in page.
+  await call('signup', { action: 'create-account', email: 'old@acme.test', name: 'Old', next: 'portal', reset: true });
+  assert.equal(color(), '#1f3a93');
+});
