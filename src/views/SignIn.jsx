@@ -59,7 +59,7 @@ export default function SignIn({ invite = null }) {
             <div className="fp-head">
               <h1>Your culture, practiced regularly.</h1>
               <p className="fp-lede">
-                Name the behaviors that matter, practice them in the meetings you already have, and recognize people for
+                Name the behaviors that matter, build them into how you already run, and recognize people for
                 living them.
               </p>
             </div>
