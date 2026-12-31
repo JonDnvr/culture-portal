@@ -21,7 +21,6 @@ function words(ctx) {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const long = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-const DEFAULT_NOTE = 'These are drafts. Tell us what fits, what needs better words, and what’s missing.';
 
 const Choice = ({ name, checked, set, label, sub, disabled = false }) => (
   <label className="rvchoice">
@@ -35,9 +34,33 @@ const Choice = ({ name, checked, set, label, sub, disabled = false }) => (
  * organization has a behavior of its own, its example content is left out. Drafts count.
  */
 export function reviewCounts(org, values, behaviors) {
+  const held = reviewHeld(org, behaviors);
+  const nV = held(values).length, nB = held(behaviors).length;
+  return { nV, nB, left: nV < values.filter((r) => !r.archived).length || nB < behaviors.filter((r) => !r.archived).length };
+}
+function reviewHeld(org, behaviors) {
   const ex = !!org.has_example_content && behaviors.some((b) => !b.archived && !b.is_example);
-  const held = (rows) => rows.filter((r) => !r.archived && !(ex && r.is_example)).length;
-  return { nV: held(values), nB: held(behaviors), left: held(values) < values.filter((r) => !r.archived).length || held(behaviors) < behaviors.filter((r) => !r.archived).length };
+  return (rows) => rows.filter((r) => !r.archived && !(ex && r.is_example));
+}
+
+/**
+ * The note a review's email starts with. It names the kinds in the review that
+ * hold a draft, by the database's marks (review_content); with none, as in a
+ * yearly review, it doesn't say "draft".
+ */
+export function reviewNote(ctx, what, behaviors = [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])]) {
+  const w = words(ctx);
+  const held = reviewHeld(ctx.org, behaviors);
+  const kinds = [
+    what !== 'values' && { name: w.bs, rows: held(behaviors), draft: (b) => b.is_draft || b.is_example },
+    what !== 'behaviors' && { name: w.vs, rows: held(ctx.values), draft: (v) => v.is_example }
+  ].filter(Boolean);
+  const named = (list) => list.map((k) => k.name).join(' and ');
+  const drafts = kinds.filter((k) => k.rows.some(k.draft));
+  const ask = 'by telling us what fits, what needs better wording, and what’s missing.';
+  if (drafts.length) return `Your team has draft ${named(drafts)}. Please help us make them better ${ask}`;
+  const there = kinds.filter((k) => k.rows.length);
+  return `Please help us make our ${named(there.length ? there : kinds)} better ${ask}`;
 }
 
 /** What to review, how, who, until when, and a note. An async review starts by itself. */
@@ -49,7 +72,9 @@ export function SetUp({ ctx, onClose }) {
   const [who, setWho] = useState('all');
   const [people, setPeople] = useState([]);
   const [until, setUntil] = useState(() => new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA'));
-  const [note, setNote] = useState(DEFAULT_NOTE);
+  // Null until they type: the note follows what is being reviewed. Theirs, even emptied, is kept.
+  const [typed, setNote] = useState(null);
+  const note = typed ?? reviewNote(ctx, what);
   const [busy, setBusy] = useState(false);
   const system = (ctx.allSystems ?? ctx.systems).find((s) => s.seeded_from === 'culture_refresh' && !s.archived);
   const nameOf = (uid) => ctx.people.find((p) => p.user_id === uid)?.display_name ?? 'Someone';

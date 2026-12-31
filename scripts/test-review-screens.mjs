@@ -218,3 +218,27 @@ test('History is closed under the comments, and the History filter shows it open
   assert.doesNotMatch(history, /histfold/);
   assert.doesNotMatch(draw({ rec: { ...rec, history: [] } }), /histfold/);
 });
+
+test('the note a review starts with names the drafts it holds, in the organization’s words', async () => {
+  const m = await load();
+  const ask = 'by telling us what fits, what needs better wording, and what’s missing.';
+  const draft = (kinds) => `Your team has draft ${kinds}. Please help us make them better ${ask}`;
+  const ours = (kinds) => `Please help us make our ${kinds} better ${ask}`;
+  const made = (behavior, value, more = {}) => ({ ...ctx, behaviors: [{ id: 'b' }], draftBehaviors: behavior ? [{ id: 'd', is_draft: true }] : [], values: [{ id: 'v', is_example: value }], ...more });
+  const notes = (c) => ['both', 'behaviors', 'values'].map((what) => m.reviewNote(c, what));
+
+  assert.deepEqual(notes(made(true, true)), [draft('behaviors and values'), draft('behaviors'), draft('values')]);
+  assert.deepEqual(notes(made(true, false)), [draft('behaviors'), draft('behaviors'), ours('values')]);
+  assert.deepEqual(notes(made(false, true)), [draft('values'), ours('behaviors'), draft('values')]);
+  assert.deepEqual(notes(made(false, false)), [ours('behaviors and values'), ours('behaviors'), ours('values')]);
+  // A kind the review doesn't hold isn't named.
+  assert.equal(m.reviewNote(made(false, false, { values: [] }), 'both'), ours('behaviors'));
+  // Archived rows, and example content that is left out, are no drafts.
+  assert.equal(m.reviewNote(made(false, false, { values: [{ id: 'v' }, { id: 'x', is_example: true, archived: true }] }), 'both'), ours('behaviors and values'));
+  assert.equal(m.reviewNote(made(false, false, { org: { ...ctx.org, has_example_content: true }, values: [{ id: 'v' }, { id: 'x', is_example: true }] }), 'both'), ours('behaviors and values'));
+  const own = made(true, true, { term: { one: 'fundamental', many: 'fundamentals', One: 'Fundamental', Many: 'Fundamentals' } });
+  assert.equal(m.reviewNote(own, 'both'), draft('fundamentals and values'));
+  // Set up shows it in the box.
+  const html = m.renderToStaticMarkup(m.React.createElement(m.SetUp, { ctx: made(true, true), onClose() {} }));
+  assert.ok(html.includes(draft('behaviors and values')));
+});
