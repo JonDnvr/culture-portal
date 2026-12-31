@@ -407,7 +407,7 @@ function RhythmPage({ ctx, r, onBack, backLabel, autoRun = null }) {
       {asyncOpen && <AsyncStart ctx={ctx} system={sys} rhythm={r} date={next ?? null} onClose={() => setAsyncOpen(false)} />}
       {mailing && <RhythmEmail ctx={ctx} r={r} x={mailing.x} onDate={mailing.onDate} onClose={() => setMailing(null)} onSent={loadSends} />}
       {run?.ritual && (
-        <RecordIteration ctx={ctx} ritual={run.ritual} suggested={run.min} rhythm={r} toast={toast}
+        <RecordIteration ctx={ctx} ritual={run.ritual} rhythm={r} toast={toast}
           readFor={run.ritual.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === run.ritual.id)).map((b) => b.id)}
           onClose={() => setRun(null)} onDone={() => { setRun(null); ctx.refreshActivity(); }} />
       )}

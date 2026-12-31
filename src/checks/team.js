@@ -415,7 +415,7 @@ export function start(root, def = TEAM_SURVEY) {
     rows.forEach(function(x){ var b=band(x[2]);
       body.appendChild(el('<div class="rbar-row"><div class="rbar-head" style="cursor:default"><span class="rbar-top"><span class="rbar-name"><span style="color:'+x[4]+'">'+x[0]+'</span> <span style="color:#9AA3AB;font-weight:500">'+esc(x[1])+'</span></span><span class="rbar-right"><span class="rbar-val" style="color:'+BAND_COLOR[b]+'">'+x[2].toFixed(1)+' \u00B7 '+b+(x[3]?' <span style="color:#9AA3AB;font-weight:500;text-transform:none">range '+x[3][0].toFixed(1)+'\u2013'+x[3][1].toFixed(1)+'</span>':'')+'</span></span></span><span class="rbar-track"><span class="rbar-fill" style="width:'+Math.round(x[2]/5*100)+'%;background:'+x[4]+'"></span>'+(x[3]?'<span class="rng" style="left:'+(((x[3][0]-0.5)/5)*100)+'%;width:'+Math.max(1.5,((x[3][1]-x[3][0]+1)/5)*100)+'%"></span>':'')+'</span></div></div>'));
     });
-    var d=r.heart-r.head, gap=Math.abs(d).toFixed(1), who=team?'Your team':'You', txt;
+    var d=r.heart-r.head, gap=Math.abs(d).toFixed(1), txt;
     if(Math.abs(d)<0.4) txt=(r.heart>=3.5&&r.head>=3.5)?'Heart and Head are in balance, and both are strong. That is what high performance for the right reasons looks like: people care, and they hold each other to a high standard. Protect both as you grow.':(r.heart<3.5&&r.head<3.5)?'Heart and Head are in balance, but both have room to grow. Build them together: each one makes the other easier.':'Heart and Head are close to each other, with one just either side of the 3.5 line. A small step on the lower one puts you in a different place on the plot.';
     else if(d>0) txt='Heart is ahead of Head by '+gap+'. People care, and the discipline to turn that into results is the gap. Look at Accountability and Coaching Challenge first.';
     else txt='Head is ahead of Heart by '+gap+'. Results are being delivered, but the foundation under them is thin. Look at Connecting, Belonging, and Coaching Care first.';
@@ -455,7 +455,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(!mine && groups.some(function(g){return g.es.length;})){
       body.appendChild(el('<div class="section-h">One-to-ones with the leader</div>'));
       body.appendChild(el('<p class="hint" style="margin:0 0 8px">Heart and Head split by how many one-to-ones people had with the leader in the last month. It is the first lever to grow as a leader. Groups of one or two are small, so read them with care.</p>'));
-      body.appendChild(el('<table class="qt-table cmp-table"><tr><th>One-to-ones</th><th>People</th><th>Heart</th><th>Head</th></tr>'+groups.map(function(g){ var n=g.es.length, ok=n>=MIN_TEAM;
+      body.appendChild(el('<table class="qt-table cmp-table"><tr><th>One-to-ones</th><th>People</th><th>Heart</th><th>Head</th></tr>'+groups.map(function(g){ var n=g.es.length;
         return '<tr><td>'+esc(g.c[1])+'</td><td>'+n+'</td><td><b>'+(n?avg(g.es.map(function(e){return e.r.heart;})).toFixed(1):'\—')+'</b></td><td><b>'+(n?avg(g.es.map(function(e){return e.r.head;})).toFixed(1):'\—')+'</b></td></tr>'; }).join('')+'</table>'));
     }
   }
@@ -720,7 +720,7 @@ export function start(root, def = TEAM_SURVEY) {
 
   function renderTeamResults(body){
     if(!S.adminFull){ body.appendChild(el('<p class="hint">Loading answers…</p>')); API.full(S.adminCode).then(function(f){ S.adminFull=f; render(); }).catch(function(e){ body.innerHTML='<div class="callout" role="alert">'+esc(e.message)+'</div>'; }); return; }
-    var F=S.adminFull, info=F.state, entries=F.answers.map(entryOf), got=info.responses, fromOwner=false;
+    var F=S.adminFull, info=F.state, entries=F.answers.map(entryOf), got=info.responses;
     var leader=F.leader?{r:score(F.leader)}:null, base=F.base?score(F.base):null, held=got-entries.length;
     var top=el('<div class="acct-head noprint" style="margin-bottom:6px"><div><button class="btn btn-ghost" id="bk">← Your account</button> <span class="hint" style="margin-left:8px">Survey code <strong>'+esc(S.adminCode)+'</strong> · '+got+' response'+(got===1?'':'s')+'</span></div><div class="acct-actions">'+'<button class="btn btn-ghost" id="ld">'+(memberRun()?(leader?'Retake your own view':'Add your own view'):(leader?'Retake as the leader':'Answer as the leader'))+'</button>'+(entries.length<MIN_TEAM?'':'<button class="btn btn-ghost" id="pr">Print or save as PDF</button><button class="btn btn-ghost" id="cv">Export spreadsheet</button>')+'</div></div>');
     var ldb=top.querySelector('#ld'); if(ldb) ldb.onclick=function(){ API.codeInfo(S.adminCode).then(function(i){ startLeader(S.adminCode,i.label,i.leaderFirst); }); };

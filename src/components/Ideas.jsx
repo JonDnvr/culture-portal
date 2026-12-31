@@ -64,7 +64,7 @@ export function IdeaOpener({ ctx, b, rec, reload }) {
 }
 
 /** One idea under its list: who, what, reactions, replies, and for admins the way onto the list. */
-function Idea({ ctx, b, rec, reload, c }) {
+function Idea({ ctx, rec, reload, c }) {
   const toast = useToast();
   const p = PARTS[c.part];
   const replies = (rec.comments ?? []).filter((x) => x.parent_id === c.id);
@@ -147,7 +147,7 @@ export function PracticeList({ ctx, b, rec, reload, part }) {
       {waiting.length > 0 && (
         <div className="teamideas">
           <div className="meta">From the team</div>
-          <ul>{waiting.map((c) => <Idea key={c.id} ctx={ctx} b={b} rec={rec} reload={reload} c={c} />)}</ul>
+          <ul>{waiting.map((c) => <Idea key={c.id} ctx={ctx} rec={rec} reload={reload} c={c} />)}</ul>
         </div>
       )}
       {open && (adding

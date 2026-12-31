@@ -126,7 +126,7 @@ function Trophy({ art, kicker, title, meta, onClick, files }) {
 const valueNames = (ctx, award) =>
   (award?.valueIds ?? []).map((id) => ctx.values.find((v) => v.id === id)?.name).filter(Boolean);
 
-function CrestTrophy({ ctx, g, setModal }) {
+function CrestTrophy({ ctx, g }) {
   const names = valueNames(ctx, g.award);
   return (
     <Trophy key={g.id}
@@ -162,7 +162,7 @@ function MyWall({ ctx, setModal }) {
         </div>
       )}
       <Section title="Awards">
-        {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
+        {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} />)}
       </Section>
 
       <Section title="Recognize">
@@ -235,7 +235,7 @@ function GroupWall({ ctx, team, setModal }) {
   return (
     <>
       <Section title="Awards">
-        {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} setModal={setModal} />)}
+        {myGrants.map((g) => <CrestTrophy key={g.id} ctx={ctx} g={g} />)}
       </Section>
 
       <Section title="Recognize">

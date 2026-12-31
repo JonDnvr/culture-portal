@@ -2,8 +2,6 @@
 /* HLG Core: shared chrome (member bar, login panel, modal).
    The login panel inherits its accent from whichever app it sits in:
    each app sets --hlg-accent on its own root (LM navy, PACT blue). */
-.hlg-link{background:none;border:none;color:#5B6570;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;padding:4px 6px}
-.hlg-link:hover{color:var(--hlg-accent,#0E3A52)}
 .hlg-auth{font-family:inherit;color:inherit}
 .hlg-auth .hlg-tabs{display:flex;gap:4px;margin:6px 0 14px;border-bottom:1px solid var(--line,#E4E4E0)}
 .hlg-auth .hlg-tab{padding:8px 14px;font-size:13px;font-weight:600;color:var(--muted,#5B6570);cursor:pointer;margin-bottom:-1px}
@@ -168,11 +166,8 @@
 @media print{
 body{padding:0!important}
 #hlg-pact-root{background:none;min-height:0}
-#hlg-pact-root .hlg-top,#hlg-pact-root .hlg-foot{display:none}
-#hlg-pact-root .hlg-inner{max-width:none;padding:0}
-#hlg-pact-root .hd h1{color:#0E3A52}
-#hlg-pact-root .hd p{color:#3F5561}
-#hlg-pact-root .body{border:0;padding:0}
+#hlg-pact-root .hlg-foot{display:none}
+#hlg-pact-root .body{padding:0}
 #hlg-pact-root .noprint,#hlg-pact-root .save-box,#hlg-pact-root .tabs,#hlg-pact-root .btn{display:none!important}
 #hlg-pact-root .rbar-fill,#hlg-pact-root .rng,#hlg-pact-root svg,#hlg-pact-root .sumbox,#hlg-pact-root .track,#hlg-pact-root .callout{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #hlg-pact-root .rcard,#hlg-pact-root .focus-card,#hlg-pact-root .matrix-wrap{break-inside:avoid}
@@ -189,13 +184,6 @@ body{padding:0!important}
 #hlg-pact-root .rbar-q{margin-top:8px;background:var(--cream);border-radius:9px;padding:6px 12px}
 #hlg-pact-root .rbar-q .qt-table{margin-top:0}
 #hlg-pact-root .rbar-q .qt-table td.bar{width:34%}
-#hlg-pact-root .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 12px}
-#hlg-pact-root .stat{background:var(--cream);border-radius:11px;padding:14px 16px}
-#hlg-pact-root .stat .n{font-size:26px;font-weight:800;color:var(--blue-d);line-height:1.1}
-#hlg-pact-root .stat .l{font-size:12.5px;color:var(--muted);margin-top:2px}
-@media (max-width:620px){
-#hlg-pact-root .stats{grid-template-columns:1fr 1fr}
-}
 /* shared login panel inherits this app accent */
 #hlg-pact-root{--hlg-accent:var(--blue)}
 /* ── share box: team code vs plain link ── */
@@ -279,7 +267,7 @@ body{padding:0!important}
 #hlg-pact-root .hlg-unsub{max-width:380px}
 #hlg-pact-root .svcard-foot .btn{margin-left:8px}
 #hlg-pact-root .rrow .acct-actions .btn,#hlg-pact-root .svcard-foot .btn{padding:7px 13px;font-size:13px}
-#hlg-pact-root .heart-g,#hlg-pact-root .hearttag{color:#4E9055}
+#hlg-pact-root .heart-g{color:#4E9055}
 #hlg-pact-root .delta-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
 #hlg-pact-root .delta-chip{border:1px solid var(--line);border-radius:9px;padding:9px 8px;text-align:center;background:#fff}
 #hlg-pact-root .delta-chip .dn{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
@@ -289,10 +277,6 @@ body{padding:0!important}
 #hlg-pact-root .blk-rg{font-size:11px;color:#9AA3AB;font-weight:500}
 /* the page around it: front.css has the header and layout it shares with the portal's home page */
 body{margin:0;background:var(--hlg-sand)}
-#hlg-pact-root .hlg-who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#hlg-pact-root .hlg-acct .hlg-link{color:var(--hlg-soft);white-space:nowrap;min-height:32px}
-#hlg-pact-root .hlg-acct .hlg-signin{padding:6px 13px;font-size:13px;color:var(--hlg-navy);border-color:var(--hlg-navy)}
-#hlg-pact-root .hlg-acct .hlg-signin:hover{background:var(--hlg-sky)}
 #hlg-pact-root .hlg-inner{max-width:860px;margin:0 auto;padding:20px 24px 12px}
 #hlg-pact-root .hd{margin-bottom:14px}
 #hlg-pact-root .hd h1{font-size:26px;font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--hlg-navy)}
@@ -360,8 +344,6 @@ body{margin:0;background:var(--hlg-sand)}
 #hlg-pact-root .hlg-lede{margin:8px 0 0}
 #hlg-pact-root .hlg-all .hlg-lede{margin-bottom:18px}
 #hlg-pact-root .qcell{padding:11px 12px}
-#hlg-pact-root .hlg-acct .hlg-link{min-height:40px}
-#hlg-pact-root .hlg-who{display:none}
 }
 .hlg-moved{box-sizing:border-box;max-width:1072px;margin:0 auto;font-family:'Archivo',system-ui,sans-serif;padding:12px 16px;border:1px solid var(--hlg-sky);border-top:0;border-radius:0 0 8px 8px;background:var(--hlg-card);color:var(--hlg-ink);font-size:14px;line-height:1.5}
 .hlg-wait{padding:40px;text-align:center;color:#5B6570}

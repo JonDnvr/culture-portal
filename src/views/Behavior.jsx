@@ -335,7 +335,7 @@ export default function Behavior({ ctx, id }) {
           recentDays={badges.recentDays} onClose={() => setModal(null)} />
       )}
       {modal?.kind === 'editPlacement' && (
-        <PlacementForm ctx={ctx} system={{ id: modal.p.systemId, name: modal.p.system }} placement={modal.p}
+        <PlacementForm system={{ id: modal.p.systemId, name: modal.p.system }} placement={modal.p}
           behavior={b} toast={toast} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
       {modal?.kind === 'writeTemplate' && (

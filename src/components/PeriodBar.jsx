@@ -84,7 +84,6 @@ const fmtShortDay = (d) => { const [, m, dd] = String(d).split('-'); return `${N
 const SHORT_KIND = { quarter: 'Qtr', year: 'Yr', three_year: '3 Yr' };
 
 export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, data, onChanged, newButton }) {
-  const labels = labelsFor(ctx.org);
   const [dialog, setDialog] = useState(null);       // 'close' | 'revise'
   const [renaming, setRenaming] = useState(null);
   const toast = useToast();
@@ -93,7 +92,6 @@ export function VersionBar({ ctx, scope, kind, setKind, version, setVersionId, d
   const st = versionState(version, ctx.org);
   const lead = ctx.canLead;
   const hasAhead = all.some((v) => v.status === 'ahead');
-  const what = (scope === 'rocks' ? (kind === 'quarter' ? labels.rock : kind === 'year' ? labels.initiative : labels.theme) : labels.measure).many.toLowerCase();
   const closed = all.filter((v) => v.status === 'closed').reverse();
 
   const ahead = async () => {

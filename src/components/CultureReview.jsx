@@ -8,7 +8,6 @@ import { boardCall, joinLive, listAsyncEmails, sendRhythmEmail, closeAsync } fro
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import { useToast, confirmAction } from './ui.jsx';
-import { fmtDay } from '../lib/dates.js';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
 import './review.css';

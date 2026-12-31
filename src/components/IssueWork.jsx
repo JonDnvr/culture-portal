@@ -153,7 +153,7 @@ function SolveStep({ ctx, item, act, may, run }) {
 }
 
 /** What was worked out on an issue, to read: its root cause, and the questions with their answers. */
-function WorkedOut({ ctx, item }) {
+function WorkedOut({ item }) {
   const w = item.work ?? {};
   if (!w.root_cause && !w.questions?.length) return null;
   return (
@@ -261,7 +261,7 @@ function IssueSteps({ ctx, item: given, at, onStep, move = true, page = false, o
 export function StepsOnPage({ ctx, item, onChanged }) {
   const [at, setAt] = useState(item.work?.step ?? null);
   if (!isOpen(item) || item.archived) {
-    return item.work?.root_cause || item.work?.questions?.length ? <Section k="item.worked" title="Worked out"><WorkedOut ctx={ctx} item={item} /></Section> : null;
+    return item.work?.root_cause || item.work?.questions?.length ? <Section k="item.worked" title="Worked out"><WorkedOut item={item} /></Section> : null;
   }
   const step = (k) => {
     setAt(k);

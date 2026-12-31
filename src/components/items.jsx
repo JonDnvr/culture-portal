@@ -393,7 +393,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
 
   if (!isNew) {
     return <ItemPage ctx={ctx} away={away} item={item} f={f} setF={setF} shared={shared} reloadShared={reloadShared} labels={labels} L={L}
-      onClose={onClose} onSaved={onSaved} save={save} busy={busy} err={err} archive={archive} remove={remove} formBody={formBody} items={items} />;
+      onClose={onClose} onSaved={onSaved} save={save} busy={busy} err={err} archive={archive} remove={remove} formBody={formBody} />;
   }
 
   return (
@@ -429,7 +429,7 @@ const KIND_WHERE = { issue: 'Issues', commitment: 'Commitments', rock: 'Rocks', 
  * Miles, Related and who is following on the right. New items still open in the
  * dialog.
  */
-function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, onClose, onSaved, save, busy, err, archive, remove, formBody, items }) {
+function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, onClose, onSaved, save, busy, err, archive, remove, formBody }) {
   // The item has its own address while open (R10.8); closing puts the page's address back.
   useEffect(() => {
     if (!item?.id) return undefined;

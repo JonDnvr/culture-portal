@@ -1,5 +1,4 @@
 /** The free checks: the portal's home page and the surveys app both list them from here, in the menu's order. */
-export const ALL_CHECKS = '/checks?check=all';
 export const CHECK_PAGES = [
   { kind: 'culture', name: 'Team Culture', short: 'Team', href: '/checks', run: '/checks?check=culture', blurb: 'Where your team stands on heart and head.', minutes: 8,
     who: 'For teams', about: 'See how your leadership translates to team culture and performance. Twenty-four questions on heart and head. Score yourself, with an option to run it for your whole team.' },

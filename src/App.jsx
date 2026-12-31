@@ -39,7 +39,6 @@ import { PREF_TOPICS, word } from '../supabase/functions/_shared/weekly.js';
 import { foldsBelongTo } from './components/Section.jsx';
 // The drafts dialog pulls in every record form; it loads when opened.
 const DraftsDialog = lazy(() => import('./views/RecordEditor.jsx').then((m) => ({ default: m.DraftsDialog })));
-const draftCount = (ctx) => ['stories', 'recognitions', 'iterations', 'grants'].reduce((n, k) => n + (ctx.drafts?.[k]?.length ?? 0), 0);
 import { NavIcon } from './components/badges.jsx';
 import { termFor } from './lib/term.js';
 import { billingNotices, accessState } from './lib/billing.js';
@@ -979,7 +978,6 @@ function App() {
   const recordCtx = view === 'record' && ctx.viewOnly(detail?.kind, detail?.id) ? readOnly(ctx) : ctx;
   const section = sectionOf(view, detail, r8);
   navRef.current = { view, depth: history.length, back: ctx.back };
-  const count = draftCount(ctx);
   const owed = owedCount(data.items, userId);
 
   return (
@@ -1002,8 +1000,8 @@ function App() {
           ))}
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
-          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} draftCount={count} inSession={!!(liveId || liveAt?.draft)}
-            onPicture={() => setProfileOpen(true)} onDrafts={() => setDraftsOpen(true)} onEmail={() => setEmailOpen(true)}
+          <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} inSession={!!(liveId || liveAt?.draft)}
+            onPicture={() => setProfileOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
           <MilesButton open={milesOpen} onToggle={() => setMilesOpen(!milesOpen)} />
         </div>
@@ -1168,7 +1166,7 @@ const drafts = (rows) => (rows ?? []).filter((r) => r.is_draft);
  * You, in the header: your picture, then a short menu. The organization
  * switcher lives here for the super admin.
  */
-function MeMenu({ ctx, section, me, orgs, draftCount, inSession, onPicture, onDrafts, onEmail, onPassword, onTeams }) {
+function MeMenu({ ctx, section, me, orgs, inSession, onPicture, onEmail, onPassword, onTeams }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const { org, isSuper } = ctx;

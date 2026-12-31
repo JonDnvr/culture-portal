@@ -66,7 +66,6 @@ function usePlaybookFilters(initialBehavior = null) {
 }
 
 export default function Cadence({ ctx }) {
-  const { term } = ctx;
   // A tag clicked elsewhere lands here on Rituals or Systems, filtered to one behavior, or on a team's page.
   // Read here, cleared after mounting: React's development mode runs this twice.
   const [hint] = useState(() => window.__cpCadence ?? null);
@@ -1102,7 +1101,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
       )}
 
       {modal?.kind === 'runRitual' && (
-        <RecordIteration ctx={ctx} ritual={modal.ritual} suggested={modal.slotMin} fromSystem={modal.fromSystem}
+        <RecordIteration ctx={ctx} ritual={modal.ritual} fromSystem={modal.fromSystem}
           readFor={modal.ritual.applies_to_all ? [org.weekly_behavior_id].filter(Boolean) : behaviors.filter((b) => b.rituals.some((x) => x.id === modal.ritual.id)).map((b) => b.id)}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} toast={toast} />
       )}
@@ -1114,7 +1113,7 @@ function Systems({ ctx, initialBehavior = null, only = null, onShowAll, onOpen =
       {modal?.kind === 'schedule' && <RhythmForm ctx={ctx} presetSystemId={modal.system.id} toast={toast}
         onClose={() => setModal(null)} onDone={async () => { setModal(null); await ctx.reload(); }} />}
       {modal?.kind === 'editPlacement' && (
-        <PlacementForm ctx={ctx} system={modal.s} placement={modal.p} behavior={modal.b} toast={toast}
+        <PlacementForm system={modal.s} placement={modal.p} behavior={modal.b} toast={toast}
           onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />
       )}
     </section>
@@ -1360,7 +1359,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
 }
 
 /** Edit how a behavior is built into a system: who, how often, what happens, the template. */
-export function PlacementForm({ ctx, system, placement, behavior, toast, onClose, onDone }) {
+export function PlacementForm({ system, placement, behavior, toast, onClose, onDone }) {
   const [f, setF] = useState({
     owner: placement.owner ?? '', cadence: placement.cadence ?? '',
     artifact: placement.artifact ?? '', template: placement.template ?? ''
@@ -1770,7 +1769,7 @@ function RunHere({ ctx, ritual, system, rhythm = null, scheduledFor = null, team
   return null;
 }
 
-function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, suggested = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, fromSystem = null, onClose, onDone, toast }) {
+function RecordForm({ ctx, ritual, system, placement, readFor = [], preselect = [], initial = null, parentSession = null, rhythm: rhythmIn = null, scheduledFor = null, teamFor = null, fromSystem = null, onClose, onDone, toast }) {
   const { org, behaviors, myTeamId, term } = ctx;
   const mode = formMode(initial);
   const isSession = !!system;

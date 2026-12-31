@@ -20,7 +20,7 @@ import OpenItem from '../components/OpenItem.jsx';
  * the left: weeks in a quarter, the last four quarter closes in a year, the
  * last three year closes in a 3-year view.
  */
-export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton, view, right, compact, ahead = false, rowFilter = () => true }) {
+export default function MeasuresView({ ctx, only, onShowAll, whose = () => true, data, reload, onMeasure, focus, filters, newButton, view, right, ahead = false, rowFilter = () => true }) {
   const labels = labelsFor(ctx.org);
   const toast = useToast();
   const expanded = useRowView()[0] === 'expanded';

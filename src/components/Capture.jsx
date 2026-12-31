@@ -2,7 +2,7 @@ import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { useToast } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
-import PersonPicker, { pickablePeople } from './PersonPicker.jsx';
+import PersonPicker from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
 import { keepsKind } from '../lib/itemCore.js';
 import { transcriptText, isTranscriptFile } from '../../supabase/functions/_shared/transcript.js';

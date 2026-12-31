@@ -233,7 +233,7 @@ function Steps({ shown, on, go }) {
 }
 
 /** Quiet writing, then straight onto the board once the group has moved on. */
-function WriteStep({ ctx, ritual, live, board, notes, act, lead, closed }) {
+function WriteStep({ ctx, ritual, live, board, notes, act, closed }) {
   if (board.step === 'write' && !closed) return <Prework ctx={ctx} ritual={ritual} live={live} inside />;
   const mine = notes.filter((n) => n.mine);
   return (
@@ -334,7 +334,7 @@ function useMiles(ctx, board, setErr) {
   return { busy, got, setGot, ask };
 }
 
-function Collect({ ritual, data, notes, act, nameOf, closed, still, lead, whole }) {
+function Collect({ ritual, data, notes, act, nameOf, still, lead, whole }) {
   const [editing, setEditing] = useState(null);
   const questions = data.questions;
   const mine = (i, text) => notes.filter((n) => n.ritual === ritual.id && n.q === i && n.asked === text);
@@ -640,7 +640,7 @@ function Title({ value, save, label, disabled }) {
 const suggestVotes = (n, people) => (people >= 15 ? (n < 10 ? 2 : 3)
   : n < 10 ? Math.min(3, Math.max(2, Math.round(n * 0.3))) : n <= 20 ? Math.min(5, Math.max(3, Math.round(n * 0.3))) : Math.min(7, Math.max(5, Math.round(n * 0.2))));
 
-function Vote({ data, board, notes, cards, byCard, label, lead, act, closed, whole }) {
+function Vote({ data, board, cards, byCard, label, lead, act, closed, whole }) {
   const folds = useFolds();
   const pool = cards.filter((c) => !board.pool || board.pool.includes(c.id));
   const mine = data.mine ?? {};
@@ -648,7 +648,6 @@ function Vote({ data, board, notes, cards, byCard, label, lead, act, closed, who
   const suggested = suggestVotes(pool.length, data.people);
   const each = board.each ?? suggested;
   const left = Math.max(0, each - used);
-  const open = board.vote === 'open';
   const grouped = pool.filter((c) => byCard.get(c.id).length > 1).map((c) => c.id);
   if (board.vote === 'none' || board.vote === 'paused') {
     return (

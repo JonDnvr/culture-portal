@@ -29,7 +29,7 @@ const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMo
  * What the record says: once a month, three patterns and one suggestion from
  * the team's own record, written by Miles. Earlier months on request.
  */
-function RecordCard({ ctx, team, canAsk, toast }) {
+function RecordCard({ team, canAsk, toast }) {
   const [cards, setCards] = useState(null);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -204,7 +204,7 @@ export default function TeamPage({ ctx, teamId, onBack, onOpenRhythm, onStartNow
       <div className="threadmain">
       {rec && <Activity ctx={ctx} rec={rec} reload={reload} />}
 
-      <RecordCard ctx={ctx} team={team} canAsk={ctx.canLead || current.some((m) => m.user_id === ctx.userId)} toast={toast} />
+      <RecordCard team={team} canAsk={ctx.canLead || current.some((m) => m.user_id === ctx.userId)} toast={toast} />
 
       <Section k="team.items" title={`Open items (${items.filter((i) => !i.archived && isOpen(i)).length})`}
         actions={canPost && (

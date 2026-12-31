@@ -137,7 +137,7 @@ export function TagActionsHost({ ctx }) {
   }, [ctx.goto]);
   if (!open) return null;
   const close = () => setOpen(null);
-  const { values = [], categories = [], behaviors = [], term, showCats } = ctx;
+  const { values = [], categories = [], behaviors = [], term } = ctx;
 
   if (open.type === 'value') {
     const v = values.find((x) => x.name === open.name);

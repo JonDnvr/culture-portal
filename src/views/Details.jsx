@@ -466,7 +466,7 @@ function SessionRun({ ctx, it, reload, roomLater = false }) {
       )}
       {mailing && rhythm && <RhythmEmail ctx={ctx} r={rhythm} x={mailing} onDate={onDate} onClose={() => setMailing(null)} />}
       {run && (
-        <RecordIteration ctx={ctx} ritual={run} parentSession={it} suggested={after.find((x) => x.ritual.id === run.id)?.min}
+        <RecordIteration ctx={ctx} ritual={run} parentSession={it}
           readFor={run.applies_to_all ? [ctx.org.weekly_behavior_id].filter(Boolean) : ctx.behaviors.filter((b) => (b.rituals ?? []).some((r) => r.id === run.id)).map((b) => b.id)}
           toast={toast} onClose={() => setRun(null)} onDone={() => { setRun(null); reload(); }} />
       )}
@@ -707,7 +707,7 @@ export function PlacementPage({ ctx, id }) {
           onClose={() => setModal(null)} onDone={() => { setModal(null); ctx.reload(); }} toast={toast} />
       )}
       {modal === 'edit' && (
-        <PlacementForm ctx={ctx} system={sys} placement={p} behavior={b} toast={toast}
+        <PlacementForm system={sys} placement={p} behavior={b} toast={toast}
           onClose={() => setModal(null)} onDone={() => { setModal(null); ctx.reload(); }} />
       )}
     </article>

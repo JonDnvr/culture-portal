@@ -510,7 +510,7 @@ function Answers({ ctx, rounds, round, onPick }) {
 /* ------------------------------------------------------- rhythm iterations */
 
 function RhythmIterations({ ctx }) {
-  const { org, rituals, behaviors, systems, openRecord } = ctx;
+  const { org, rituals, systems } = ctx;
   const runs = ctx.activity?.iterations ?? [];
   // The ritual or system whose name was clicked, to record a run of it.
   const [recording, setRecording] = useState(null);

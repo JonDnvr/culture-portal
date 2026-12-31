@@ -45,7 +45,6 @@ export const listMembers = (...a) => impl.listMembers(...a);
 export const listCategories = (...a) => impl.listCategories(...a);
 export const listValues = (...a) => impl.listValues(...a);
 export const listSystemCategories = (...a) => impl.listSystemCategories(...a);
-export const createSystemCategory = (...a) => impl.createSystemCategory(...a);
 export const listBehaviors = (...a) => impl.listBehaviors(...a);
 
 /* content editing: a culture champion can change anything in their organization */
@@ -107,7 +106,6 @@ export const trialState = (...a) => impl.trialState(...a);
 export const trialTips = (...a) => impl.trialTips(...a);
 export const cultureProgram = (...a) => impl.cultureProgram(...a);
 export const setCultureStep = (o, step, how) => impl.boardCall('set_culture_step', { o, p_step: step, p_how: how });
-export const startCultureRound = (...a) => impl.startCultureRound(...a);
 export const previewRollout = (...a) => impl.previewRollout(...a);
 export const setRollout = (...a) => impl.setRollout(...a);
 export const snoozeRollout = (...a) => impl.snoozeRollout(...a);
@@ -337,7 +335,6 @@ export const isDismissed = (...a) => impl.isDismissed(...a);
 export const makeCalendarLink = (...a) => impl.makeCalendarLink(...a);
 export const myCalendar = (...a) => impl.myCalendar(...a);
 export const resetCalendarLinks = (...a) => impl.resetCalendarLinks(...a);
-export const setWeekEmails = (...a) => impl.setWeekEmails(...a);
 export const proposalConcerns = (...a) => impl.proposalConcerns(...a);
 export const answerConcerns = (...a) => impl.answerConcerns(...a);
 export const checkDecision = (...a) => impl.checkDecision(...a);
@@ -359,7 +356,6 @@ export const suggestSituations = (...a) => impl.suggestSituations(...a);
 export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);
 
 /* Bundles (R11.18). */
-export const syncPeople = (...a) => impl.syncPeople(...a);
 export const seatQuote = (...a) => impl.seatQuote(...a);
 export const peopleQuote = (...a) => impl.peopleQuote(...a);
 export const approvePeople = (...a) => impl.approvePeople(...a);
@@ -368,7 +364,6 @@ export const chooseBundle = (...a) => impl.chooseBundle(...a);
 export const keepPlan = (...a) => impl.keepPlan(...a);
 export const buyMiles = (...a) => impl.buyMiles(...a);
 export const superSetBundle = (...a) => impl.superSetBundle(...a);
-export const getBundlePricing = (...a) => impl.getBundlePricing(...a);
 export const setBundlePricing = (...a) => impl.setBundlePricing(...a);
 export const getAllBundlePricing = (...a) => impl.getAllBundlePricing(...a);
 export const getMilesAllowances = (...a) => impl.getMilesAllowances(...a);

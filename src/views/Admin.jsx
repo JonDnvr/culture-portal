@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
-  createSystemCategory, listMembers,
+  listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
   createOrganization, listAllOrganizations, getAiUsage,
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount,
@@ -11,7 +11,7 @@ import {
   listBillingEvents,
   setAutoAdvance,
   createTeam, addToTeam, removeFromTeam, saveAwardType, setOrgLogo, billingToday, setBotwCadence, setMemberActive, getCampaignCounts, getCampaignList,
-  getPulseStatus, setPulseClosePct, closePulseRound, syncPeople, getAllBundlePricing, setBundlePricing, getMilesAllowances, setMilesAllowance
+  getPulseStatus, setPulseClosePct, closePulseRound, getAllBundlePricing, setBundlePricing, getMilesAllowances, setMilesAllowance
 } from '../lib/api.js';
 import { agreeToSeats } from '../lib/seats.js';
 import { boxed } from '../lib/sizes.js';
@@ -175,10 +175,9 @@ const ROLES = [
 ];
 
 export default function Admin({ ctx }) {
-  const { org, isSuper, behaviors, systems, values, teams, activity, awardTypes, term,
-    reload, openBehavior, refreshOrgs, switchOrg } = ctx;
+  const { org, isSuper, behaviors, values, teams, activity, awardTypes, term,
+    reload, refreshOrgs } = ctx;
   const [members, setMembers] = useState([]);
-  const [name, setName] = useState('');
   const [modal, setModal] = useState(null);
   const [allOrgs, setAllOrgs] = useState([]);
   const [billing, setBilling] = useState(null);
@@ -202,14 +201,6 @@ export default function Admin({ ctx }) {
   useEffect(() => {
     if (isSuper) listAllOrganizations().then(setAllOrgs).catch(() => setAllOrgs([]));
   }, [isSuper, org.id]);
-
-  async function addCategory() {
-    if (!name.trim()) return toast('Name the system first.');
-    try {
-      await createSystemCategory(org.id, name.trim(), systems.length + 1);
-      setName(''); toast('Category added.'); reload();
-    } catch (e) { toast(e.message); }
-  }
 
   // A person's teams: add to one (they're told on their name badge), or take them off.
   async function addTeam(userId, teamId, who) {
@@ -261,8 +252,6 @@ export default function Admin({ ctx }) {
     catch (e) { toast(e.message); }
   }
 
-  const usage = (s) => behaviors.filter((b) => b.placements.some((p) => p.systemId === s.id)).length;
-
   // A super user starts on their own tab, since that is why they switched in.
   // A banner's "Plan and billing" button lands on that tab.
   const [tab, setTab] = useState(() => {
@@ -276,7 +265,7 @@ export default function Admin({ ctx }) {
       <h1 className="pagetitle">Admin</h1>
       <p className="lede">About us, people, the plan, and settings for {org.name}. {term.Many} and rituals are managed from Practice.</p>
 
-      <AdminTabs tab={tab} setTab={setTab} orgName={org.name} isSuper={isSuper} />
+      <AdminTabs tab={tab} setTab={setTab} isSuper={isSuper} />
 
       {isSuper && tab === 'super' && (
         <SuperAdmin ctx={ctx} billing={billing} billingEvents={billingEvents} allOrgs={allOrgs}
@@ -449,7 +438,7 @@ export default function Admin({ ctx }) {
 
       {tab === 'people' && (
       <>
-      <PlanSummary ctx={ctx} billing={billing} onOpen={() => { setTab('billing'); window.scrollTo(0, 0); }} />
+      <PlanSummary billing={billing} onOpen={() => { setTab('billing'); window.scrollTo(0, 0); }} />
 
       <section>
         <div className="sectionhead">
@@ -643,7 +632,7 @@ export default function Admin({ ctx }) {
       )}
 
 
-      <AdminTabs tab={tab} setTab={setTab} orgName={org.name} isSuper={isSuper} foot />
+      <AdminTabs tab={tab} setTab={setTab} isSuper={isSuper} foot />
 
       {modal?.kind === 'invite' && (
         <AddPerson ctx={ctx} onClose={() => setModal(null)} toast={toast}
@@ -687,7 +676,7 @@ export default function Admin({ ctx }) {
 }
 
 /** The same switch at the head and the foot, so a long page does not send you back up. */
-function AdminTabs({ tab, setTab, orgName, foot, isSuper }) {
+function AdminTabs({ tab, setTab, foot, isSuper }) {
   const go = (t) => { setTab(t); window.scrollTo(0, 0); };
   return (
     <div className={foot ? 'tabs foot' : 'tabs admintabs'}>
@@ -940,7 +929,7 @@ function BotwCadence({ org, toast, refreshOrgs, reload }) {
  * The top of the People tab: the plan that sets how many people fit, and its
  * status. Clicking the status opens Plan and billing.
  */
-function PlanSummary({ ctx, billing, onOpen }) {
+function PlanSummary({ billing, onOpen }) {
   if (!billing) return null;
   const st = billing.state;
   const plan = planName(billing) ?? PLAN_LABEL[st.full ? st.plan : 'free'] ?? st.plan;

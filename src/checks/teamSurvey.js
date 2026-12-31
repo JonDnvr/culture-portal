@@ -169,7 +169,6 @@ function withTeamNote(s,r,extra){
   if(r.n>1){ var g=extra&&extra.spread||[]; s.team_note = g.length ? 'Your team sees '+g.slice(0,3).join(', ')+' most differently. The spread between responses is worth a conversation before you act on the averages.' : 'Responses are fairly consistent across your team, so the averages are a reliable read of where you stand.'; }
   return s;
 }
-function getSummary(r, extra){ return Promise.resolve(withTeamNote(localSummary(r),r,extra)); }
 
 /* What the screens in team.js need to know about this survey. */
 export const TEAM_SURVEY = {

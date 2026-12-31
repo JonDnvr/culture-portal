@@ -3,7 +3,7 @@
 // private to the leader. The only thing that can leave is one focus, when they add it to their action items.
 import { supabase, rpc } from './client.js';
 import { forgetKept, savedFromKept } from './kept.js';
-import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, validEmail, offerBox, optinBox, nextBoxes, countCompletion, PORTAL, CHECK_URL } from './core.js';
+import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, frame, offerBox, optinBox, nextBoxes, countCompletion, PORTAL, CHECK_URL } from './core.js';
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
 import { inviteForm } from './invite.js';
@@ -77,7 +77,7 @@ export function start(root, kind) {
     var ci=r.cs;
     body.appendChild(el('<div class="part-band">Centeredness and your 6Cs: how you inspire</div>'));
     if(!validCi(ci)){ body.appendChild(el('<div class="callout">This result has no Centeredness answers.</div>')); return; }
-    var c6u=c6Of(ci), c6=c6u.map(r1), cav=avgOf(c6u), cen=cenOf(ci), rd=csRead(c6u), cenB=csBand(cen);
+    var c6u=c6Of(ci), c6=c6u.map(r1), cen=cenOf(ci), rd=csRead(c6u), cenB=csBand(cen);
     body.appendChild(el('<p class="res-para">The 6Cs are what you build in yourself, then in your people, then in your culture. Centeredness is the result of the six: steady under pressure, choosing your response. Your spike matters more than being well rounded: aim for one strong C and no glaring gap.</p>'));
     body.appendChild(radarBlock([{label:'You',vals:c6,color:'#1B3A5C'}],C_NOTE,cen));
     body.appendChild(el('<div class="callout" style="background:#E6EDF4;border-color:#B5CFE2;color:#1B3A5C"><b>Centeredness: '+cen.toFixed(1)+'</b> <span class="rbar-val" style="color:'+CS_BAND_COLOR[cenB]+'">'+cenB+'</span><br>The average of your six C scores, each the average of its three questions.</div>'));
@@ -526,7 +526,7 @@ export function start(root, kind) {
     body.appendChild(el('<p class="hint" style="margin:0 0 14px">Each bar is one question, lowest first. Select a bar to see the 1, 3, and 5 answers and which one you chose. Start with the lowest few: they show where your time is going to work others could own.</p>'));
     QS.map(function(q,i){ return {q:q,i:i,v:r.answers[i]||0}; }).sort(function(a,b){return a.v-b.v||a.i-b.i;}).forEach(function(x){
       var st=stageOfVal(x.v), sm=STAGE_META[st], pct=Math.max(6,Math.round(x.v/5*100));
-      var an=function(k){ var on=Math.round(x.v)===k||(x.v%1&&Math.abs(x.v-k)<=0.5&&false); return '<p style="margin:4px 0;'+(Math.round(x.v)===k?'font-weight:700':'color:#7B8590')+'"><b>'+k+'</b> '+esc(x.q['a'+k])+(Math.round(x.v)===k?' \u2190 you':'')+'</p>'; };
+      var an=function(k){ return '<p style="margin:4px 0;'+(Math.round(x.v)===k?'font-weight:700':'color:#7B8590')+'"><b>'+k+'</b> '+esc(x.q['a'+k])+(Math.round(x.v)===k?' \u2190 you':'')+'</p>'; };
       var row=el('<div class="rbar-row"><button type="button" class="rbar-head" aria-expanded="false"><span class="rbar-top"><span class="rbar-name"><span class="chev">▸</span> '+esc(x.q.title)+'</span><span class="rbar-right"><span class="rbar-val" style="color:'+sm.hex+'">'+st+' \u00B7 '+x.v+'</span><span class="rbar-toggle">View answers</span></span></span><span class="rbar-track"><span class="rbar-fill" style="width:'+pct+'%;background:'+sm.hex+'"></span></span></button><div class="rbar-q" hidden><div class="cs-pane"><p style="margin:0 0 6px">'+esc(x.q.sub)+'</p>'+an(1)+an(3)+an(5)+(x.v%1||x.v===2||x.v===4?'<p class="hint">You chose '+x.v+', between two answers.</p>':'')+'</div></div></div>');
       var hd=row.querySelector('.rbar-head'), pn=row.querySelector('.rbar-q');
       hd.onclick=function(){ var open=pn.hasAttribute('hidden'); if(open) pn.removeAttribute('hidden'); else pn.setAttribute('hidden',''); hd.setAttribute('aria-expanded',open); row.classList.toggle('open',open); row.querySelector('.rbar-toggle').textContent=open?'Hide answers':'View answers'; };

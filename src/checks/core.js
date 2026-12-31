@@ -4,7 +4,7 @@ import { supabase, rpc, call } from './client.js';
 import { dropExpired, holdResult, saveKept } from './kept.js';
 import { headerHTML, MINE } from './nav.js';
 import { isLeader, parseEmails, surveyFor } from './surveys.js';
-import { ALL_CHECKS, CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
+import { CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
 import { DEBRIEF_URL, OPTIN_WORDING, getSource } from '../lib/campaign.js';
 import stone from '../assets/horizon-stone.webp';
 import logo from '../assets/hlg-logo.webp';

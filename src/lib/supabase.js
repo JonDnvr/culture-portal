@@ -389,16 +389,6 @@ export async function listSystemCategories(orgId) {
   return data;
 }
 
-export async function createSystemCategory(orgId, name, position = 99) {
-  const { data, error } = await supabase
-    .from('system_categories')
-    .insert({ org_id: orgId, name, position })
-    .select()
-    .single();
-  if (error) throw error;
-  return data;
-}
-
 /** R9: a system with a description, made by an admin, champion or leader. */
 export async function saveSystem(orgId, sys) {
   const fields = { name: sys.name, description: sys.description ?? null, ...('rules' in sys ? { rules: sys.rules || null } : {}), ...('owner_id' in sys ? { owner_id: sys.owner_id || null } : {}) };
@@ -475,7 +465,6 @@ export const askFeature = (orgId, feature) => rpc('ask_feature', { o: orgId, p_f
 export const trialState = (orgId) => rpc('trial_state', { o: orgId });
 export const trialTips = (orgId) => rpc('trial_tips', { o: orgId });
 export const cultureProgram = (orgId) => rpc('culture_program', { o: orgId });
-export const startCultureRound = (orgId) => rpc('start_culture_round', { o: orgId });
 export const previewRollout = (orgId, { stage = null, addons = null }) => rpc('rollout_preview', { o: orgId, p_stage: stage, p_addons: addons });
 export const setRollout = (orgId, { stage = null, addons = null, pace = null }) => rpc('set_rollout', { o: orgId, p_stage: stage, p_addons: addons, p_pace: pace });
 export const snoozeRollout = (orgId) => rpc('snooze_rollout', { o: orgId });
@@ -1744,7 +1733,7 @@ export async function manageBilling(orgId) {
 /* Bundles (R11.18). */
 
 /** Brings Stripe's head count in step. Never fails the change that called it: the daily job repeats it. */
-export function syncPeople(orgId) {
+function syncPeople(orgId) {
   return invokeFunction('billing', { action: 'sync-people', orgId }).catch(() => null);
 }
 export const seatQuote = (orgId, adding = 1) => call('seat_quote', { o: orgId, adding });
@@ -1758,11 +1747,6 @@ export async function buyMiles(orgId, pack) {
   if (data?.url) window.location.href = data.url;
 }
 export const superSetBundle = (orgId, fields) => call('super_set_bundle', { o: orgId, p: fields });
-export async function getBundlePricing() {
-  const { data, error } = await supabase.rpc('get_bundle_pricing');
-  if (error) throw error;
-  return data;
-}
 export async function setBundlePricing(bundles) {
   const { error } = await supabase.from('platform_settings').update({ bundles }).eq('id', 1);
   if (error) throw error;
@@ -2650,7 +2634,6 @@ export async function makeCalendarLink(app) {
 }
 export const myCalendar = () => call('my_calendar');
 export const resetCalendarLinks = () => call('reset_calendar_links');
-export const setWeekEmails = (on) => call('set_my_week_emails', { p_on: on });
 
 /* ------------------------------------------------- the weekly email and team DRIs (R11.10) */
 

@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { dragOf, dropOn } from './dragGroups.js';
-import { boardCall, getPulse, joinLive, setWeeklyBehavior, subscribeSg, updateBehavior } from '../lib/api.js';
+import { boardCall, getPulse, setWeeklyBehavior, subscribeSg, updateBehavior } from '../lib/api.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { surveyScores, surveyWord } from '../lib/surveyScores.js';
@@ -131,7 +131,7 @@ function useBoxes(act, d) {
 }
 
 export default function SmallGroups({ ctx, ritual, st, live }) {
-  if (st.step === 'keep') return <KeepGoing ctx={ctx} st={st} live={live} />;
+  if (st.step === 'keep') return <KeepGoing ctx={ctx} live={live} />;
   return <Run ctx={ctx} ritual={ritual} live={live} />;
 }
 
@@ -560,7 +560,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
 
 /* ------------------------------------------------------------ keep it going */
 
-function KeepGoing({ ctx, st, live }) {
+function KeepGoing({ ctx, live }) {
   const it = live?.it;
   const toast = useToast();
   const active = ctx.behaviors.filter((b) => !b.archived && !b.is_draft);

@@ -6,7 +6,7 @@ import { inCategory, categoriesOf } from '../lib/categories.js';
 import { FluencyBadge, fluencyName, Metronome, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
 import { ListBar } from '../components/listTools.jsx';
-import { react, listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
+import { listArchivedBehaviors, updateBehavior, createBehavior } from '../lib/api.js';
 import { tagWord } from '../lib/drafts.js';
 import { useToast } from '../components/ui.jsx';
 import { NameStrip, ReviewOurs, useStanding } from '../components/CultureStrip.jsx';
