@@ -107,7 +107,7 @@ test('answers are private: no table can be read, totals need three, and words ca
   assert.ok(!JSON.stringify(v).includes(w.m[0]) && !JSON.stringify(v).includes(w.m[1]), 'no user ids anywhere');
 });
 
-test('settle and finish: applied, drafts final, unused words become unsigned proposals, one recap each', { skip }, async () => {
+test('settle and finish: applied, drafts final, unused words stay in the recap, one recap each', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await world(db);
   // Open proposals are brought in.
@@ -129,7 +129,8 @@ test('settle and finish: applied, drafts final, unused words become unsigned pro
   assert.deepEqual(v.items.find((x) => x.key === w.b[2]).counts, { keep: 0, reword: 0, retire: 3 });
   const idea = v.new.find((x) => x.kind === 'behavior');
   const choose = (key, c) => call(db, w.champion, 'review_choose', it, key, JSON.stringify(c));
-  await choose(w.b[0], { action: 'accept', name: 'Behavior one', text: 'First wording.' });
+  // Accepted with a small edit: the suggestion it started from is not listed as other wording.
+  await choose(w.b[0], { action: 'accept', name: 'Behavior one', text: 'First wording, edited.', from_text: 'First wording.' });
   await choose(w.b[1], { action: 'keep' });
   await choose(w.b[2], { action: 'archive' });
   await choose(idea.key, { action: 'add', name: 'Finish what we start', text: 'Close it out.' });
@@ -139,7 +140,7 @@ test('settle and finish: applied, drafts final, unused words become unsigned pro
   assert.deepEqual(b.map((x) => [x.number, x.title, x.is_example, x.archived]),
     [[1, 'Behavior one', false, false], [2, 'Behavior 2', false, false], [3, 'Behavior 3', true, true], [4, 'Finish what we start', false, false]]);
   assert.equal(await val(db, 'select state from proposals where id = $1', [prop]), 'not_chosen');
-  assert.deepEqual(await all(db, `select body, user_id, from_review from proposals where org_id = $1 and state = 'open'`, [w.org]), [{ body: 'Second wording.', user_id: null, from_review: true }]);
+  assert.deepEqual(await all(db, `select body from proposals where org_id = $1 and state = 'open'`, [w.org]), [], 'a review makes no proposals');
   assert.ok((await val(db, `select count(*)::int from record_events where kind = 'behavior' and record_id = $1 and field = 'description' and by = $2`, [w.b[0], w.champion])) > 0, 'history');
   const recap = await call(db, w.m[0], 'review_recap', it);
   assert.equal(recap.changed.length, 1);
@@ -147,11 +148,9 @@ test('settle and finish: applied, drafts final, unused words become unsigned pro
   assert.equal(recap.archived.length, 1);
   assert.deepEqual(recap.kept, { behaviors: 1, values: 0 });
   assert.deepEqual(recap.values.map((x) => [x.title, x.note]), [['Curious', 'Not now']]);
-  assert.deepEqual(recap.other.map((x) => [x.title, x.proposals ?? x.lines]), [['Candor', ['Candor, said better.']], ['1. Behavior one', 1]]);
+  assert.deepEqual(recap.other.map((x) => [x.title, x.proposals ?? x.lines]), [['Candor', ['Candor, said better.']], ['1. Behavior one', ['Second wording.']]]);
   assert.equal(await val(db, `select count(*)::int from notifications where kind = 'review_recap'`), 3, 'each who answered');
   await assert.rejects(call(db, w.champion, 'review_finish', it), /finished/);
-  const record = await call(db, w.champion, 'get_record', 'behavior', w.b[0]);
-  assert.equal(record.proposals.find((p) => p.state === 'open').from_review, true);
 });
 
 test('values only, behaviors with no value, and an organization with no values', { skip }, async () => {

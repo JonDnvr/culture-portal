@@ -403,7 +403,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
   // Starts from the first suggestion, or from what was chosen before; with neither, from the wording now.
   const [from, setFrom] = useState(() => {
     if (!c) return options.length > 1 ? 1 : 0;
-    return Math.max(0, options.findIndex((o) => (c.from ? o.proposal === c.from : o.w === c.text)));
+    return Math.max(0, options.findIndex((o) => (c.from ? o.proposal === c.from : o.w === (c.from_text ?? c.text))));
   });
   const [name, setName] = useState(c?.name ?? row.name ?? '');
   const [text, setText] = useState(c?.text ?? options[from]?.w ?? row.text ?? '');
@@ -415,7 +415,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose }) {
   const result = c && ({ keep: 'Kept as it is', accept: `New wording: ${c.text}`, add: `Added: ${c.name ?? c.text}`, refine: 'Goes to a Refine board', not_now: 'Not now', archive: 'Archived' })[c.action];
   const same = !isNew && name.trim() === row.name && text.trim() === (row.text ?? '');
   const pickFrom = (i) => { setFrom(i); setText(options[i].w ?? ''); };
-  const act = (action) => choose(row.key, { action, name: name.trim(), text: text.trim(), value_id: valueId || null, from: options[from]?.proposal ?? null });
+  const act = (action) => choose(row.key, { action, name: name.trim(), text: text.trim(), value_id: valueId || null, from: options[from]?.proposal ?? null, from_text: options[from]?.w ?? null });
   return (
     <section className={`panel rvcard${open ? ' on' : ''}`}>
       <div className="rvrowtop">
