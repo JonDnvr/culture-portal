@@ -91,16 +91,16 @@ export function personName(ctx, userId) {
 }
 
 /**
- * Home's due notice for more than one item (R11.29), in the organization's words: "7 of your commitments" and the
- * rest of the sentence. Mixed kinds are each named with their count.
+ * Home's due notices (R11.29): one for each kind with something due, in the organization's words. A kind with one
+ * item gives that `item`, to name; with more, `mine` ("7 of your commitments") and the `rest` of the sentence.
  */
-export function dueSummary(due, labels) {
-  const parts = ['commitment', 'rock', 'issue'].map((k) => [k, due.filter((x) => x.kind === k).length]).filter(([, n]) => n)
-    .map(([k, n], i, all) => {
-      const word = (all.length > 1 && i > 0 && n === 1 ? labels[k].one : labels[k].many).toLowerCase();
-      return i ? `${n} ${word}` : `${n} of your ${word}`;
-    });
-  const mine = parts.length > 2 ? `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}` : parts.join(' and ');
-  const late = due.filter((x) => x.late).length;
-  return { mine, rest: ` are due by Sunday${late ? `, ${late} of them overdue` : ''}` };
+export function dueNotices(due, labels) {
+  return ['commitment', 'rock', 'issue'].map((kind) => {
+    const of = due.filter((x) => x.kind === kind);
+    if (!of.length) return null;
+    if (of.length === 1) return { kind, item: of[0] };
+    const late = of.filter((x) => x.late).length;
+    const over = !late ? '' : `, ${late === of.length ? 'all' : late} of them overdue`;
+    return { kind, mine: `${of.length} of your ${labels[kind].many.toLowerCase()}`, rest: ` are due by Sunday${over}` };
+  }).filter(Boolean);
 }

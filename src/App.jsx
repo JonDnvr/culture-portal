@@ -910,6 +910,7 @@ function App() {
       window.__cpAdminTab = hint?.tab ?? null;
       window.__cpCadenceTab = null;   // the rail opens Practice on its first tab; Back keeps the tab you were on
       window.__cpExecute = hint?.execute ?? null;   // { tab, only: { ids, label } } from a Miles link
+      window.__cpMineTab = hint?.mine ?? null;      // My commitments' tab, from a due notice on Home
       window.scrollTo(0, 0);
     },
     // Back returns to wherever you came from, however deep the chain went.

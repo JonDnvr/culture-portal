@@ -45,7 +45,9 @@ function StatusPill({ item, onSet = null }) {
  */
 export default function MyCommitments({ ctx }) {
   const labels = labelsFor(ctx.org);
-  const [tab, setTab] = useState('owe');
+  // A due notice on Home names the tab. Cleared once mounted, so the top bar starts on "I owe".
+  const [tab, setTab] = useState(() => window.__cpMineTab ?? 'owe');
+  useEffect(() => { window.__cpMineTab = null; }, []);
   const [open, setOpen] = useState(null);       // an item, or { seed } for a new one
   const [moving, setMoving] = useState(null);   // the commitment whose date is being moved
   const [record, setRecord] = useState(null);

@@ -8,7 +8,7 @@ import { categoriesOf, inCategory } from '../lib/categories.js';
 import CategoryPractices from '../components/CategoryPractices.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { myWeek, dismissNotice } from '../lib/api.js';
-import { labelsFor, aAn, keepsKind, dueSummary } from '../lib/itemCore.js';
+import { labelsFor, aAn, keepsKind, dueNotices } from '../lib/itemCore.js';
 import { tagWord } from '../lib/drafts.js';
 import { PARTS, isFinal, questionOfWeek } from '../lib/ideas.js';
 import { behaviorIdeas } from '../lib/api.js';
@@ -328,14 +328,17 @@ function WaitingStack({ ctx }) {
   const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
   const open = (id, action = null) => { if (action) window.__cpPending = { kind: 'item', id, action }; fire('cp-item', { id }); };
   const close = (key, patch) => { setW({ ...w, ...patch }); dismissNotice(key).catch(() => {}); };
-  const dueText = w.due.length > 1 ? dueSummary(w.due, labels) : null;
+  // Only the kinds the organization keeps: My commitments has no tab for the others.
+  const due = dueNotices(w.due.filter((x) => keepsKind(ctx.org, x.kind)), labels);
+  const DUE_TAB = { commitment: 'owe', rock: 'rocks', issue: 'issues' };
   const rows = [
     ...w.weigh.map((x) => ({ key: `w-${x.id}`, text: <>Weigh in on <b>{x.title}</b>{x.until ? ` by ${fmtDay(x.until)}` : ''}</>, label: 'Weigh in',
       go: () => (x.kind === 'item' ? open(x.id, 'proposals') : fire('cp-open', { kind: x.kind, id: x.id, action: 'proposals' })) })),
     ...w.choose.map((x) => ({ key: `c-${x.id}`, text: <>{x.n} {x.n === 1 ? 'proposal' : 'proposals'} on <b>{x.title}</b> {x.n === 1 ? 'is' : 'are'} waiting for you to choose</>, label: 'Choose', go: () => open(x.id, 'choose') })),
     ...w.check.map((x) => ({ key: `k-${x.id}`, text: <>Did it work? You decided <b>{x.title}</b></>, label: 'Check it', go: () => open(x.id) })),
-    w.due.length === 1 && { key: 'due', text: <><b>{w.due[0].title}</b> {w.due[0].late ? 'was due' : 'is due'} {fmtDay(w.due[0].due)}</>, label: 'Open', go: () => open(w.due[0].id) },
-    dueText && { key: 'due', text: <><b>{dueText.mine}</b>{dueText.rest}</>, label: 'See them', go: () => ctx.goto('mine') },
+    ...due.map((d) => (d.item
+      ? { key: `due-${d.kind}`, text: <><b>{d.item.title}</b> {d.item.late ? 'was due' : 'is due'} {fmtDay(d.item.due)}</>, label: 'Open', go: () => open(d.item.id) }
+      : { key: `due-${d.kind}`, text: <><b>{d.mine}</b>{d.rest}</>, label: 'See them', go: () => ctx.goto('mine', { mine: DUE_TAB[d.kind] }) })),
     ...w.thank.map((x) => ({ key: `t-${x.id}`, soft: true, text: <><b>{x.name}</b> {x.kind === 'issue' ? `solved the ${labels.issue.one.toLowerCase()} you raised, ` : 'finished what you asked for, '}<b>{x.title}</b></>, label: 'Recognize',
       go: () => fire('cp-recognize', { seed: thankSeed({ id: x.id, kind: x.kind, title: x.title, behavior_ids: x.behavior ? [x.behavior] : [] }, x.who) }),
       close: () => close(`thank:item:${x.id}`, { thank: w.thank.filter((y) => y.id !== x.id) }) })),

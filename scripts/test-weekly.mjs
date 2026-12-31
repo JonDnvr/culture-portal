@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { dueSummary, labelsFor } from '../src/lib/itemCore.js';
+import { dueNotices, labelsFor } from '../src/lib/itemCore.js';
 import { addDays, isSendDate, draftDate, nextSend, due, checkLine, parseLines, prompt, draftOrg, draftTeam, recheck, compose, arrange, renderHtml, renderText, prefsOf, measureText, template } from '../supabase/functions/_shared/weekly.js';
 import { draft, tell, send, run, preview } from '../supabase/functions/rhythm-emails/weekly.ts';
 
@@ -862,11 +862,14 @@ test('a measure reads as the portal means it, in the template, the check and the
 
 test('addDays crosses months', () => assert.equal(addDays('2027-01-31', 1), '2027-02-01'));
 
-test("Home's due notice names what is due in the organization's words", () => {
-  const due = (kinds, late = 0) => kinds.map((kind, i) => ({ kind, late: i < late }));
-  const say = (d, org = {}) => { const t = dueSummary(d, labelsFor(org)); return t.mine + t.rest; };
-  assert.equal(say(due(Array(7).fill('commitment'), 2)), '7 of your commitments are due by Sunday, 2 of them overdue');
-  assert.equal(say(due(['rock', 'commitment', 'rock'])), '1 of your commitments and 2 rocks are due by Sunday');
-  assert.equal(say(due(['issue', 'rock', 'commitment', 'commitment'], 1)), '2 of your commitments, 1 rock, and 1 issue are due by Sunday, 1 of them overdue');
-  assert.equal(say(due(['commitment', 'commitment']), { item_labels: { commitment: ['To-do', 'To-dos'] } }), '2 of your to-dos are due by Sunday');
+test("Home's due notices name each kind that is due, in the organization's words", () => {
+  const due = (kinds, late = 0) => kinds.map((kind, i) => ({ id: i, kind, late: i < late }));
+  const say = (d, org = {}) => dueNotices(d, labelsFor(org)).map((n) => (n.item ? [n.kind, n.item.id] : [n.kind, n.mine + n.rest]));
+  assert.deepEqual(say(due(Array(7).fill('commitment'), 2)), [['commitment', '7 of your commitments are due by Sunday, 2 of them overdue']]);
+  assert.deepEqual(say(due(['issue', 'rock', 'commitment', 'issue', 'rock', 'commitment'], 1)), [
+    ['commitment', '2 of your commitments are due by Sunday'], ['rock', '2 of your rocks are due by Sunday'],
+    ['issue', '2 of your issues are due by Sunday, 1 of them overdue']]);
+  assert.deepEqual(say(due(['rock', 'commitment', 'commitment'])), [['commitment', '2 of your commitments are due by Sunday'], ['rock', 0]]);
+  assert.deepEqual(say(due(['commitment', 'commitment'], 2), { item_labels: { commitment: ['To-do', 'To-dos'] } }), [['commitment', '2 of your to-dos are due by Sunday, all of them overdue']]);
+  assert.deepEqual(say([]), []);
 });
