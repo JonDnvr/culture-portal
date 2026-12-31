@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { combineRocks } from '../lib/api.js';
+import OwnerField from './OwnerField.jsx';
 import { combinedDone, widerView } from '../lib/reviews.js';
 import { Modal, useToast } from './ui.jsx';
-import { labelsFor, OwnerSelect, hasOwner } from './items.jsx';
+import { labelsFor } from './items.jsx';
 import { FootErr } from './StrategyForms.jsx';
 import SearchPick from './SearchPick.jsx';
 
@@ -27,7 +28,6 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
   const save = async () => {
     setErr('');
     if (!title.trim()) { setErr('Give it a title.'); return; }
-    if (!hasOwner(ctx, owner)) { setErr(`Choose an owner. Every ${rock} has one.`); return; }
     setBusy(true);
     try {
       await combineRocks(keep.id, other.id, { title: title.trim(), ownerId: owner, doneMeans: done });
@@ -49,7 +49,7 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
       <label className="fl" htmlFor="cb-title">Title of the combined {rock}</label>
       <input id="cb-title" type="text" className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
       <label className="fl" htmlFor="cb-owner">Owner</label>
-      <OwnerSelect ctx={ctx} id="cb-owner" value={owner} onChange={setOwner} />
+      <OwnerField ctx={ctx} id="cb-owner" value={owner} onChange={setOwner} />
       <label className="fl" htmlFor="cb-done">Done means</label>
       <textarea id="cb-done" className="field" rows={3} value={done} onChange={(e) => setTyped(e.target.value)} />
       <p>"{other.title}" is archived, and its {labels.commitment.many.toLowerCase()}, {labels.issue.many.toLowerCase()} and attachments move to this one.</p>

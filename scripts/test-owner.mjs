@@ -114,3 +114,22 @@ test('the typed owner: not required after the first step, gone after the second'
   assert.equal((await reads()).length, 3);
   await call(db, w.lead, 'claim_behavior', w.b);
 });
+
+test('Nobody is a choice, except where someone has to own it', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f !== DROP);
+  await applyFile(db, file('2027-02-24-r11.30g-nobody.sql'));
+  const w = await world(db);
+  const add = (level) => val(db, `insert into items (org_id, kind, title, owner_id, level, state) values ($1, 'issue', 'Late trucks', $2, $3, 'open') returning id`, [w.org, w.lead, level]);
+  const clear = (id) => q(db, w.champion, 'update items set owner_id = null where id = $1 returning id', [id]);
+  const open = await add('org');
+  assert.equal((await clear(open)).length, 1);
+  const mine = await add('private');
+  await assert.rejects(q(db, w.lead, 'update items set owner_id = null where id = $1', [mine]), /private one keeps an owner/);
+  const asked = await add('org');
+  const rit = await val(db, `insert into rituals (org_id, name, applies_to_all, cadence, owner) values ($1, 'Ask', true, 'Weekly', 'Everyone') returning id`, [w.org]);
+  await db.query(`insert into iterations (org_id, ritual_id, about_item_id, status, held_at) values ($1, $2, $3, 'open', now())`, [w.org, rit, asked]);
+  await assert.rejects(clear(asked), /round is open/);
+  await db.query('select leave_org($1, $2)', [w.org, w.lead]);
+  assert.equal(await val(db, 'select owner_id from items where id = $1', [asked]), null, 'leaving still clears it');
+  assert.ok((await val(db, `select prosrc from pg_proc where proname = 'choose_proposal'`)).includes('00000000-0000-0000-0000-000000000000'));
+});

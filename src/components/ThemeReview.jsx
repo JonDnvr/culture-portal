@@ -62,7 +62,7 @@ export default function ThemeReview({ ctx }) {
                 {kept[t.id] && <span className="statechip st-good">Kept</span>}
               </div>
               <div className="rv-meta meta">
-                <span>{personName(ctx, t.owner_id) || 'No owner'}</span>
+                <span>{personName(ctx, t.owner_id) || 'Nobody'}</span>
                 <span>{t.starts_on || t.ends_on ? `${day(t.starts_on) || 'No start'} to ${day(t.ends_on) || 'no end'}` : 'No dates'}</span>
               </div>
               <p className="rv-outcome">{t.success_outcome ? <>Success: {t.success_outcome}</> : <span className="meta">No success outcome written.</span>}</p>

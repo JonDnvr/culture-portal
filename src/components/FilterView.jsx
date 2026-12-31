@@ -116,7 +116,7 @@ function AboutItem({ ctx, it }) {
   if (!item) return <p className="meta">{id ? "That item isn't one you can see, or it's gone." : "Start one from a record: Ask for proposals."}</p>;
   return (
     <div className="aboutitem">
-      <div className="meta">{labels[item.kind]?.one ?? 'Item'} · {personName(ctx, item.owner_id) || 'No owner'}{item.kind === 'issue' ? ' decides' : ' owns it'}{isOpen(item) ? '' : ' · closed'}</div>
+      <div className="meta">{labels[item.kind]?.one ?? 'Item'} · {personName(ctx, item.owner_id) || 'Nobody'}{item.kind === 'issue' ? ' decides' : ' owns it'}{isOpen(item) ? '' : ' · closed'}</div>
       <h3>{item.title}</h3>
       {item.body ? <Rich text={item.body} /> : <p className="quiet">No description yet.</p>}
       {id && (
@@ -333,7 +333,7 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
   // Grouped by who owns it, so each person hears theirs; what nobody owns is called out.
   const owners = [...new Set(made.map((i) => i.owner_id).filter(Boolean))].sort((a, b) => personName(ctx, a).localeCompare(personName(ctx, b)));
   const groups = [...owners.map((id) => [id, personName(ctx, id), made.filter((i) => i.owner_id === id)]),
-    ['none', 'No owner yet', made.filter((i) => !i.owner_id)]].filter(([, , list]) => list.length);
+    ['none', 'Nobody', made.filter((i) => !i.owner_id)]].filter(([, , list]) => list.length);
   const rated = live?.ratings.some((r) => r.user_id === ctx.userId);
   const [ideas, setIdeas] = useState(false);
   return (

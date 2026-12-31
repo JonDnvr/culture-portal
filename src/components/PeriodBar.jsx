@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, useToast, Pencil } from './ui.jsx';
+import OwnerField from './OwnerField.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { listPeriodData, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived } from '../lib/api.js';
 import {
@@ -66,9 +67,9 @@ export function PickBox({ value, options, onChange, label, cls = '', plain = fal
  * An owner, changed right in the list: the box shows the first eight letters
  * of the name, the list shows everyone who can own it.
  */
-export function OwnerPick({ ctx, id, canSet, onChange, label = 'Owner' }) {
+export function OwnerPick({ ctx, id, canSet, onChange, label = 'Owner', keepOne = false }) {
   if (!canSet) return <Owner8 ctx={ctx} id={id} />;
-  return <PersonPicker ctx={ctx} compact value={id} onChange={(v) => { if (v && v !== id) onChange(v); }} placeholder="Owner…" label={label} />;
+  return <OwnerField ctx={ctx} compact keepOne={keepOne} value={id} onChange={(v) => { if (v !== (id ?? null)) onChange(v); }} label={label} />;
 }
 
 /** A due date, changed right in the list. Moving it is how a commitment is moved. */
@@ -508,7 +509,7 @@ export function TrendArrow({ now, prior, direction = 'up' }) {
 /** An owner's name cut to 8 characters, in full on hover. */
 export function Owner8({ ctx, id }) {
   const n = personName(ctx, id);
-  if (!n) return <span className="gap">&mdash;</span>;
+  if (!n) return <span className="meta">Nobody</span>;
   return <span className="owner8" title={n}>{n.length > 8 ? n.slice(0, 8) : n}</span>;
 }
 

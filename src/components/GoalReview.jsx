@@ -171,7 +171,7 @@ function Horizon({ ctx, kind, data, reload, run }) {
                 <div className="rvg-name">
                   <button type="button" className="xlink strong" onClick={() => setMeasure(m)}>{m.name}</button>
                   <div className="meta">
-                    {personName(ctx, m.owner_id) || 'No owner'}{theme ? ` · ${theme}` : ''}
+                    {personName(ctx, m.owner_id) || 'Nobody'}{theme ? ` · ${theme}` : ''}
                     {m.direction === 'down' ? ' · lower is better' : ''}
                   </div>
                   {open

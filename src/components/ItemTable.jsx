@@ -219,8 +219,8 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes, expanded) {
     show: (i) => { const t = tiedTo(ctx, i, labels); const target = tiedTarget(ctx, i);
       return !t ? <span className="gap">&mdash;</span> : onTied && target ? <button className="xlink" onClick={() => onTied(target)}>{t}</button> : t; } };
   const openDays = { key: 'open_days', label: 'Days open', value: (i) => Math.max(0, Math.round(((i.closed_at ? new Date(i.closed_at) : new Date()) - new Date(i.created_at)) / 86400000)), num: true };
-  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id), filter: true, mine: (i) => i.owner_id === ctx.userId,
-    show: (i) => <OwnerPick ctx={ctx} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
+  const owner = (label) => ({ key: 'owner', label, value: (i) => personName(ctx, i.owner_id) || 'Nobody', filter: true, mine: (i) => i.owner_id === ctx.userId,
+    show: (i) => <OwnerPick ctx={ctx} keepOne={i.level === 'private'} id={i.owner_id} canSet={canSet(i) && !i.archived} label={`${label} of ${i.title}`} onChange={(v) => saveField(i, { owner_id: v })} /> });
   if (kind === 'issue') {
     // The decisions that solve it, and + Propose, show under its name when rows are expanded.
     const decisionsFor = (i) => items.filter((x) => x.kind === 'decision' && x.parent_id === i.id && !x.archived);

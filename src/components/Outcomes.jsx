@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import ItemTable from './ItemTable.jsx';
+import OwnerField from './OwnerField.jsx';
 import OpenItem from './OpenItem.jsx';
-import { OwnerSelect } from './items.jsx';
 import { saveItem } from '../lib/api.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { isOpen, labelsFor } from '../lib/itemCore.js';
@@ -64,7 +64,7 @@ function OutcomeForm({ ctx, run, onClose }) {
       <div className="grid2">
         <div>
           <label className="fl" htmlFor="oc-owner">Owner</label>
-          <OwnerSelect ctx={ctx} id="oc-owner" value={f.owner_id} onChange={(v) => setF((x) => ({ ...x, owner_id: v }))} />
+          <OwnerField ctx={ctx} id="oc-owner" value={f.owner_id} onChange={(v) => setF((x) => ({ ...x, owner_id: v }))} />
         </div>
         <div>
           <label className="fl" htmlFor="oc-due">By when, optional</label>

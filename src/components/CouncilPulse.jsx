@@ -25,7 +25,7 @@ function Context({ ctx, row, work }) {
       {work.rocks.length > 0 && (
         <>
           <div className="partlabel">Open {labels.rock.many.toLowerCase()}</div>
-          <ul>{work.rocks.map((r) => <li key={r.id}>{r.title} <span className="meta">{r.owner_id ? nameOf(ctx, r.owner_id) : 'No owner'}</span></li>)}</ul>
+          <ul>{work.rocks.map((r) => <li key={r.id}>{r.title} <span className="meta">{r.owner_id ? nameOf(ctx, r.owner_id) : 'Nobody'}</span></li>)}</ul>
         </>
       )}
     </aside>

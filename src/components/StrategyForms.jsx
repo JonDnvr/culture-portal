@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
+import OwnerField from './OwnerField.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
-import { OwnerSelect, hasOwner, personName, MilesDraftButton, LinkedItems } from './items.jsx';
+import { personName, MilesDraftButton, LinkedItems } from './items.jsx';
 import { AskForInputButton, measureAsItem, themeAsItem } from './DecideAsync.jsx';
 import { formatMoney, parseMoney } from '../lib/money.js';
 import SearchPick from './SearchPick.jsx';
@@ -25,7 +26,6 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
   const save = async () => {
     setErr('');
     if (!String(f.title ?? '').trim()) { setErr('Give it a title.'); return; }
-    if (table !== 'outcomes' && !hasOwner(ctx, f.owner_id)) { setErr(`Choose an owner. Every ${L.one.toLowerCase()} has one.`); return; }
     const money = table === 'initiatives' ? parseMoney(budget) : {};
     if (money.error) { setErr(money.error); return; }
     try {
@@ -94,7 +94,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
         <div className="grid2">
           <div>
             <label className="fl" htmlFor="st-owner">Owner</label>
-            <OwnerSelect ctx={ctx} id="st-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+            <OwnerField ctx={ctx} id="st-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
           </div>
           {table === 'initiatives' && isNew && !f.version_id && (
             <div>
@@ -143,7 +143,6 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
     setErr('');
     const row = { ...f, ...patch };
     if (!String(row.name ?? '').trim()) { setErr('Name the measure first.'); return; }
-    if (!hasOwner(ctx, row.owner_id)) { setErr('Choose an owner. Every measure has one.'); return; }
     const fields = {
       name: row.name.trim(), note: row.note?.trim() || null, unit: row.unit?.trim() || null,
       direction: row.direction, rollup: row.rollup || 'last', owner_id: row.owner_id, theme_id: row.theme_id || null, active: row.active
@@ -160,7 +159,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
   if (!canEdit) {
     return (
       <Modal title={f.name} onClose={onClose} footer={<>{ctx.org?.execute_enabled && <AskForInputButton item={measureAsItem(measure)} onClose={onClose} />}<button className="btn" onClick={onClose}>Close</button></>}>
-        <p className="meta">Owner: {personName(ctx, f.owner_id) || 'none yet'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
+        <p className="meta">Owner: {personName(ctx, f.owner_id) || 'Nobody'}{f.unit ? ` · ${f.unit}` : ''} · {f.direction === 'down' ? 'lower is better' : 'higher is better'}</p>
         {f.note && <p>{f.note}</p>}
         <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />
       </Modal>
@@ -193,7 +192,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       <div className="grid2">
         <div>
           <label className="fl" htmlFor="ms-owner">Owner</label>
-          <OwnerSelect ctx={ctx} id="ms-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
+          <OwnerField ctx={ctx} id="ms-owner" value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} />
         </div>
         <div>
           <label className="fl" htmlFor="ms-theme">{labels.theme.one}</label>

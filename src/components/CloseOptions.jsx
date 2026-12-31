@@ -1,5 +1,6 @@
 import React from 'react';
 import PersonPicker from './PersonPicker.jsx';
+import OwnerField from './OwnerField.jsx';
 import { CheckOption, N } from './ui.jsx';
 import { labelsFor, aAn, tomorrow } from '../lib/itemCore.js';
 
@@ -70,7 +71,7 @@ export function CheckDate({ id, value, onChange }) {
  * { on, title, check, values }, `a` the accountability { on, title, owner, due }.
  * `lockDecision` keeps the decision on: choosing a proposal is the decision.
  */
-export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close', b = null, setB = null }) {
+export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDecision = false, idPrefix = 'close', b = null, setB = null, keepOwner = false }) {
   const labels = labelsFor(ctx.org);
   return (
     <div className="closeoptions">
@@ -83,7 +84,7 @@ export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDe
       {a.on && (
         <div className="tworow" style={{ marginTop: 6 }}>
           <input type="text" className="field" placeholder="Who does what" aria-label={labels.commitment.one} value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
-          <PersonPicker ctx={ctx} people={ownerChoices(ctx)} value={a.owner} onChange={(v) => v && setA({ ...a, owner: v })} placeholder="Owner…" label="Owner" />
+          <OwnerField ctx={ctx} keepOne={keepOwner} value={a.owner} onChange={(v) => setA({ ...a, owner: v })} />
           <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
         </div>
       )}

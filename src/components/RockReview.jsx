@@ -69,7 +69,7 @@ function RockOwner({ ctx, rock, period, onChange }) {
   const canSet = (ctx.canLead || rock.owner_id === ctx.userId) && period.status !== 'closed';
   return canSet
     ? <OwnerPick ctx={ctx} id={rock.owner_id} canSet label={`Owner of ${rock.title}`} onChange={onChange} />
-    : <span>{personName(ctx, rock.owner_id) || 'No owner'}</span>;
+    : <span>{personName(ctx, rock.owner_id) || 'Nobody'}</span>;
 }
 
 /** Done, Carry or Drop: what the close will do with it. */
@@ -262,7 +262,7 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
             <p className="meta">{labels.rock.many} for {nextName}{next.status === 'ahead' ? ', planned ahead' : ''}.</p>
             {nextRocks.length > 0 && (
               <div className="rv-people" aria-label={`${labels.rock.many} per person`}>
-                {perOwner(nextRocks).map((p) => <span key={p.owner_id ?? 'none'}>{personName(ctx, p.owner_id) || 'No owner'} {p.count}</span>)}
+                {perOwner(nextRocks).map((p) => <span key={p.owner_id ?? 'none'}>{personName(ctx, p.owner_id) || 'Nobody'} {p.count}</span>)}
               </div>
             )}
             {!nextRocks.length && <p className="quiet">None yet.</p>}
@@ -376,7 +376,7 @@ function YearSteps({ ctx, data, reload }) {
                   <span className={`statechip tone-${s ? INIT_STATUS[s].tone : 'muted'}`}>{s ? INIT_STATUS[s].label : 'No status'}</span>
                 </div>
                 <div className="rv-meta meta">
-                  <span>{personName(ctx, i.owner_id) || 'No owner'}{theme ? ` · ${theme}` : ''}{i.carried_from ? ' · carried in' : ''}</span>
+                  <span>{personName(ctx, i.owner_id) || 'Nobody'}{theme ? ` · ${theme}` : ''}{i.carried_from ? ' · carried in' : ''}</span>
                   {current && <span>{rocks.length ? `${rocks.filter((r) => r.status_code === 'C' || r.state === 'done').length} of ${rocks.length} ${rocksWord} complete this quarter` : `No ${rocksWord} this quarter`}</span>}
                   {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
                 </div>
@@ -426,7 +426,7 @@ function YearSteps({ ctx, data, reload }) {
                             {lead && next.status !== 'closed' ? <button type="button" className="xlink strong" onClick={() => setEditing(i)}>{i.title}</button> : <b>{i.title}</b>}
                           </div>
                           <div className="rv-meta meta">
-                            <span>{personName(ctx, i.owner_id) || 'No owner'}{i.carried_from ? ' · carried in' : ''}</span>
+                            <span>{personName(ctx, i.owner_id) || 'Nobody'}{i.carried_from ? ' · carried in' : ''}</span>
                             {i.done_means && <span>Done looks like: {i.done_means}</span>}
                             {i.budget != null && <span>Budget: {formatMoney(i.budget)}</span>}
                             {earlier(i) != null && <span>{earlierWord}: {formatMoney(earlier(i))}</span>}

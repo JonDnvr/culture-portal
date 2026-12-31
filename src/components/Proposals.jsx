@@ -446,7 +446,7 @@ function ChooseForm({ ctx, rec, p, choosing, setChoosing, forced, ik, top, behav
       if (wait) { toast(wait); setBusy(false); return; }
       const res = await chooseProposal(p.id, {
         comment: choosing.comment, decisionTitle: forced ? null : choosing.d.title,
-        commitTitle: choosing.a.on ? choosing.a.title : null, commitOwner: choosing.a.on ? choosing.a.owner : null, commitDue: choosing.a.on ? choosing.a.due : null
+        commitTitle: choosing.a.on ? choosing.a.title : null, commitOwner: choosing.a.on ? choosing.a.owner ?? '00000000-0000-0000-0000-000000000000' : null, commitDue: choosing.a.on ? choosing.a.due : null
       });
       // Everyone asked hears what was chosen, with the comment.
       if (res?.run_id) await sendDecided(res.run_id, choosing.comment).catch(() => null);

@@ -102,7 +102,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
                 <label><input type="checkbox" checked={!!p.keep} onChange={(e) => set('proposals', i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
                 <input className="inline" value={p.title} onChange={(e) => set('proposals', i, 'title', e.target.value)} aria-label="Title" />{' '}
                 {p.kind !== 'decision' && (
-                  <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" noneLabel="No owner" placeholder="No owner" />
+                  <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" noneLabel="Nobody" placeholder="Nobody" />
                 )}
                 {p.kind === 'commitment' && <input type="date" className="inline" value={p.due_on ?? ''} onChange={(e) => set('proposals', i, 'due_on', e.target.value || null)} aria-label="Due" />}
                 {p.kind !== 'commitment' && p.due_on && <span className="meta"> due {fmtDate(p.due_on)}</span>}

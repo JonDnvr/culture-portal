@@ -1151,7 +1151,7 @@ async function decidedMails(it: Row, item: Row, org: Row, by: string, comment: s
   const people = await asyncMembers(org.id, ids);
   const who = await names(org.id, [by, ...(kids ?? []).map((k: Row) => k.owner_id)].filter(Boolean));
   const list = (kids ?? []).length
-    ? `<ul>${(kids ?? []).map((k: Row) => `<li><b>${esc(kindWord(org, k.kind))}</b> ${esc(k.title)}${k.kind === 'commitment' ? ` · ${esc(who[k.owner_id] ?? 'Someone')}${k.due_on ? ` · ${esc(k.due_on)}` : ''}` : ''}</li>`).join('')}</ul>`
+    ? `<ul>${(kids ?? []).map((k: Row) => `<li><b>${esc(kindWord(org, k.kind))}</b> ${esc(k.title)}${k.kind === 'commitment' ? ` · ${esc(who[k.owner_id] ?? 'Nobody')}${k.due_on ? ` · ${esc(k.due_on)}` : ''}` : ''}</li>`).join('')}</ul>`
     : '<p>It closed without a written decision.</p>';
   const name = aboutName(org, item);
   const concerns = await answeredConcerns(item, it.started_at ?? it.held_at);
