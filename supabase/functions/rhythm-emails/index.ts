@@ -26,6 +26,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
 import { renderRich, plainText } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
+import { htmlToText, oneLine } from '../_shared/html-text.js';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
@@ -50,8 +51,6 @@ const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
 };
-// A name in a subject stays on one line.
-const oneLine = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
 /** "Jon at Example Co", or the organization alone when the sender has no name. */
 const asking = (org: Row, name: unknown) => {
   const first = oneLine(name).split(' ')[0];
@@ -241,8 +240,7 @@ function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, repl
     accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].headline ?? parts[0].subject,
     inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${hi}${body}${after}</div>`, foot
   });
-  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<li[^>]*>/g, '\n- ').replace(/<\/(li|ul|ol)>/g, '\n').replace(/<\/p>|<br>|<\/h3>/g, '\n\n').replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/\n{3,}/g, '\n\n').trim();
+  const text = htmlToText(html);
   const ics = parts.find((x) => x.ics)?.ics;
   return {
     from: FROM, to: [p.email], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}),
@@ -274,7 +272,8 @@ async function deliver(all: Row[]) {
   if (all.length && !RESEND_API_KEY) throw new Error('Email is not set up for this project (RESEND_API_KEY).');
   // Nothing goes to someone who was invited and hasn't confirmed their address yet.
   const kept = all.length ? confirmedOnly(all, (await admin.rpc('unconfirmed_emails')).data) : all;
-  const mails = await withUnsubscribe(kept, URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  // Names go into subjects: none may break the line.
+  const mails = await withUnsubscribe(kept.map((m: Row) => ({ ...m, subject: oneLine(m.subject) })), URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const plain = mails.filter((m: Row) => !m.attachments);
   const groups = [...mails.filter((m: Row) => m.attachments).map((m) => [m])];
   for (let i = 0; i < plain.length; i += 100) groups.push(plain.slice(i, i + 100));
@@ -498,7 +497,9 @@ async function reviewMails(it: Row, org: Row, people: Row[], optedOut: Row[], op
     const html = (note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '') +
       (it.async_note ? `<p style="white-space:pre-wrap">${esc(it.async_note)}</p>` : '') +
       `<p>${reminder ? 'The <b>Culture review</b> is still open for you' : `${esc(by)} opened a <b>Culture review</b>`}. It closes ${esc(deadline(it.async_until))}.</p>` +
+      `<p>The Culture Portal is where ${esc(org.name)} keeps its values and behaviors, and practices them.</p>` +
       `<p>${button(reminder ? 'Answer now' : 'Start the review', link(`async:${it.id}`))}</p>` +
+      `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Button not working? Copy this link into your browser:<br><a href="${esc(link(`async:${it.id}`))}" style="word-break:break-all">${esc(link(`async:${it.id}`))}</a></p>` +
       `<p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">Totals and suggestions are shown without names. You can change your answers until it closes.</p>`;
     const subject = reminder ? `Still open: ${oneLine(org.name)}'s Culture review, answer by ${deadline(it.async_until)}`
       : `${asking(org, sender?.display_name ?? it.recorded_by_name)} asks for your Culture review`;

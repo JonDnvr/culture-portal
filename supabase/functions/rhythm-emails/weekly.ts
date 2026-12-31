@@ -130,7 +130,7 @@ export async function tell(d: Deps, org: Row, date: string) {
     mails.push(optOut({
       from: d.from, to: [p.email], subject: title,
       html: cardEmail({ accent: org.accent, orgName: org.name, kicker: 'Weekly email', title: "What's planned", inner: `<div style="padding:12px 30px 20px;font-size:16px">${body}</div>` }),
-      text: `It goes out ${when} unless you hold it.\n\n${show.map((e) => `${name(e)}\n${e.lines.map((l: Row) => `- ${said(l)}`).join('\n') || 'Nothing drafted.'}`).join('\n\n')}\n\nLook it over: ${d.link(open)}`
+      text: `It goes out ${when} unless you hold it.\n\n${show.map((e) => `${name(e)}\n${e.lines.map((l: Row) => `- ${said(l)}`).join('\n') || 'Nothing drafted.'}`).join('\n\n')}\n\nLook it over: ${d.link(open)}\n\nSent by Horizon Line Group for ${org.name}.`
     }, org.id, p.user_id, 'email_opt_out'));
   }
   await d.admin.from('weekly_editions').update({ told_at: new Date().toISOString() }).in('id', eds.map((e) => e.id));
@@ -178,7 +178,7 @@ function mailOf(d: Deps, org: Row, p: Row, c: Row, replyTo: string | null, test 
   return {
     from: d.from, to: [p.email], subject: `${test ? '[Test] ' : ''}${c.subject}`, ...(replyTo ? { reply_to: replyTo } : {}),
     html: cardEmail({ accent: org.accent, orgName: org.name, kicker: shortDay(c.date), title: `Your week at ${org.name}`, inner: `<div style="padding:0 30px 18px;font-size:16px">${renderHtml(c, { url, reply: !!replyTo })}</div>`, foot }),
-    text: `${renderText(c, { url, reply: !!replyTo })}\n\n---\nA copy is in your portal Inbox. Email preferences: ${d.link('emailprefs')}`
+    text: `${renderText(c, { url, reply: !!replyTo })}\n\n---\nA copy is in your portal Inbox. Email preferences: ${d.link('emailprefs')}\n\nSent by Horizon Line Group for ${org.name}.`
   };
 }
 

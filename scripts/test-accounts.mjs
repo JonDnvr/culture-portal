@@ -115,7 +115,7 @@ globalThis.fetch = async (url, o) => {
   if (!String(url).startsWith('https://api.resend.com')) return realFetch(url, o);
   if (world.mailDown) return new Response('{"message":"down"}', { status: 500 });
   const m = JSON.parse(o.body);
-  world.mail.push({ to: [m.to].flat()[0], subject: m.subject, text: m.text ?? m.html, html: m.html, url: m.text?.match(/https:\/\/portal\.test\S+/)?.[0] });
+  world.mail.push({ to: [m.to].flat()[0], subject: m.subject, text: m.text ?? m.html, html: m.html, replyTo: m.reply_to ?? null, url: m.text?.match(/https:\/\/portal\.test\S+/)?.[0] });
   return new Response('{}');
 };
 
@@ -357,6 +357,7 @@ async function org(q, val) {
 test('a person an admin adds cannot sign in until they open the link, then has their role', { skip }, async () => {
   const { q, val, call, signIn } = await fresh();
   const { o, champ } = await org(q, val);
+  await q(`update memberships set display_name = 'Robin Vale' where user_id = $1`, [champ]);
   const added = await call('manage-users', { action: 'create', orgId: o, email: 'Dana@acme.test', name: 'Dana', role: 'admin', password: 'ignored-pass' }, champ);
   assert.ok(added.id && added.welcome.sent, added.error);
   const mail = world.mail.at(-1);
@@ -371,10 +372,13 @@ test('a person an admin adds cannot sign in until they open the link, then has t
   assert.equal(await val('select encrypted_password from auth.users where id = $1', [added.id]), null);
 
   wording(mail, 'Youâ€™re invited to the Acme Culture Portal', 'Acme');
+  assert.match(mail.text, /Robin Vale added you to Acme on the Culture Portal as an admin\./);
+  assert.equal(mail.replyTo, 'champ@acme.test');
 
   // Resend: a new link, and the old one is dead.
   const again = await call('manage-users', { action: 'send-welcome', userId: added.id }, champ);
   assert.ok(again.unconfirmed && again.welcome.sent);
+  assert.match(world.mail.at(-1).text, /Robin Vale added you to Acme/, 'sent again, it still names them');
   assert.equal((await call('signup', { action: 'link-open', token: tokenOf(mail), password: 'their-pass-1' })).status, 410);
   // Expired, and renewed from its own page without an admin.
   await age(q);
@@ -462,7 +466,7 @@ test('asking whether an email has an account is limited for each email and each 
   assert.equal(world.mail.length, 0);
 });
 
-test('past 60 “you already have an account” answers an hour, new and existing emails are answered alike', { skip }, async () => {
+test('past 60 ï¿½you already have an accountï¿½ answers an hour, new and existing emails are answered alike', { skip }, async () => {
   const { q, val, call } = await fresh();
   await q(`insert into auth.users (email, encrypted_password, email_confirmed_at) values ('has@x.test', 'pw', now()), ('late@x.test', 'pw', now())`);
   await q(`insert into rate_hits (key) select 'exists' from generate_series(1, 59)`);

@@ -41,7 +41,8 @@ export type LinkDeps = MailDeps & {
   signIn: (email: string) => Promise<unknown>;
 };
 
-type Details = { name?: string; role?: string; orgName?: string; subtitle?: string; source?: unknown; next?: string; check?: string; choice?: unknown };
+type Details = { name?: string; role?: string; orgName?: string; subtitle?: string; source?: unknown; next?: string; check?: string; choice?: unknown; inviter?: Inviter };
+type Inviter = { name: string; email: string };
 
 const send = (d: MailDeps, kind: Kind, email: string, token: string, details: Details) =>
   d.sendConfirm(email, confirmMail(kind, details), `${d.appUrl}/?verify=${token}`);
@@ -126,10 +127,10 @@ export async function renewLink(d: LinkDeps, token: string): Promise<Reply> {
 
 /* ------------------------------------------------------ an admin's people */
 
-export type Invite = { email: string; userId: string; orgId: string; name: string; orgName: string; role: string };
+export type Invite = { email: string; userId: string; orgId: string; name: string; orgName: string; role: string; inviter?: Inviter };
 
 export const sendInvite = (d: MailDeps, o: Invite): Promise<Mail> =>
-  sendLink(d, 'invite', { email: o.email, userId: o.userId, orgId: o.orgId, details: { name: o.name, orgName: o.orgName, role: o.role } });
+  sendLink(d, 'invite', { email: o.email, userId: o.userId, orgId: o.orgId, details: { name: o.name, orgName: o.orgName, role: o.role, ...(o.inviter ? { inviter: o.inviter } : {}) } });
 
 export async function isConfirmed(d: { admin: Any }, userId: string): Promise<boolean> {
   const { data, error } = await d.admin.auth.admin.getUserById(userId);
@@ -141,7 +142,7 @@ export async function isConfirmed(d: { admin: Any }, userId: string): Promise<bo
  * Someone new to the portal, in the organization with their role at once but unable to sign in. userId is an account
  * left unconfirmed earlier, if there is one.
  */
-export async function addPerson(d: MailDeps, o: { orgId: string; orgName: string; email: string; name: string; role: string; send: boolean; userId?: string | null }): Promise<Reply> {
+export async function addPerson(d: MailDeps, o: { orgId: string; orgName: string; email: string; name: string; role: string; send: boolean; userId?: string | null; inviter?: Inviter }): Promise<Reply> {
   let id = o.userId ?? null;
   if (!id) {
     try { id = await unconfirmedUser(d, o.email, o.name); } catch (e) { return reply({ error: e instanceof Error ? e.message : String(e) }, 400); }

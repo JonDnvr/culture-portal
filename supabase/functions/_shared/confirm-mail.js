@@ -9,15 +9,20 @@ const expiry = 'This link lasts 4 days and works once. If it has expired, open i
 const article = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
 /** kind: trial, invite (an admin added them), join (they asked to, before R11.24), account (the free checks). */
-export function confirmMail(kind, { name, orgName, role = 'member' } = {}) {
+export function confirmMail(kind, { name, orgName, role = 'member', inviter } = {}) {
   const who = plain(name), org = plain(orgName);
+  // Whoever added them, when we know: their name opens the invitation and a reply reaches them.
+  const by = kind === 'invite' ? plain(inviter?.name) : '';
+  const replyTo = by && /^[^\s@<>,;]+@[^\s@<>,;]+$/.test(inviter.email ?? '') ? inviter.email : null;
   const hi = who ? `${who}, ` : '';
   const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const heading = kind === 'invite' ? `You’re invited to the ${org} Culture Portal` : HEADING;
   const lines = {
     trial: [`${up(`${hi}press the button above, then choose a password. That opens the Culture Portal for ${org}.`)}`,
       'Your 30-day free trial starts then, not before. Build your culture in 30 days. Keep it, whether or not you subscribe.'],
-    invite: [`${up(`${hi}you’ve been added to ${org} on the Culture Portal as ${article(role)} ${role}.`)}`,
+    invite: [by ? `${by} added you to ${org} on the Culture Portal as ${article(role)} ${role}.`
+      : `${up(`${hi}you’ve been added to ${org} on the Culture Portal as ${article(role)} ${role}.`)}`,
+      `The Culture Portal is where ${org} keeps its values and behaviors, and practices them.`,
       'Press the button above and choose your password. Then the portal opens.',
       'Inside, you’ll find the purpose and values, the behavior being practiced this week, every behavior with coaching tips, and a place to recognize people by name.'],
     join: [`${up(`${hi}press the button above and choose a password to finish your account.`)}`,
@@ -27,7 +32,7 @@ export function confirmMail(kind, { name, orgName, role = 'member' } = {}) {
   }[kind];
   const ignore = { trial: 'If you didn’t ask for this, ignore this email and nothing is created.',
     invite: 'If you didn’t expect this, ignore this email.', join: 'If you didn’t ask for this, ignore this email.', account: 'If you didn’t ask for this, ignore this email.' }[kind];
-  return { subject: heading, heading, button: BUTTON, lines, foot: `${expiry} ${ignore}` };
+  return { subject: heading, heading, button: BUTTON, lines, foot: `${expiry} ${ignore}`, ...(replyTo ? { replyTo } : {}) };
 }
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +40,7 @@ const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** The message itself. Table layout and inline styles, so mail programs keep the button's size and color. */
 export function renderConfirm(m, url) {
   const u = esc(url);
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.heading)}</title>
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
 <style>@media (prefers-color-scheme: dark){.cm-page{background:#12161B!important}.cm-card{background:#1B222A!important}.cm-text,.cm-text h1,.cm-text p{color:#F2F5F8!important}.cm-quiet,.cm-quiet p,.cm-quiet a{color:#B9C4CF!important}.cm-btn{background:#FFD166!important}.cm-btn a{color:#111418!important}}</style></head>
 <body class="cm-page" style="margin:0;padding:0;background:#F1F4F7">
@@ -48,5 +53,5 @@ ${m.lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join('\n')}
 <div class="cm-quiet" style="color:#4A5866;font-size:13px"><p style="margin:18px 0 6px">${esc(m.foot)}</p><p style="margin:0">Horizon Line Group</p></div>
 </td></tr></table></td></tr></table></body></html>`;
   const text = `${m.heading}\n\n${m.button}: ${url}\n\n${m.lines.join('\n\n')}\n\n${m.foot}\n\nHorizon Line Group`;
-  return { subject: m.subject, html, text };
+  return { subject: m.subject, html, text, ...(m.replyTo ? { reply_to: m.replyTo } : {}) };
 }

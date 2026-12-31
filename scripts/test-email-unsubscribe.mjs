@@ -3,62 +3,12 @@
 // pretend database; nothing touches the network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { build } from 'esbuild';
-import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { signUnsubscribe, readUnsubscribe, optOut, withUnsubscribe, PREFS } from '../supabase/functions/_shared/unsubscribe.js';
-
-const root = fileURLToPath(new URL('../supabase/functions/', import.meta.url));
-const KEY = 'service-role-test-key';
-const env = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: KEY, RESEND_API_KEY: 're_test', PUBLIC_APP_URL: 'https://app.test' };
-
-/* ---------------- a pretend database, mail service, and Deno ---------------- */
-
-let tables = {}, rpcs = {}, writes = [], posts = [], handler;
-function from(name) {
-  let rows = [...(tables[name] ?? [])], one = false, wrote = false;
-  const where = (col, ok) => { rows = rows.filter((r) => !(col in r) || ok(r[col])); };
-  const q = new Proxy({}, {
-    get: (_, k) => {
-      // After a write, later filters leave its answer alone.
-      if (k === 'then') return (done, fail) => Promise.resolve({ data: one ? rows[0] ?? null : rows, error: null }).then(done, fail);
-      return (a, b) => {
-        if (wrote && k !== 'then') return q;
-        if (k === 'eq') where(a, (v) => v === b);
-        if (k === 'in') where(a, (v) => b.includes(v));
-        if (k === 'single' || k === 'maybeSingle') one = true;
-        if (['insert', 'update', 'upsert'].includes(k)) { writes.push([name, k, a]); rows = [{ id: 'new' }]; wrote = true; }
-        return q;
-      };
-    }
-  });
-  return q;
-}
-globalThis.__db = { from, rpc: async (name, args) => ({ data: rpcs[name]?.(args) ?? null, error: null }) };
-globalThis.Deno = { env: { get: (k) => env[k] }, serve: (h) => { handler = h; } };
-globalThis.fetch = async (url, init) => { posts.push({ url, body: JSON.parse(init.body) }); return new Response('{}'); };
-
-/** The real function, with the database and Miles stubbed, and its inner senders exported. */
-async function load(entry, exports = []) {
-  const out = await build({
-    entryPoints: [root + entry], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
-    plugins: [{
-      name: 'stubs',
-      setup(b) {
-        b.onResolve({ filter: /^https:|_shared\/ai\.ts$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
-        b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({
-          contents: a.path.startsWith('https:') ? 'export const createClient = () => globalThis.__db;'
-            : "export const chat = async () => ({ text: '- One thing is due.' }); export const modelFor = async () => ({}); export const recordRun = async () => {};"
-        }));
-        if (exports.length) b.onLoad({ filter: /rhythm-emails[\\/]index\.ts$/ }, (a) => ({ contents: `${readFileSync(a.path, 'utf8')}\nexport { ${exports.join(', ')} };`, loader: 'ts' }));
-      }
-    }]
-  });
-  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-}
+import { root, KEY, mail, world as use, rpcs, sent, load } from './email-world.mjs';
 
 const fn = await load('rhythm-emails/index.ts', ['asyncMails', 'recapMails', 'runRhythm', 'brief', 'reminders', 'digest', 'commentNotice', 'ideasInvite', 'captureNotice', 'decidedMails', 'aboutReady', 'deliver']);
-const cron = handler;
+const cron = mail.handler;
 
 /* ------------------------------------------------------------------ fixtures */
 
@@ -67,12 +17,11 @@ const jon = { org_id: 'org-1', user_id: 'u-jon', display_name: 'Jon Smith', emai
 const ann = { org_id: 'org-1', user_id: 'u-ann', display_name: 'Ann Lee', email: 'ann@x.test', inactive: false, reminders: true, role: 'member' };
 const rhythm = { id: 'r-1', org_id: 'org-1', name: 'Weekly', audience: 'people', system_category_id: null };
 const run = { id: 'it-1', org_id: 'org-1', rhythm_id: 'r-1', recorded_by: 'u-jon', async_until: '2027-01-08T23:00:00Z', live_invites: ['u-ann'], status: 'open' };
-function world(extra = {}) {
-  posts = []; writes = [];
-  tables = { organizations: [org], memberships: [jon, ann], rhythms: [rhythm], rhythm_people: [{ rhythm_id: 'r-1', user_id: 'u-ann' }], ...extra };
-  rpcs = { unconfirmed_emails: () => [], ai_room_for: () => true };
-}
-const sent = () => posts.flatMap((p) => [p.body].flat());
+const world = (extra = {}) => {
+  use({ organizations: [org], memberships: [jon, ann], rhythms: [rhythm], rhythm_people: [{ rhythm_id: 'r-1', user_id: 'u-ann' }], ...extra });
+  tables = { memberships: extra.memberships ?? [jon, ann] };
+};
+let tables = {};
 /** The preference each email's one-click link turns off, by address; null without a header. */
 async function prefs(mails) {
   const out = {};
@@ -120,7 +69,7 @@ test('headers are added to marked emails only, and both Resend calls keep them',
   world();
   await fn.deliver([optOut({ to: [ann.email] }, 'org-1', 'u-ann', 'reminders')]);
   await fn.deliver([jon, ann].map((p) => optOut({ to: [p.email] }, 'org-1', p.user_id, 'reminders')));
-  assert.deepEqual(posts.map((p) => p.url), ['https://api.resend.com/emails', 'https://api.resend.com/emails/batch']);
+  assert.deepEqual(mail.posts.map((p) => p.url), ['https://api.resend.com/emails', 'https://api.resend.com/emails/batch']);
   assert.equal(sent().filter((m) => m.headers['List-Unsubscribe-Post']).length, 3);
 });
 
@@ -218,8 +167,8 @@ test('the capture notice checks no preference, so it has no header', async () =>
 
 test('the link: a GET changes nothing, a POST turns off one column, a bad token is refused', async () => {
   await load('unsubscribe/index.ts');
-  const unsubscribe = handler;
-  handler = cron;
+  const unsubscribe = mail.handler;
+  mail.handler = cron;
   const ask = (token, method = 'POST') => unsubscribe(new Request(`https://f.test/unsubscribe?p=${token}`, { method }));
   world();
   const good = await signUnsubscribe(KEY, 'org-1', 'u-ann', 'week_emails');
@@ -228,10 +177,10 @@ test('the link: a GET changes nothing, a POST turns off one column, a bad token 
   assert.equal(got.headers.get('location'), 'https://app.test/?open=emailprefs');
   assert.equal((await ask(`${good}x`)).status, 400);
   assert.equal((await ask('')).status, 400);
-  assert.deepEqual(writes, []);
+  assert.deepEqual(mail.writes, []);
   const ok = await ask(good);
   assert.equal(ok.status, 200);
   assert.equal(await ok.text(), 'Unsubscribed.');
   await ask(await signUnsubscribe(KEY, 'org-1', 'u-ann', 'email_opt_out'));
-  assert.deepEqual(writes, [['memberships', 'update', { week_emails: false }], ['memberships', 'update', { email_opt_out: true }]]);
+  assert.deepEqual(mail.writes, [['memberships', 'update', { week_emails: false }], ['memberships', 'update', { email_opt_out: true }]]);
 });

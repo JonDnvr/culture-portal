@@ -712,11 +712,11 @@ function replyMail(o: { org: Row; to: string; replyTo: string | null; mail: Row;
     inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${o.lines}${o.after ?? ''}</div>`,
     foot: o.foot ?? 'Miles read your reply and made these changes as you, marked “by email” in each item\'s history. Undo puts back what was there before; Edit opens it in the portal.'
   });
-  const text = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, ' [$2: $1] ').replace(/<li[^>]*>/g, '\n- ').replace(/<\/li>|<\/ul>/g, '\n').replace(/<\/p>|<\/h3>/g, '\n\n').replace(/<br>/g, '\n  ').replace(/<[^>]+>/g, '')
+  const text = html.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, ' [$2: $1] ').replace(/<li[^>]*>/g, '\n- ').replace(/<\/li>|<\/ul>/g, '\n').replace(/<\/p>|<\/h3>/g, '\n\n').replace(/<br>/g, '\n  ').replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   const refs = [o.mail.inReplyTo, o.mail.messageId].filter(Boolean).join(' ');
   return {
-    from: FROM, to: [o.to], subject, html, text, ...(o.replyTo ? { reply_to: o.replyTo } : {}),
+    from: FROM, to: [o.to], subject: subject.replace(/\s+/g, ' '), html, text, ...(o.replyTo ? { reply_to: o.replyTo } : {}),
     ...(o.mail.messageId ? { headers: { 'In-Reply-To': o.mail.messageId, References: refs } } : {})
   };
 }

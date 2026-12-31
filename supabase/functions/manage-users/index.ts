@@ -7,6 +7,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { APP_URL, plain, sendConfirm, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { welcomeMail } from '../_shared/welcome.js';
 import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
 
 const cors = {
@@ -32,35 +33,12 @@ async function sendWelcome(orgName: string, to: string, name: string, role: stri
   if (!key) return { sent: false, reason: 'RESEND_API_KEY is not set in Supabase secrets' };
   const from = Deno.env.get('STORY_FROM_EMAIL');
   if (!from) return { sent: false, reason: 'STORY_FROM_EMAIL is not set in Supabase secrets' };
-  const appUrl = Deno.env.get('PUBLIC_APP_URL') ?? '';
-  const html = `
-<div style="font-family:Georgia,serif;max-width:600px;line-height:1.55;color:#151A18">
-  <h2 style="font-size:21px">${name}, welcome to the ${orgName} culture portal.</h2>
-  <p>You have been added as a ${role}.</p>
-  <p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">
-    <strong>Signing in</strong><br>
-    Email: ${to}<br>
-    Use your existing password. If you do not have one, choose Forgot password on the sign-in page to set it.<br>
-    ${appUrl ? `<a href="${appUrl}" style="display:inline-block;margin:8px 0;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
-  </p>
-  <p><strong>What you will find</strong></p>
-  <ul style="font-size:15px;color:#3E4A46">
-    <li><strong>Home</strong>: the purpose, the values, and the behavior being practised this week.</li>
-    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points, and discussion questions.</li>
-    <li><strong>Practice</strong>: the weekly practice session, the rotation, the rituals, and the systems.</li>
-    <li><strong>Recognize</strong>: recognize someone by name, and add stories of the behaviors happening.</li>
-  </ul>
-  <p style="font-size:15px;color:#3E4A46">
-    When you sign in you will be asked to rate a couple of behaviors. It takes about thirty
-    seconds, and it is how the team sees where the culture is strong and where it is thin.
-  </p>
-  <p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67">— ${orgName}</p>
-</div>`;
+  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', password: true });
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject: `Welcome to the ${orgName} culture portal`, html })
+      body: JSON.stringify({ from, to: [to], ...mail })
     });
     if (!res.ok) {
       // Resend explains itself, e.g. "The horizonlinegroup.com domain is not verified".
@@ -100,7 +78,7 @@ Deno.serve(async (req) => {
     const isSuper = !!superRow;
 
     const { data: callerMembership } = await admin
-      .from('memberships').select('org_id, role').eq('user_id', caller.id).maybeSingle();
+      .from('memberships').select('org_id, role, display_name').eq('user_id', caller.id).maybeSingle();
 
     /** Champions manage their own organization; the super user manages any. */
     function assertCanManage(orgId: string) {
@@ -114,6 +92,10 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { action } = body;
     const invites: MailDeps = { admin, appUrl: APP_URL, sendConfirm };
+    // Named in the invitation, and where a reply to it goes. No name, no mention.
+    const byName = callerMembership?.display_name ?? caller.user_metadata?.display_name;
+    // An address standing in for a name is no name.
+    const inviter = byName && !String(byName).includes('@') && caller.email ? { name: String(byName), email: caller.email } : undefined;
 
     if (action === 'create') {
       const { orgId, email, name, role } = body;
@@ -141,7 +123,7 @@ Deno.serve(async (req) => {
       const { data: org } = await admin.from('organizations').select('name').eq('id', orgId).single();
       // No password is set or sent: the emailed link proves the address and they choose their own.
       const r = await addPerson(invites, { orgId, orgName: org?.name ?? 'your organization', email: clean, name: plain(name) || clean.split('@')[0],
-        role: role ?? 'member', send: wantWelcome, userId: has?.id ?? null });
+        role: role ?? 'member', send: wantWelcome, userId: has?.id ?? null, inviter });
       return json(r.body, r.status);
     }
 
@@ -154,7 +136,7 @@ Deno.serve(async (req) => {
       const { data: org } = await admin.from('organizations').select('name').eq('id', target.org_id).single();
       const unconfirmed = !(await isConfirmed(invites, userId));
       const welcome = unconfirmed
-        ? await sendInvite(invites, { userId, orgId: target.org_id, email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role })
+        ? await sendInvite(invites, { userId, orgId: target.org_id, email: target.email, name: target.display_name, orgName: org?.name ?? 'your organization', role: target.role, inviter })
         : await sendWelcome(org?.name ?? 'the', target.email, target.display_name, target.role);
       return json({ ok: true, welcome, unconfirmed });
     }

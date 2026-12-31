@@ -8,6 +8,7 @@
 //   supabase functions deploy signup --no-verify-jwt
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { welcomeMail } from '../_shared/welcome.js';
 import { APP_URL, plain, sendConfirm, sendPasswordLink } from '../_shared/send.ts';
 import { HAVE_ONE, linkInfo, openLink, renewLink, sendLink, startTrial, trialEndsOn, unconfirmedUser, type LinkDeps } from '../_shared/accounts.ts';
 
@@ -147,38 +148,14 @@ const EXAMPLE = {
 async function sendWelcome(orgName: string, to: string, name: string, role: string) {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return;
-  const appUrl = Deno.env.get('PUBLIC_APP_URL') ?? '';
-  const body = `
-<div style="font-family:Georgia,serif;max-width:600px;line-height:1.55;color:#151A18">
-  <h2 style="font-size:21px">${name}, welcome to the ${orgName} culture portal.</h2>
-  <p>You have been added as a ${role}.</p>
-  <p style="font-family:Arial,sans-serif;font-size:13px;color:#3E4A46">
-    <strong>Signing in</strong><br>
-    Email: ${to}<br>
-    ${appUrl ? `<a href="${appUrl}" style="display:inline-block;margin:8px 0;font-size:14px;color:#fff;background:#3F5951;padding:10px 18px;border-radius:4px;text-decoration:none">Open the portal</a><br>` : ''}
-  </p>
-  <p><strong>What you will find</strong></p>
-  <ul style="font-size:15px;color:#3E4A46">
-    <li><strong>Home</strong>: the purpose, the values, and the behavior being practised this week.</li>
-    <li><strong>Name</strong>: every behavior, with coaching tips, teaching points, and discussion questions.</li>
-    <li><strong>Practice</strong>: the weekly practice session, the rituals, and the systems that carry them.</li>
-    <li><strong>Recognize</strong>: recognize someone by name, and add stories of the behaviors happening.</li>
-  </ul>
-  <p style="font-size:15px;color:#3E4A46">
-    When you sign in you will be asked to rate a couple of behaviors. It takes about thirty
-    seconds, and it is how the team sees where the culture is strong and where it is thin.
-  </p>
-  <p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67">— ${orgName}</p>
-</div>`;
-
+  const mail = welcomeMail({ orgName, to, name, role, appUrl: Deno.env.get('PUBLIC_APP_URL') ?? '', rituals: 'the weekly practice session, the rituals, and the systems that carry them.' });
   await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from: Deno.env.get('STORY_FROM_EMAIL') ?? 'culture@example.com',
       to: [to],
-      subject: `Welcome to the ${orgName} culture portal`,
-      html: body
+      ...mail
     })
   });
 }

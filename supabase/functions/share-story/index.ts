@@ -14,6 +14,7 @@ import { withoutUnconfirmed } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { renderRich } from '../_shared/format.js';
 import { cardEmail } from '../_shared/card.ts';
+import { htmlToText, oneLine } from '../_shared/html-text.js';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'culture@example.com';
@@ -220,7 +221,7 @@ Deno.serve(async (req) => {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: FROM, to: reach, subject, html })
+      body: JSON.stringify({ from: FROM, to: reach, subject: oneLine(subject), html, text: htmlToText(html) })
     });
     if (!res.ok) return json({ error: 'Email provider rejected the send', detail: await res.text() }, 502);
     // One log for every record emailed by hand, shown on its page as "Emailed to n".
