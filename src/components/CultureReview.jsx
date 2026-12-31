@@ -249,6 +249,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
       ) : <span className="tag">{v?.open === false ? 'Closed' : it.async_until ? `Open until ${long(it.async_until)}` : 'Open'}</span>}
       <h1>Culture review</h1>
       <span className="meta grow">{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</span>
+      <div className="rvacts">
       {isLead && <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
       {isLead && <button type="button" className="btn ghost small danger" onClick={async () => {
         await flush();
@@ -256,6 +257,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
         try { await closeAsync(it.id); onClose(); openReview('settle', it.id); ctx.refreshActivity?.({ recent: true }); } catch (e) { toast(e.message); }
       }}>Close it now</button>}
       <button type="button" className="btn ghost small" onClick={leave}>Leave</button>
+      </div>
     </header>
   );
   if (!v) return <div className="rvpage">{head}<p className="meta">{err ?? 'Opening the review…'}</p></div>;
@@ -491,7 +493,7 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
         <span className="tag">{v.closed_at ? `Closed ${long(v.closed_at)}` : 'In the room'}</span>
         <h1>Settle the review</h1>
         <span className="meta grow">{ctx.org.name} · {v.responded} of {v.invited} responded</span>
-        <button type="button" className="btn ghost" onClick={onClose}>Leave</button>
+        <div className="rvacts"><button type="button" className="btn ghost" onClick={onClose}>Leave</button></div>
       </header>
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
