@@ -670,10 +670,12 @@ export default function Admin({ ctx }) {
       {modal?.kind === 'value' && (
         <ValueForm value={modal.v} term={term} keepable={isDraftText(org, modal.v)} onClose={() => setModal(null)} toast={toast}
           onSave={async (fields) => {
-            if (modal.v) await updateValue(modal.v.id, fields);
-            else await createValue(org.id, fields);
-            toast(modal.v ? 'Value updated.' : 'Value added.');
-            setModal(null); reload();
+            try {
+              if (modal.v) await updateValue(modal.v.id, fields);
+              else await createValue(org.id, fields);
+              toast(modal.v ? 'Value updated.' : 'Value added.');
+              setModal(null); reload();
+            } catch (e) { toast(e.message); }
           }} />
       )}
       {modal?.kind === 'org' && (

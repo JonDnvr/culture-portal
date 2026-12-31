@@ -150,15 +150,28 @@ export async function createValue(orgId, { name, description, position = 99 }) {
   // R7: values carry no C.
   const { data, error } = await supabase
     .from('values_').insert({ org_id: orgId, name, description, position }).select().single();
-  if (error) throw error;
+  if (error) throw await valueNameError(error, orgId, name);
   return data;
+}
+
+/** A name is held once, archived values included (R11.29): say so in words, not the database's. */
+async function valueNameError(error, orgId, name) {
+  if (error.code !== '23505') return error;
+  const { data } = await supabase.from('values_').select('archived').eq('org_id', orgId).eq('name', name).maybeSingle();
+  return new Error(data?.archived
+    ? `An archived value is already named ${name}. You can restore it: propose a new value with that name, and adopt it.`
+    : `There is already a value named ${name}.`);
 }
 
 export async function updateValue(valueId, fields) {
   const { keepDraft, ...rest } = fields;
   const { data, error } = await supabase
     .from('values_').update(rest).eq('id', valueId).select().single();
-  if (error) throw error;
+  if (error) {
+    if (error.code !== '23505') throw error;
+    const { data: own } = await supabase.from('values_').select('org_id').eq('id', valueId).maybeSingle();
+    throw await valueNameError(error, own?.org_id, rest.name);
+  }
   if (keepDraft) await keepAsDraft('values_', valueId);
   return data;
 }
