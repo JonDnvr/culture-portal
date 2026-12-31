@@ -9,7 +9,7 @@ const esc = (t: unknown) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 
 export { plain };
 
-export async function sendNote(to: string, subject: string, lines: string[], button: { label: string; url: string }, foot = ''): Promise<{ sent: boolean; reason?: string }> {
+export async function sendNote(to: string, subject: string, lines: string[], button: { label: string; url: string }, foot = '', replyTo: string | null = null): Promise<{ sent: boolean; reason?: string }> {
   const key = Deno.env.get('RESEND_API_KEY'); const from = Deno.env.get('STORY_FROM_EMAIL');
   if (!key || !from) return { sent: false, reason: 'Email is not set up' };
   const html = htmlDoc(subject, `<div style="font-family:Arial,sans-serif;max-width:560px;line-height:1.55;color:#1F2A37;font-size:15px">
@@ -19,7 +19,7 @@ ${foot ? `<p style="font-size:13px;color:#5B6570">${esc(foot)}</p>` : ''}<p styl
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject: oneLine(subject), html, text: `${lines.join('\n\n')}\n\n${button.label}: ${button.url}${foot ? `\n\n${foot}` : ''}\n\nHorizon Line Group` })
+      body: JSON.stringify({ from, to: [to], ...(replyTo ? { reply_to: replyTo } : {}), subject: oneLine(subject), html, text: `${lines.join('\n\n')}\n\n${button.label}: ${button.url}${foot ? `\n\n${foot}` : ''}\n\nHorizon Line Group` })
     });
     if (res.ok) return { sent: true };
     let reason = `The email service refused it (${res.status})`;

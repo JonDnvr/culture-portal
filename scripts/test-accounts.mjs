@@ -61,7 +61,10 @@ function createClient(url, key, opts) {
       return { data: set ? rows.map((r) => r.j) : rows[0]?.j ?? null, error: null };
     } catch (e) { return fail(e); }
   };
-  const byId = async (id) => (await one('select * from auth.users where id::text = $1', [id]))[0] ?? null;
+  const byId = async (id) => {
+    const u = (await one('select * from auth.users where id::text = $1', [id]))[0];
+    return u ? { ...u, user_metadata: u.raw_user_meta_data ?? {} } : null;
+  };
   const byEmail = async (e) => (await one('select * from auth.users where lower(email) = $1', [e.toLowerCase()]))[0] ?? null;
   const session = (u) => ({ access_token: `token-${u.id}`, user: u });
   const caller = opts?.global?.headers?.Authorization;
@@ -484,4 +487,52 @@ test('past 60 �you already have an account� answers an hour, new and existin
   // Forgot password and the portal answer as they always have.
   assert.deepEqual(await call('signup', { action: 'create-account', email: 'has@x.test', reset: true, next: 'checks' }), { status: 200, ok: true });
   assert.equal(await val(`select has_function_privilege('anon', 'limit_reached(text, int, interval)', 'execute')`), false);
+});
+
+test('both invitations name who sent them, the super admin included, and a reply reaches them', { skip }, async () => {
+  const { q, val, call } = await fresh();
+  const { o, champ } = await org(q, val);
+  const boss = await val(`insert into auth.users (email, encrypted_password, email_confirmed_at, raw_user_meta_data) values ('boss@x.test', 'pw', now(), '{"display_name":"Robin Vale"}') returning id`);
+  await q('insert into platform_admins (user_id) values ($1)', [boss]);
+  let n = 0;
+  // One invitation to someone new and one to someone who has an account, sent by `who`.
+  const both = async (who) => {
+    n += 1;
+    await q(`insert into auth.users (email, encrypted_password, email_confirmed_at) values ($1, 'pw', now())`, [`has${n}@x.test`]);
+    const out = [];
+    for (const email of [`new${n}@x.test`, `has${n}@x.test`]) {
+      const r = await call('manage-users', { action: 'create', orgId: o, email, name: 'Sam', role: 'member' }, who);
+      assert.ok(r.welcome.sent, r.error);
+      out.push(world.mail.at(-1));
+    }
+    return out;
+  };
+  const line = /The Culture Portal is where Acme keeps its values and behaviors, and practices them\./;
+
+  const [fromBoss, hadBoss] = await both(boss);
+  assert.match(fromBoss.text, /Robin Vale added you to Acme on the Culture Portal as a member\./);
+  assert.match(hadBoss.text, /^Robin Vale invited you to join Acme on the Culture Portal\.\n\nThe Culture Portal is where[^\n]+\n\nYou already have an account/);
+  assert.match(hadBoss.text, /See the invitation: https:\/\/portal\.test\/\?join=\S+\n\nThe invitation works for 30 days\./);
+  assert.equal(hadBoss.subject, 'Join the Acme Culture Portal');
+  assert.deepEqual([fromBoss.replyTo, hadBoss.replyTo], ['boss@x.test', 'boss@x.test']);
+
+  await q(`update memberships set display_name = $2 where user_id = $1`, [champ, "Di O'Neil & <Co>"]);
+  const [, odd] = await both(champ);
+  assert.match(odd.text, /Di O'Neil & <Co> invited you to join Acme/);
+  assert.match(odd.html, /Di O&#39;Neil &amp; &lt;Co&gt; invited you/);
+  assert.equal(odd.replyTo, 'champ@acme.test');
+
+  for (const name of ['', 'champ@acme.com']) {
+    await q(`update memberships set display_name = $2 where user_id = $1`, [champ, name]);
+    const [fresh, had] = await both(champ);
+    assert.match(had.text, /^You’ve been invited to join Acme on the Culture Portal\.\n/);
+    assert.match(had.text, line);
+    assert.match(fresh.text, /Sam, you’ve been added to Acme/);
+    assert.deepEqual([fresh.replyTo, had.replyTo], [null, null]);
+  }
+
+  // Other notes go as they did.
+  const { sendNote } = await import('../supabase/functions/_shared/send.ts');
+  await sendNote('a@x.test', 'S', ['L'], { label: 'B', url: 'https://portal.test' });
+  assert.equal(world.mail.at(-1).replyTo, null);
 });

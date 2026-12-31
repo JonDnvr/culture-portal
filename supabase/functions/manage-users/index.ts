@@ -7,6 +7,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { APP_URL, plain, sendConfirm, sendNote, sendPasswordLink } from '../_shared/send.ts';
+import { replyAddress } from '../_shared/confirm-mail.js';
 import { welcomeMail } from '../_shared/welcome.js';
 import { addPerson, isConfirmed, sendInvite, NOT_CONFIRMED, type MailDeps } from '../_shared/accounts.ts';
 
@@ -115,9 +116,12 @@ Deno.serve(async (req) => {
         const { data: inv, error: invErr } = await admin.from('org_invites')
           .insert({ org_id: orgId, email: clean, name: plain(name), role: role ?? 'member', team_id: body.teamId || null, created_by: caller.id }).select('token').single();
         if (invErr) return json({ error: invErr.message }, 400);
-        const mail = await sendNote(clean, `Join the ${plain(to?.name)} Culture Portal`,
-          [`You’ve been invited to join ${plain(to?.name)} on the Culture Portal.`, 'You already have an account with this email, so sign in with it and accept. Your own survey results stay private to you.'],
-          { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.');
+        const joining = plain(to?.name), by = plain(inviter?.name);
+        const mail = await sendNote(clean, `Join the ${joining} Culture Portal`,
+          [by ? `${by} invited you to join ${joining} on the Culture Portal.` : `You’ve been invited to join ${joining} on the Culture Portal.`,
+            `The Culture Portal is where ${joining} keeps its values and behaviors, and practices them.`,
+            'You already have an account with this email, so sign in with it and accept. Your own survey results stay private to you.'],
+          { label: 'See the invitation', url: `${APP_URL}/?join=${inv.token}` }, 'The invitation works for 30 days.', by ? replyAddress(inviter!.email) : null);
         return json({ invited: true, email: clean, welcome: mail });
       }
       const { data: org } = await admin.from('organizations').select('name').eq('id', orgId).single();

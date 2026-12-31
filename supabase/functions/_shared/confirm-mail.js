@@ -8,12 +8,15 @@ export const BUTTON = 'Confirm my email';
 const expiry = 'This link lasts 4 days and works once. If it has expired, open it anyway and choose “Send me a new link”.';
 const article = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
+/** An address fit to be a Reply-To header, or null. */
+export const replyAddress = (email) => (/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(email ?? '') ? email : null);
+
 /** kind: trial, invite (an admin added them), join (they asked to, before R11.24), account (the free checks). */
 export function confirmMail(kind, { name, orgName, role = 'member', inviter } = {}) {
   const who = plain(name), org = plain(orgName);
   // Whoever added them, when we know: their name opens the invitation and a reply reaches them.
   const by = kind === 'invite' ? plain(inviter?.name) : '';
-  const replyTo = by && /^[^\s@<>,;]+@[^\s@<>,;]+$/.test(inviter.email ?? '') ? inviter.email : null;
+  const replyTo = by ? replyAddress(inviter.email) : null;
   const hi = who ? `${who}, ` : '';
   const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const heading = kind === 'invite' ? `You’re invited to the ${org} Culture Portal` : HEADING;
