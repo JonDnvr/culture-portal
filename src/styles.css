@@ -1904,9 +1904,12 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 .runway small{display:block;font-size:12.5px;color:var(--muted)}
 .phonesearch,.phonesort,.boxbreak{display:none}
 @media (max-width:760px){
-  /* First in the bar, at the far left. */
   .phonesearch{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;min-width:36px;min-height:36px}
-  .topbar{padding-left:6px}
+  .phonesearch .tlabel{display:none}
+}
+/* Where the labels sit under the icons, search keeps the same room under its own, empty. */
+@media (max-width:540px){
+  .phonesearch .tlabel{display:block;visibility:hidden}
 }
 /* A narrow phone shows the organization's mark alone; its name is still read aloud. */
 @media (max-width:480px){
@@ -1916,7 +1919,7 @@ body.in-session .itempage{z-index:48;left:0!important;top:0!important}
 }
 /* The smallest phones: tighter, so nothing runs off the bar. */
 @media (max-width:360px){
-  .topbar{padding:0 4px 0 2px;gap:4px}
+  .topbar{padding:0 4px 0 6px;gap:4px}
   .topbar .topbtn{padding-left:2px;padding-right:2px}
   .topbar .mebtn{margin-left:0}
 }
