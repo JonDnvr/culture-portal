@@ -192,7 +192,7 @@ test('one list: the steps, a later round, marking a step, and Launch optional on
   const steps = async () => (await call(db, w.champion, 'culture_program', w.org)).steps;
   await db.query(`update behaviors set is_draft = true, created_at = now() - interval '5 days' where org_id = $1`, [w.org]);
   let s = await steps();
-  assert.deepEqual(Object.keys(s).sort(), ['gather', 'launch', 'practice', 'refine', 'review']);
+  assert.deepEqual(Object.keys(s).sort(), ['gather', 'howto', 'launch', 'practice', 'refine', 'review']);
   assert.deepEqual([s.gather.done, s.refine.done], [false, false]);
   await assert.rejects(call(db, w.m[0], 'set_culture_step', w.org, 'gather', 'imported'), /champion or admin/);
   await call(db, w.champion, 'set_culture_step', w.org, 'gather', 'imported');

@@ -85,7 +85,7 @@ test('leaders get at most three tips, once something is published; off stops eve
 });
 
 test('the guide marks the same next step, in any order of doing', () => {
-  assert.deepEqual(stepList('ways').map((s) => s[0]), ['survey', 'gather', 'refine', 'input', 'launch', 'practice', 'decide']);
+  assert.deepEqual(stepList('ways').map((s) => s[0]), ['survey', 'gather', 'refine', 'input', 'howto', 'launch', 'practice', 'decide']);
   assert.match(stepList('ways')[2][1], /ways/);
   assert.equal(nextStep(fresh), 'gather');
   assert.equal(nextStep({ ...fresh, surveyed: true, practice: true }), 'gather');

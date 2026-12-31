@@ -7,7 +7,7 @@ import { cultureProgram, boardCall, finishDrafts, inviteIdeas, dismissNotice } f
 import { draftCounts } from '../lib/drafts.js';
 import { useToast, confirmAction } from './ui.jsx';
 import { roundOf, reviewStanding, Progress } from './TrialGuide.jsx';
-import { openReview } from './reviewEvent.js';
+import { openReview, openHowto } from './reviewEvent.js';
 
 /** Where the round and the review stand. `turn` re-reads after something changes. */
 export function useStanding(ctx) {
@@ -39,6 +39,7 @@ function stepButton(ctx, f, key) {
   const system = (k) => (ctx.systems ?? []).find((x) => x.seeded_from === k);
   const open = (k) => (system(k) ? () => ctx.openRecord('system', system(k).id) : () => ctx.goto('cadence'));
   if (key === 'review') return ['Set up the review', () => openReview('setup')];
+  if (key === 'howto') return ['Write them', () => openHowto()];
   if (key === 'gather') return ['Run Gather', open('culture_gather')];
   if (key === 'refine') return ['Run Refine', open('culture_refine')];
   if (key === 'launch') return ['Run Launch', open('culture_launch')];

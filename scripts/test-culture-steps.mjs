@@ -16,20 +16,20 @@ const ran = { done: true, how: 'run' };
 const no = { done: false, how: null };
 const written = { done: true, how: null };
 const before = { done: false, before: true, how: null };
-/** [name, gather, refine, review, launch, practice] → what is skipped, and what is next. */
+/** [name, gather, refine, review, howto, launch, practice] → what is skipped, and what is next. */
 const CASES = [
-  ['nothing yet', [no, no, no, no, no], [], 'gather'],
-  ['written only: Refine counts, Gather is not passed over', [no, written, no, no, no], [], 'gather'],
-  ['practiced first: Launch is not passed over', [no, written, no, no, ran], [], 'gather'],
-  ['review finished, Gather never run', [no, written, ran, no, no], ['gather'], 'launch'],
-  ['review finished, nothing written', [no, no, ran, no, no], ['gather', 'refine'], 'launch'],
-  ['launched without the rest', [no, no, no, ran, no], ['gather', 'refine', 'review'], 'practice'],
-  ['launched and practiced', [no, no, no, ran, ran], ['gather', 'refine', 'review'], null],
-  ['refine recorded', [no, { done: true, how: 'imported' }, no, no, no], ['gather'], 'review'],
-  ['earlier round counts', [before, before, no, before, no], [], 'review'],
-  ['review in a later round, others done before', [before, before, ran, before, before], [], null],
-  ['all run', [ran, ran, ran, ran, ran], [], null],
-  ['gather run again after launch moves nothing back', [ran, no, no, ran, no], ['refine', 'review'], 'practice']
+  ['nothing yet', [no, no, no, no, no, no], [], 'gather'],
+  ['written only: Refine counts, Gather is not passed over', [no, written, no, no, no, no], [], 'gather'],
+  ['practiced first: Launch is not passed over', [no, written, no, no, no, ran], [], 'gather'],
+  ['review finished, Gather never run', [no, written, ran, no, no, no], ['gather'], 'howto'],
+  ['review finished, nothing written', [no, no, ran, no, no, no], ['gather', 'refine'], 'howto'],
+  ['launched without the rest', [no, no, no, no, ran, no], ['gather', 'refine', 'review', 'howto'], 'practice'],
+  ['launched and practiced', [no, no, no, no, ran, ran], ['gather', 'refine', 'review', 'howto'], null],
+  ['refine recorded', [no, { done: true, how: 'imported' }, no, no, no, no], ['gather'], 'review'],
+  ['earlier round counts', [before, before, no, no, before, no], [], 'review'],
+  ['review in a later round, others done before', [before, before, ran, no, before, before], [], 'howto'],
+  ['all run', [ran, ran, ran, ran, ran, ran], [], null],
+  ['gather run again after launch moves nothing back', [ran, no, no, no, ran, no], ['refine', 'review', 'howto'], 'practice']
 ];
 const stepsOf = (row) => Object.fromEntries(ROUND.map((k, i) => [k, row[i]]));
 const nextOf = (steps) => ROUND.find((k) => !steps[k].done && !steps[k].before && !passedSteps(steps).includes(k)) ?? null;
@@ -52,6 +52,7 @@ test('a trial is never sent back to Gather once the review is done', () => {
 test('the database agrees', { skip }, async () => {
   const db = await replay(PGlite, repo);
   await applyFile(db, `${repo}supabase/migrations/${NAME}`);
+  await applyFile(db, `${repo}supabase/migrations/2027-02-21-r11.30d-howto.sql`);
   for (const [name, row, skipped] of CASES) {
     const got = (await db.query('select culture_round_skips($1::jsonb) v', [JSON.stringify(stepsOf(row))])).rows[0].v;
     assert.deepEqual(got, skipped, name);
@@ -93,7 +94,7 @@ test('after a finished review with Gather never run, Launch can be started, and 
   await db.query(`insert into culture_steps (org_id, round, step, how) values ($1, 1, 'review', 'imported')`, [org]);
   let f = await program();
   assert.deepEqual([f.steps.gather.skipped, f.steps.gather.done, f.steps.launch.skipped, f.steps.launch.done], [true, false, undefined, false]);
-  assert.equal(nextOf({ ...f.steps }), 'launch');
+  assert.equal(nextOf({ ...f.steps }), 'howto', 'how to practice comes next, and Launch can still be run');
   assert.equal(await under(), true);
 
   // Launch starts, live, past every guard.
@@ -106,7 +107,7 @@ test('after a finished review with Gather never run, Launch can be started, and 
   assert.equal(f.steps.launch.done, true);
   for (const k of ['culture_gather', 'culture_refine', 'culture_refresh']) { await run(k); await run(k); }
   f = await program();
-  assert.deepEqual(ROUND.slice(0, 4).map((k) => [k, f.steps[k].done, !!f.steps[k].skipped]), [['gather', true, false], ['refine', true, false], ['review', true, false], ['launch', true, false]]);
+  assert.deepEqual(['gather', 'refine', 'review', 'launch'].map((k) => [k, f.steps[k].done, !!f.steps[k].skipped]), [['gather', true, false], ['refine', true, false], ['review', true, false], ['launch', true, false]]);
 });
 
 test('every step has a button, and only the next one is filled', () => {

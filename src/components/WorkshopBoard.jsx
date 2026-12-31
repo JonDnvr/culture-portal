@@ -2,7 +2,7 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MovesSlot } from '../lib/movesSlot.js';
 import { STEP_NAMES } from '../lib/filters.js';
-import { boardCall, boardHelp, draftPracticeFor, getAiUsage, joinLive, listTeamChecks, subscribeBoard } from '../lib/api.js';
+import { boardCall, boardHelp, getAiUsage, joinLive, listTeamChecks, subscribeBoard } from '../lib/api.js';
 import { lowestCs, newestResult } from '../lib/teamChecks.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
@@ -13,7 +13,7 @@ import { ItemDialog } from './items.jsx';
 import { QuestionRows, cleanBoard } from './BoardSettings.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { SendProposals } from './Brainstorm.jsx';
-import PracticeCard from './PracticeCard.jsx';
+import { openHowto } from './reviewEvent.js';
 import './workshop.css';
 import { dragged, dragOf, dropOn, tile } from './dragGroups.js';
 
@@ -1051,62 +1051,12 @@ function Review({ ctx, data, cards, records }) {
   );
 }
 
-const AT_ONCE = 3;
-
-function Practice({ ctx, cards, coach }) {
-  const list = chosenOf(cards).map((c) => ({ c, b: ctx.behaviors.find((x) => x.id === c.behavior) })).filter((x) => x.b);
-  const [drafts, setDrafts] = useState({});
-  const [running, setRunning] = useState(false);
-  const [at, setAt] = useState(null);
-  const done = (b) => !!(b.hard_rule || b.quick_tip);
-  const has = (id) => drafts[id]?.card;
-  const todo = list.filter(({ b }) => !done(b) && !has(b.id));
-  const one = async (b) => {
-    setDrafts((d) => ({ ...d, [b.id]: { busy: true } }));
-    try {
-      const { card } = await draftPracticeFor(ctx.org.id, b.number);
-      setDrafts((d) => ({ ...d, [b.id]: { card } }));
-    } catch (e) { setDrafts((d) => ({ ...d, [b.id]: { error: e.message } })); }
-  };
-  const many = async (items) => {
-    setRunning(true);
-    const queue = items.slice();
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (queue.length) await one(queue.shift().b); }));
-    setRunning(false);
-  };
-  if (!list.length) return <p>Make the drafts first.</p>;
-  if (!ctx.canEdit) return <p className="meta">A champion or admin drafts How to practice it and approves each one.</p>;
-  const sel = list.find((x) => x.b.id === at) ?? list[0];
-  const failed = list.filter(({ b }) => drafts[b.id]?.error);
-  const started = Object.values(drafts);
-  const state = (b) => (done(b) ? '✓ Approved' : drafts[b.id]?.busy ? 'Drafting…' : drafts[b.id]?.error ? 'Didn’t work' : has(b.id) ? 'To check' : 'Not drafted');
+/** Writing how to practice each one has its own screen (R11.30); a past session's step leads there. */
+function Practice({ ctx }) {
   return (
     <>
-      <p>The wording is agreed, so now fill in how to live each one. {list.filter(({ b }) => done(b)).length} of {list.length} approved.</p>
-      {coach && todo.length > 0 && (
-        <div className="wb-box wb-row">
-          <span className="wb-grow"><b>{coach} can draft {todo.length === list.length ? `all ${list.length}` : `the other ${todo.length}`}</b><br /><span className="meta">Nothing is saved until someone approves it.</span></span>
-          <button type="button" className="btn small" disabled={running} onClick={() => many(todo)}>{running ? 'Drafting…' : 'Draft them all'}</button>
-        </div>
-      )}
-      {running && <p role="status"><progress max={started.length} value={started.filter((d) => !d.busy).length} aria-label="Drafting" /> <span className="meta">Keep this screen open.</span></p>}
-      {!running && failed.length > 0 && <p className="wb-row"><span className="milesErr">{pl(failed.length, 'draft')} didn’t work: {drafts[failed[0].b.id].error}</span><button type="button" className="btn ghost small" onClick={() => many(failed)}>Try again</button></p>}
-      <div className="wb-split">
-        <div>{list.map(({ b }) => (
-          <button key={b.id} type="button" className="wb-note" aria-pressed={b.id === sel.b.id} onClick={() => setAt(b.id)}>{b.title}<span className="meta">{state(b)}</span></button>
-        ))}</div>
-        <div>
-          {has(sel.b.id)
-            ? <PracticeCard key={sel.b.id} ctx={ctx} action={drafts[sel.b.id].card} onChange={(card) => setDrafts((d) => ({ ...d, [sel.b.id]: { card } }))} />
-            : <div className="wb-box">
-              <h4 className="wb-h">{sel.b.title}</h4>
-              <p className="meta">{done(sel.b) ? 'This one has its practice. Open it to change it.' : 'Try this, the rule, when we miss, coaching tips, teaching points, and discussion questions.'}</p>
-              {done(sel.b)
-                ? <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: 'behavior', id: sel.b.id } }))}>Open</button>
-                : coach && <button type="button" className="btn small" disabled={running || drafts[sel.b.id]?.busy} onClick={() => one(sel.b)}>Draft this one</button>}
-            </div>}
-        </div>
-      </div>
+      <p>The wording is agreed, so now fill in how to live each {ctx.term.one}.</p>
+      <div className="btnrow"><button type="button" className="btn small" onClick={() => openHowto()}>Open how to practice</button></div>
     </>
   );
 }

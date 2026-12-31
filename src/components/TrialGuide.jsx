@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { dismissNotice, isDismissed, cultureProgram, setCultureStep, boardCall, listMyTeamChecks, seedSystem } from '../lib/api.js';
-import { openReview } from './reviewEvent.js';
+import { openReview, openHowto } from './reviewEvent.js';
 import { MilesAsk } from './MilesAskButton.jsx';
 import { startBuildDraft } from '../lib/buildDraft.js';
 import { lowestCs, ritualsFor, checkLinks } from '../lib/teamChecks.js';
@@ -99,6 +99,10 @@ export default function TrialGuide({ ctx, tips }) {
       )
     },
     input: { act: standing ? (standing.label ? button(standing.label, standing.go) : null) : button(done.input ? 'Review again' : 'Set up the review', () => openReview('setup')) },
+    howto: {
+      note: f.howto?.total > 0 ? `${f.howto.approved} of ${f.howto.total} approved.` : null,
+      act: button(done.howto ? 'Open it' : 'Write them', () => openHowto())
+    },
     launch: f.launch_held
       ? { note: `Optional for now. ${LAUNCH_NOTE}`, act: button('See the plans', () => goto('admin', { tab: 'billing' })) }
       : { act: button(again('launch', 'Open Launch'), go.launch) },
@@ -107,7 +111,7 @@ export default function TrialGuide({ ctx, tips }) {
   const next = nextStep(f);
   const rows = stepList(term.many, term.one).map(([key, text, week]) => ({
     key, text, week, done: done[key], next: key === next, optional: optionalStep(f, key), skipped: passed.includes(key),
-    note: done[key] ? null : passed.includes(key) ? 'Skipped' : steps[key].note, act: steps[key].act, more: done[key] ? null : steps[key].more
+    note: done[key] ? null : passed.includes(key) && !(key === 'howto' && f.howto?.approved > 0) ? 'Skipped' : steps[key].note, act: steps[key].act, more: done[key] ? null : steps[key].more
   }));
   const counted = rows.filter((r) => !r.optional && !r.skipped);
   return (
@@ -143,10 +147,10 @@ export default function TrialGuide({ ctx, tips }) {
   );
 }
 
-/** The six steps every organization has, in order (R11.27). The survey is never counted. */
+/** The steps every organization has, in order (R11.27, R11.30). The survey is never counted. */
 export const buildSteps = (term) => [
   ['survey', 'Take the Team Culture Survey'], ['gather', 'Gather culture ideas'], ['refine', `Refine values and ${term.many}`],
-  ['review', 'Review culture as a team'], ['launch', 'Launch your culture'], ['practice', `Practice first ${term.one}`]
+  ['review', 'Review culture as a team'], ['howto', `Write how to practice each ${term.one}`], ['launch', 'Launch your culture'], ['practice', `Practice first ${term.one}`]
 ];
 
 /** How a step was done, in a line. */
@@ -194,6 +198,7 @@ const NOTES = {
   gather: 'Ask your team what they see and want. About 1 hour 45 minutes together.',
   refine: 'Turn it into values and behaviors. About 1 hour 50 minutes together.',
   review: 'Everyone marks each one and adds what’s missing, on their own time.',
+  howto: 'Fill in how to live each one. Miles can draft them; a person approves each.',
   launch: 'One session to read them together and start one, once the drafts are final.',
   practice: 'Use a meeting you already have.'
 };
@@ -244,6 +249,7 @@ export function BuildProgram({ ctx, system }) {
     if (r.key === 'gather') return session('culture_gather', 'Gather', words);
     if (r.key === 'refine') return session('culture_refine', 'Refine', words);
     if (r.key === 'review') return standing ? (standing.label ? button(standing.label, standing.go) : null) : button(r.done ? 'Review again' : 'Set up the review', () => openReview('setup'));
+    if (r.key === 'howto') return button(r.done ? 'Open it' : 'Write them', () => openHowto());
     if (r.key === 'launch') return f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch', words);
     return f.behavior ? button('Practice', () => openBehavior(f.behavior)) : button(`Write a ${term.one}`, () => goto('clarity'));
   };
@@ -252,6 +258,7 @@ export function BuildProgram({ ctx, system }) {
     if (r.key === 'survey') return r.done ? (f.survey_people > 0 ? `Taken by ${f.survey_people} ${f.survey_people === 1 ? 'person' : 'people'}.` : 'Taken.') : NOTES.survey;
     if (r.key === 'review' && standing && !r.done) return standing.note;
     if (r.before) return 'Done before';
+    if (r.key === 'howto' && r.how?.total > 0 && (!r.skipped || r.how.approved > 0)) return `${r.how.approved} of ${r.how.total} approved.`;
     if (r.skipped) return 'Skipped';
     if (r.done) return howDone(r.how ?? {});
     if (r.key === 'launch' && f.launch_held) return `${LAUNCH_NOTE} Practice can go ahead without it.`;
@@ -282,6 +289,9 @@ export function BuildProgram({ ctx, system }) {
                 {r.next && <b className="trialnext">Next</b>}
                 {r.optional && <span className="meta"> (Optional)</span>}
                 <span className="meta trialnote">{note(r)}</span>
+                {r.key === 'launch' && !r.done && f.steps?.howto?.total > f.steps.howto.approved && (
+                  <span className="meta trialnote">{f.steps.howto.total - f.steps.howto.approved} of {f.steps.howto.total} don’t have practice content yet. <button type="button" className="xlink" onClick={() => openHowto()}>Write them</button></span>
+                )}
               </span>
               {canLead && !off && (
                 <span className="btnrow">

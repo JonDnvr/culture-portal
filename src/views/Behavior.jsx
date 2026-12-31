@@ -8,6 +8,7 @@ import {
 } from '../lib/api.js';
 import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
 import { KeepDraft } from '../components/records.jsx';
+import { openHowto } from '../components/reviewEvent.js';
 import { RemoveExample } from '../components/examples.jsx';
 import { FluencyBadge, fluencyName, Metronome, Nodes, WeekMarks } from '../components/badges.jsx';
 import { useBehaviorBadges, FluencyDetail, PracticeDetail, ConnectionDetail } from '../components/badgeDetails.jsx';
@@ -151,6 +152,7 @@ export default function Behavior({ ctx, id }) {
         <h4>When we miss</h4><p>{b.failure_state}</p>
         <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
+      {canEdit && !b.archived && <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>}
       {canEdit && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}
       </Section>} after={<>
 

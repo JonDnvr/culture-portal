@@ -2,6 +2,7 @@
  * A trial's next step on Home (R11.23): one notice at a time in the reminder bar, for the champion, admins and leaders.
  * What shows is decided by trialTips.js, which the guide and the tip emails use too.
  */
+import { openHowto } from './reviewEvent.js';
 import React, { useEffect, useState } from 'react';
 import { trialTips, dismissNotice, claimTeamChecks, listTeamChecks, listMyTeamChecks, getAiUsage } from '../lib/api.js';
 import { latestResults, newestResult, lowestCs, checkLinks } from '../lib/teamChecks.js';
@@ -56,6 +57,7 @@ export function useTrialTips(ctx) {
     refine: () => system('culture_refine', 'cadence'),
     launch: () => system('culture_launch', 'cadence'),
     survey: () => window.location.assign(surveyHref),
+    howto: () => openHowto(),
     practice: () => (facts?.behavior ? ctx.openBehavior(facts.behavior) : ctx.goto('cadence')),
     cadence: () => ctx.goto('cadence'),
     recognize: () => window.dispatchEvent(new CustomEvent('cp-recognize', { detail: {} }))
