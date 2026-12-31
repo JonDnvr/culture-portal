@@ -111,9 +111,9 @@ export function ListBar({ q, setQ, placeholder, picks = [], shows = [], extra = 
       {visible.length > 0 && <span className="meta">Show</span>}
       {visible.map((s) => <Check key={s.label} on={!!s.on} set={s.set}>{s.label}</Check>)}
       {extra}
-      {changed && <button className="xlink" onClick={clear}>Clear</button>}
+      {changed && <button className="xlink clearfilters" onClick={clear}>Clear</button>}
       {right && <span style={{ marginLeft: 'auto' }}>{right}</span>}
-      {total !== undefined && <span className="meta" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
+      {total !== undefined && <span className="meta tally" style={right ? undefined : { marginLeft: 'auto' }}>{shown} of {total}{unit}</span>}
     </div>
     {(rows || lead || add) && <div className="execfilter">{rows && <RowViewSwitch />}{lead}{add && <span className="rowadd">{add}</span>}</div>}
     </>

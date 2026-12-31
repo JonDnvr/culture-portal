@@ -1484,8 +1484,10 @@ body.in-session .milespanel{top:0;z-index:53}
     order:0;flex:0 0 calc(50% - 4px);width:calc(50% - 4px);max-width:calc(50% - 4px);min-width:0;text-overflow:ellipsis}
   /* A search with no filters beside it keeps the whole line. */
   .tablefilters>input[type=search].field.inline:not(:has(~ select,~ .searchpick)){flex-basis:100%;width:100%;max-width:100%}
-  /* Ends the boxes' rows, so an odd one out stays half a line. */
-  .tablefilters>.boxbreak{display:block;order:1;flex:0 0 100%;margin-top:-8px}
+  /* Ends the boxes' rows, when more than Clear and the count follows: those two may sit beside an odd last box. */
+  .tablefilters>.boxbreak:has(~ :not(select,.searchpick,.clearfilters,.tally)){display:block;order:1;flex:0 0 100%;margin-top:-8px}
+  /* One height for every box. */
+  .tablefilters>input[type=search].field.inline,.tablefilters>select.field.inline,.tablefilters>.searchpick input.field{box-sizing:border-box;height:32px}
 }
 .checkins{margin:0 0 12px}
 .checkin{margin:6px 0 10px}
