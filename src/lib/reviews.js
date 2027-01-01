@@ -194,6 +194,19 @@ export function measureSuggestion(measure, v, values, org, date) {
   return { latest: latestIn(v, measure.id, upTo, org), value: String(finalOf(measure, v, upTo, org).value ?? '') };
 }
 
+/**
+ * A rock as it stood on a close date: codes for later weeks belong to the next
+ * period, so they don't set its status or finish it.
+ */
+export function rockAsOf(rock, weeks, date) {
+  const mine = (weeks ?? []).filter((w) => w.item_id === rock.id).sort((a, b) => b.week_ending.localeCompare(a.week_ending));
+  if (!date || !mine.length || mine[0].week_ending <= date) return rock;
+  const code = mine.find((w) => w.week_ending <= date)?.code ?? null;
+  const ends = (c) => c === 'C' || c === 'D';
+  const reopened = (rock.state === 'done' || rock.state === 'dropped') && ends(mine[0].code) && !ends(code);
+  return { ...rock, status_code: code, state: reopened ? 'open' : rock.state };
+}
+
 /** The close dialog's measure rows on a new date. A final typed in the dialog stays. */
 export const redated = (rows, v, values, org, date) => rows.map((r) => {
   const s = measureSuggestion(r.m, v, values, org, date);

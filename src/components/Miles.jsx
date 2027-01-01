@@ -4,7 +4,7 @@ export { MilesButton } from './MilesButton.jsx';
 import PracticeCard from './PracticeCard.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
-  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek,
+  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek, listPeriodData,
   saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal,
   saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer, addProposal, addComment
 } from '../lib/api.js';
@@ -18,6 +18,7 @@ import { agendaOf } from '../lib/agenda.js';
 const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
 import { labelsFor, personName, fmtDay } from './items.jsx';
 import { weekEnding, todayISO, CODES } from '../lib/periods.js';
+import { codeHome } from '../lib/versions.js';
 import OpenItem from './OpenItem.jsx';
 
 /**
@@ -101,7 +102,14 @@ function showValue(ctx, k, v) {
 async function applyItem(ctx, id, changes) {
   const { week_code: code, ...rest } = changes;
   if (Object.keys(rest).length) await coachUpdateItem(id, rest);
-  if (code !== undefined) await setItemWeek(ctx.org.id, id, weekEnding(todayISO()), code || null);
+  if (code !== undefined) {
+    // A code goes on the rock whose period holds the week (R11.31).
+    const week = weekEnding(todayISO());
+    const rock = (ctx.items ?? []).find((i) => i.id === id);
+    const home = rock ? codeHome(rock, week, (await listPeriodData(ctx.org.id)).versions.filter((v) => v.scope === 'rocks' && v.kind === 'quarter'), ctx.items) : { id };
+    if (!home.id) throw new Error(home.startsOn ? `No week is open to code until ${fmtDay(home.startsOn)}.` : 'That week is closed for this rock.');
+    await setItemWeek(ctx.org.id, home.id, week, code || null);
+  }
 }
 
 /**

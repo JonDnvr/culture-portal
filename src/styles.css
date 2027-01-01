@@ -997,6 +997,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .mtable.ptable{min-width:100%;width:auto}
 /* R11.31: the close date leads the close dialog; on a phone the measures close keeps the name, final value and Carry forward. */
 .closedate{margin-bottom:10px}
+.rv-openweek,.rvg-openweek{display:block;margin-top:4px}
 .closedate .field{max-width:220px}
 .closedate .meta{margin:4px 0 0}
 @media (max-width:640px){

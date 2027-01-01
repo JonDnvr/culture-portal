@@ -7,8 +7,8 @@ import { DataTable } from '../components/ItemTable.jsx';
 import { RowSocial, useRowView } from '../components/ListSocial.jsx';
 import PickIt from '../components/PickIt.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
-import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
-import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf, noWeeksNote } from '../lib/versions.js';
+import { fmtWeek, todayISO, weekEnding, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
+import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf, beforeWeeks, closedNote, weekEditable, startsLater } from '../lib/versions.js';
 import OpenItem from '../components/OpenItem.jsx';
 
 /**
@@ -42,6 +42,8 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
     catch (e) { toast(e.message); }
   };
 
+  const before = v && kind === 'quarter' ? beforeWeeks(data, v, ctx.org) : null;
+
   // A Year or 3-year count opens the quarter page with just those rocks.
   const showCounted = (list, label, picked = false) => {
     const newest = [...list].sort((a, b) => (b.quarter_start ?? '').localeCompare(a.quarter_start ?? ''))[0];
@@ -69,13 +71,16 @@ export default function RocksView({ ctx, only, whose = () => true, data, reload,
         onChanged={async () => { await Promise.all([reload(), ctx.refreshItems()]); }} />
       <p className="meta periodhint">
         {!v ? '' : kind === 'quarter'
-          ? (v.status === 'closed' ? <>Final statuses as {versionName(v, ctx.org, all)} closed, with its weekly codes.</>
-            : v.status === 'ahead' ? <>Plan {labels.rock.many.toLowerCase()} for {versionName(v, ctx.org, all)}. Codes start once it goes live.</>
+          ? (v.status === 'closed' ? <>{closedNote(data, v, ctx.org)}</>
+            : startsLater(v) && before ? '' : v.status === 'ahead' ? <>Plan {labels.rock.many.toLowerCase()} for {versionName(v, ctx.org, all)}. Codes start once it goes live.</>
               : <>Pick each week's code: <b>G</b> on schedule, <b>Y</b> at risk, <b>R</b> blocked, <b>C</b> complete, <b>D</b> dropped. The latest code is the {labels.rock.one.toLowerCase()}'s status.</>)
           : kind === 'year' ? <>{labels.initiative.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last four quarter closes.</>
             : <>{labels.theme.many} for {versionName(v, ctx.org, all)}: status now, then the final status at each of the last three year closes.</>}
       </p>
 
+      {before && (
+        <p className="countedbar">{before.text} {before.open && <button className="btn ghost small" onClick={() => setVersionId(before.open.id)}>Open {versionName(before.open, ctx.org, all, { withDate: false })}</button>}</p>
+      )}
       {v && kind === 'quarter' && counted && (
         <p className="countedbar">{counted.picked ? <>Showing <b>{counted.label}</b>.</> : <>Showing the {counted.ids.length} {labels.rock.many.toLowerCase()} counted for <b>{counted.label}</b>.</>} <button className="xlink" onClick={() => setCounted(null)}>Show all</button></p>
       )}
@@ -114,9 +119,11 @@ const initOf = (ctx, id) => (ctx.strategy?.initiatives ?? []).find((t) => t.id =
 function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, filters, showArchived, setShowArchived, view, right }) {
   const weeks = versionWeeks(v, ctx.org);
   const expanded = useRowView()[0] === 'expanded';
-  // Any rock in an open version can be coded, unless it was carried forward.
+  // Any rock in an open version can be coded, unless it was carried forward. A closed
+  // quarter's weeks stay editable on all its rocks, until it is archived (R11.31).
   const locked = !!ctx.viewOnly?.('execute');
-  const canCode = (r) => !locked && v.status === 'current' && r.state !== 'carried' && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
+  const canCode = (r, w) => !locked && (v.status === 'current' ? r.state !== 'carried' : !r.archived && weekEditable(v, w))
+    && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId);
   // Weeks off: every Y or R week, plus every week left blank once a code has
   // been entered. Blanks before the first code don't count, and a Complete
   // or Dropped code stops the count.
@@ -126,7 +133,8 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       const c = weeksBy.get(`${r.id}|${w}`);
       if (c === 'C' || c === 'D') break;
       if (c === 'Y' || c === 'R') n += 1;
-      else if (!c && started && !(now && w === weeks[0])) n += 1;   // this week isn't due yet
+      // This week isn't due yet.
+      else if (!c && started && w !== weekEnding(todayISO())) n += 1;
       if (c) started = true;
     }
     return n;
@@ -155,18 +163,15 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
       value: (r) => weeksBy.get(`${r.id}|${w}`) ?? '',
       show: (r) => {
         const code = weeksBy.get(`${r.id}|${w}`);
-        return canCode(r)
+        return canCode(r, w)
           ? <CodeSelect code={code} onChange={(c) => onCode(r, w, c)} label={`${r.title}, week ending ${fmtWeek(w)}`} />
           : <span className={`codecell ${code ? `c-${code}` : 'c-none'}`}>{code ?? '·'}</span>;
       }
     }))
   ];
 
-  const noWeeks = noWeeksNote(v, ctx.org);
-
   return (
     <>
-      {noWeeks && <p className="meta">{noWeeks}</p>}
       <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
         search={(r) => [r.title, r.done_means, themeOf(ctx, r.theme_id)?.title, initOf(ctx, r.initiative_id)?.title, personName(ctx, r.owner_id)].join(' ')}
         initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right} showing={view?.cols}

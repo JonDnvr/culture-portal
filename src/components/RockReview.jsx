@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { CODES, INIT_STATUS, initiativeStatus, allComplete, todayISO, fmtWeek } from '../lib/periods.js';
-import { versionName, versionWeeks, currentOf, fiscalOf, windowOf } from '../lib/versions.js';
+import { versionName, versionWeeks, currentOf, fiscalOf, windowOf, enterWeek, beforeWeeks } from '../lib/versions.js';
 import { reviewable, defaultPeriod, nextOf, yearFirst, thenFor, perOwner, followThrough, howTo, canCombine, workedRock } from '../lib/reviews.js';
 import { planAhead, saveItem, setItemWeek, listPulseRounds, getPulse } from '../lib/api.js';
 import { itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
@@ -146,6 +146,14 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
   const setOwner = async (r, owner_id) => {
     try { await saveItem(ctx.org.id, { id: r.id, owner_id }); await ctx.refreshItems(); } catch (e) { toast(e.message); }
   };
+  // A quarter closed ahead still takes this week's code (R11.31).
+  const openWeek = current ? null : enterWeek(v);
+  const openCode = (r) => (data.weeks ?? []).find((x) => x.item_id === r.id && x.week_ending === openWeek)?.code ?? null;
+  const setOpenCode = async (r, code) => {
+    try { await setItemWeek(ctx.org.id, r.id, openWeek, code || null); await refresh(); }
+    catch (e) { toast(e.message); }
+  };
+  const before = current ? beforeWeeks(data, v, ctx.org) : null;
   const raise = async (r) => {
     setBusyId(r.id);
     const owned = ownerChoices(ctx).some((p) => p.user_id === r.owner_id);
@@ -198,6 +206,9 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
       </p>
 
       <Step n={1} title="Review">
+        {before && (
+          <p className="rv-note meta">{before.text} {before.open && <button type="button" className="btn ghost small" onClick={() => setPick(before.open.id)}>Open {versionName(before.open, ctx.org, null, { withDate: false })}</button>}</p>
+        )}
         {!rocks.length && <p className="quiet">No {rocksWord} in {name}.</p>}
         <ul className="rv-list">
           {rocks.map((r) => {
@@ -221,6 +232,9 @@ function QuarterSteps({ ctx, data, reload, run, hasYear }) {
                   <span>{code ? CODES[code].label : 'No code yet'}{theme ? ` · ${theme}` : ''}{r.carried_from ? ' · carried in' : ''}</span>
                 </div>
                 <div className="meta rv-done" style={{ marginTop: 4 }}>{r.done_means ? <>Done means: {r.done_means}</> : 'Done means: not written yet.'}</div>
+                {openWeek && !ctx.viewOnly?.('execute') && (ctx.canEdit || r.owner_id === ctx.userId || r.created_by === ctx.userId) && (
+                  <div className="meta rv-openweek">Week ending {fmtWeek(openWeek)}, still open: <CodeSelect code={openCode(r)} onChange={(c) => setOpenCode(r, c)} label={`${r.title}: code for week ending ${fmtWeek(openWeek)}`} /></div>
+                )}
                 <div className="rv-actions">
                   {current && ctx.canLead && DECIDE(r.state)
                     ? <ThenPick value={thenOf(r)} label={r.title} onChange={(k) => setChosen((c) => ({ ...c, [r.id]: k }))} />

@@ -1,8 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { fmtNum, fmtWeek, todayISO, bandsValid } from '../lib/periods.js';
-import { versionName } from '../lib/versions.js';
+import { versionName, enterWeek, beforeWeeks } from '../lib/versions.js';
 import { reviewable, defaultPeriod, nextOf, measuresIn, bandsOf, finalOf, standing, tally, howTo, BAR_MARKS } from '../lib/reviews.js';
-import { saveMeasureGoal, saveItem, planAhead } from '../lib/api.js';
+import { saveMeasureGoal, saveMeasureValue, saveItem, planAhead } from '../lib/api.js';
 import { setDraftFinal } from '../lib/execute.js';
 import { keepsKind } from '../lib/itemCore.js';
 import { ZoneChip, NumCell, FinalDialog, OpenNext, MilesNext } from './PeriodBar.jsx';
@@ -127,6 +127,14 @@ function Horizon({ ctx, kind, data, reload, run }) {
     else toast(d ? `${name} is already closed.` : "Couldn't load the numbers. Try again.");
   };
 
+  // A quarter closed ahead still takes this week's number (R11.31); the final beside it stays.
+  const openWeek = kind === 'quarter' && !current ? enterWeek(v) : null;
+  const before = kind === 'quarter' && current ? beforeWeeks(data, v, ctx.org) : null;
+  const saveWeek = async (m, n) => {
+    try { await saveMeasureValue(ctx.org.id, m.id, openWeek, n); await reload(); }
+    catch (e) { toast(e.message); setResets((x) => x + 1); }
+  };
+
   const nextWord = current ? `next ${WORD[kind]}` : `this ${WORD[kind]}`;
   const goals = kind === 'three_year' ? `${current ? 'the next' : 'the'} 3-year goals` : `${nextWord}'s goals`;
   const draft = async () => {
@@ -150,6 +158,10 @@ function Horizon({ ctx, kind, data, reload, run }) {
         <span><b>{count.atTarget}</b> of {count.total} at target or better</span>
         <span><b>{count.noNumber}</b> with no number</span>
       </p>
+
+      {before && (
+        <p className="rv-note meta">{before.text} {before.open && <button type="button" className="btn ghost small" onClick={() => setPick(before.open.id)}>Open {versionName(before.open, ctx.org, null, { withDate: false })}</button>}</p>
+      )}
 
       {current && !next && <OpenNext ctx={ctx} kind={kind} missing={rows.length ? ['measures'] : []} onDone={reload} />}
 
@@ -191,6 +203,12 @@ function Horizon({ ctx, kind, data, reload, run }) {
                       saveFinal(m, n);
                     }} />
                   <span className="rvg-src meta">{sourceText(final, m, kind)}</span>
+                  {openWeek && !ctx.viewOnly?.('execute') && (ctx.canLead || m.owner_id === ctx.userId) && (
+                    <span className="rvg-openweek meta">Week ending {fmtWeek(openWeek)}, still open:{' '}
+                      <NumCell key={`${openWeek}-${resets}`} value={(valuesBy.get(m.id) ?? []).find((x) => x.week_ending === openWeek)?.value} editable label={`${m.name}: number for week ending ${fmtWeek(openWeek)}`}
+                        onSave={(n) => saveWeek(m, n)} />
+                    </span>
+                  )}
                 </div>
                 <div className="rvg-standing">
                   <Standing at={at} bands={bands} name={m.name} />

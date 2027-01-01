@@ -15,6 +15,7 @@ import { AiError, chat, checkAllowance, modelFor, recordRun, type Msg, type Usag
 import { TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, resolveTool, editRules } from './tools.ts';
 import { autoSkills, skillById, skillsSection, LOAD_SKILL_TOOL } from './skills.ts';
 import { statusDetail, weekEnding } from './detail.ts';
+import { codeHome } from '../_shared/weekPeriod.js';
 import { draftFromDocument } from './document.ts';
 import { boardHelp } from './board.ts';
 import { situationHelp } from './situations.ts';
@@ -266,7 +267,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     db.from('stories').select('behavior_id, author_id, body, created_at, is_draft').eq('org_id', orgId).gte('created_at', since90),
     db.rpc('ai_pulse_by_behavior', { p_org: orgId }),
     db.from('award_types').select('name, description').eq('org_id', orgId).eq('active', true),
-    db.from('items').select('id, kind, title, state, track, status_code, quarter_start, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level, version_id, archived, priority, measure_id, done_means, created_at, source_iteration_id, team_id')
+    db.from('items').select('id, kind, title, state, track, status_code, quarter_start, outcome, owner_id, created_by, requested_by, due_on, theme_id, initiative_id, issue_type, parent_id, level, version_id, carried_from, archived, priority, measure_id, done_means, created_at, source_iteration_id, team_id')
       .eq('org_id', orgId).eq('is_draft', false).order('due_on', { ascending: true, nullsFirst: false }).limit(300),
     db.from('themes').select('id, title, description, owner_id, success_outcome').eq('org_id', orgId).eq('active', true).order('position'),
     db.from('initiatives').select('id, theme_id, title, year, is_default, owner_id, state, version_id, done_means').eq('org_id', orgId).eq('active', true),
@@ -412,7 +413,18 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   if (!T.length) lines.push('(no themes yet)');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });   // the portal's day
   const thisWeek = weekEnding(today);
-  const twCode = new Map((itemWeeks.data ?? []).filter((w: any) => w.week_ending === thisWeek).map((w: any) => [w.item_id, w.code]));
+  // Before a carried rock's period begins, its code for this week is on the rock it came from (R11.31).
+  const weekRows: any[] = [...(itemWeeks.data ?? [])];
+  if ((liveVersions.data ?? []).some((v: any) => v.scope === 'rocks' && v.kind === 'quarter' && v.status === 'current' && v.starts_on > thisWeek)) {
+    const { data: rockVersions } = await db.from('period_versions').select('id, status, starts_on, ends_on, archived').eq('org_id', orgId).eq('scope', 'rocks').eq('kind', 'quarter');
+    const all = (its.data ?? []) as any[];
+    for (const r of all.filter((x) => x.kind === 'rock' && x.state !== 'carried')) {
+      const home = codeHome(r, thisWeek, rockVersions ?? [], all);
+      if (!home.id || home.id === r.id) continue;
+      for (const w of (itemWeeks.data ?? []).filter((x: any) => x.item_id === home.id && x.week_ending === thisWeek)) weekRows.push({ ...w, item_id: r.id });
+    }
+  }
+  const twCode = new Map(weekRows.filter((w: any) => w.week_ending === thisWeek).map((w: any) => [w.item_id, w.code]));
   const line = (i: any) => {
     const CODE: Record<string, string> = { G: 'on schedule', Y: 'at risk', R: 'blocked', C: 'complete', D: 'dropped' };
     const bits = [i.kind, i.state];
@@ -476,7 +488,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
 
   const role = mem?.role ?? 'owner';
   const detail = statusDetail({
-    today, userId, themes: T, initiatives: INI, items: IT.filter((i: any) => !i.archived), weeks: itemWeeks.data ?? [], versions: liveVersions.data ?? [],
+    today, userId, themes: T, initiatives: INI, items: IT.filter((i: any) => !i.archived), weeks: weekRows, versions: liveVersions.data ?? [],
     measures: M, values: VAL, goals: GOALS, who, zoneOf
   });
   return {

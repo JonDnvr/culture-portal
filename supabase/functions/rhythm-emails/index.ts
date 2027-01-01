@@ -31,6 +31,7 @@ import { cardEmail } from '../_shared/card.ts';
 import { htmlToText, oneLine } from '../_shared/html-text.js';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
 import { canCapture } from '../_shared/capture.js';
+import { codeHomes } from '../_shared/weekPeriod.js';
 import { inSlot, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
 import { isOneToOne, isOwnTime, allMayRead } from '../_shared/oneToOne.js';
 import { unscored } from '../_shared/decisionRights.js';
@@ -731,20 +732,20 @@ async function reminders(org: Row, now: string, preview: boolean) {
   const one = (k: string) => org.item_labels?.[k]?.[0] || ({ rock: 'Rock', issue: 'Issue', commitment: 'Commitment' } as Row)[k] || k;
   const out: string[] = [];
   for (const p of who.filter((x: Row) => !sent.has(x.user_id))) {
-    const { data: items } = await admin.from('items').select('id, kind, title, due_on, state, version_id').eq('org_id', org.id).eq('owner_id', p.user_id)
+    const { data: items } = await admin.from('items').select('id, kind, title, due_on, state').eq('org_id', org.id).eq('owner_id', p.user_id)
       .in('kind', ['rock', 'commitment', 'issue']).eq('archived', false);
     const open = (items ?? []).filter((i: Row) => !CLOSED.has(i.state));
     const tomorrow = open.filter((i: Row) => i.kind !== 'rock' && i.due_on === addDays(today, 1));
     const overdue = open.filter((i: Row) => i.kind !== 'rock' && i.due_on && i.due_on < today && (dow === 1 || i.due_on === addDays(today, -1)));
     let uncoded: Row[] = [], unentered: Row[] = [];
     if (dow === 5) {
-      // A close can be dated ahead: nothing is asked for a period before its first week.
-      const { data: later } = await admin.from('period_versions').select('id, scope, kind').eq('org_id', org.id).eq('status', 'current').gt('starts_on', week);
-      const rocks = open.filter((i: Row) => i.kind === 'rock' && !(later ?? []).some((v: Row) => v.id === i.version_id));
-      const { data: coded } = rocks.length ? await admin.from('item_weeks').select('item_id').in('item_id', rocks.map((i: Row) => i.id)).eq('week_ending', week) : { data: [] };
-      uncoded = rocks.filter((i: Row) => !(coded ?? []).some((c: Row) => c.item_id === i.id));
-      const measuresWait = (later ?? []).some((v: Row) => v.scope === 'measures' && v.kind === 'quarter');
-      const { data: ms } = org.execute_enabled && !measuresWait ? await admin.from('measures').select('id, name, unit').eq('org_id', org.id).eq('owner_id', p.user_id).eq('active', true) : { data: [] };
+      // A close can be dated ahead: until the new period begins, a carried rock's code goes on the rock it came from (R11.31).
+      const mine = open.filter((i: Row) => i.kind === 'rock');
+      const homes = await codeHomes(admin, org.id, p.user_id, mine, week);
+      const rocks = mine.filter((i: Row) => homes.get(i.id)?.id);
+      const { data: coded } = rocks.length ? await admin.from('item_weeks').select('item_id').in('item_id', rocks.map((i: Row) => homes.get(i.id).id)).eq('week_ending', week) : { data: [] };
+      uncoded = rocks.filter((i: Row) => !(coded ?? []).some((c: Row) => c.item_id === homes.get(i.id).id));
+      const { data: ms } = org.execute_enabled ? await admin.from('measures').select('id, name, unit').eq('org_id', org.id).eq('owner_id', p.user_id).eq('active', true) : { data: [] };
       const { data: vals } = ms?.length ? await admin.from('measure_values').select('measure_id').in('measure_id', ms.map((m: Row) => m.id)).eq('week_ending', week) : { data: [] };
       unentered = (ms ?? []).filter((m: Row) => !(vals ?? []).some((v: Row) => v.measure_id === m.id));
     }

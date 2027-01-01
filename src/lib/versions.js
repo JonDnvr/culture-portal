@@ -6,6 +6,9 @@
  */
 import { describe, todayISO, weeksIn, weekEnding, closeValue } from './periods.js';
 import { fmtDay } from './dates.js';
+import { weekPeriod, weekEditable, codeHome } from '../../supabase/functions/_shared/weekPeriod.js';
+
+export { weekPeriod, weekEditable, codeHome };
 
 const ORDER = { closed: 0, current: 1, ahead: 2 };
 
@@ -65,6 +68,34 @@ export const overdue = (v, org) => v?.status === 'current' && !startsLater(v) &&
 
 /** Current, but its first day is still ahead (R11.31). */
 export const startsLater = (v) => v?.status === 'current' && v.starts_on > todayISO();
+
+/** This week, when it belongs to this closed period: what a review of it asks about. */
+export const enterWeek = (v) => (v?.status === 'closed' && weekEditable(v, weekEnding(todayISO())) ? weekEnding(todayISO()) : null);
+
+const monthDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * What a current period says before its first week: which closed period this
+ * week belongs to (and that period, to open), or else when its own weeks begin.
+ */
+export function beforeWeeks(data, v, org) {
+  const text = noWeeksNote(v, org);
+  if (!text) return null;
+  const open = versionsOf(data, v.scope, v.kind).find((x) => enterWeek(x)) ?? null;
+  if (!open) return { open: null, text };
+  const last = weekEnding(new Date(Date.parse(`${open.ends_on}T12:00:00Z`) - 6 * 864e5).toISOString().slice(0, 10));
+  return { open, text: `Weeks through ${monthDay(last)} are still open in ${versionName(open, org, null, { withDate: false })}.` };
+}
+
+/** What a closed quarter says about its weekly entry. */
+export function closedNote(data, v, org) {
+  const what = v.scope === 'measures' ? 'numbers' : 'codes';
+  const locked = `Final ${v.scope === 'measures' ? 'values' : 'statuses'} are locked.`;
+  if (v.archived) return `${locked} This period is archived: restore it to edit its weekly ${what}.`;
+  const after = new Date(Date.parse(`${v.ends_on}T12:00:00Z`) + 7 * 864e5).toISOString().slice(0, 10);
+  const next = weekPeriod(versionsOf(data, v.scope, v.kind), after).version;
+  return `${locked} Weekly ${what} through ${fmtDay(v.ends_on)} can still be edited in this period${next && next.id !== v.id ? `; later weeks belong to ${versionName(next, org, null, { withDate: false })}` : ''}.`;
+}
 
 /** What a list of weeks says before the first one begins. */
 export const noWeeksNote = (v, org) => (startsLater(v) && !versionWeeks(v, org).length

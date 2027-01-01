@@ -22,6 +22,7 @@ import PostalMime from 'npm:postal-mime@2';
 import { buttonColors } from '../_shared/button.js';
 import { cardEmail } from '../_shared/card.ts';
 import { chat, modelFor, recordRun } from '../_shared/ai.ts';
+import { codeHomes } from '../_shared/weekPeriod.js';
 import { transcriptText, isTranscriptFile } from '../_shared/transcript.js';
 import { canCapture, keptItems, droppedItems } from '../_shared/capture.js';
 import { inSlot, slotSettings, inRunWording, NOT_BY_REPLY } from '../_shared/slot.js';
@@ -245,8 +246,15 @@ async function myItems(orgId: string, userId: string) {
     .or(`owner_id.eq.${userId},and(owner_id.is.null,created_by.eq.${userId})`);
   const open = (data ?? []).filter((i: Row) => !CLOSED.has(i.state));
   const rocks = open.filter((i: Row) => i.kind === 'rock').map((i: Row) => i.id);
-  const { data: weeks } = rocks.length ? await admin.from('item_weeks').select('item_id, code').in('item_id', rocks).eq('week_ending', weekEnding(today())) : { data: [] };
-  return open.map((i: Row, k: number) => ({ ...i, ref: `i${k + 1}`, week_code: (weeks ?? []).find((w: Row) => w.item_id === i.id)?.code ?? null }));
+  // This week's code may belong to the rock one was carried from (R11.31).
+  const week = weekEnding(today());
+  const homes = await codeHomes(admin, orgId, userId, open.filter((i: Row) => i.kind === 'rock'), week);
+  const ids = rocks.map((id: string) => homes.get(id)?.id).filter(Boolean);
+  const { data: weeks } = ids.length ? await admin.from('item_weeks').select('item_id, code').in('item_id', ids).eq('week_ending', week) : { data: [] };
+  return open.map((i: Row, k: number) => {
+    const home = homes.get(i.id);
+    return { ...i, ref: `i${k + 1}`, code_item: home?.id ?? null, code_from: home?.startsOn ?? null, week_code: (weeks ?? []).find((w: Row) => w.item_id === home?.id)?.code ?? null };
+  });
 }
 
 /** The measures the person owns, each with a short ref and this week's number, if any. */
@@ -486,12 +494,13 @@ async function applyReply(inbound: Row, tok: Row, w: Where, org: Row, items: Row
     if (!i) { skipped.push({ n: u.n, what: `Change ${u.ref}`, why: 'not one of your open items' }); continue; }
     if (u.code) {
       if (i.kind !== 'rock') skipped.push({ n: u.n, what: `Code “${i.title}” ${u.code}`, why: `only a ${labelOf(org, 'rock').toLowerCase()} takes a weekly code` });
+      else if (!i.code_item) skipped.push({ n: u.n, what: `Code “${i.title}” ${u.code}`, why: i.code_from ? `its period starts ${dayWords(i.code_from)}` : 'that week is closed for it' });
       else if (u.code !== i.week_code) {
         const id = newId();
-        const { error } = await admin.from('item_weeks').upsert({ org_id: tok.org_id, item_id: i.id, week_ending: week, code: u.code, set_by: tok.user_id, set_at: new Date().toISOString() }, { onConflict: 'item_id,week_ending' });
+        const { error } = await admin.from('item_weeks').upsert({ org_id: tok.org_id, item_id: i.code_item, week_ending: week, code: u.code, set_by: tok.user_id, set_at: new Date().toISOString() }, { onConflict: 'item_id,week_ending' });
         if (error) skipped.push({ n: u.n, what: `Code “${i.title}”`, why: error.message });
         else {
-          await keep({ kind: 'code', n: u.n ?? null, item_id: i.id, label: `${labelOf(org, 'rock')} “${short(i.title, 70)}”: ${i.week_code ? `${i.week_code} → ` : ''}${u.code} (${CODE_WORD[u.code]}) for the week ending ${dayWords(week)}`,
+          await keep({ kind: 'code', n: u.n ?? null, item_id: i.code_item, label: `${labelOf(org, 'rock')} “${short(i.title, 70)}”: ${i.week_code ? `${i.week_code} → ` : ''}${u.code} (${CODE_WORD[u.code]}) for the week ending ${dayWords(week)}`,
             before: i.week_code ? { code: i.week_code } : null, after: { code: u.code, week_ending: week } }, id);
           i.week_code = u.code;
         }

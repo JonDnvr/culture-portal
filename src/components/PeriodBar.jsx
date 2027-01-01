@@ -9,7 +9,7 @@ import {
 import {
   versionsOf, versionName, fiscalOf, overdue, startsLater, currentOf, EMPTY_DATA
 } from '../lib/versions.js';
-import { thenFor, thenAfter, combinedAway, measureSuggestion, redated, closeDateDefault, nextStart, longDay, closedDuring } from '../lib/reviews.js';
+import { thenFor, thenAfter, combinedAway, measureSuggestion, redated, closeDateDefault, nextStart, longDay, closedDuring, rockAsOf } from '../lib/reviews.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { numberFrom } from '../lib/calc.js';
@@ -188,7 +188,8 @@ function finalRows(ctx, scope, v, data, picks = {}, date) {
   }
   if (v.kind === 'quarter') {
     return (ctx.items ?? []).filter((i) => i.kind === 'rock' && i.version_id === v.id && !combinedAway(i) && (!i.archived || v.final?.rocks?.[i.id]) && (v.status === 'closed' || i.state !== 'carried' || v.final?.rocks?.[i.id]))
-      .map((r) => {
+      .map((x) => {
+        const r = v.status === 'closed' ? x : rockAsOf(x, data.weeks, date);
         const prev = v.final?.rocks?.[r.id];
         const code = prev?.code ?? r.status_code ?? (r.state === 'done' ? 'C' : '');
         const pick = OPEN(r.state) ? picks[r.id] : undefined;
@@ -242,14 +243,17 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (id, k, val) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: val } : r)));
-  // The numbers offered follow the close date.
+  // The numbers and rock statuses offered follow the close date.
   const changeDate = (d) => {
     setDate(d);
     if (closing && scope === 'measures' && d >= v.starts_on) setRows((rs) => redated(rs, v, data.values, ctx.org, d));
+    if (closing && scope === 'rocks' && v.kind === 'quarter' && d >= v.starts_on) {
+      setRows((rs) => finalRows(ctx, scope, v, data, picks, d).map((f) => { const old = rs.find((x) => x.id === f.id); return old?.typed ? old : f; }));
+    }
   };
   // A rock's final status and what happens to it change together.
   const setCode = (id, code) => setRows((rs) => rs.map((r) => (r.id !== id ? r
-    : { ...r, code, disposition: closing && r.open ? thenAfter(r.disposition, r.code, code) : r.disposition })));
+    : { ...r, code, typed: true, disposition: closing && r.open ? thenAfter(r.disposition, r.code, code) : r.disposition })));
   const build = () => {
     if (scope === 'measures') {
       const measures = {};
@@ -329,13 +333,16 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
               ? `${nextName} starts ${longDay(nextStart(date))}, and becomes current.`
               : `Choose ${longDay(v.starts_on)} or later.`}
           </p>
+          {v.kind === 'quarter' && date >= v.starts_on && (
+            <p className="meta">Final {scope === 'measures' ? 'values' : 'statuses'} lock now. Weekly {scope === 'measures' ? 'numbers' : 'codes'} through this date can still be edited in this period; later weeks belong to {nextName}.</p>
+          )}
         </div>
       )}
       <p className="meta">
         {closing
-          ? <>The version becomes read-only and stays in History, showing the final {scope === 'measures' ? 'values' : 'statuses'} below.
+          ? <>The version stays in History, showing the final {scope === 'measures' ? 'values' : 'statuses'} below.
             {scope === 'measures' && ' Bands copy forward as a starting point.'} Later, only the final {scope === 'measures' ? 'values' : 'statuses'} and the name can be revised.</>
-          : <>Only the final {scope === 'measures' ? 'values' : 'statuses'} and the name change. Everything else stays as it closed.</>}
+          : <>Only the final {scope === 'measures' ? 'values' : 'statuses'} and the name change. {v.kind === 'quarter' ? `Weekly ${scope === 'measures' ? 'numbers' : 'codes'} are edited in the period itself.` : 'Everything else stays as it closed.'}</>}
       </p>
       <div className="grid2">
         <div>
@@ -398,7 +405,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
                     </td>
                     {closing && (
                       <td>{r.open
-                        ? <ThenSelect title={r.r.title} value={r.disposition} nextName={nextName} onChange={(x) => set(r.id, 'disposition', x)} />
+                        ? <ThenSelect title={r.r.title} value={r.disposition} nextName={nextName} onChange={(x) => setRows((rs) => rs.map((y) => (y.id === r.id ? { ...y, disposition: x, typed: true } : y)))} />
                         : <span className="meta">{{ done: 'Done', dropped: 'Dropped', carried: 'Carried' }[r.r.state] ?? r.r.state}</span>}</td>
                     )}
                   </tr>

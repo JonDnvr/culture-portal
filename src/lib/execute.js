@@ -176,7 +176,7 @@ export async function listPeriodData(orgId) {
   await supabase.rpc('ensure_versions', { p_org: orgId });
   const [goals, values, weeks, versions] = await Promise.all([
     supabase.from('measure_goals').select('*').eq('org_id', orgId),
-    supabase.from('measure_values').select('id, measure_id, week_ending, value, note').eq('org_id', orgId).order('week_ending', { ascending: false }),
+    supabase.from('measure_values').select('id, measure_id, week_ending, value, note, entered_at').eq('org_id', orgId).order('week_ending', { ascending: false }),
     supabase.from('item_weeks').select('item_id, week_ending, code').eq('org_id', orgId),
     supabase.from('period_versions').select('*').eq('org_id', orgId).order('starts_on')
   ]);

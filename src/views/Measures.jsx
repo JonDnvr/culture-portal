@@ -9,7 +9,7 @@ import PickIt from '../components/PickIt.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
-  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair, startsLater, noWeeksNote } from '../lib/versions.js';
+  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair, startsLater, beforeWeeks, closedNote, weekEditable } from '../lib/versions.js';
 import OpenItem from '../components/OpenItem.jsx';
 
 /**
@@ -50,7 +50,10 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
   };
 
   const locked = !!ctx.viewOnly?.('execute');
-  const canValue = (m) => !locked && open && v.status === 'current' && (ctx.canLead || m.owner_id === ctx.userId);
+  // A closed quarter's weeks stay editable until it is archived; an archived measure takes none after (R11.31).
+  const canValue = (m, week) => !locked && (ctx.canLead || m.owner_id === ctx.userId)
+    && (v.status === 'current' ? m.active !== false : kind === 'quarter' && weekEditable(v, week));
+  const before = v && kind === 'quarter' ? beforeWeeks(data, v, ctx.org) : null;
   const canBands = !locked && open && ctx.canLead;
   const saveBand = async (m, field, val) => {
     const g = goalOf(m) ?? {};
@@ -122,8 +125,12 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
     const priors = (v.status === 'closed' ? closes.slice(1) : closes).slice(0, 4);
     return { thisV, priors };
   })();
+  const has = (x) => x !== null && x !== undefined && x !== '';
   const sumUp = (m, ver) => {
     if (!ver) return null;
+    // A closed period's figure is its recorded final: weekly edits don't move it (R11.31).
+    const rec = ver.status === 'closed' ? ver.final?.measures?.[m.id] : undefined;
+    if (rec) return has(rec.value) ? Number(rec.value) : null;
     const end = ver.status === 'closed' ? ver.ends_on : todayISO();
     const xs = (valuesBy.get(m.id) ?? []).filter((x) => x.week_ending >= ver.starts_on && x.week_ending <= end && x.value !== null && x.value !== '')
       .sort((a, b) => b.week_ending.localeCompare(a.week_ending)).map((x) => Number(x.value));
@@ -192,7 +199,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
         return x === null || x === undefined || x === '' ? '' : Number(x);
       },
       show: (r) => (c.week
-        ? <NumCell value={r._.vals.find((y) => y.week_ending === c.week)?.value} editable={canValue(r)} label={`${r.name}, week ending ${c.label}`} onSave={(val) => saveValue(r, c.week, val)} />
+        ? <NumCell value={r._.vals.find((y) => y.week_ending === c.week)?.value} editable={canValue(r, c.week)} label={`${r.name}, week ending ${c.label}`} onSave={(val) => saveValue(r, c.week, val)} />
         : <span className="cellval">{fmtNum(c.close?.final?.measures?.[r.id]?.value) || <span className="gap">&mdash;</span>}</span>)
     }))
   ];
@@ -216,11 +223,14 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       <VersionBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} onChanged={reload} newButton={newButton} />
       <p className="meta periodhint">
         {!v ? '' : v.status === 'ahead' ? `Set the ${horizonName} bands for ${versionName(v, ctx.org, all)}. Numbers are entered once it goes live.`
-          : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : noWeeksNote(v, ctx.org) || (startsLater(v) ? '' : "Type this week's number in the first week column."))
+          : kind === 'quarter' ? (v.status === 'closed' ? closedNote(data, v, ctx.org) : before || startsLater(v) ? '' : "Type this week's number in the first week column.")
             : kind === 'year' ? 'Annual targets. This quarter and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'
               : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'}
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.
       </p>
+      {before && (
+        <p className="countedbar">{before.text} {before.open && <button className="btn ghost small" onClick={() => setVersionId(before.open.id)}>Open {versionName(before.open, ctx.org, all, { withDate: false })}</button>}</p>
+      )}
       {only?.ids?.length > 0 && (
         <p className="countedbar">Showing <b>{only.label}</b>. <button className="xlink" onClick={onShowAll}>Show all</button></p>
       )}
