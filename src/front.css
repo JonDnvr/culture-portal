@@ -1,24 +1,24 @@
 /* The public pages: the portal's home page and the free checks share this color, header and layout. */
 :root{
-  --hlg-navy:#0E3A52; --hlg-gold:#E8A820; --hlg-on-gold:#1D1603; --hlg-sky:#B9D5E1; --hlg-sea:#5C8BA9;
-  --hlg-sand:#F4F1EA; --hlg-wash:#EEF4F7; --hlg-ink:#13262F; --hlg-soft:#3F5561; --hlg-on-navy:#FFFFFF;
+  --hlg-navy:#1B6FA8; --hlg-fill:#278ED1; --hlg-head:#1D2B3A; --hlg-gold:#DFB05E; --hlg-on-gold:#1D2B3A; --hlg-sky:#B9D5E1; --hlg-sea:#5C8BA9;
+  --hlg-sand:#F4F1EA; --hlg-wash:#EEF4F7; --hlg-ink:#1D2B3A; --hlg-soft:#3B4554; --hlg-on-navy:#FFFFFF;
   --hlg-card:#FFFFFF; --hlg-line:#D4DAD6; --hlg-err:#B3261E;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --hlg-navy:#9CC7DD; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC; --hlg-on-navy:#0B1C26;
+    --hlg-navy:#7CC1EE; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC; --hlg-on-navy:#0B1C26; --hlg-fill:#7CC1EE; --hlg-head:#E6EEF2;
     --hlg-sand:#0E171C; --hlg-wash:#15252E; --hlg-ink:#E6EEF2; --hlg-soft:#AFC2CC;
     --hlg-card:#161F1C; --hlg-line:#26332E; --hlg-err:#F2A49C;
   }
 }
 :root[data-theme="dark"]{
-  --hlg-navy:#9CC7DD; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC; --hlg-on-navy:#0B1C26;
+  --hlg-navy:#7CC1EE; --hlg-sky:#1C3440; --hlg-sea:#7FB0CC; --hlg-on-navy:#0B1C26; --hlg-fill:#7CC1EE; --hlg-head:#E6EEF2;
   --hlg-sand:#0E171C; --hlg-wash:#15252E; --hlg-ink:#E6EEF2; --hlg-soft:#AFC2CC;
   --hlg-card:#161F1C; --hlg-line:#26332E; --hlg-err:#F2A49C;
 }
 .hlg{min-height:100vh;background:linear-gradient(180deg,var(--hlg-wash) 0,var(--hlg-sand) 420px);color:var(--hlg-ink)}
 /* The portal's own text is a serif; these pages are Horizon Line's sans throughout. */
-#root .hlg,#root .hlg *{font-family:"Archivo",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif !important}
+#root .hlg,#root .hlg *{font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif !important}
 
 /* the page: what it is on the left, the one thing to do on the right */
 .hlg-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);grid-template-areas:"pitch panel" "more panel";
@@ -27,14 +27,15 @@
 .hlg-pitch{grid-area:pitch}
 .hlg-panel{grid-area:panel}
 .hlg-more{grid-area:more}
+#root .hlg h1,#root .hlg h2,#root .hlg h3,#root .hlg .hlg-h1{font-family:"Archivo",system-ui,sans-serif !important}
 .hlg-hero{display:block;width:100%;height:auto;border-radius:10px;margin-bottom:22px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
-.hlg-h1{font-weight:700;font-size:40px;line-height:1.08;letter-spacing:-.02em;color:var(--hlg-navy)}
+.hlg-h1{font-weight:800;font-size:40px;line-height:1.08;letter-spacing:-.02em;color:var(--hlg-head)}
 .hlg-lede{font-size:17px;line-height:1.6;color:var(--hlg-soft);margin:12px 0 18px;max-width:58ch}
-.hlg-youget{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--hlg-sea);margin:0 0 10px}
+.hlg-youget{font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#7F6000;margin:0 0 10px}
 .hlg-panel .panel{width:100%;border-radius:8px;background:var(--hlg-card);border:1px solid var(--hlg-line);padding:19px 21px}
 .hlg .hlg-tabs{margin:0 0 10px}
-.hlg .hlg-tabs .tab[aria-pressed="true"]{background:var(--hlg-navy);border-color:var(--hlg-navy);color:var(--hlg-on-navy)}
-.hlg .btn:not(.ghost):not(.hlg-gold){background:var(--hlg-navy);border-color:var(--hlg-navy);color:var(--hlg-on-navy)}
+.hlg .hlg-tabs .tab[aria-pressed="true"]{background:var(--hlg-fill);border-color:var(--hlg-fill);color:var(--hlg-on-navy)}
+.hlg .btn:not(.ghost):not(.hlg-gold){background:var(--hlg-fill);border-color:var(--hlg-fill);color:var(--hlg-on-navy)}
 .hlg a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 /* the free checks, under signing in */

@@ -1,5 +1,5 @@
 /* What the leader checks add to checks.css, from the website's plugin. */
-#hlg-pact-root{--navy:#0E3A52; --navy-d:#0A2C3F; --sky:#93B8D4; --steel:#5C86AC;--do:#C0392B; --manage:#D4A017; --lead:#2E7D4F;--ink:#1A1A1A; --muted:#5B6570; --line:#E4E4E0; --paper:#FFFFFF; --wash:#F7F7F5;--amber-wash:#FEF6DC;}
+#hlg-pact-root{--navy:#1B6FA8; --navy-d:#14557F; --sky:#93B8D4; --steel:#5C86AC;--do:#C0392B; --manage:#D4A017; --lead:#2E7D4F;--ink:#1A1A1A; --muted:#5B6570; --line:#E4E4E0; --paper:#FFFFFF; --wash:#F7F7F5;--amber-wash:#FEF6DC;}
 #hlg-pact-root .body{padding:26px 30px}
 #hlg-pact-root .btn-p{background:var(--navy);color:#fff}
 #hlg-pact-root .btn-p:hover{background:var(--navy-d)}
@@ -85,7 +85,7 @@
 @media print{
   #hlg-pact-root .rbar-fill,#hlg-pact-root .rng,#hlg-pact-root svg,#hlg-pact-root .track,#hlg-pact-root .callout{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-#hlg-pact-root{--blue:#0E3A52;--blue-d:#0A2C3F;--blue-b:#5C86AC;--blue-l:#93B8D4;--blue-wash:#E6EDF4;--hlg-accent:#0E3A52;--cream:#F4F1EA}
+#hlg-pact-root{--blue:#1B6FA8;--blue-d:#14557F;--blue-b:#5C86AC;--blue-l:#93B8D4;--blue-wash:#E6EDF4;--hlg-accent:#1B6FA8;--cream:#F4F1EA}
 #hlg-pact-root .res-h{font-size:26px}
 #hlg-pact-root .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0 24px}
 #hlg-pact-root .share-btns{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 8px}
@@ -153,3 +153,5 @@
 #hlg-pact-root .focusbox .fg{margin-top:12px}
 #hlg-pact-root .focusbox input[type=date]{width:100%;font:inherit;font-size:14px;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;background:#fff;color:inherit}
 #hlg-pact-root .cmp-head .rbar-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#hlg-pact-root .btn-p{background:#278ED1;color:#fff}
+#hlg-pact-root .btn-p:hover{background:#1B6FA8}

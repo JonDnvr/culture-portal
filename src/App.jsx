@@ -1,5 +1,5 @@
 import React, { Fragment, useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
-import { ownColor } from '../supabase/functions/_shared/button.js';
+import { ownColor, textOn } from '../supabase/functions/_shared/button.js';
 import { installLongPress } from './lib/longPress.js';
 import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
@@ -235,15 +235,6 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
-
-/** White or near-black, whichever reads better on a colour. */
-const textOn = (hex) => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return '#fff';
-  const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(m[1].slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.06 ? '#fff' : '#111614';
-};
 
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
 const EDITORS = ['admin', 'champion', 'owner'];

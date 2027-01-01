@@ -36,17 +36,19 @@ test('the color: the organization’s own, else the landing page’s navy', () =
   assert.deepEqual(buttonColors(SUN), { fill: SUN, text: '#111614' });
   // A saved bronze was chosen by someone, like any other color.
   for (const own of ['#9C7A3C', '#9c7a3c']) assert.equal(buttonColors(own).fill, own);
-  const navy = { fill: '#0E3A52', text: '#fff' };
+  const navy = { fill: '#278ED1', text: '#fff' };
   for (const none of [null, undefined, '', '  ', 'red', '#fff', '#12345g', '1f3a93', '#1f3a93;x:y', '"><script>']) assert.deepEqual(buttonColors(none), navy, String(none));
   assert.equal(ownColor('#0e3a52'), null);
+  assert.equal(ownColor('#278ed1'), null);
   assert.equal(ownColor(BLUE), BLUE);
   assert.equal(colorOr(null), START);
   // The landing page's button, and the portal's rule for words on a color.
   const css = readFileSync(`${root}../../src/landing/front-pages.css`, 'utf8');
-  assert.match(css, /--hlg-navy:#0E3A52;/);
-  const app = readFileSync(`${root}../../src/App.jsx`, 'utf8').match(/const textOn = [\s\S]*?\n};/)[0];
-  const theirs = new Function(`${app}; return textOn;`)();
-  for (const hex of [BLUE, SUN, '#000000', '#ffffff', '#777777', '#0e3a52', '#9c7a3c', '#2f6b4f']) assert.equal(textOn(hex), theirs(hex), hex);
+  assert.match(css, /--hlg-fill:#278ED1;/);
+  // One rule for the portal and the emails: white on the starting blue, and whichever reads better on any other.
+  assert.equal(textOn(START), '#fff');
+  assert.equal(textOn(SUN), '#111614');
+  assert.match(readFileSync(`${root}../../src/App.jsx`, 'utf8'), /import \{[^}]*textOn[^}]*\} from '[^']*button\.js'/);
 });
 
 const PEOPLE = (org_id) => [

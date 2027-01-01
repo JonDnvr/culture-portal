@@ -3,19 +3,19 @@
   color-scheme:light;
   --paper:#F4F1EA; --card:#FFFFFF; --ink:#151A18; --ink-soft:#3E4A46; --muted:#5F6C67;
   --line:#D4DAD6; --off-ink:#6C7170; --spruce:#3F5951; --spruce-soft:#4F6E63;
-  /* The highlight color until an organization chooses its own: the landing page's navy, and on dark surfaces its
-     light version. --on-accent is for words on a fill, --accent-ink for the small marks that are white on a color. */
-  --accent:#0E3A52; --on-accent:#FFFFFF; --accent-ink:#FFFFFF;
-  --accent-soft:#F1E6D2; --flag:#8E3B2F; --ok:#2F6B4F; --rail:#2E403A; --rail-ink:#DEE7E3;
+  /* The highlight color until an organization chooses its own: the home page's blue (its darker shade, so small
+     words read), and on dark surfaces a light one. --on-accent is for words on a fill, --accent-ink for the small marks that are white on a color. */
+  --accent:#1B6FA8; --on-accent:#FFFFFF; --accent-ink:#FFFFFF;
+  --accent-soft:#F5EDDF; --flag:#8E3B2F; --ok:#2F6B4F; --rail:#2E403A; --rail-ink:#DEE7E3;
   --c-character:#6E5A8C; --c-connection:#2F6B6B; --c-craft:#8A5A2B; --c-cause:#3A6B45; --c-change:#8A3B52;
-  /* Filled controls: the navy of the landing and survey pages. Fixed, so an organization's accent can't make them unreadable. */
-  --btn:#0E3A52; --btn-ink:#FFFFFF; --btn-hover:#0A2C3F;
+  /* Filled controls: the blue of the landing and survey pages. Fixed, so an organization's accent can't make them unreadable. */
+  --btn:#278ED1; --btn-ink:#FFFFFF; --btn-hover:#1B6FA8;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     color-scheme:dark;
     --paper:#0F1614; --card:#161F1C; --ink:#E7EDEA; --ink-soft:#BBC7C3; --muted:#8B9A95;
-    --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#9CC7DD; --on-accent:#0E1614; --accent-ink:#0E1614;
+    --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#7CC1EE; --on-accent:#0E1614; --accent-ink:#0E1614;
     --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
     --c-character:#B6A0D0; --c-connection:#6FB3B3; --c-craft:#C99A63; --c-cause:#7FB48C; --c-change:#D0899C;
     --btn:initial; --btn-ink:initial; --btn-hover:initial;
@@ -25,7 +25,7 @@
   color-scheme:dark;
   --btn:initial; --btn-ink:initial; --btn-hover:initial;
   --paper:#0F1614; --card:#161F1C; --ink:#E7EDEA; --ink-soft:#BBC7C3; --muted:#8B9A95;
-  --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#9CC7DD; --on-accent:#0E1614; --accent-ink:#0E1614;
+  --line:#26332E; --off-ink:#8B9390; --spruce:#DCE6E1; --spruce-soft:#A9C0B6; --accent:#7CC1EE; --on-accent:#0E1614; --accent-ink:#0E1614;
   --accent-soft:#2D2617; --flag:#D98878; --ok:#7FBF9C; --rail:#0A100E; --rail-ink:#DCE6E1;
   --c-character:#B6A0D0; --c-connection:#6FB3B3; --c-craft:#C99A63; --c-cause:#7FB48C; --c-change:#D0899C;
 }
@@ -61,7 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brandmark{display:flex;gap:10px;align-items:flex-start;margin-bottom:24px}
 .chip{width:36px;height:36px;border-radius:3px;flex:0 0 36px;display:grid;place-items:center;
   font-family:"Archivo";font-weight:700;font-size:13px;color:#0E1614}
-.chip.start{background:var(--accent);color:var(--on-accent)}
+.chip.start{background:var(--btn,var(--accent));color:var(--btn-ink,var(--on-accent))}
 .orgname{font-family:"Archivo";font-weight:600;font-size:15px;line-height:1.2}
 nav{display:flex;flex-direction:column;gap:2px}
 .navitem{font-family:"Archivo";font-size:14px;text-align:left;background:none;border:0;color:var(--chrome-nav);
@@ -112,7 +112,7 @@ section{margin-top:36px}
 .panel li{margin-bottom:12px}
 .panel li strong{font-family:"Archivo";font-size:13.5px;font-weight:600;display:block;margin-bottom:2px}
 .panel li span{font-size:15.5px;color:var(--ink-soft)}
-.btn{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;border-radius:6px;padding:8px 14px;
+.btn{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;border-radius:4px;padding:8px 14px;
   border:2px solid var(--btn,var(--spruce));background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));cursor:pointer}
 .btn:hover{background:var(--btn-hover,var(--spruce-soft));border-color:var(--btn-hover,var(--spruce-soft))}
 .btn.ghost{background:var(--card);color:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}

@@ -557,7 +557,7 @@ test('the buttons take the organization’s color, or navy without one', { skip 
     return got;
   };
   await q(`update organizations set accent = null where id = $1`, [o]);
-  assert.deepEqual(await colors('a'), Array(4).fill('#0E3A52'));
+  assert.deepEqual(await colors('a'), Array(4).fill('#278ED1'));
   await q(`update organizations set accent = '#1f3a93' where id = $1`, [o]);
   assert.deepEqual(await colors('b'), Array(4).fill('#1f3a93'));
   // A password email to someone who belongs to an organization, asked for on the sign-in page.
