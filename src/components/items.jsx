@@ -15,7 +15,7 @@ import { RoundMenu } from './Round.jsx';
 import { DecisionCheck } from './DecisionCheck.jsx';
 import { RowSocial, markSeen, clickOpen } from './ListSocial.jsx';
 import { StrategyDialog, MeasureDialog, FootErr, useMilesFill } from './StrategyForms.jsx';
-import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName, DECISION_RIGHTS, rightName, canSetRight } from '../lib/itemCore.js';
+import { keepsKind, DEFAULT_LABELS, KIND_ORDER, labelsFor, STATES, PRIORITY, CLOSED, isOpen, ISSUE_TYPE, checkDue, CHECK_RESULT, personName, DECISION_RIGHTS, rightName, canSetRight, keptFor } from '../lib/itemCore.js';
 import { ViewOnlyBar } from '../views/Off.jsx';
 import { CODES } from '../lib/periods.js';
 import { fmtDay, fmtDayTime, todayISO } from '../lib/dates.js';
@@ -472,7 +472,7 @@ function ItemPage({ ctx, away, item, f, setF, shared, reloadShared, labels, L, o
   };
   // The (...) menu. Its owner, its creator and editors can change an item; only editors delete (R8.10).
   const locked = !!ctx.viewOnly?.('item', item.id);   // view only after a plan change
-  const canChange = !locked && (ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead));
+  const canChange = !locked && (ctx.canEdit || f.owner_id === ctx.userId || f.created_by === ctx.userId || (f.kind === 'goal' && ctx.canLead) || keptFor(ctx, { ...item, ...f }));
   const [checking, setChecking] = useState(false);
   const showCheck = f.kind === 'decision' && canChange && !item.archived && (checking || checkDue({ ...item, ...f }));
   const mark = (state) => {

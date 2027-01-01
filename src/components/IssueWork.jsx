@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSessionRun } from '../lib/sessionRun.js';
-import { isOpen, labelsFor, ISSUE_TYPE } from '../lib/itemCore.js';
+import { isOpen, labelsFor, ISSUE_TYPE, keptFor } from '../lib/itemCore.js';
 import { issueWork, saveItem } from '../lib/api.js';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { Proposals } from './Proposals.jsx';
@@ -19,7 +19,7 @@ const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.di
 const stepName = (k) => STEPS.find(([x]) => x === k)?.[1];
 
 /** Its owner, whoever raised it, an admin or champion; and a leader while it is on their session's list. */
-const canWork = (ctx, i, run) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId || !!(run?.lead && ctx.canLead && run.picks.includes(i.id));
+const canWork = (ctx, i, run) => ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId || keptFor(ctx, i) || !!(run?.lead && ctx.canLead && run.picks.includes(i.id));
 
 /** A box that saves when you leave it, or when the step moves on without you. */
 function SaveText({ id, label, value, onSave, rows = 3, placeholder, line = false }) {

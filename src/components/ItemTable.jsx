@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTitleWidth } from './titleWidth.js';
 import { RowSocial, clickOpen, useRowView } from './ListSocial.jsx';
-import { ISSUE_TYPE, checkDue, CHECK_RESULT, DECISION_RIGHTS, rightName, unscored, canSetRight } from '../lib/itemCore.js';
+import { ISSUE_TYPE, checkDue, CHECK_RESULT, DECISION_RIGHTS, rightName, unscored, canSetRight, keptFor } from '../lib/itemCore.js';
 import { StateChip, personName, fmtDay, today, STATES, PRIORITY, askIssueClose } from './items.jsx';
 import { Owner8, PickBox, OwnerPick, DueCell } from './PeriodBar.jsx';
 import { saveItem, setDecisionRight } from '../lib/api.js';
@@ -194,7 +194,7 @@ function columnsFor(kind, ctx, labels, onOpen, onTied, outcomes, expanded) {
     try { if (!(await askIssueClose(ctx, i, state))) return; await saveItem(ctx.org.id, { id: i.id, state }); await ctx.refreshItems?.(); }
     catch (e) { window.alert(e.message); }
   };
-  const canSet = (i) => !ctx.viewOnly?.('item', i.id) && (ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId);
+  const canSet = (i) => !ctx.viewOnly?.('item', i.id) && (ctx.canEdit || i.owner_id === ctx.userId || i.created_by === ctx.userId || keptFor(ctx, i));
   const statePick = (i) => (canSet(i) && !i.archived
     ? <PickBox value={i.state} cls={`sp-${i.state}`} label={`Status of ${i.title}`} onChange={(v) => setState(i, v)}
       options={(STATES[i.kind] ?? []).map(([v, t]) => [v, t, t])} />

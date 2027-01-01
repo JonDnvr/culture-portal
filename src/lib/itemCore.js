@@ -84,6 +84,12 @@ export function owedCount(items, userId) {
     && i.due_on && i.due_on <= soon).length;
 }
 
+/** A one-to-one item is also the other person's to change once its owner or maker has left (can_change_item). */
+export const keptFor = (ctx, i) => {
+  const here = (id) => !!id && (ctx.people ?? []).some((p) => p.user_id === id && p.in_org !== false);
+  return i.level === 'person' && i.requested_by === ctx.userId && !(here(i.owner_id) && here(i.created_by));
+};
+
 export function personName(ctx, userId) {
   if (!userId) return '';
   const p = (ctx.people ?? []).find((x) => x.user_id === userId);
