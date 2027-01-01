@@ -5,6 +5,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { boardCall, draftPracticeFor, getAiUsage, getRecord, updateBehavior } from '../lib/api.js';
 import { PRACTICE_PARTS, linesOf, newOnly } from '../../supabase/functions/_shared/practice.js';
+import { formOf, partsOf, fromCard, overTyped } from '../lib/practiceDraft.js';
+import { MilesAsk } from './MilesAskButton.jsx';
 import { PracticeList } from './Ideas.jsx';
 import BehaviorOwner, { canOwn } from './BehaviorOwner.jsx';
 import PersonPicker from './PersonPicker.jsx';
@@ -17,23 +19,6 @@ import './review.css';
 const AT_ONCE = 3;
 const IDEA_PART = { coaching_tips: 'tip', teaching_points: 'point', questions: 'question' };
 
-/** The six parts as the boxes hold them: lists one line each. */
-export const formOf = (row) => Object.fromEntries(PRACTICE_PARTS.map((p) => [p.field, p.list ? (row?.[p.field] ?? []).join('\n') : row?.[p.field] ?? '']));
-/** What is sent to the database. */
-export const partsOf = (form) => Object.fromEntries(PRACTICE_PARTS.map((p) => [p.field, p.list ? linesOf(form[p.field]) : form[p.field].trim()]));
-
-/** A Miles card over what is there: empty parts are filled, lists added to, and other new wording only offered. */
-export function fromCard(b, card) {
-  const values = formOf(b);
-  const suggested = {};
-  for (const p of card.parts ?? []) {
-    if (p.list) values[p.field] = [...linesOf(values[p.field]), ...newOnly(linesOf(values[p.field]), p.proposed ?? [])].join('\n');
-    else if (!values[p.field].trim()) values[p.field] = p.proposed ?? '';
-    else suggested[p.field] = p.proposed ?? '';
-  }
-  return { values, suggested, sources: card.sources ?? [] };
-}
-
 /** Not started, To check, or Approved. */
 export function statusOf(b, state) {
   if (state?.approved_at) return 'Approved';
@@ -43,15 +28,23 @@ export function statusOf(b, state) {
 
 const isFinal = (b) => !b.is_draft && !b.is_example && !b.archived;
 
-function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
+function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, bases }) {
   const toast = useToast();
   const [form, setForm] = useState(() => ({ ...formOf(b), ...state.draft?.values }));
   const [rec, setRec] = useState(null);
   const [busy, setBusy] = useState(false);
   const reloadRec = () => getRecord('behavior', b.id).then(setRec).catch(() => setRec(null));
   useEffect(() => { reloadRec(); }, [b.id]);
-  // A new draft replaces the boxes; a line added from a team idea joins them.
-  useEffect(() => { if (state.draft?.values) setForm((f) => ({ ...f, ...state.draft.values })); }, [JSON.stringify(state.draft?.values)]);
+  // What is in the boxes now, for a draft to be built from.
+  typing.current = { id: b.id, form };
+  // A new draft goes into the boxes, over nothing typed since it was made.
+  useEffect(() => {
+    const values = state.draft?.values;
+    if (!values) return;
+    const base = bases.current[b.id];
+    delete bases.current[b.id];
+    setForm((f) => (base ? overTyped(f, base, values) : { ...f, ...values }));
+  }, [JSON.stringify(state.draft?.values)]);
   const had = useRef(b);
   useEffect(() => {
     const was = had.current;
@@ -74,7 +67,10 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
   const approve = () => act('approve_practice', { p_behavior: b.id, p_parts: partsOf(form) }, 'Approved.');
   return (
     <section className="panel rvcard">
-      <h2>{b.number}. {b.title}</h2>
+      <div className="pshead">
+        <h2>{b.number}. {b.title}</h2>
+        {can && coach && <MilesAsk label={drafting ? 'Drafting…' : `Draft with ${coach}`} disabled={busy || drafting} onClick={onDraft} />}
+      </div>
       <p>{b.description}</p>
       {ctx.canEdit ? (
         <div className="rvpart"><span className="fl">Owner</span>
@@ -105,7 +101,6 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
         <div className="btnrow">
           <button type="button" className="btn" disabled={busy} onClick={approve}>Approve</button>
           <button type="button" className="btn ghost" disabled={busy} onClick={keep}>Save for later</button>
-          {coach && <button type="button" className="btn ghost" disabled={busy || drafting} onClick={onDraft}>{drafting ? 'Drafting…' : `Draft with ${coach}`}</button>}
           {state.approved_at && <button type="button" className="btn ghost" disabled={busy} onClick={() => act('reopen_practice', { p_behavior: b.id }, 'Reopened.')}>Reopen</button>}
         </div>
       )}
@@ -122,6 +117,8 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
   const [drafting, setDrafting] = useState({});
   const [mine, setMine] = useState(false);
   const [errors, setErrors] = useState([]);
+  const typing = useRef(null);
+  const bases = useRef({});
   const load = () => boardCall('practice_state', { o: ctx.org.id }).then(setState).catch((e) => toast(e.message));
   useEffect(() => {
     load();
@@ -149,8 +146,13 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
     setDrafting((d) => ({ ...d, [b.id]: true }));
     try {
       const { card } = await draftPracticeFor(ctx.org.id, b.number);
-      // Kept at once, so leaving the screen loses nothing. The behavior itself is untouched.
-      await boardCall('save_practice_draft', { p_behavior: b.id, p_parts: fromCard(b, card) });
+      // Built from what is in the boxes, if it is open, and kept at once, so leaving the screen loses nothing. The
+      // behavior itself is untouched.
+      const was = state?.[b.id]?.draft;
+      const base = typing.current?.id === b.id ? typing.current.form : { ...formOf(b), ...was?.values };
+      bases.current[b.id] = base;
+      const next = fromCard(b, card, base);
+      await boardCall('save_practice_draft', { p_behavior: b.id, p_parts: { ...next, suggested: { ...was?.suggested, ...next.suggested } } });
       await load();
     } catch (e) { setErrors((x) => [...new Set([...x, e.message])]); }
     setDrafting((d) => ({ ...d, [b.id]: false }));
@@ -174,7 +176,7 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
         {coach && missing.length > 0 && (
           <section className="panel rvcard">
             <p><b>{coach} can draft the {missing.length} not started.</b> It uses your {coach} credit. Nothing changes until a person approves each one.</p>
-            <div className="btnrow"><button type="button" className="btn small" disabled={running} onClick={draftAll}>{running ? 'Drafting…' : 'Draft them all'}</button></div>
+            <div className="btnrow"><MilesAsk label={running ? 'Drafting…' : 'Draft them all'} disabled={running} onClick={draftAll} /></div>
           </section>
         )}
         {asWritten.length > 0 && (
@@ -197,7 +199,7 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
             </nav>
             <div className="rvmain">
               {open && isFinal(open) && (
-                <Editor key={open.id} ctx={ctx} b={open} state={state[open.id] ?? {}} coach={coach} drafting={!!drafting[open.id]}
+                <Editor key={open.id} ctx={ctx} b={open} state={state[open.id] ?? {}} coach={coach} drafting={!!drafting[open.id]} typing={typing} bases={bases}
                   onDraft={() => { setErrors([]); draft(open); }} changed={async () => { await load(); await ctx.reload?.(); }} />
               )}
             </div>

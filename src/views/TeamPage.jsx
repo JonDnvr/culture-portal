@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { MilesAsk } from '../components/MilesAskButton.jsx';
 import { setOnScreen } from '../lib/sessionScope.js';
 import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil, Grow } from '../components/ui.jsx';
 import Section from '../components/Section.jsx';
@@ -55,7 +56,7 @@ function RecordCard({ team, canAsk, toast }) {
             {cards.map((x, i) => <option key={x.id} value={i}>{monthWord(x.month)}</option>)}
           </select>
         )}
-        {canAsk && missing && <button type="button" className="capadd" disabled={busy} onClick={ask}>{busy ? 'Miles is reading…' : `Write ${monthWord(lastMonth())}`}</button>}
+        {canAsk && missing && <MilesAsk label={busy ? 'Miles is reading…' : `Write ${monthWord(lastMonth())}`} disabled={busy} onClick={ask} />}
       </>}>
       {c ? (
         <div className="recordcard">

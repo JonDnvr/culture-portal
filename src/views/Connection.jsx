@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MilesAsk } from '../components/MilesAskButton.jsx';
 import { ListSocial, clickOpen } from '../components/ListSocial.jsx';
 import {
   createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail, shareRecordByEmail, readRecordForShare,
@@ -349,7 +350,7 @@ function TellMiles({ ctx, toast, onDraft }) {
       <div className="milesask">
         <Grow id="tell-miles" className="field" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
           placeholder="Sam called the client before the date slipped" onEnter={go} />
-        <button type="button" className="btn small" disabled={busy || !text.trim()} onClick={go}>{busy ? 'Drafting…' : 'Fill it in'}</button>
+        <MilesAsk label={busy ? 'Drafting…' : 'Fill it in'} disabled={busy || !text.trim()} onClick={go} />
       </div>
       <span className="meta" role="status">{said}</span>
     </div>

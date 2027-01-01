@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { MilesAsk } from './MilesAskButton.jsx';
 import { Modal, Tag, useToast, confirmAction, Grow } from './ui.jsx';
 import { draftFromDocument, saveImportedBehaviors, createRitual, setRitualBehaviors, recordIteration, setCultureStep } from '../lib/api.js';
 import { importInstructions, parseImport, looksLike, inSource, WANTS, FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
@@ -185,7 +186,7 @@ export default function ImportBehaviors({ ctx, build = false, onClose }) {
       </> : <>
         <button type="button" className="btn ghost" onClick={leave}>Cancel</button>
         {how === 'document'
-          ? <button type="button" className="btn" disabled={!!busy || !ready} onClick={read}>{busy ? 'Miles is reading…' : 'Suggest from this'}</button>
+          ? <MilesAsk label={busy ? 'Miles is reading…' : 'Suggest from this'} disabled={!!busy || !ready} onClick={read} />
           : <button type="button" className="btn" disabled={!ready} onClick={() => review(answer, null, false)}>Review</button>}
       </>}>
       {!list && (

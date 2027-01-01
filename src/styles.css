@@ -1238,6 +1238,7 @@ img.milesmark.big{width:28px;height:28px;margin-right:8px}
 .capadd{font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:4px;padding:3px 9px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:5px}
 .capadd[aria-pressed="true"]{border-color:var(--accent)}
 .capadd.miles{margin-left:auto}
+.capadd:disabled{opacity:.6;cursor:default}
 .capadd .milesmark{width:16px;height:16px;border-radius:50%}
 .capadded{margin-top:6px}
 .blocknotes{margin-top:8px}

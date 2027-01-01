@@ -1,4 +1,5 @@
 import Section from '../components/Section.jsx';
+import { MilesAsk } from '../components/MilesAskButton.jsx';
 import Checkup from '../components/Checkup.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
@@ -848,9 +849,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
             <input id="rh-say" type="text" value={sentence} onChange={(e) => setSentence(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); readSentence(); } }}
               placeholder="Ops, every Tuesday 9:00–10:25 from Dec 15. The agenda goes out Monday morning." />
-            <button type="button" className="btn ghost" disabled={reading || !sentence.trim()} onClick={readSentence}>
-              <img className="milesmini" src="/miles.webp" alt="" /> {reading ? 'Reading…' : 'Fill it in'}
-            </button>
+            <MilesAsk label={reading ? 'Reading…' : 'Fill it in'} disabled={reading || !sentence.trim()} onClick={readSentence} />
           </div>
           <p className="meta">
             Or from a calendar event:{' '}

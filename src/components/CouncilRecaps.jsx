@@ -143,9 +143,7 @@ export default function CouncilRecaps({ ctx, st = {} }) {
 
             {groups.length > 0 && ctx.openMilesAsk && (
               <div className="crmiles">
-                <button type="button" className="btn ghost small" disabled={summary?.busy} onClick={summarize}>
-                  <img className="milesmini" src="/miles.webp" alt="" /> {summary?.busy ? 'Miles is reading…' : summary ? 'Summarize again' : 'Summarize with Miles'}
-                </button>
+                <MilesAsk label={summary?.busy ? 'Miles is reading…' : summary ? 'Summarize again' : 'Summarize with Miles'} disabled={summary?.busy} onClick={summarize} />
                 {summary && !summary.busy && (
                   <div className="milesanswer" role="status">
                     <div className="meta"><img className="milesmini" src="/miles.webp" alt="" /> <b>Miles's summary</b> of the notes above{summary.shortened ? '. Long notes were cut down to fit' : ''}</div>

@@ -21,6 +21,8 @@
 .rvhead h1{font-size:18px}
 .rvnote{white-space:pre-wrap}
 .rvcols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.pshead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.pshead h2{margin:0}
 .rvnav{flex:1 1 200px;display:flex;flex-direction:column;gap:6px}
 .rvnav button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .rvnav button[aria-current]{background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}

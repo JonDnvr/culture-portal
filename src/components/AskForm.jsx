@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MilesAsk } from './MilesAskButton.jsx';
 import { useToast, Avatar, CheckOption } from './ui.jsx';
 import PersonPicker, { pickablePeople, pickableTeams } from './PersonPicker.jsx';
 import { RichTextArea } from './RichText.jsx';
@@ -150,9 +151,7 @@ export function AskForm({ ctx, rec, recs = null, onCancel, onDone }) {
     <div className="askform">
       <div className="sectionhead">
         <label className="fl">What do you want input on?</label>
-        <span className="note">{!several && <button type="button" className="capadd" disabled={miles?.busy} onClick={askMiles}>
-          <img className="milesmini" src="/miles.webp" alt="" /> {miles?.busy ? 'Miles is reading…' : 'Prompts from Miles'}
-        </button>}</span>
+        <span className="note">{!several && <MilesAsk label={miles?.busy ? 'Miles is reading…' : 'Prompts from Miles'} disabled={miles?.busy} onClick={askMiles} />}</span>
       </div>
       <RichTextArea value={note} onChange={setNote} rows={4} placeholder={ASK_HINT[item.kind] ?? 'Describe the request.'} />
       {miles?.off && <p className="meta">Miles isn't available just now. Write it in your own words.</p>}

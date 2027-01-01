@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { MilesAsk } from './MilesAskButton.jsx';
 import { createPortal } from 'react-dom';
 import { MovesSlot } from '../lib/movesSlot.js';
 import { STEP_NAMES } from '../lib/filters.js';
@@ -450,7 +451,7 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
       {!closed && un.length > 0 && coach && !miles.got && (
         <div className="wb-box wb-row">
           <span className="wb-grow"><b>{coach} can sort {pl(un.length, 'note')} into these areas.</b><br /><span className="meta">You check it, and move any that sit wrong. Or sort by hand below.</span></span>
-          <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('sort')}>{miles.busy ? 'Sorting…' : `Ask ${coach}`}</button>
+          <MilesAsk label={miles.busy ? 'Sorting…' : `Ask ${coach}`} disabled={miles.busy} onClick={() => miles.ask('sort')} />
         </div>
       )}
       {miles.got && (
@@ -570,7 +571,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
       {!locked && coach && !miles.got && (
         <div className="wb-box wb-row">
           <span className="wb-grow"><b>Want a hand with what’s left?</b><br /><span className="meta">Start on your own, and ask at any time.</span></span>
-          <button type="button" className="btn small" disabled={miles.busy} onClick={() => miles.ask('group')}>{miles.busy ? 'Looking…' : `Ask ${coach}`}</button>
+          <MilesAsk label={miles.busy ? 'Looking…' : `Ask ${coach}`} disabled={miles.busy} onClick={() => miles.ask('group')} />
         </div>
       )}
       {!locked && miles.got && (first ? (
@@ -909,7 +910,7 @@ function Draft({ ctx, board, c, notes, act, setErr, coach, closed, edits, state,
       <label className="fl" htmlFor="wb-d">What good looks like</label>
       <textarea id="wb-d" className="field" rows={3} value={good} disabled={fixed} placeholder="What would you see someone do?" onChange={(e) => type(g, e.target.value)} onBlur={() => flush(g)} />
       {saving && <SaveLine state={saving} retry={() => { flush(t); flush(g); }} who={saving === 'saved' ? 'It is a draft in Name.' : ''} />}
-      {coach && !fixed && <button type="button" className="btn ghost small" disabled={miles.busy} onClick={() => miles.ask('wording', c.id)}>{miles.busy ? 'Writing…' : `Ask ${coach} for wording`}</button>}
+      {coach && !fixed && <MilesAsk label={miles.busy ? 'Writing…' : `Ask ${coach} for wording`} disabled={miles.busy} onClick={() => miles.ask('wording', c.id)} />}
       {miles.got && (
         <div className="wb-box">
           <p><b>{miles.got.title}</b><br />{miles.got.good}</p>

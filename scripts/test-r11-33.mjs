@@ -1,6 +1,7 @@
 // R11.33: survey results with fewer than 3 people, archiving and deleting survey rounds, and a suggested new name in
 // the Culture review. Needs PGlite, like test-review.mjs.
 import { seenRows, taggedSince } from '../src/lib/seenRows.js';
+import { fromCard, overTyped } from '../src/lib/practiceDraft.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -516,4 +517,18 @@ test('a review finished before this release can be changed; what it added is fou
   await reopen(db, w, it);
   v = await view(db, w, it);
   assert.equal(v.new[0].own_page, true);
+});
+
+test('drafting how to practice builds on what is typed and never loses it', async () => {
+  const typed = { coaching_tips: 'Mine', teaching_points: '', questions: '', quick_tip: 'My own words', hard_rule: '', failure_state: '' };
+  const parts = [{ field: 'coaching_tips', list: true, proposed: ['Mine', 'Theirs'] }, { field: 'quick_tip', proposed: 'Other words' }, { field: 'hard_rule', proposed: 'Filled' }];
+  const saved = { coaching_tips: ['Saved long ago'] };
+  const next = fromCard(saved, { parts }, typed);
+  assert.deepEqual([next.values.coaching_tips, next.values.quick_tip, next.values.hard_rule], ['Mine\nTheirs', 'My own words', 'Filled']);
+  assert.deepEqual(next.suggested, { quick_tip: 'Other words' });
+  // Typed while the draft was being saved: it stays, and the new lines still arrive.
+  const now = { ...typed, coaching_tips: 'Mine\nTyped since', hard_rule: 'Typed since' };
+  const merged = overTyped(now, typed, next.values);
+  assert.deepEqual([merged.coaching_tips, merged.hard_rule, merged.quick_tip], ['Mine\nTyped since\nTheirs', 'Typed since', 'My own words']);
+  assert.deepEqual(overTyped(typed, typed, next.values).hard_rule, 'Filled');
 });

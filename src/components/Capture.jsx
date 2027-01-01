@@ -1,4 +1,5 @@
 import Section from './Section.jsx';
+import { MilesAsk } from './MilesAskButton.jsx';
 import React, { useEffect, useState } from 'react';
 import { hasOwner } from './OwnerField.jsx';
 import { useToast, Grow } from './ui.jsx';
@@ -208,7 +209,7 @@ export function SessionCapture({ ctx, it, onChanged }) {
           <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or the summary Zoom, Teams, or Gemini sent." aria-label="Transcript" />
           <p className="meta">{name ? `${name} · ` : ''}Miles drafts who was there, {found}, which rituals ran and the recap, each with the words it came from. Nothing is saved until you approve it. The raw text is deleted after three days. You can also forward the summary email to the rhythm's own address.</p>
           <div className="btnrow">
-            <button className="btn small" disabled={busy || text.trim().length < 40} onClick={send}>{busy ? 'Miles is reading…' : 'Draft the record'}</button>
+            <MilesAsk label={busy ? 'Miles is reading…' : 'Draft the record'} disabled={busy || text.trim().length < 40} onClick={send} />
             <button className="btn ghost small" onClick={() => { setOpen(false); setText(''); setName(''); }}>Cancel</button>
           </div>
         </div>

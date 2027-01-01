@@ -360,7 +360,7 @@ function AskMiles({ ctx, rec, extra = null }) {
       {extra && <div className="threadmilesx">{extra}</div>}
       <form className="milesask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
         <Grow oneLine className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
-        <button type="submit" className="btn small" disabled={busy || !q.trim()}>{busy ? '…' : 'Ask'}</button>
+        <MilesAsk type="submit" label={busy ? '…' : 'Ask'} disabled={busy || !q.trim()} />
       </form>
       {!ans && !busy && asks.length > 0 && (
         <div className="milessuggest">{asks.map((x) => <button key={x} type="button" className="pill" onClick={() => ask(x)}>{x}</button>)}</div>
