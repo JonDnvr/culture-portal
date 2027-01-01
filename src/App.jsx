@@ -278,8 +278,8 @@ function pathOf(view, behaviorId, detail) {
 const START_PATH = typeof window !== 'undefined' ? window.location.pathname : '/';
 const UUID = /^[0-9a-f-]{36}$/i;
 
-// In the header, beside your name. Admin is here for super admins only; everyone
-// else who has it finds it in the menu under their picture.
+// In the header: Commitments and Awards, then Inbox, then Admin (for whoever has it) just left of your picture. A
+// phone has no room for Admin there (R11.33): it hides the button and offers Admin in the picture menu instead.
 const FOOT = [
   { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'wall', label: 'Awards', roles: ALL_ROLES },
@@ -826,7 +826,8 @@ function App() {
   const practiceOff = (!org.rhythms_enabled || !!offState?.practice_view) && (role !== 'member' || isSuper || hasPracticeWork({ ...data, rhythms: data.rhythms }));
   const nav = NAV.filter((n) => n.roles.includes(role) && (n.id !== 'execute' || showExecute || offExecute))
     .map((n) => ((n.id === 'execute' && (!r8 || offState?.execute_view)) || (n.id === 'cadence' && practiceOff) ? { ...n, off: true } : n));
-  const foot = FOOT.filter((n) => n.roles.includes(role) && (n.id !== 'admin' || org.isSuper));
+  const foot = FOOT.filter((n) => n.roles.includes(role) && n.id !== 'admin');
+  const admin = FOOT.find((n) => n.id === 'admin' && n.roles.includes(role));
   const term = termFor(org);
   const userId = session?.user?.id ?? null;
   const me = data.people.find((p) => p.user_id === userId) ?? null;
@@ -1013,6 +1014,12 @@ function App() {
           ))}
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
+          {admin && (
+            <button className="topbtn adminbtn" aria-current={section === 'admin' ? 'page' : undefined} onClick={() => ctx.goto('admin')}>
+              <span className="navicon" style={{ color: own || 'var(--accent)' }}><NavIcon id="admin" /></span>
+              <span className="tlabel">{admin.label}</span>
+            </button>
+          )}
           <MeMenu ctx={ctx} section={section} me={me} orgs={orgs} inSession={!!(liveId || liveAt?.draft)}
             onPicture={() => setProfileOpen(true)} onEmail={() => setEmailOpen(true)}
             onPassword={() => setPasswordOpen(true)} onTeams={() => setTeamsOpen(true)} />
@@ -1198,15 +1205,15 @@ function MeMenu({ ctx, section, me, orgs, inSession, onPicture, onEmail, onPassw
   const act = (fn) => () => { setOpen(false); fn(); };
   // My surveys opens in this tab. Leaving a live session would stop it, so then it opens beside it.
   const beside = inSession ? { target: '_blank', rel: 'noopener' } : {};
-  const hasAdmin = !isSuper && EDITORS.includes(ctx.role);
+  // Admin is in this menu on a phone only; wider screens have it in the header.
+  const hasAdmin = EDITORS.includes(ctx.role);
   const first = (org.displayName ?? '').split(' ')[0];
   const newTeams = newTeamRows(ctx).length + unreadNotices(ctx).length + unreadTeamPosts(ctx).length;
 
   return (
     <div className="memenu" ref={box}>
-      <button className="topbtn mebtn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-current={hasAdmin && section === 'admin' ? 'page' : undefined}
-        title={hasAdmin ? 'Admin, your picture, password, and sign out' : 'Your picture, password, and sign out'}>
+      <button className={`topbtn mebtn${hasAdmin && section === 'admin' ? ' adminhere' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        title="Your picture, password, and sign out">
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {newTeams > 0 && (
@@ -1218,7 +1225,7 @@ function MeMenu({ ctx, section, me, orgs, inSession, onPicture, onEmail, onPassw
       {open && (
         <div className="menupop" role="menu">
           <div className="menuhead">{org.displayName}</div>
-          {hasAdmin && <button className="mi" role="menuitem" onClick={act(() => ctx.goto('admin'))}>Admin</button>}
+          {hasAdmin && <button className="mi adminmi" role="menuitem" onClick={act(() => ctx.goto('admin'))}>Admin</button>}
           {!isSuper && (
             <button className="mi" role="menuitem" onClick={act(onTeams)}>
               Your teams{newTeams ? ` (${newTeams} new)` : ''}
