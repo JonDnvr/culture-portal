@@ -7,6 +7,8 @@ export const PARTS = {
 
 /** Ideas open once the wording is final: not a draft or an example, published and not archived. */
 export const isFinal = (b) => !!b && !b.is_example && !b.is_draft && !b.archived;
+/** Who may write how to practice it: once final, its owner, champions, and admins; before that, any leader (R11.33). */
+export const canPractice = (ctx, b) => !!b && !b.archived && (isFinal(b) ? !!ctx.canEdit || (!!b.owner_id && b.owner_id === ctx.userId) : !!ctx.canLead);
 
 /** The list's questions take turns, a week each. The Monday email picks the same way. */
 export const questionOfWeek = (list, now = Date.now()) => (list?.length ? list[Math.floor(now / 6048e5) % list.length] : null);

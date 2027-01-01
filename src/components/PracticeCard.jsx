@@ -1,5 +1,8 @@
 import React, { useId, useState } from 'react';
-import { savePractice, undoPractice } from '../lib/api.js';
+import { savePractice, undoPractice, boardCall } from '../lib/api.js';
+import { formOf, withChosen } from '../lib/practiceDraft.js';
+import { isFinal } from '../lib/ideas.js';
+import { openHowto } from './reviewEvent.js';
 import { partOf, startChoice } from '../../supabase/functions/_shared/practice.js';
 
 /*
@@ -53,6 +56,18 @@ export default function PracticeCard({ ctx, action: a, onChange }) {
   const save = async () => {
     setBusy(true); setErr('');
     try {
+      const b = [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])].find((x) => x.id === a.id);
+      // Wording not final (R11.33): nothing goes on the behavior. It is kept with what is being written ahead.
+      if (b && !isFinal(b)) {
+        const state = (await boardCall('practice_state', { o: ctx.org.id }))[b.id];
+        const r = await boardCall('save_practice_draft', {
+          p_behavior: b.id, p_seen: state?.at ?? 'none',
+          p_parts: { ...state?.draft, values: withChosen(state?.draft?.values ?? formOf(b), chosen), sources: a.sources }
+        });
+        if (r?.saved === false) setErr(`${r.by ?? 'Someone'} just saved this one, so nothing was saved. Press Save again to add yours to theirs.`);
+        else onChange({ ...a, parts: chosen, writes: null, kept: true, status: 'saved' });
+        return;
+      }
       const { writes, conflicts } = await savePractice(ctx.org.id, a.id, chosen);
       if (conflicts.length) {
         // Show the wording as it is now, and leave it unless they choose the new one again.
@@ -114,7 +129,8 @@ export default function PracticeCard({ ctx, action: a, onChange }) {
           <button className="btn small" onClick={save} disabled={busy || !chosen.some((p) => p.use)}>{busy ? 'Saving…' : 'Save'}</button>
           <button className="btn ghost small" onClick={() => onChange({ ...a, status: 'declined' })} disabled={busy}>Not now</button>
         </>}
-        {a.status === 'saved' && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
+        {a.status === 'saved' && !a.kept && <><span className="mstatus ok">Saved</span><button className="btn ghost small" onClick={undo} disabled={busy}>Undo</button></>}
+        {a.kept && <><span className="mstatus ok">Saved, to approve once its wording is final</span><button className="btn ghost small" onClick={() => openHowto(a.id)}>Open it</button></>}
         {a.status === 'undone' && <span className="mstatus">Undone{a.left?.length ? `. ${a.left.map(label).join(', ')} had been rewritten since, so it was left as it is.` : ''}</span>}
         {a.status === 'declined' && <span className="mstatus">Not saved</span>}
       </div>

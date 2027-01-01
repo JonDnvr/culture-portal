@@ -532,3 +532,103 @@ test('drafting how to practice builds on what is typed and never loses it', asyn
   assert.deepEqual([merged.coaching_tips, merged.hard_rule, merged.quick_tip], ['Mine\nTyped since\nTheirs', 'Typed since', 'My own words']);
   assert.deepEqual(overTyped(typed, typed, next.values).hard_rule, 'Filled');
 });
+
+test('leaders see unpublished behaviors and write how to practice them ahead; members learn nothing', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db, { drafts: false });
+  const member_ = w.m[0];
+  const lead = await member(db, w.org, 'leader');
+  const owner = await member(db, w.org, 'leader');
+  const admin = await member(db, w.org, 'admin');
+  const boss = await val(db, `insert into auth.users (email) values ('boss@x.test') returning id`);
+  await db.query('insert into platform_admins (user_id) values ($1)', [boss]);
+  await db.query('update behaviors set owner_id = $1 where id = $2', [owner, w.b[0]]);
+  const draft = await val(db, `insert into behaviors (org_id, number, title, description, is_draft) values ($1, 4, 'Coming soon', 'Not yet.', true) returning id`, [w.org]);
+  await db.query('insert into behavior_values (behavior_id, value_id) values ($1, $2)', [draft, w.values[0]]);
+  await db.query(`insert into record_comments (org_id, kind, record_id, user_id, body) values ($1, 'behavior', $2, $3, 'A thought')`, [w.org, draft, admin]);
+  const writes = { member: member_, lead, owner, admin, champion: w.champion, boss };
+
+  for (const [who, id] of Object.entries(writes)) {
+    const sees = who !== 'member';
+    const count = async (sql) => (await q(db, id, sql, [draft])).length;
+    assert.equal(await count('select 1 from behaviors where id = $1'), sees ? 1 : 0, who);
+    assert.equal(await count('select 1 from behavior_values where behavior_id = $1'), sees ? 1 : 0, `${who} values`);
+    assert.equal(await count('select 1 from record_comments where record_id = $1'), sees ? 1 : 0, `${who} comments`);
+    const state = await call(db, id, 'practice_state', w.org);
+    assert.equal(draft in state, sees, `${who} state`);
+    if (who !== 'boss') assert.equal(draft in await call(db, id, 'record_counts', w.org), sees, `${who} counts`);
+    assert.equal(await call(db, id, 'can_write_practice', draft), sees, `${who} writes the draft`);
+    assert.equal(await call(db, id, 'can_write_practice', w.b[0]), ['owner', 'admin', 'champion', 'boss'].includes(who), `${who} writes a final one`);
+  }
+  assert.equal((await call(db, member_, 'culture_program', w.org)).drafts.behaviors, 0);
+  await assert.rejects(call(db, member_, 'claim_behavior', draft), /no longer there/);
+  await assert.rejects(call(db, member_, 'save_practice_draft', draft, '{"values":{}}'), /can.t write/);
+
+  // A notice about one they can't see never reaches a member.
+  await db.query('update behaviors set owner_id = null where id = $1', [draft]);
+  await q(db, w.champion, 'update behaviors set owner_id = $1 where id = $2', [member_, draft]);
+  assert.equal(await val(db, 'select count(*)::int from notifications where user_id = $1 and record_id = $2', [member_, draft]), 0);
+  await db.query('update behaviors set owner_id = null where id = $1', [draft]);
+  await call(db, lead, 'claim_behavior', draft);
+  // A leader can't change its wording or remove it.
+  await q(db, lead, `update behaviors set title = 'Mine now', is_draft = false where id = $1`, [draft]);
+  await q(db, lead, 'delete from behaviors where id = $1', [draft]);
+  assert.equal(await val(db, 'select title from behaviors where id = $1 and is_draft', [draft]), 'Coming soon');
+
+  // Two writing the same one: the second is told, not overwritten.
+  const parts = (tip) => JSON.stringify({ values: { quick_tip: tip } });
+  const first = await call(db, lead, 'save_practice_draft', draft, parts('Ask first.'), 'none');
+  assert.equal(first.saved, true);
+  const second = await call(db, admin, 'save_practice_draft', draft, parts('Listen first.'), 'none');
+  assert.deepEqual([second.saved, second.by, second.parts.values.quick_tip], [false, 'leader', 'Ask first.']);
+  assert.equal((await call(db, admin, 'save_practice_draft', draft, parts('Listen first.'), second.at)).saved, true);
+  assert.equal((await call(db, lead, 'save_practice_draft', draft, parts('Ask, then listen.'), first.at)).saved, false);
+  await assert.rejects(call(db, w.champion, 'approve_practice', draft, '{"quick_tip":"x"}'), /wording first/);
+
+  // Published: kept, waiting to be checked, and said to be written before the wording changed.
+  await q(db, w.champion, `update behaviors set title = 'Here now', is_draft = false where id = $1`, [draft]);
+  let s = (await call(db, w.champion, 'practice_state', w.org))[draft];
+  assert.deepEqual([s.draft.values.quick_tip, s.changed, s.approved_at], ['Listen first.', true, null]);
+  assert.equal((await call(db, w.champion, 'culture_program', w.org)).steps.howto.total, 4);
+  // Once final it is the owner's and the editors' again.
+  assert.equal(await call(db, lead, 'can_write_practice', draft), true);
+  assert.equal(await call(db, owner, 'can_write_practice', draft), false);
+  await call(db, lead, 'save_practice_draft', draft, parts('Still fits.'), s.at);
+  s = (await call(db, w.champion, 'practice_state', w.org))[draft];
+  assert.equal(s.changed, false);
+});
+
+test('an example can be owned and written ahead; keeping it keeps both, removing it deletes both', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  await db.query(`update behaviors set quick_tip = 'Sample tip' where org_id = $1`, [w.org]);
+  await db.query('update organizations set has_example_content = true where id = $1', [w.org]);
+  const lead = await member(db, w.org, 'leader');
+  const admin = await member(db, w.org, 'admin');
+  const steps = async () => JSON.stringify((await call(db, w.champion, 'culture_program', w.org)).steps);
+  const before = await steps();
+
+  await assert.rejects(call(db, w.m[0], 'claim_behavior', w.b[0]), /Only a leader/);
+  await call(db, lead, 'claim_behavior', w.b[0]);
+  await q(db, admin, 'update behaviors set owner_id = $1 where id = $2', [admin, w.b[1]]);
+  await q(db, w.champion, 'update behaviors set owner_id = $1 where id = $2', [lead, w.b[1]]);
+  await call(db, lead, 'save_practice_draft', w.b[0], '{"values":{"quick_tip":"Ours"}}', 'none');
+  assert.equal(await call(db, w.m[0], 'can_write_practice', w.b[0]), false);
+  const state = await call(db, lead, 'practice_state', w.org);
+  assert.equal(state[w.b[2]].draft, null, 'sample text is not the team’s writing');
+  assert.equal(await steps(), before, 'owning an example counts for nothing');
+  assert.equal(await val(db, 'select has_example_content from organizations where id = $1', [w.org]), true);
+  assert.equal(await val(db, 'select count(*)::int from behaviors where org_id = $1 and is_example', [w.org]), 3);
+  await assert.rejects(call(db, w.champion, 'approve_practice', w.b[0], '{"quick_tip":"x"}'), /wording first/);
+
+  // Reworded, so kept: the owner and the writing stay.
+  await q(db, w.champion, `update behaviors set title = 'Our own' where id = $1`, [w.b[0]]);
+  const kept = (await call(db, w.champion, 'practice_state', w.org))[w.b[0]];
+  assert.equal(kept.draft.values.quick_tip, 'Ours');
+  assert.equal(await val(db, 'select owner_id from behaviors where id = $1 and not is_example', [w.b[0]]), lead);
+
+  await call(db, w.champion, 'remove_example', 'behavior', w.b[1]);
+  assert.equal(await val(db, 'select count(*)::int from behaviors where id = $1', [w.b[1]]), 0);
+  await db.query('update behaviors set archived = true where id = $1', [w.b[2]]);
+  await assert.rejects(call(db, lead, 'claim_behavior', w.b[2]), /can’t be owned/);
+});

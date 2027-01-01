@@ -1,5 +1,5 @@
 /** What the "how to practice" boxes hold, and how a Miles draft joins what is already in them. */
-import { PRACTICE_PARTS, linesOf, newOnly } from '../../supabase/functions/_shared/practice.js';
+import { PRACTICE_PARTS, linesOf, newOnly, startChoice } from '../../supabase/functions/_shared/practice.js';
 
 /** The six parts as the boxes hold them: lists one line each. */
 export const formOf = (row) => Object.fromEntries(PRACTICE_PARTS.map((p) => [p.field, p.list ? (row?.[p.field] ?? []).join('\n') : row?.[p.field] ?? '']));
@@ -18,6 +18,16 @@ export function fromCard(b, card, typed = null) {
     else suggested[p.field] = p.proposed ?? '';
   }
   return { values, suggested, sources: card.sources ?? [] };
+}
+
+/** What someone chose on a Miles card, put into the boxes: lists added to, other parts replaced. */
+export function withChosen(form, parts) {
+  const out = { ...form };
+  for (const p of parts) {
+    const { use, text } = startChoice(p);
+    if (use && text.trim()) out[p.field] = p.list ? addLines(out[p.field], linesOf(text)) : text.trim();
+  }
+  return out;
 }
 
 /** A draft arriving over boxes typed in since it was made from `base`: what was typed stays. */

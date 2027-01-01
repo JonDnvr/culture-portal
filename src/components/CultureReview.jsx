@@ -8,7 +8,7 @@ import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js'
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
-import { RemoveExample, useLeftovers, leftoverWords } from './examples.jsx';
+import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } from './examples.jsx';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
 import './review.css';
@@ -529,6 +529,8 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
   const removeAll = async () => {
     setBusy(true);
     try {
+      const added = teamAddedLine(await teamAdded(ctx, examples.filter((x) => x.kind === 'behavior').map((x) => x.key)));
+      if (added && !(await confirmAction({ title: 'Remove all examples?', body: `${added} This cannot be undone.`, action: 'Remove them' }))) { setBusy(false); return; }
       for (const x of examples) await boardCall('remove_example', { p_kind: x.kind, p_id: x.key });
       await ctx.refreshOrgs?.();
       await ctx.reload?.();

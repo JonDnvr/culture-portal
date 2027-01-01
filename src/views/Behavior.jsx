@@ -21,6 +21,7 @@ import { fmtDay } from '../lib/dates.js';
 import { clickOpen } from '../components/ListSocial.jsx';
 import { BehaviorThread, DraftBehavior } from '../components/BehaviorThread.jsx';
 import { isDraftText } from '../lib/drafts.js';
+import { isFinal, canPractice } from '../lib/ideas.js';
 import { makeFinal } from '../lib/api.js';
 import { PracticeList } from '../components/Ideas.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
@@ -105,7 +106,7 @@ export default function Behavior({ ctx, id }) {
   }, [org.id, b?.id]);
 
   if (!b) return <div className="empty">{term.One} not found.</div>;
-  if (b.is_draft) return <DraftBehavior ctx={ctx} b={b} />;
+  if (b.is_draft) return <DraftBehavior ctx={ctx} b={b}><PracticeActions ctx={ctx} b={b} /></DraftBehavior>;
 
   // R9: the systems that hold it, through its rituals on their agendas.
   const held = systemsHolding(ctx, b);
@@ -194,8 +195,7 @@ export default function Behavior({ ctx, id }) {
         <h4 id="bp-failure_state">When we miss</h4><p>{b.failure_state}</p>
         <h4 id="bp-hard_rule" style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
-      {(canEdit || b.owner_id === ctx.userId) && !b.archived && <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>}
-      {(canEdit || b.owner_id === ctx.userId) && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}
+      <PracticeActions ctx={ctx} b={b} />
       </Section>} after={<>
 
       <Section k="behavior.systems" title={`Systems (${held.length})`}>
@@ -399,7 +399,18 @@ export default function Behavior({ ctx, id }) {
   );
 }
 
-/** Opens Miles with the question written, for champions and admins. Not shown when Miles is off. */
+/** Writing how to practice it, for whoever may: the same two buttons on a published page and an unpublished one. */
+function PracticeActions({ ctx, b }) {
+  if (!canPractice(ctx, b)) return null;
+  return (
+    <>
+      <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>
+      <AskMilesToDraft ctx={ctx} b={b} />
+    </>
+  );
+}
+
+/** Opens Miles with the question written. Not shown when Miles is off. */
 function AskMilesToDraft({ ctx, b }) {
   const [coach, setCoach] = useState(null);
   useEffect(() => {
@@ -409,8 +420,8 @@ function AskMilesToDraft({ ctx, b }) {
   return (
     <div className="block askdraft">
       <MilesAsk label={`Ask ${coach} to draft this`}
-        onClick={() => ctx.openMilesAsk(`Draft "How to practice it" for ${ctx.term.one} ${pad(b.number)}, ${b.title}.`)} />
-      <p className="meta">{coach} searches the web for your organization's name and this {ctx.term.one}. You approve what's saved.</p>
+        onClick={() => ctx.openMilesAsk(`Draft "How to practice it" for ${ctx.term.one} ${pad(b.number)}, ${b.title}.${b.is_draft ? ' It isn’t published yet.' : ''}`)} />
+      <p className="meta">{coach} searches the web for your organization's name and this {ctx.term.one}. {isFinal(b) ? 'You approve what\'s saved.' : 'What you save is kept, to approve once its wording is final.'}</p>
     </div>
   );
 }

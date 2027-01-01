@@ -13,7 +13,9 @@ import PersonPicker from './PersonPicker.jsx';
 import { ownerChoices } from './CloseOptions.jsx';
 import { longDate } from '../lib/billing.js';
 import { denverDay } from '../lib/dates.js';
-import { useToast } from './ui.jsx';
+import { useToast, Tag } from './ui.jsx';
+import { isFinal } from '../lib/ideas.js';
+import { tagWord } from '../lib/drafts.js';
 import './review.css';
 
 const AT_ONCE = 3;
@@ -26,7 +28,10 @@ export function statusOf(b, state) {
   return state?.draft || written ? 'To check' : 'Not started';
 }
 
-const isFinal = (b) => !b.is_draft && !b.is_example && !b.archived;
+const rank = (b) => (b.is_draft ? 1 : b.is_example ? 2 : 0);
+// An example's sample text is not the team's writing: only what someone saved counts.
+const standing = (b, s) => (b.is_example ? (s?.draft ? 'To check' : 'Not started') : statusOf(b, s));
+const when = (at) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, bases }) {
   const toast = useToast();
@@ -38,13 +43,22 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, base
   // What is in the boxes now, for a draft to be built from.
   typing.current = { id: b.id, form };
   // A new draft goes into the boxes, over nothing typed since it was made.
+  // The saved writing these boxes were typed over, so nobody's newer writing is replaced without their knowing.
+  const seen = useRef(state.at ?? 'none');
+  const loaded = useRef(JSON.stringify(form));
+  const [theirs, setTheirs] = useState(null);
   useEffect(() => {
     const values = state.draft?.values;
     if (!values) return;
     const base = bases.current[b.id];
     delete bases.current[b.id];
-    setForm((f) => (base ? overTyped(f, base, values) : { ...f, ...values }));
-  }, [JSON.stringify(state.draft?.values)]);
+    const dirty = JSON.stringify(typing.current.form) !== loaded.current;
+    if (!state.mine && dirty && state.at !== seen.current) { setTheirs({ by: state.by, at: state.at, draft: state.draft }); return; }
+    seen.current = state.at;
+    const next = base ? overTyped(typing.current.form, base, values) : { ...typing.current.form, ...values };
+    if (!base) loaded.current = JSON.stringify(next);
+    setForm(next);
+  }, [state.at]);
   const had = useRef(b);
   useEffect(() => {
     const was = had.current;
@@ -63,12 +77,32 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, base
     catch (e) { toast(e.message); }
     setBusy(false);
   };
-  const keep = () => act('save_practice_draft', { p_behavior: b.id, p_parts: { values: form, suggested: state.draft?.suggested ?? {}, sources: state.draft?.sources ?? [] } }, 'Saved. Nothing changes until it is approved.');
-  const approve = () => act('approve_practice', { p_behavior: b.id, p_parts: partsOf(form) }, 'Approved.');
+  // False when someone else saved first: theirs is offered, and nothing of it is replaced.
+  const saveWriting = async () => {
+    setBusy(true);
+    try {
+      const r = await boardCall('save_practice_draft', { p_behavior: b.id, p_seen: seen.current, p_parts: { values: form, suggested: state.draft?.suggested ?? {}, sources: state.draft?.sources ?? [] } });
+      if (r?.saved === false) { setTheirs({ by: r.by, at: r.at, draft: r.parts }); setBusy(false); return false; }
+      seen.current = r?.at ?? seen.current;
+      loaded.current = JSON.stringify(form);
+      setTheirs(null);
+    } catch (e) { toast(e.message); setBusy(false); return false; }
+    setBusy(false);
+    return true;
+  };
+  const keep = async () => { if (await saveWriting()) { toast('Saved. Nothing changes until it is approved.'); await changed(); } };
+  const approve = async () => { if (await saveWriting()) await act('approve_practice', { p_behavior: b.id, p_parts: partsOf(form) }, 'Approved.'); };
+  const loadTheirs = () => {
+    const next = { ...formOf(b), ...theirs.draft?.values };
+    seen.current = theirs.at;
+    loaded.current = JSON.stringify(next);
+    setForm(next);
+    setTheirs(null);
+  };
   return (
     <section className="panel rvcard">
       <div className="pshead">
-        <h2>{b.number}. {b.title}</h2>
+        <h2>{b.number}. {b.title}{b.is_example && <> <Tag type="warn">{tagWord(ctx.org)}</Tag></>}{b.is_draft && <> <Tag type="warn">Not published</Tag></>}</h2>
         {can && coach && <MilesAsk label={drafting ? 'Drafting…' : `Draft with ${coach}`} disabled={busy || drafting} onClick={onDraft} />}
       </div>
       <p>{b.description}</p>
@@ -80,6 +114,16 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, base
         </div>
       ) : <p><BehaviorOwner ctx={{ ...ctx, reload: changed }} b={b} /></p>}
       {state.approved_at && <p className="meta">✓ Approved{state.approved_by ? ` by ${state.approved_by}` : ''} on {longDate(denverDay(state.approved_at))}.</p>}
+      {can && state.changed && <p className="notice">The wording changed after this was written. Check that it still fits.</p>}
+      {theirs && (
+        <div className="notice" role="alert">
+          <p>{theirs.by ?? 'Someone'} saved this one on {when(theirs.at)}, after you opened it. Yours isn’t saved.</p>
+          <div className="btnrow">
+            <button type="button" className="btn small" onClick={loadTheirs}>Load theirs</button>
+            <button type="button" className="btn ghost small" onClick={() => { seen.current = theirs.at; setTheirs(null); }}>Keep mine in the boxes</button>
+          </div>
+        </div>
+      )}
       {PRACTICE_PARTS.map((p) => (
         <div key={p.field} className="rvpart">
           {can ? (
@@ -94,12 +138,13 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed, typing, base
           {can && state.draft?.suggested?.[p.field] && state.draft.suggested[p.field] !== form[p.field] && (
             <p className="meta">{coach ?? 'Miles'} suggests: {state.draft.suggested[p.field]} <button type="button" className="xlink" onClick={() => setForm({ ...form, [p.field]: state.draft.suggested[p.field] })}>Use it</button></p>
           )}
-          {IDEA_PART[p.field] && rec && <PracticeList ctx={ctx} b={b} rec={rec} reload={async () => { await reloadRec(); await ctx.reload?.(); }} part={IDEA_PART[p.field]} bare />}
+          {IDEA_PART[p.field] && isFinal(b) && rec && <PracticeList ctx={ctx} b={b} rec={rec} reload={async () => { await reloadRec(); await ctx.reload?.(); }} part={IDEA_PART[p.field]} bare />}
         </div>
       ))}
       {can && (
         <div className="btnrow">
-          <button type="button" className="btn" disabled={busy} onClick={approve}>Approve</button>
+          {isFinal(b) ? <button type="button" className="btn" disabled={busy} onClick={approve}>Approve</button>
+            : <span className="meta">You can approve this once its wording is final.</span>}
           <button type="button" className="btn ghost" disabled={busy} onClick={keep}>Save for later</button>
           {state.approved_at && <button type="button" className="btn ghost" disabled={busy} onClick={() => act('reopen_practice', { p_behavior: b.id }, 'Reopened.')}>Reopen</button>}
         </div>
@@ -125,11 +170,13 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
     getAiUsage(ctx.org.id).then((u) => { const on = u?.enabled && u.allowance > 0; setCoach(on ? u.coach_name || 'Miles' : null); setNoCoach(!on); }).catch(() => {});
   }, [ctx.org.id]);
 
-  const all = [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])].filter((b) => !b.archived && !(b.is_example && ctx.org.has_example_content))
-    .sort((a, b) => a.number - b.number);
+  // The organization's own first, then unpublished ones, then examples. Before the wording is final, leaders and up.
+  const all = [...ctx.behaviors, ...(ctx.draftBehaviors ?? [])].filter((b) => !b.archived && (isFinal(b) || ctx.canLead))
+    .sort((a, b) => rank(a) - rank(b) || a.number - b.number);
   const final = all.filter(isFinal);
   const approved = final.filter((b) => state?.[b.id]?.approved_at).length;
-  const missing = final.filter((b) => state?.[b.id]?.can && statusOf(b, state[b.id]) === 'Not started');
+  // Drafting them all doesn't spend Miles credit on examples.
+  const missing = all.filter((b) => !b.is_example && state?.[b.id]?.can && statusOf(b, state[b.id]) === 'Not started');
   // Written and waiting, which this person may approve; one with a draft is opened and read instead.
   const asWritten = final.filter((b) => state?.[b.id]?.can && !state[b.id].draft && statusOf(b, state[b.id]) === 'To check');
   const approveAll = async () => {
@@ -139,8 +186,7 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
     await load(); await ctx.reload?.();
   };
   const listed = mine ? all.filter((b) => b.owner_id === ctx.userId) : all;
-  const unfinished = listed.filter(isFinal);
-  const open = listed.find((b) => b.id === sel) ?? unfinished.find((b) => !state?.[b.id]?.approved_at) ?? unfinished[0];
+  const open = listed.find((b) => b.id === sel) ?? listed.find((b) => isFinal(b) && !state?.[b.id]?.approved_at) ?? listed[0];
 
   const draft = async (b) => {
     setDrafting((d) => ({ ...d, [b.id]: true }));
@@ -152,7 +198,8 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
       const base = typing.current?.id === b.id ? typing.current.form : { ...formOf(b), ...was?.values };
       bases.current[b.id] = base;
       const next = fromCard(b, card, base);
-      await boardCall('save_practice_draft', { p_behavior: b.id, p_parts: { ...next, suggested: { ...was?.suggested, ...next.suggested } } });
+      const r = await boardCall('save_practice_draft', { p_behavior: b.id, p_seen: state?.[b.id]?.at ?? 'none', p_parts: { ...next, suggested: { ...was?.suggested, ...next.suggested } } });
+      if (r?.saved === false) setErrors((x) => [...new Set([...x, `${r.by ?? 'Someone'} saved ${b.number}. ${b.title} while ${coach} was drafting it, so the draft wasn't kept.`])]);
       await load();
     } catch (e) { setErrors((x) => [...new Set([...x, e.message])]); }
     setDrafting((d) => ({ ...d, [b.id]: false }));
@@ -189,16 +236,15 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
           <div className="rvcols">
             <nav className="panel rvnav" aria-label={`Each ${ctx.term.one}`}>
               {(mine || all.some((b) => b.owner_id === ctx.userId)) && <label className="checkline"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>Mine</span></label>}
-              {listed.map((b) => (isFinal(b) ? (
+              {listed.map((b) => (
                 <button key={b.id} type="button" aria-current={b.id === open?.id ? 'step' : undefined} onClick={() => setSel(b.id)}>
-                  <span>{b.number}. {b.title}</span><span className="meta">{drafting[b.id] ? 'Drafting…' : statusOf(b, state[b.id])}</span>
+                  <span>{b.number}. {b.title}{!isFinal(b) && <> <Tag type="warn">{b.is_draft ? 'Not published' : tagWord(ctx.org)}</Tag></>}</span>
+                  <span className="meta">{drafting[b.id] ? 'Drafting…' : standing(b, state[b.id])}</span>
                 </button>
-              ) : (
-                <p key={b.id} className="meta">{b.number}. {b.title}: waits for its wording. <button type="button" className="xlink" onClick={() => { onClose(); ctx.openBehavior(b.id); }}>Finish it</button></p>
-              )))}
+              ))}
             </nav>
             <div className="rvmain">
-              {open && isFinal(open) && (
+              {open && (
                 <Editor key={open.id} ctx={ctx} b={open} state={state[open.id] ?? {}} coach={coach} drafting={!!drafting[open.id]} typing={typing} bases={bases}
                   onDraft={() => { setErrors([]); draft(open); }} changed={async () => { await load(); await ctx.reload?.(); }} />
               )}

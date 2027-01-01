@@ -116,7 +116,7 @@ export function BehaviorThread({ ctx, b, head = null, intro = null, guide = null
 }
 
 /** A behavior adopted from a proposal, not yet published: admins see it, members don't. */
-export function DraftBehavior({ ctx, b }) {
+export function DraftBehavior({ ctx, b, children }) {
   const toast = useToast();
   const { term, goto, reload } = ctx;
   async function publish() {
@@ -147,7 +147,8 @@ export function DraftBehavior({ ctx, b }) {
       <p className="lede">{b.description}</p>
       <ImportedFields ctx={ctx} f={{ ...b, title: null, description: null, value_ids: (b.values ?? []).map((v) => v.id), categories: ctx.showCats ? b.categories : null }} />
       {b.draft_source && <p className="impsource">“{b.draft_source}”</p>}
-      <p className="meta">{b.proposal_id ? 'Adopted from a proposal.' : 'Added from a document or your own AI.'} Only admins see it until it is published.</p>
+      <p className="meta">{b.proposal_id ? 'Adopted from a proposal.' : 'Added from a document or your own AI.'} Only leaders and admins see it until it is published.</p>
+      {children}
       <BehaviorThread ctx={ctx} b={b} />
     </>
   );

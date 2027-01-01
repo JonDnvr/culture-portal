@@ -1241,3 +1241,143 @@ begin
 end $$;
 revoke execute on function ai_usage_all() from public, anon;
 grant execute on function ai_usage_all() to authenticated;
+
+/* ------------------------------------- drafts: leaders see them and pre-write how to practice */
+
+-- The organizations where this person may see a behavior that isn't published, as a set, for the read policy.
+create or replace function my_leader_org_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select o.id from organizations o where is_platform_admin()
+  union
+  select m.org_id from memberships m
+   where m.user_id = (select auth.uid()) and m.role in ('leader', 'admin', 'champion', 'owner') and (m.role = 'champion' or (access_full(m.org_id) and not m.inactive))
+$$;
+revoke execute on function my_leader_org_ids() from public, anon;
+grant execute on function my_leader_org_ids() to authenticated, service_role;
+
+drop policy if exists "members read behaviors" on behaviors;
+create policy "members read behaviors" on behaviors for select
+  using (org_id in (select my_org_ids()) and (not is_draft or org_id in (select my_leader_org_ids())));
+
+-- The wording that was there when something was written ahead, to say when it has changed since.
+alter table practice_drafts add column if not exists wording text;
+
+-- Final wording: the owner, champions, and admins, as before. A draft or an example: any leader and above.
+create or replace function can_write_practice(p_behavior uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select not coalesce(b.archived, false) and case when coalesce(b.is_draft, false) or coalesce(b.is_example, false)
+      then can_lead(b.org_id) else can_edit(b.org_id) or (b.owner_id = auth.uid() and is_member(b.org_id)) end
+    from behaviors b where b.id = p_behavior), false);
+$$;
+revoke execute on function can_write_practice(uuid) from public, anon;
+grant execute on function can_write_practice(uuid) to authenticated, service_role;
+
+-- An unpublished one isn't listed for someone who can't see it: not its id, and so no count.
+create or replace function practice_state(o uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (coalesce(is_member(o), false) or is_platform_admin()) then raise exception 'Not a member of this organization.'; end if;
+  return (select coalesce(jsonb_object_agg(b.id, jsonb_build_object(
+      'approved_at', b.practice_approved_at,
+      'approved_by', (select coalesce(m.display_name, m.email) from memberships m where m.org_id = o and m.user_id = b.practice_approved_by),
+      'can', w.can,
+      'draft', case when w.can then d.parts end,
+      'at', case when w.can then d.at end,
+      'mine', w.can and d.by = auth.uid(),
+      'by', case when w.can then (select coalesce(m.display_name, m.email) from memberships m where m.org_id = o and m.user_id = d."by") end,
+      'changed', w.can and d.wording is not null and d.wording is distinct from b.title || E'\n' || coalesce(b.description, ''))), '{}')
+    from behaviors b
+    cross join lateral (select can_write_practice(b.id) can) w
+    left join practice_drafts d on d.behavior_id = b.id
+   where b.org_id = o and not coalesce(b.archived, false) and (not coalesce(b.is_draft, false) or can_lead(o)));
+end $$;
+revoke execute on function practice_state(uuid) from public, anon;
+grant execute on function practice_state(uuid) to authenticated;
+
+-- p_seen is the time of the writing this was typed over ('none' when there was none). Someone else's newer writing is
+-- sent back, not replaced. R11.32 sends no p_seen and saves as it did.
+drop function if exists save_practice_draft(uuid, jsonb);
+create or replace function save_practice_draft(p_behavior uuid, p_parts jsonb, p_seen text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare b behaviors; d practice_drafts;
+begin
+  if not can_write_practice(p_behavior) then raise exception 'You can’t write how to practice this one.'; end if;
+  select * into b from behaviors where id = p_behavior for update;
+  if p_parts is null then delete from practice_drafts where behavior_id = p_behavior; return jsonb_build_object('saved', true); end if;
+  if length(p_parts::text) > 20000 then raise exception 'That is too long to keep.'; end if;
+  select * into d from practice_drafts where behavior_id = p_behavior;
+  if p_seen is not null and d.behavior_id is not null and d."by" is distinct from auth.uid()
+     and (p_seen = 'none' or d.at <> p_seen::timestamptz) then
+    return jsonb_build_object('saved', false, 'at', d.at, 'parts', d.parts,
+      'by', (select coalesce(m.display_name, m.email) from memberships m where m.org_id = b.org_id and m.user_id = d."by"));
+  end if;
+  insert into practice_drafts (behavior_id, org_id, parts, by, wording)
+  values (p_behavior, b.org_id, p_parts, auth.uid(), b.title || E'\n' || coalesce(b.description, ''))
+  on conflict (behavior_id) do update set parts = excluded.parts, by = excluded.by, wording = excluded.wording, at = now()
+  returning * into d;
+  return jsonb_build_object('saved', true, 'at', d.at);
+end $$;
+revoke execute on function save_practice_draft(uuid, jsonb, text) from public, anon;
+grant execute on function save_practice_draft(uuid, jsonb, text) to authenticated;
+
+-- A leader may claim a draft or an example too. An archived one still can't be owned.
+create or replace function claim_behavior(p_behavior uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare b behaviors;
+begin
+  select * into b from behaviors where id = p_behavior for update;
+  if b.id is null or not coalesce(is_member(b.org_id), false) or (coalesce(b.is_draft, false) and not can_lead(b.org_id)) then raise exception 'That is no longer there.'; end if;
+  if not can_lead(b.org_id) then raise exception 'Only a leader can own one.'; end if;
+  if coalesce(b.archived, false) then raise exception 'That one can’t be owned.'; end if;
+  if b.owner_id = auth.uid() then return; end if;
+  if b.owner_id is not null then
+    raise exception '% already owns this.', coalesce((select coalesce(display_name, email) from memberships where org_id = b.org_id and user_id = b.owner_id), 'Someone');
+  end if;
+  update behaviors set owner_id = auth.uid() where id = p_behavior;
+end $$;
+revoke execute on function claim_behavior(uuid) from public, anon;
+grant execute on function claim_behavior(uuid) to authenticated;
+
+-- No notice about an unpublished behavior reaches someone who can't see it (a mention, a reply, being made its owner):
+-- the notice would carry its title.
+create or replace function guard_draft_notice() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.record_kind = 'behavior'
+     and exists (select 1 from behaviors b where b.id = new.record_id and b.is_draft)
+     and exists (select 1 from memberships m where m.org_id = new.org_id and m.user_id = new.user_id and m.role = 'member') then
+    return null;
+  end if;
+  return new;
+end $$;
+revoke execute on function guard_draft_notice() from public, anon, authenticated;
+drop trigger if exists guard_draft_notice on notifications;
+create trigger guard_draft_notice before insert on notifications for each row execute function guard_draft_notice();
+
+-- Counts that reach everyone leave unpublished behaviors out for members.
+do $$
+declare x record; d text;
+begin
+  for x in select * from (values
+    ('record_counts(uuid)',
+     $a$where not exists (select 1 from items it where it.id = ids.id and not can_see_item(it))$a$,
+     $a$where not exists (select 1 from behaviors bd where bd.id = ids.id and bd.is_draft and not can_lead(p_org))
+      and not exists (select 1 from items it where it.id = ids.id and not can_see_item(it))$a$),
+    ('culture_program(uuid)',
+     $a$and (is_draft or is_example)),$a$,
+     $a$and ((is_draft and can_lead(o)) or (is_example and not is_draft))),$a$),
+    ('trial_state(uuid)',
+     $a$where org_id = o and is_draft and not coalesce(archived, false);$a$,
+     $a$where org_id = o and is_draft and can_lead(o) and not coalesce(archived, false);$a$),
+    ('maybe_advance_weekly(uuid)',
+     $a$where org_id = p_org and archived = false;$a$,
+     $a$where org_id = p_org and archived = false and not coalesce(is_draft, false);$a$)
+  ) v(fn, was, now_) loop
+    d := replace(pg_get_functiondef(x.fn::regprocedure), E'\r', '');
+    continue when position(x.now_ in d) > 0;
+    if position(x.was in d) = 0 then raise exception 'Nothing to change in %: %', x.fn, x.was; end if;
+    execute replace(d, x.was, x.now_);
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';

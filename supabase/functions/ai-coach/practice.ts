@@ -19,7 +19,7 @@ const MAX_NOTE = 500;
 
 export const PRACTICE_TOOL = {
   name: 'draft_practice',
-  description: 'Research the public web and draft the "How to practice it" part of one behavior (try this, rule, when we miss, coaching tips, teaching points, discussion questions) as one card. Champions and admins only. Takes up to a minute; call it once, for one behavior. Nothing changes until they press Save.',
+  description: 'Research the public web and draft the "How to practice it" part of one behavior (try this, rule, when we miss, coaching tips, teaching points, discussion questions) as one card. Champions, admins, and the behavior\'s owner; any leader while its wording is not final. Takes up to a minute; call it once, for one behavior. Nothing changes until they press Save.',
   input_schema: {
     type: 'object', additionalProperties: false,
     properties: {
@@ -252,10 +252,15 @@ export async function draftPracticeCard(x: {
 }) {
   const { db, svc, orgId, userId, ctx, args } = x;
   if (x.once.used) throw new AiError('One behavior is drafted per message. Offer to do the next one when they ask.');
-  const known = ctx.behaviors.find((b: any) => Number(b.number) === Number(args?.behavior_number));
+  // Miles' context leaves unpublished ones out, so look there too: as the person asking, who may not see it.
+  let known = ctx.behaviors.find((b: any) => Number(b.number) === Number(args?.behavior_number));
+  if (!known) {
+    const { data } = await db.from('behaviors').select('id, number').eq('org_id', orgId).eq('number', Number(args?.behavior_number) || 0).eq('archived', false).maybeSingle();
+    if (data && Number(data.number) === Number(args?.behavior_number)) known = data;
+  }
   if (!known) throw new AiError(`There is no behavior ${args?.behavior_number}.`);
-  // A champion, an admin, or this one's owner (R11.30): the database says which.
-  const { data: may } = await db.rpc('can_practice', { p_behavior: known.id });
+  // A champion, an admin, or this one's owner (R11.30); any leader while its wording isn't final (R11.33). The database says which.
+  const { data: may } = await db.rpc('can_write_practice', { p_behavior: known.id });
   if (!may) throw new AiError("Only a champion, an admin, or its owner can draft this. Anyone can suggest a practice idea on the behavior's page, under How to practice it.", 403);
 
   const [org, full, tagged] = await Promise.all([

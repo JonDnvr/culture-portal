@@ -121,7 +121,7 @@ test('the Refine placement of the old ritual is removed only where untouched', {
 async function screen() {
   const out = await esbuild.build({
     stdin: {
-      contents: `export * from './src/components/PracticeScreen.jsx'; export { default as Screen } from './src/components/PracticeScreen.jsx';
+      contents: `export * from './src/components/PracticeScreen.jsx'; export * from './src/lib/practiceDraft.js'; export { default as Screen } from './src/components/PracticeScreen.jsx';
         export { default as React } from 'react'; export { renderToStaticMarkup } from 'react-dom/server';`,
       resolveDir: repo, loader: 'js'
     },
@@ -144,7 +144,7 @@ test('the screen lists every behavior with where it stands', async () => {
   const m = await screen();
   const b = (n, extra) => ({ id: `b${n}`, number: n, title: `Title ${n}`, description: 'Do it.', coaching_tips: [], teaching_points: [], questions: [], ...extra });
   const ctx = {
-    term: { one: 'behavior', many: 'behaviors' }, org: { id: 'o' }, canEdit: true, people: [], userId: 'u',
+    term: { one: 'behavior', many: 'behaviors' }, org: { id: 'o' }, canEdit: true, canLead: true, people: [], userId: 'u',
     behaviors: [b(1), b(2, { hard_rule: 'x' })], draftBehaviors: [b(3, { is_draft: true })]
   };
   const state = { b1: { can: true }, b2: { can: true, approved_at: '2027-01-01T12:00:00Z', approved_by: 'Sam' } };
@@ -152,7 +152,7 @@ test('the screen lists every behavior with where it stands', async () => {
   assert.match(html, /1 of 2 approved/);
   assert.match(html, /Title 1<\/span><span class="meta">Not started/);
   assert.match(html, /Title 2<\/span><span class="meta">Approved/);
-  assert.match(html, /3\. Title 3: waits for its wording/);
+  assert.match(html, /3\. Title 3 <span[^>]*>Not published<\/span><\/span><span class="meta">Not started/);
   assert.match(html, /Try this[\s\S]*Coaching tips, one per line[\s\S]*Approve/);
   const card = { parts: [{ field: 'quick_tip', proposed: 'New' }, { field: 'hard_rule', proposed: 'Other' }, { field: 'coaching_tips', list: true, proposed: ['a', 'b'] }] };
   const filled = m.fromCard(b(1, { hard_rule: 'Mine', coaching_tips: ['a'] }), card);

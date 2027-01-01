@@ -154,17 +154,16 @@ test('a set owner can’t be emptied by a signed-in person; leaving and deleting
   assert.deepEqual(await owners(gone), empty(gone));
 });
 
-test('a draft can be claimed and owned; a real example can’t; a hidden draft stays hidden', { skip }, async () => {
+test('a flagged draft or an unpublished one is claimed by who can see it', { skip }, async () => {
   const db = await replay(PGlite, repo, (f) => f !== DROP);
   const w = await world(db);
   const flagged = await val(db, `insert into behaviors (org_id, number, title, description, is_example) values ($1, 50, 'F', 'D', true) returning id`, [w.org]);
   const unpublished = await val(db, `insert into behaviors (org_id, number, title, description, is_draft) values ($1, 51, 'U', 'D', true) returning id`, [w.org]);
-  await db.query('update organizations set has_example_content = true where id = $1', [w.org]);
-  await assert.rejects(q(db, w.lead, 'select claim_behavior($1)', [flagged]), /can’t be owned/);
   await db.query('update organizations set has_example_content = false where id = $1', [w.org]);
   await q(db, w.lead, 'select claim_behavior($1)', [flagged]);
   assert.equal(await val(db, 'select owner_id from behaviors where id = $1', [flagged]), w.lead);
   await q(db, w.champion, 'update behaviors set owner_id = $1 where id = $2', [w.lead2, flagged]);
   assert.equal(await val(db, `select count(*)::int from notifications where user_id = $1 and kind = 'owner' and record_id = $2`, [w.lead2, flagged]), 1);
-  await assert.rejects(q(db, w.lead, 'select claim_behavior($1)', [unpublished]), /no longer there/);
+  await assert.rejects(q(db, w.member, 'select claim_behavior($1)', [unpublished]), /no longer there/);
+  await q(db, w.lead, 'select claim_behavior($1)', [unpublished]);
 });

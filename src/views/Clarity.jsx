@@ -139,10 +139,10 @@ export default function Clarity({ ctx }) {
         </div>
       )}
 
-      {ctx.canEdit && (ctx.draftBehaviors ?? []).length > 0 && (
+      {ctx.canLead && (ctx.draftBehaviors ?? []).length > 0 && (
         <div className="behaviorbanner">
           <h4>Waiting to be published ({ctx.draftBehaviors.length})</h4>
-          <p className="meta">From proposals, a document, or your own AI. Only admins see these; open one to edit or publish it.</p>
+          <p className="meta">From proposals, a document, or your own AI. Only leaders and admins see these; an admin publishes them.</p>
           {ctx.draftBehaviors.map((d) => <p key={d.id}><button type="button" className="xlink" onClick={() => openBehavior(d.id)}>{d.number}. {d.title}</button></p>)}
         </div>
       )}
@@ -169,7 +169,7 @@ export default function Clarity({ ctx }) {
                   </div>
                 </div>
                 <div className="chips">
-                  {b.owner_id && <BehaviorOwner ctx={ctx} b={b} claim={false} />}
+                  {(b.owner_id || ctx.canLead) && <BehaviorOwner ctx={ctx} b={b} />}
                   {/* Stories and recognition for it, each opening the list it counts, here (R11.33). */}
                   <PostCounts ctx={ctx} id={b.id} c={cnt(b.id)} />
                   <button className="chip gold" onClick={() => setDetail({ kind: 'practice', b })}>

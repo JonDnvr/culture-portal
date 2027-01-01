@@ -2,6 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { clearExampleContent, boardCall } from '../lib/api.js';
 import { useToast, confirmAction } from './ui.jsx';
 
+/** Of these examples, the ones someone gave an owner or wrote how to practice ahead. Their own sample text doesn't count. */
+export async function teamAdded(ctx, ids) {
+  const rows = ctx.behaviors.filter((b) => ids.includes(b.id));
+  if (!rows.length) return [];
+  const state = await boardCall('practice_state', { o: ctx.org.id });
+  return rows.filter((b) => b.owner_id || state[b.id]?.draft).sort((a, b) => a.number - b.number);
+}
+/** The line a removal confirmation carries; '' when nothing of the team's goes with it. */
+export const teamAddedLine = (rows) => (rows.length
+  ? `${rows.length} of these ${rows.length === 1 ? 'has' : 'have'} an owner or writing your team added: ${rows.map((b) => `${b.number}. ${b.title}`).join('; ')}.` : '');
+
 /**
  * Deletes everything still marked as an example, after asking. Used on the
  * home page's example note and in Admin, About Us; editors only.
@@ -12,10 +23,13 @@ export function ClearExamplesButton({ ctx, className = 'btn small' }) {
   const toast = useToast();
 
   async function clear() {
+    let added = '';
+    try { added = teamAddedLine(await teamAdded(ctx, ctx.behaviors.filter((b) => b.is_example).map((b) => b.id))); }
+    catch (e) { toast(e.message); return; }
     const ok = await confirmAction({
       title: 'Delete everything still marked as an example?',
       body: `Example values, ${term.many}, systems, rituals, sessions, recognition, stories, and awards go. ` +
-        'Anything you have edited is yours and stays. This cannot be undone.',
+        'Anything you have edited is yours and stays. This cannot be undone.' + (added ? ` ${added}` : ''),
       action: 'Clear example content'
     });
     if (!ok) return;
@@ -44,6 +58,8 @@ export function RemoveExample({ ctx, kind, row, onDone, className = 'btn ghost s
     e.stopPropagation();
     setBusy(true);
     try {
+      const added = kind === 'behavior' ? teamAddedLine(await teamAdded(ctx, [row.id])) : '';
+      if (added && !(await confirmAction({ title: 'Remove this example?', body: `${row.number}. ${row.title} has an owner or writing your team added, and that goes with it. This cannot be undone.`, action: 'Remove it' }))) { setBusy(false); return; }
       const how = await boardCall('remove_example', { p_kind: kind, p_id: row.id });
       toast(how === 'archived' ? 'Archived: it has stories, recognition, or comments of your own.' : 'Example removed.');
       await ctx.refreshOrgs?.();

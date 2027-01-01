@@ -101,7 +101,7 @@ section{margin-top:36px}
 .fcard h3{font-size:19px}
 .fcard p{margin:0;font-size:15px;color:var(--ink-soft);line-height:1.5}
 .tagrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
-.tag{font-family:"Archivo";font-size:10.5px;font-weight:500;border:1px solid var(--line);
+.tag{ white-space: nowrap;font-family:"Archivo";font-size:10.5px;font-weight:500;border:1px solid var(--line);
   border-radius:3px;padding:2px 6px;color:var(--muted)}
 .tag.btn2{cursor:pointer}
 .weekwrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;align-items:start}
