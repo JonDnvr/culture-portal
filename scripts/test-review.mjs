@@ -367,3 +367,18 @@ test('examples: in the review, removable, gone as a tag after Finish, and the re
   assert.equal(await val(db, 'select count(*)::int from behaviors where id = $1', [w.b[2]]), 1, 'an unsettled one stays, as a draft');
   assert.equal(await val(db, 'select count(*)::int from iterations where system_category_id = $1', [used]), 1);
 });
+
+test('with Gather and Refine recorded as imported and no review yet, a review opens, is answered, and settles', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  for (const step of ['gather', 'refine']) await call(db, w.champion, 'set_culture_step', w.org, step, 'imported');
+  assert.equal(await val(db, 'select count(*)::int from culture_reviews'), 0);
+  const it = await start(db, w);
+  await call(db, w.m[0], 'review_mark', it, w.b[0], 'reword', 'Say it sooner.', 'Too long.');
+  await done(db, w, w.m[0], it);
+  await close(db, w, it);
+  await call(db, w.champion, 'review_settle_view', it);
+  await call(db, w.champion, 'review_choose', it, w.b[0], JSON.stringify({ action: 'accept', name: 'Behavior 1', text: 'Say it sooner.' }));
+  await call(db, w.champion, 'review_finish', it);
+  assert.equal(await val(db, 'select description from behaviors where id = $1', [w.b[0]]), 'Say it sooner.');
+});
