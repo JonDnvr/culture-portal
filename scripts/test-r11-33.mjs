@@ -305,3 +305,215 @@ test('finishing keeps the totals, and a review finished before this release keep
   await db.query('update culture_reviews set tallies = null where iteration_id = $1', [it]);
   assert.equal(await seen(), null);
 });
+
+/* ------------------------------------------------- change what was decided */
+
+const choose = (db, w, it, key, action, more = {}) => call(db, w.champion, 'review_choose', it, key, JSON.stringify({ action, ...more }));
+const view = (db, w, it) => call(db, w.champion, 'review_settle_view', it);
+const recap = (db, w, it) => call(db, w.champion, 'review_recap', it);
+const save = (db, w, it, by = w.champion) => call(db, by, 'review_save', it);
+const reopen = (db, w, it, by = w.champion) => call(db, by, 'review_change', it);
+const beh = async (db, id) => (await all(db, 'select title, description, archived, is_draft, is_example from behaviors where id = $1', [id]))[0];
+const cardsOf = (db, w) => all(db, `select k.id, k.title, b.status, b.id board from board_cards k join boards b on b.id = k.board_id where b.org_id = $1 order by k.title`, [w.org]);
+/** A review answered by three, with one idea for a behavior, closed, and with Culture Refine on. */
+async function answered(db) {
+  const w = await world(db);
+  await call(db, w.champion, 'seed_system', w.org, 'culture_refine');
+  const it = await start(db, w);
+  await call(db, w.m[0], 'review_suggest', it, 'behavior', w.values[0], null, 'Say it early.');
+  for (const u of w.m.slice(0, 3)) await done(db, w, u, it);
+  await close(db, w, it);
+  const idea = (await view(db, w, it)).new[0].key;
+  return { w, it, idea };
+}
+
+test('changing a decision applies only what changed, and back again', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it } = await answered(db);
+  const [a, b, c] = w.b;
+  await choose(db, w, it, a, 'accept', { name: 'Tell it straight', text: 'New words.' });
+  await choose(db, w, it, b, 'archive');
+  await choose(db, w, it, c, 'keep');
+  await choose(db, w, it, w.values[0], 'accept', { name: 'Openness', text: 'Value words.' });
+  await call(db, w.champion, 'review_finish', it);
+  const first = await recap(db, w, it);
+  assert.equal(first.can_change, true);
+  assert.equal(first.updated, undefined);
+
+  // Reopened, nothing is different for anyone until Save, and Cancel drops it.
+  await reopen(db, w, it);
+  assert.equal((await view(db, w, it)).reopened, true);
+  await choose(db, w, it, a, 'keep');
+  assert.equal((await beh(db, a)).title, 'Tell it straight');
+  assert.deepEqual(await recap(db, w, it), first);
+  assert.equal((await view(db, w, it)).items.find((x) => x.key === a).choice.action, 'keep');
+  await call(db, w.champion, 'review_change_cancel', it);
+  assert.equal((await view(db, w, it)).reopened, false);
+  assert.deepEqual(await save(db, w, it), { changed: false });
+
+  await reopen(db, w, it);
+  const shown = (await view(db, w, it)).items.find((x) => x.key === a);
+  assert.deepEqual([shown.name, shown.text, shown.edited], ['Behavior 1', 'What 1 looks like.', false]);
+  assert.deepEqual(await save(db, w, it), { changed: false });
+  assert.equal((await recap(db, w, it)).updated, undefined);
+
+  // Accept to Keep, Archive to Keep, Keep to Archive.
+  await reopen(db, w, it);
+  await choose(db, w, it, a, 'keep');
+  await choose(db, w, it, b, 'keep');
+  await choose(db, w, it, c, 'archive');
+  await choose(db, w, it, w.values[0], 'keep');
+  assert.equal((await save(db, w, it)).changed, true);
+  assert.deepEqual([(await beh(db, a)).title, (await beh(db, a)).description], ['Behavior 1', 'What 1 looks like.']);
+  assert.equal((await beh(db, b)).archived, false);
+  assert.equal((await beh(db, c)).archived, true);
+  assert.equal(await val(db, 'select name from values_ where id = $1', [w.values[0]]), 'Candor');
+  const second = await recap(db, w, it);
+  assert.ok(second.updated);
+  assert.equal(second.date, first.date);
+  assert.deepEqual([second.changed.length, second.archived.map((x) => x.title), second.kept], [0, ['3. Behavior 3'], { behaviors: 2, values: 1 }]);
+  assert.equal(second.archived[0].note, '3 keep');
+  assert.equal(await val(db, `select count(*)::int from notifications where record_id = $1 and kind = 'review_recap'`, [it]), 3);
+  assert.equal(await val(db, `select distinct text from notifications where record_id = $1 and kind = 'review_recap'`, [it]), 'Culture review: what was decided (updated)');
+
+  // And the other way round.
+  await reopen(db, w, it);
+  await choose(db, w, it, a, 'accept', { name: 'Again', text: 'Other words.' });
+  await choose(db, w, it, b, 'archive');
+  await choose(db, w, it, c, 'keep');
+  await save(db, w, it);
+  assert.equal((await beh(db, a)).title, 'Again');
+  assert.equal((await beh(db, b)).archived, true);
+  assert.equal((await beh(db, c)).archived, false);
+  // Accept to other wording.
+  await reopen(db, w, it);
+  await choose(db, w, it, a, 'accept', { name: 'Third', text: 'Third words.' });
+  await save(db, w, it);
+  assert.equal((await beh(db, a)).description, 'Third words.');
+  // A value name already taken is refused, and nothing is applied.
+  await reopen(db, w, it);
+  await choose(db, w, it, c, 'archive');
+  await choose(db, w, it, w.values[0], 'accept', { name: 'care', text: 'x' });
+  await assert.rejects(save(db, w, it), /already a value called/);
+  assert.equal((await beh(db, c)).archived, false);
+});
+
+test('something added is archived, not deleted, and comes back as the same row', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it, idea } = await answered(db);
+  await choose(db, w, it, idea, 'add', { name: 'Early', text: 'Say it early.', value_id: w.values[0] });
+  await call(db, w.champion, 'review_finish', it);
+  const rows = () => all(db, 'select id, title, description, archived from behaviors where org_id = $1 and number = 4 or org_id = $1 and number > 4', [w.org]);
+  const [made] = await rows();
+  const change = async (action, more) => { await reopen(db, w, it); await choose(db, w, it, idea, action, more); return save(db, w, it); };
+  await change('not_now');
+  assert.deepEqual(await rows(), [{ ...made, archived: true }]);
+  await change('add', { name: 'Early', text: 'Say it early.', value_id: w.values[0] });
+  assert.deepEqual(await rows(), [made]);
+  await change('add', { name: 'Sooner', text: 'Say it sooner.', value_id: w.values[1] });
+  assert.deepEqual(await rows(), [{ ...made, title: 'Sooner', description: 'Say it sooner.' }]);
+  assert.equal(await val(db, 'select value_id from behavior_values where behavior_id = $1', [made.id]), w.values[1]);
+  assert.equal((await recap(db, w, it)).added[0].title, '4. Sooner');
+});
+
+test('Refine on and off: a card goes on the open board, and comes off only if nobody worked on it', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it } = await answered(db);
+  const [a, b] = w.b;
+  await choose(db, w, it, a, 'refine');
+  await choose(db, w, it, b, 'keep');
+  await call(db, w.champion, 'review_finish', it);
+  const [card] = await cardsOf(db, w);
+  const change = async (key, action) => { await reopen(db, w, it); await choose(db, w, it, key, action); return save(db, w, it); };
+  assert.deepEqual((await change(a, 'keep')).cards_left, []);
+  assert.deepEqual(await cardsOf(db, w), []);
+  await change(b, 'refine');
+  const now = await cardsOf(db, w);
+  assert.deepEqual(now.map((x) => [x.title, x.status, x.board]), [['Behavior 2', 'open', card.board]]);
+  assert.equal(await val(db, 'select count(*)::int from boards where org_id = $1', [w.org]), 1);
+  await db.query(`update board_cards set state = 'talk' where id = $1`, [now[0].id]);
+  assert.deepEqual((await change(b, 'keep')).cards_left, ['Behavior 2']);
+  assert.equal((await cardsOf(db, w)).length, 1);
+  await change(b, 'refine');
+  assert.equal((await cardsOf(db, w)).length, 1);   // the one left there is still its card
+});
+
+test('edited on its own page since: marked, shown as it is now, and left alone unless changed here', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it } = await answered(db);
+  const [a, b] = w.b;
+  await choose(db, w, it, a, 'accept', { name: 'Tell it', text: 'New words.' });
+  await choose(db, w, it, b, 'keep');
+  await call(db, w.champion, 'review_finish', it);
+  await db.query(`update behaviors set description = 'Edited on the page.' where id = $1`, [a]);
+  await reopen(db, w, it);
+  const x = (await view(db, w, it)).items.find((i) => i.key === a);
+  assert.deepEqual([x.edited, x.name, x.text], [true, 'Tell it', 'Edited on the page.']);
+  await choose(db, w, it, b, 'archive');
+  await save(db, w, it);
+  assert.equal((await beh(db, a)).description, 'Edited on the page.');
+  await reopen(db, w, it);
+  assert.equal((await view(db, w, it)).items.find((i) => i.key === a).edited, true);
+  await choose(db, w, it, a, 'keep');
+  await save(db, w, it);
+  assert.equal((await beh(db, a)).description, 'Edited on the page.');   // keeping it keeps what is there
+});
+
+test('reopening is for a champion or admin, on the latest review, with no other under way, and moves no step or date', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it } = await answered(db);
+  for (const id of w.b) await choose(db, w, it, id, 'keep');
+  await call(db, w.champion, 'review_finish', it);
+  const leader = await member(db, w.org, 'leader');
+  for (const u of [leader, w.m[0]]) {
+    for (const fn of ['review_change', 'review_save', 'review_change_cancel']) await assert.rejects(call(db, u, fn, it), /champion or admin/);
+  }
+  assert.equal((await call(db, w.m[0], 'review_recap', it)).can_change, false);
+  const steps = async () => Object.entries(await val(db, 'select culture_round_steps($1)', [w.org])).filter(([k]) => k !== 'howto').map(([k, s]) => [k, s.done, s.how]);
+  const state = async () => [await steps(), await val(db, 'select count(*)::int from culture_rounds where org_id = $1', [w.org]),
+    await val(db, 'select finished_at from culture_reviews where iteration_id = $1', [it]), await val(db, `select culture_evidence($1, 'review', '-infinity', 'infinity')`, [w.org])];
+  const before = await state();
+  await reopen(db, w, it);
+  await choose(db, w, it, w.b[0], 'archive');
+  await save(db, w, it);
+  assert.deepEqual(await state(), before);
+
+  await reopen(db, w, it);
+  const next = await start(db, w);
+  assert.equal((await recap(db, w, it)).can_change, false);
+  await assert.rejects(save(db, w, it), /Only the latest/);
+  await assert.rejects(choose(db, w, it, w.b[1], 'keep'), /Only the latest/);
+  await done(db, w, w.m[0], next);
+  await close(db, w, next);
+  await assert.rejects(reopen(db, w, it), /Only the latest/);   // one waiting to be settled
+  await call(db, w.champion, 'review_finish', next);
+  await assert.rejects(reopen(db, w, it), /Only the latest/);   // an older one
+  assert.equal((await recap(db, w, next)).can_change, true);
+});
+
+test('a review finished before this release can be changed; what it added is found by its name, or not at all', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { w, it, idea } = await answered(db);
+  const [a, b] = w.b;
+  await choose(db, w, it, a, 'accept', { name: 'Tell it', text: 'New words.' });
+  await choose(db, w, it, b, 'refine');
+  await choose(db, w, it, idea, 'add', { name: 'Early', text: 'Say it early.' });
+  await call(db, w.champion, 'review_finish', it);
+  await db.query('update culture_reviews set made = null, tallies = null where iteration_id = $1', [it]);
+  await reopen(db, w, it);
+  let v = await view(db, w, it);
+  assert.deepEqual([v.new[0].own_page, v.items.find((x) => x.key === a).edited], [false, false]);
+  await choose(db, w, it, a, 'keep');
+  await choose(db, w, it, b, 'keep');
+  await choose(db, w, it, idea, 'not_now');
+  await save(db, w, it);
+  assert.equal((await beh(db, a)).title, 'Behavior 1');
+  assert.deepEqual(await cardsOf(db, w), []);
+  assert.equal(await val(db, `select archived from behaviors where org_id = $1 and title = 'Early'`, [w.org]), true);
+
+  // Renamed on its own page before anything recorded it: left to that page.
+  await db.query('update culture_reviews set made = null, choices = jsonb_set(choices, array[$2], $3) where iteration_id = $1', [it, idea, JSON.stringify({ action: 'add', name: 'Gone', text: 'x' })]);
+  await reopen(db, w, it);
+  v = await view(db, w, it);
+  assert.equal(v.new[0].own_page, true);
+});

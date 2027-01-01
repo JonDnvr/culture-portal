@@ -392,10 +392,10 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
 const TALLY = (c) => (c ? [['keep', c.keep], ['reword', c.reword], ['retire', c.retire]].filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(' · ') : '');
 
 /** One thing to decide: the wording now, every suggested wording, and all the comments, together. */
-function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, onRemoved }) {
+function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, onRemoved, again = false }) {
   const w = words(ctx);
   const c = row.choice;
-  const options = isNew ? [] : [{ w: row.text, label: 'Wording now' }, ...row.words.map((x, i) => ({ ...x, label: `Suggestion ${i + 1}` }))];
+  const options = isNew ? [] : [{ w: row.text, label: again && !row.edited ? 'Wording at the review' : 'Wording now' }, ...row.words.map((x, i) => ({ ...x, label: `Suggestion ${i + 1}` }))];
   // Starts from the first suggestion, or from what was chosen before; with neither, from the wording now.
   const [from, setFrom] = useState(() => {
     if (!c) return options.length > 1 ? 1 : 0;
@@ -403,7 +403,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
   });
   const [name, setName] = useState(c?.name ?? row.name ?? '');
   // Suggested names come apart from the wordings, so neither says who wrote the other.
-  const names = isNew || !row.names?.length ? [] : [{ n: row.name, label: 'Name now' }, ...row.names.map((n, i) => ({ n, label: `Suggested name ${i + 1}` }))];
+  const names = isNew || !row.names?.length ? [] : [{ n: row.name, label: again && !row.edited ? 'Name at the review' : 'Name now' }, ...row.names.map((n, i) => ({ n, label: `Suggested name ${i + 1}` }))];
   const [text, setText] = useState(c?.text ?? options[from]?.w ?? row.text ?? '');
   const [valueId, setValueId] = useState(c?.value_id ?? row.value_id ?? '');
   const kind = isNew ? `New ${row.kind === 'value' ? w.v : w.b}` : cap(row.kind === 'value' ? w.v : w.b);
@@ -420,14 +420,16 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
       <div className="rvrowtop">
         <div className="grow">
           <span className="partlabel">{[kind, facts].filter(Boolean).join(' · ')}</span>
-          <h3>{title}{example && <> <Tag type="warn">Example</Tag></>}</h3>
+          <h3>{title}{example && <> <Tag type="warn">Example</Tag></>}{row.edited && <> <Tag type="warn">Edited since</Tag></>}</h3>
+          {row.edited && <p className="meta">{isNew ? <>It now reads: {row.now?.name}. {row.now?.text}</> : row.archived ? 'Archived since.' : row.text}{isNew && row.now?.archived ? ' Archived since.' : ''}</p>}
           {isNew && !open && row.name !== row.text && <p>{row.text}</p>}
           {c && <p className="rvresult">✓ {result}</p>}
+          {row.own_page && <p className="meta">Change this one on its own page.</p>}
         </div>
-        {!open && <button type="button" className="btn ghost small" onClick={onOpen}>{c ? 'Change' : 'Open'}</button>}
+        {!open && !row.own_page && <button type="button" className="btn ghost small" onClick={onOpen}>{c ? 'Change' : 'Open'}</button>}
         {!open && example && <RemoveExample ctx={ctx} kind={row.kind} row={example} onDone={onRemoved} />}
       </div>
-      {open && (
+      {open && !row.own_page && (
         <>
           {isNew ? <p>{row.text}</p> : (
             <fieldset>
@@ -489,15 +491,17 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [clearOthers, setClearOthers] = useState(true);
+  const [mailAgain, setMailAgain] = useState(true);
   const leftovers = useLeftovers(ctx);
   const load = () => boardCall('review_settle_view', { p_iteration: id }).then((r) => { setV(r); return r; });
   useEffect(() => { load().then((r) => { if (r.finished) onFinished(); }).catch((e) => setErr(e.message)); }, [id]);
   if (!v) return <section className="panel rvcard"><p className="meta">{err ?? 'Opening…'}</p><div className="btnrow"><button type="button" className="btn ghost" onClick={onClose}>Close</button></div></section>;
 
   // An example is decided one by one, whatever was said about it.
-  const exampleOf = (x) => (ctx.org.has_example_content
+  const again = !!v.reopened;
+  const exampleOf = (x) => (ctx.org.has_example_content && !again
     ? (x.kind === 'value' ? ctx.values : ctx.behaviors).find((r) => r.id === x.key && r.is_example) ?? null : null);
-  const talked = (x) => x.words.length || x.comments.length || x.reworded || x.retired || !!exampleOf(x);
+  const talked = (x) => x.words.length || x.comments.length || x.reworded || x.retired || x.edited || !!exampleOf(x) || (again && x.choice && x.choice.action !== 'keep');
   const needs = [...v.items.filter(talked), ...v.new.map((x) => ({ ...x, isNew: true }))];
   const kept = v.items.filter((x) => !talked(x));
   const settled = needs.filter((x) => x.choice).length;
@@ -544,18 +548,34 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
       onFinished();
     } catch (e) { toast(e.message); setBusy(false); }
   };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await boardCall('review_save', { p_iteration: id });
+      if (r.changed && mailAgain) sendRhythmEmail({ recapId: id }).catch((e) => toast(`Saved, but the recap email didn’t go: ${e.message}`));
+      const left = r.cards_left ?? [];
+      toast([r.changed ? 'Saved.' : 'Nothing was changed.', left.length ? `Work has started on the Refine board, so ${left.length === 1 ? 'this card stays' : 'these cards stay'} there: ${left.join(', ')}.` : '',
+        r.no_board ? 'Culture Refine is off, so no card was added.' : ''].filter(Boolean).join(' '));
+      if (r.changed) await ctx.reload?.();
+      onFinished();
+    } catch (e) { toast(e.message); setBusy(false); }
+  };
+  const cancel = async () => {
+    setBusy(true);
+    try { await boardCall('review_change_cancel', { p_iteration: id }); onFinished(); } catch (e) { toast(e.message); setBusy(false); }
+  };
   return (
     <>
       <header className="panel rvhead">
         <span className="tag">{v.closed_at ? `Closed ${long(v.closed_at)}` : 'In the room'}</span>
-        <h1>Settle the review</h1>
+        <h1>{again ? 'Change what was decided' : 'Settle the review'}</h1>
         <span className="meta grow">{ctx.org.name} · {v.responded} of {v.invited} responded</span>
         <div className="rvacts"><button type="button" className="btn ghost" onClick={onClose}>Leave</button></div>
       </header>
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
       {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
-      {needs.map((x) => <DecideCard key={x.key} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} example={x.isNew ? null : exampleOf(x)} onRemoved={load} />)}
+      {needs.map((x) => <DecideCard key={x.key} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} example={x.isNew ? null : exampleOf(x)} onRemoved={load} again={again} />)}
       {kept.length > 0 && (
         <section className="panel rvcard">
           <h2>Most people kept these</h2>
@@ -567,7 +587,18 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
           </div>
         </section>
       )}
-      <section className="panel rvcard">
+      {again ? (
+        <section className="panel rvcard">
+          <h2>Save your changes</h2>
+          <p>Nothing changes until you save. Then the recap and your {w.vs} and {w.bs} are updated.</p>
+          <label className="checkline"><input type="checkbox" checked={mailAgain} onChange={(e) => setMailAgain(e.target.checked)} />
+            <span>Email the updated recap to everyone who answered</span></label>
+          <div className="btnrow">
+            <button type="button" className="btn" disabled={busy} onClick={save}>{busy ? 'Working…' : 'Save changes'}</button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={cancel}>Cancel</button>
+          </div>
+        </section>
+      ) : <section className="panel rvcard">
         <h2>Finish the review</h2>
         <p>What you settled becomes final, and everyone who answered gets the recap by email. Anything not settled stays a draft and won’t show in Launch.</p>
         {others > 0 && (
@@ -575,18 +606,20 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
             <span>Remove the remaining examples ({others}): {otherList}.</span></label>
         )}
         <div className="btnrow"><button type="button" className="btn" disabled={busy} onClick={finish}>{busy ? 'Working…' : 'Finish and see the recap'}</button></div>
-      </section>
+      </section>}
     </>
   );
 }
 
 /** What was decided. Empty sections are left out. */
-export function Recap({ ctx, id, onClose, initial }) {
+export function Recap({ ctx, id, onClose, initial, onChange }) {
   const w = words(ctx);
+  const toast = useToast();
   const [r, setR] = useState(initial);
   const [err, setErr] = useState(null);
   useEffect(() => { boardCall('review_recap', { p_iteration: id }).then(setR).catch((e) => setErr(e.message)); }, [id]);
   const close = <button type="button" className="btn ghost" onClick={onClose}>Close</button>;
+  const change = () => boardCall('review_change', { p_iteration: id }).then(onChange).catch((e) => toast(e.message));
   if (!r) return <section className="panel rvcard"><p className="meta">{err ?? (r === null ? 'This review isn’t finished yet.' : 'Opening…')}</p><div className="btnrow">{close}</div></section>;
   const section = (title, rows, line) => rows?.length > 0 && (
     <section className="panel rvcard" aria-label={title}>
@@ -601,9 +634,9 @@ export function Recap({ ctx, id, onClose, initial }) {
   return (
     <>
       <header className="rvrecaphead">
-        <p className="meta">Culture review · {long(r.date)} · {r.responded} of {r.invited} responded</p>
+        <p className="meta">Culture review · {long(r.date)} · {r.responded} of {r.invited} responded{r.updated ? ` · Updated ${long(r.updated)}` : ''}</p>
         <h1 className="rvtitle">What was decided</h1>
-        <div className="btnrow"><button type="button" className="btn ghost" onClick={() => window.print()}>Print</button>{close}</div>
+        <div className="btnrow">{r.can_change && onChange && <button type="button" className="btn ghost" onClick={change}>Change decisions</button>}<button type="button" className="btn ghost" onClick={() => window.print()}>Print</button>{close}</div>
       </header>
       {section('New wording', r.changed, named)}
       {section('Added', r.added, named)}
@@ -633,7 +666,7 @@ export default function ReviewScreen({ ctx, mode, id, onClose }) {
       <div className="rvpage">
         {now === 'setup' && <SetUp ctx={ctx} onClose={onClose} />}
         {now === 'settle' && <Decide ctx={ctx} id={id} onClose={onClose} onFinished={() => setNow('recap')} />}
-        {now === 'recap' && <Recap ctx={ctx} id={id} onClose={onClose} />}
+        {now === 'recap' && <Recap ctx={ctx} id={id} onClose={onClose} onChange={() => setNow('settle')} />}
       </div>
     </div>
   );

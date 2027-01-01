@@ -532,7 +532,7 @@ async function recapMails(org: Row, itId: string, recap: Row) {
     list('Other behaviors people suggested', recap.ideas, (x) => `${named(x)}${x.value ? ` <i>${esc(x.value)}</i>` : ''}`) +
     list('Suggested values', recap.values, (x) => `${named(x)} <i>${esc(x.note ?? '')}</i>`) +
     `<p>${button(org.accent, 'See what was decided', link(`review:${itId}`))}</p>`;
-  return people.map((p: Row) => reviewMail(org, p, `What ${oneLine(org.name)} decided in its Culture review`, 'What was decided', html, null, `you answered ${org.name}'s Culture review`));
+  return people.map((p: Row) => reviewMail(org, p, `What ${oneLine(org.name)} decided in its Culture review${recap.updated ? ' (updated)' : ''}`, 'What was decided', html, null, `you answered ${org.name}'s Culture review`));
 }
 
 /** The morning run's part for async runs: close those past their deadline; remind those closing within a day. */
@@ -1686,8 +1686,8 @@ Deno.serve(async (req) => {
     return json({ address: addr });
   }
   if (recapId) {
-    const { data: r } = await admin.from('culture_reviews').select('org_id, recap, finished_by').eq('iteration_id', recapId).maybeSingle();
-    if (!r?.recap || r.finished_by !== user.id) return json({ error: 'Only whoever finished it sends the recap.' }, 403);
+    const { data: r } = await admin.from('culture_reviews').select('org_id, recap, finished_by, updated_by').eq('iteration_id', recapId).maybeSingle();
+    if (!r?.recap || ![r.finished_by, r.updated_by].includes(user.id)) return json({ error: 'Only whoever finished or changed it sends the recap.' }, 403);
     const { data: org } = await admin.from('organizations').select('*').eq('id', r.org_id).single();
     try {
       const mails = await recapMails(org, recapId, r.recap);

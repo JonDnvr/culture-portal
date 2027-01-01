@@ -525,20 +525,31 @@ CREATE OR REPLACE FUNCTION public.review_settle_view(p_iteration uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare r culture_reviews; i iterations; rows_ jsonb; fresh jsonb; vals jsonb;
+declare r culture_reviews; i iterations; rows_ jsonb; fresh jsonb; vals jsonb; ch jsonb; made_ jsonb := '{}'; again boolean;
 begin
   r := review_for_settle(p_iteration);
+  again := r.finished_at is not null and r.redo is not null and review_reopenable(p_iteration);
+  ch := case when again then r.redo else r.choices end;
+  if again then made_ := review_made(r); end if;
   select * into i from iterations where id = p_iteration;
   with targets as (
     select (e ->> 'id')::uuid id, 'value' kind, n g from jsonb_array_elements(r.content -> 'values') with ordinality t(e, n) where r.what <> 'behaviors'
     union all
     select (e ->> 'id')::uuid, 'behavior', 1000 + n from jsonb_array_elements(r.content -> 'items') with ordinality t(e, n) where r.what <> 'values'
-  ), now_ as (
+  ), live_ as (
     select t.id, t.kind, t.g, b.number, b.title name, b.description text from targets t join behaviors b on b.id = t.id and b.org_id = r.org_id
       where t.kind = 'behavior' and (not coalesce(b.archived, false) or r.finished_at is not null)
     union all
     select t.id, t.kind, t.g, null, v.name, v.description from targets t join values_ v on v.id = t.id and v.org_id = r.org_id
       where t.kind = 'value' and (not v.archived or r.finished_at is not null)
+  ), now_ as (
+    select l.id, l.kind, l.g, l.number, e.edited,
+        case when again and not e.edited then coalesce(s.e ->> 'name', s.e ->> 'title') else l.name end as name,
+        case when again and not e.edited then s.e ->> 'text' else l.text end as text,
+        coalesce((review_row(r.org_id, l.kind, l.id) ->> 'archived')::boolean, false) as archived
+      from live_ l
+      left join lateral (select x.e from jsonb_array_elements(r.content -> case l.kind when 'value' then 'values' else 'items' end) x(e) where x.e ->> 'id' = l.id::text) s on true
+      cross join lateral (select again and made_ -> l.id::text -> 'left' is distinct from review_row(r.org_id, l.kind, l.id) as edited) e
   )
   select coalesce(jsonb_agg(jsonb_build_object('key', n.id, 'kind', n.kind, 'number', n.number, 'name', n.name, 'text', n.text,
       'counts', review_counts(p_iteration, n.id),
@@ -546,8 +557,9 @@ begin
           select m.words w, null::uuid proposal from review_marks m where m.iteration_id = p_iteration and m.target = n.id and m.words is not null
              and m.words is distinct from n.text
           union all
-          select p.body, p.id from proposals p where p.org_id = r.org_id and p.state = 'open' and p.type = 'change' and p.record_id = n.id
-             and p.kind = n.kind) said),
+          select p.body, p.id from proposals p where p.org_id = r.org_id and p.type = 'change' and p.record_id = n.id
+             and p.kind = n.kind and (p.state = 'open' and (not again or p.created_at <= r.finished_at)
+               or again and (p.chosen_at = r.finished_at or p.id::text in (r.choices -> (n.id::text) ->> 'from', ch -> (n.id::text) ->> 'from')))) said),
       -- Suggested names stand on their own, shuffled apart from the wordings, so none is paired with anything.
       'names', (select coalesce(jsonb_agg(z.nm order by md5(z.nm)), '[]') from (select distinct m.name nm from review_marks m
           where m.iteration_id = p_iteration and m.target = n.id and m.name is not null and m.name is distinct from n.name) z),
@@ -556,7 +568,8 @@ begin
       'reworded', exists (select 1 from review_marks m where m.iteration_id = p_iteration and m.target = n.id and m.mark = 'reword'),
       'retired', exists (select 1 from review_marks m where m.iteration_id = p_iteration and m.target = n.id and m.mark = 'retire'),
       'room', (select x.settled ->> (n.id::text) from sg_runs x where x.iteration_id = p_iteration and x.step = 'still_true' limit 1),
-      'choice', r.choices -> (n.id::text)) order by n.g), '[]') into rows_ from now_ n;
+      'edited', n.edited, 'archived', n.edited and n.archived,
+      'choice', ch -> (n.id::text)) order by n.g), '[]') into rows_ from now_ n;
   -- New ones: suggestions in this review, the same words together, then open proposals.
   with ideas as (
     select 'i:' || min(id::text) k, kind, value_id, max(name) name, min(body) body, count(*) n, 0 src
@@ -565,12 +578,17 @@ begin
     select 'p:' || p.id, case when p.kind = 'value' then 'value' else 'behavior' end,
         case when p.kind = 'behavior' then (select bv.value_id from behavior_values bv where bv.behavior_id = p.record_id limit 1) end,
         null, p.body, 1, 1
-      from proposals p where p.org_id = r.org_id and p.state = 'open' and ((p.kind = 'behavior' and p.type = 'new_behavior') or (p.kind = 'value' and p.type = 'new_value'))
+      from proposals p where p.org_id = r.org_id and ((p.kind = 'behavior' and p.type = 'new_behavior') or (p.kind = 'value' and p.type = 'new_value'))
+        and (not again and p.state = 'open' or again and (ch ? ('p:' || p.id) or p.chosen_at = r.finished_at or p.state = 'open' and p.created_at <= r.finished_at))
   )
-  select coalesce(jsonb_agg(jsonb_build_object('key', k, 'kind', kind, 'value_id', value_id, 'name', name, 'text', body, 'n', n, 'choice', r.choices -> k)
+  select coalesce(jsonb_agg(jsonb_build_object('key', k, 'kind', kind, 'value_id', value_id, 'name', name, 'text', body, 'n', n, 'choice', ch -> k,
+        -- Added before this release and not findable by name: it is changed on its own page.
+        'own_page', again and r.made is null and r.choices -> k ->> 'action' = 'add' and made_ -> k is null,
+        'edited', again and made_ -> k ->> 'row' is not null and made_ -> k -> 'left' is distinct from review_row(r.org_id, kind, (made_ -> k ->> 'row')::uuid),
+        'now', case when again and made_ -> k ->> 'row' is not null then review_row(r.org_id, kind, (made_ -> k ->> 'row')::uuid) end)
       order by kind, src, md5(body)), '[]') into fresh from ideas;
   select coalesce(jsonb_agg(jsonb_build_object('id', v.id, 'name', v.name) order by v.position, v.name), '[]') into vals from values_ v where v.org_id = r.org_id and not v.archived;
-  return jsonb_build_object('id', p_iteration, 'what', r.what, 'finished', r.finished_at is not null,
+  return jsonb_build_object('id', p_iteration, 'what', r.what, 'finished', r.finished_at is not null and not again, 'reopened', again,
     'closed_at', i.ended_at, 'status', i.status,
     'responded', (select count(*) from session_people where iteration_id = p_iteration and status in ('present', 'late', 'early')),
     'invited', coalesce(i.async_invited, cardinality(i.live_invites), 0),
@@ -584,7 +602,7 @@ CREATE OR REPLACE FUNCTION public.review_finish(p_iteration uuid)
 AS $function$
 declare r culture_reviews; i iterations; o uuid; c record; ch jsonb; a text; nm text; tx text; pid uuid; vid uuid; nid uuid; n int;
   b behaviors; v values_; p proposals; kb int := 0; kv int := 0; changed jsonb := '[]'; added jsonb := '[]'; gone jsonb := '[]';
-  newvals jsonb := '[]'; other jsonb := '[]'; refine jsonb := '[]'; cards jsonb := '[]'; turned jsonb := '[]'; ideas jsonb; lines jsonb; wording text; made int; sys uuid; board uuid; card uuid; e jsonb;
+  newvals jsonb := '[]'; other jsonb := '[]'; refine jsonb := '[]'; cards jsonb := '[]'; turned jsonb := '[]'; made_ jsonb := '{}'; ideas jsonb; lines jsonb; wording text; made int; sys uuid; board uuid; card uuid; e jsonb;
 begin
   r := review_for_settle(p_iteration);
   select * into r from culture_reviews where iteration_id = p_iteration for update;
@@ -612,7 +630,7 @@ begin
     elsif a = 'archive' then
       update values_ set archived = true where id = v.id;
       gone := gone || jsonb_build_object('title', v.name, 'value', true, 'note', review_tally(review_counts(p_iteration, v.id)));
-    elsif a = 'refine' then refine := refine || to_jsonb(v.name); cards := cards || jsonb_build_object('title', v.name);
+    elsif a = 'refine' then refine := refine || to_jsonb(v.name); cards := cards || jsonb_build_object('title', v.name, 'key', v.id);
     end if;
     if a in ('keep', 'accept', 'archive') then
       for p in select * from proposals where org_id = o and kind = 'value' and record_id = v.id and type = 'change' and state = 'open' loop
@@ -642,7 +660,7 @@ begin
     elsif a = 'archive' then
       update behaviors set archived = true where id = b.id;
       gone := gone || jsonb_build_object('title', b.number || '. ' || b.title, 'note', review_tally(review_counts(p_iteration, b.id)));
-    elsif a = 'refine' then refine := refine || to_jsonb(b.title); cards := cards || jsonb_build_object('title', b.title, 'behavior', b.id);
+    elsif a = 'refine' then refine := refine || to_jsonb(b.title); cards := cards || jsonb_build_object('title', b.title, 'behavior', b.id, 'key', b.id);
     end if;
     if a in ('keep', 'accept', 'archive') then
       for p in select * from proposals where org_id = o and kind = 'behavior' and record_id = b.id and type = 'change' and state = 'open' loop
@@ -690,9 +708,10 @@ begin
         if vid is not null and exists (select 1 from values_ where id = vid and org_id = o) then insert into behavior_values (behavior_id, value_id) values (nid, vid); end if;
         added := added || jsonb_build_object('title', n || '. ' || nm, 'text', tx, 'note', (select name from values_ where id = vid and org_id = o));
       end if;
+      made_ := made_ || jsonb_build_object(c.k, jsonb_build_object('row', nid));
       if pid is not null then perform review_close_proposal(pid, true); end if;
     elsif a = 'refine' then
-      refine := refine || to_jsonb(coalesce(nullif(btrim(ch ->> 'name'), ''), tx)); cards := cards || jsonb_build_object('title', coalesce(nullif(btrim(ch ->> 'name'), ''), tx));
+      refine := refine || to_jsonb(coalesce(nullif(btrim(ch ->> 'name'), ''), tx)); cards := cards || jsonb_build_object('title', coalesce(nullif(btrim(ch ->> 'name'), ''), tx), 'key', c.k);
     elsif a = 'not_now' and pid is not null then
       perform review_close_proposal(pid, false);
       if nm = 'behavior' then turned := turned || jsonb_build_object('title', tx, 'value', (select name from values_ where id = vid and org_id = o)); end if;
@@ -719,9 +738,11 @@ begin
     for e in select x from jsonb_array_elements(cards) x loop
       insert into board_cards (board_id, state, behavior_id, title) values (board, 'in', (e ->> 'behavior')::uuid, left(e ->> 'title', 300)) returning id into card;
       insert into board_notes (board_id, card_id, named, body, by_user) values (board, card, false, left(e ->> 'title', 500), null);
+      made_ := made_ || jsonb_build_object(e ->> 'key', coalesce(made_ -> (e ->> 'key'), '{}') || jsonb_build_object('card', card));
     end loop;
   end if;
 
+  update culture_reviews set made = review_left(r, made_) where iteration_id = p_iteration;
   update organizations set has_example_content = false where id = o and has_example_content;
 
   update culture_reviews set finished_at = now(), finished_by = auth.uid(), recap = jsonb_build_object(
@@ -789,6 +810,426 @@ begin
   if position(was in d) = 0 then raise exception 'Nothing to change in sg_view'; end if;
   execute replace(d, was, now_);
 end $$;
+
+/* ------------------------------------------- change what was decided */
+
+-- `made` records what each choice created or changed, so a later change finds the same row and card. Null for a review
+-- finished before this release. `redo` holds changes not saved yet; null when nobody has reopened it.
+alter table culture_reviews add column if not exists made jsonb;
+alter table culture_reviews add column if not exists redo jsonb;
+alter table culture_reviews add column if not exists updated_by uuid;
+
+-- One value or behavior as it stands.
+create or replace function review_row(o uuid, p_kind text, p_id uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('name', name, 'text', description, 'archived', archived) from values_ where p_kind = 'value' and id = p_id and org_id = o
+  union all
+  select jsonb_build_object('name', title, 'text', description, 'archived', coalesce(archived, false)) from behaviors where p_kind = 'behavior' and id = p_id and org_id = o;
+$$;
+revoke execute on function review_row(uuid, text, uuid) from public, anon, authenticated;
+
+-- What a choice asks for, leaving out what only says where the words came from.
+create or replace function review_asks(c jsonb)
+returns jsonb language sql immutable set search_path = public as $$
+  select case when c is null then null
+    when c ->> 'action' in ('accept', 'add') then jsonb_build_object('a', c ->> 'action', 'n', btrim(coalesce(c ->> 'name', '')), 't', btrim(coalesce(c ->> 'text', '')),
+      'v', case when c ->> 'action' = 'add' then nullif(c ->> 'value_id', '') end)
+    else jsonb_build_object('a', c ->> 'action') end;
+$$;
+revoke execute on function review_asks(jsonb) from public, anon, authenticated;
+
+-- The records for a review, made up where it has none: the row a choice added is found by its name only when exactly one
+-- matches, and what each row was left as is worked out from what was chosen.
+create or replace function review_made(r culture_reviews)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare m jsonb := '{}'; c record; ch jsonb; a text; kind text; nm text; ids uuid[];
+begin
+  if r.made is not null then return r.made; end if;
+  for c in select 'value' k, e from jsonb_array_elements(r.content -> 'values') t(e)
+           union all select 'behavior', e from jsonb_array_elements(r.content -> 'items') t(e) loop
+    ch := r.choices -> (c.e ->> 'id'); a := ch ->> 'action';
+    nm := coalesce(c.e ->> 'name', c.e ->> 'title');
+    m := m || jsonb_build_object(c.e ->> 'id', jsonb_build_object('left', jsonb_build_object(
+      'name', case when a = 'accept' then coalesce(nullif(btrim(ch ->> 'name'), ''), nm) else nm end,
+      'text', case when a = 'accept' then coalesce(nullif(btrim(ch ->> 'text'), ''), c.e ->> 'text') else c.e ->> 'text' end,
+      'archived', coalesce(a = 'archive', false))));
+  end loop;
+  for c in select key k, value v from jsonb_each(r.choices) where (key like 'i:%' or key like 'p:%') and value ->> 'action' = 'add' loop
+    kind := case when c.k like 'p:%' then (select p.kind from proposals p where p.id = substr(c.k, 3)::uuid)
+                 else (select x.kind from review_ideas x where x.id = substr(c.k, 3)::uuid) end;
+    nm := lower(btrim(c.v ->> 'name'));
+    if kind = 'value' then ids := array(select id from values_ where org_id = r.org_id and lower(btrim(name)) = nm);
+    else ids := array(select id from behaviors where org_id = r.org_id and lower(btrim(title)) = nm); end if;
+    if cardinality(ids) = 1 then
+      m := m || jsonb_build_object(c.k, jsonb_build_object('row', ids[1], 'left', jsonb_build_object(
+        'name', btrim(c.v ->> 'name'), 'text', coalesce(nullif(btrim(c.v ->> 'text'), ''), review_row(r.org_id, kind, ids[1]) ->> 'text'), 'archived', false)));
+    end if;
+  end loop;
+  return m;
+end $$;
+revoke execute on function review_made(culture_reviews) from public, anon, authenticated;
+
+-- What each row was left as, written down when a review is finished or saved.
+create or replace function review_left(r culture_reviews, p_made jsonb)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare m jsonb := coalesce(p_made, '{}'); c record; now_ jsonb;
+begin
+  for c in select e ->> 'id' k, 'value' kind, (e ->> 'id')::uuid id from jsonb_array_elements(r.content -> 'values') t(e)
+           union all select e ->> 'id', 'behavior', (e ->> 'id')::uuid from jsonb_array_elements(r.content -> 'items') t(e)
+           union all select key, coalesce((select 'value' from values_ v where v.id = (value ->> 'row')::uuid), 'behavior'), (value ->> 'row')::uuid
+             from jsonb_each(m) where value ->> 'row' is not null loop
+    now_ := review_row(r.org_id, c.kind, c.id);
+    if now_ is not null then m := m || jsonb_build_object(c.k, coalesce(m -> c.k, '{}') || jsonb_build_object('left', now_)); end if;
+  end loop;
+  return m;
+end $$;
+revoke execute on function review_left(culture_reviews, jsonb) from public, anon, authenticated;
+
+-- Only the latest finished review, and not while another is open or waiting to be settled.
+create or replace function review_reopenable(p_iteration uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from culture_reviews r where r.iteration_id = p_iteration and r.finished_at is not null
+    and not exists (select 1 from culture_reviews d where d.org_id = r.org_id and d.finished_at > r.finished_at)
+    and not exists (select 1 from culture_reviews x join iterations i on i.id = x.iteration_id
+      where x.org_id = r.org_id and x.finished_at is null and not coalesce(i.live_here, false) and not i.is_draft
+        and not exists (select 1 from culture_reviews d where d.org_id = x.org_id and d.finished_at > x.created_at)
+        and ((i.status = 'open' and i.async_until > now()) or (i.status = 'live' and i.started_at > now() - interval '12 hours')
+          or exists (select 1 from review_answered(x.iteration_id)))));
+$$;
+revoke execute on function review_reopenable(uuid) from public, anon, authenticated;
+
+-- The review, held, for someone who may change what it decided.
+create or replace function review_to_change(p_iteration uuid)
+returns culture_reviews language plpgsql security definer set search_path = public as $$
+declare r culture_reviews;
+begin
+  select * into r from culture_reviews where iteration_id = p_iteration for update;
+  if r.iteration_id is null or not coalesce(can_edit(r.org_id), false) then raise exception 'A champion or admin changes what was decided.'; end if;
+  if not review_reopenable(p_iteration) then raise exception 'Only the latest finished review can be changed, and not while another is open.'; end if;
+  return r;
+end $$;
+revoke execute on function review_to_change(uuid) from public, anon, authenticated;
+
+create or replace function review_change(p_iteration uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform review_to_change(p_iteration);
+  update culture_reviews set redo = coalesce(redo, choices) where iteration_id = p_iteration;
+end $$;
+revoke execute on function review_change(uuid) from public, anon;
+grant execute on function review_change(uuid) to authenticated;
+
+create or replace function review_change_cancel(p_iteration uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare r culture_reviews;
+begin
+  select * into r from culture_reviews where iteration_id = p_iteration;
+  if r.iteration_id is null or not coalesce(can_edit(r.org_id), false) then raise exception 'A champion or admin changes what was decided.'; end if;
+  update culture_reviews set redo = null where iteration_id = p_iteration;
+end $$;
+revoke execute on function review_change_cancel(uuid) from public, anon;
+grant execute on function review_change_cancel(uuid) to authenticated;
+
+create or replace function review_choose(p_iteration uuid, p_key text, p_choice jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare r culture_reviews;
+begin
+  r := review_for_settle(p_iteration);
+  if r.finished_at is not null then
+    r := review_to_change(p_iteration);
+    if r.redo is null then raise exception 'This review is finished.'; end if;
+  end if;
+  if p_choice is not null and coalesce(p_choice ->> 'action', '') not in ('keep', 'accept', 'add', 'refine', 'archive', 'not_now') then
+    raise exception 'Pick what to do with it.';
+  end if;
+  if r.finished_at is null then
+    update culture_reviews set choices = case when p_choice is null then choices - p_key else choices || jsonb_build_object(p_key, p_choice) end
+     where iteration_id = p_iteration;
+  else
+    update culture_reviews set redo = case when p_choice is null then redo - p_key else redo || jsonb_build_object(p_key, p_choice) end
+     where iteration_id = p_iteration;
+  end if;
+end $$;
+revoke execute on function review_choose(uuid, text, jsonb) from public, anon;
+grant execute on function review_choose(uuid, text, jsonb) to authenticated;
+
+-- A card for something now taken to Refine, on the open culture board, or a new one. Never closes a board.
+create or replace function review_card_add(o uuid, p_title text, p_behavior uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare sys uuid; board uuid; card uuid;
+begin
+  select id into sys from system_categories where org_id = o and seeded_from = 'culture_refine' and not archived limit 1;
+  if sys is null or board_off(o, sys) is not null then return null; end if;
+  perform pg_advisory_xact_lock(hashtext('board:' || o::text));
+  select id into board from boards where org_id = o and scope = 'culture' and status = 'open' order by created_at desc limit 1;
+  if board is null then board := board_make(o, 'culture', sys); end if;
+  insert into board_cards (board_id, state, behavior_id, title) values (board, 'in', p_behavior, left(p_title, 300)) returning id into card;
+  insert into board_notes (board_id, card_id, named, body, by_user) values (board, card, false, left(p_title, 500), null);
+  update boards set seq = seq + 1 where id = board;
+  return card;
+end $$;
+revoke execute on function review_card_add(uuid, text, uuid) from public, anon, authenticated;
+
+-- Takes a review's card off its board if nobody has worked on it. False when it was left there.
+create or replace function review_card_off(p_card uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare c board_cards;
+begin
+  select * into c from board_cards where id = p_card for update;
+  if c.id is null then return true; end if;
+  if c.state is distinct from 'in' or cardinality(c.checks) > 0 or c.became is not null or c.moved_by is not null or c.saved_value is not null
+     or (select count(*) from board_notes n where n.card_id = c.id) <> 1
+     or exists (select 1 from board_notes n where n.card_id = c.id and (n.moved_by is not null or n.by_user is not null or n.body <> left(c.title, 500)))
+     or exists (select 1 from board_votes v join board_notes n on n.id = v.note_id where n.card_id = c.id)
+     or exists (select 1 from proposals p where p.board_card_id = c.id) then return false; end if;
+  delete from board_cards where id = c.id;
+  update boards set seq = seq + 1 where id = c.board_id;
+  return true;
+end $$;
+revoke execute on function review_card_off(uuid) from public, anon, authenticated;
+
+-- A proposal the new choice takes up, whether or not the first finish closed it.
+create or replace function review_take_proposal(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare p proposals;
+begin
+  select * into p from proposals where id = p_id for update;
+  if p.id is null or p.state = 'chosen' then return; end if;
+  if p.state = 'open' then perform review_close_proposal(p_id, true); return; end if;
+  update proposals set state = 'chosen', chosen_by = auth.uid(), chosen_at = now(), declined_at = null where id = p_id;
+  insert into record_comments (org_id, kind, record_id, user_id, body) values (p.org_id, p.kind, p.record_id, auth.uid(), 'Adopted "' || p.short || '" in the Culture review.');
+  insert into record_events (org_id, kind, record_id, field, to_val, via, by) values (p.org_id, p.kind, p.record_id, 'adopted', p.short, 'portal', auth.uid());
+end $$;
+revoke execute on function review_take_proposal(uuid) from public, anon, authenticated;
+
+-- The recap for what stands now, written the way Finish writes it.
+create or replace function review_recap_build(r culture_reviews)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare o uuid := r.org_id; c record; ch jsonb; a text; nm text; tx text; vid uuid; kind text; b behaviors; v values_; lines jsonb; ideas jsonb;
+  kb int := 0; kv int := 0; changed jsonb := '[]'; added jsonb := '[]'; gone jsonb := '[]'; newvals jsonb := '[]'; other jsonb := '[]';
+  refine jsonb := '[]'; turned jsonb := '[]';
+begin
+  for c in select t.e, t.n from jsonb_array_elements(r.content -> 'values') with ordinality t(e, n) where r.what <> 'behaviors' order by t.n loop
+    select * into v from values_ where id = (c.e ->> 'id')::uuid and org_id = o;
+    continue when v.id is null;
+    ch := r.choices -> v.id::text; a := ch ->> 'action';
+    nm := coalesce(nullif(btrim(ch ->> 'name'), ''), c.e ->> 'name'); tx := coalesce(nullif(btrim(ch ->> 'text'), ''), c.e ->> 'text');
+    if a = 'keep' then kv := kv + 1;
+    elsif a = 'accept' then changed := changed || jsonb_build_object('title', nm, 'was', case when nm <> c.e ->> 'name' then c.e ->> 'name' end,
+      'value', true, 'text', tx, 'note', review_tally(review_counts(r.iteration_id, v.id)));
+    elsif a = 'archive' then gone := gone || jsonb_build_object('title', c.e ->> 'name', 'value', true, 'note', review_tally(review_counts(r.iteration_id, v.id)));
+    elsif a = 'refine' then refine := refine || to_jsonb(c.e ->> 'name');
+    end if;
+    select coalesce(jsonb_agg(w order by md5(w)), '[]') into lines from (select distinct btrim(words) w from review_marks
+      where iteration_id = r.iteration_id and target = v.id and words is not null
+        and btrim(words) is distinct from btrim(coalesce(case when a = 'accept' then tx else c.e ->> 'text' end, ''))
+        and btrim(words) is distinct from btrim(coalesce(c.e ->> 'text', ''))
+        and btrim(words) is distinct from btrim(coalesce(ch ->> 'from_text', ''))) x;
+    select lines || coalesce(jsonb_agg('Name: ' || z.nm order by md5(z.nm)), '[]') into lines from (select distinct name nm from review_marks
+      where iteration_id = r.iteration_id and target = v.id and name is not null and name is distinct from case when a = 'accept' then nm else c.e ->> 'name' end) z;
+    if jsonb_array_length(lines) > 0 then other := other || jsonb_build_object('title', c.e ->> 'name', 'value', true, 'lines', lines); end if;
+  end loop;
+
+  for c in select t.e, t.n from jsonb_array_elements(r.content -> 'items') with ordinality t(e, n) where r.what <> 'values' order by t.n loop
+    select * into b from behaviors where id = (c.e ->> 'id')::uuid and org_id = o;
+    continue when b.id is null;
+    ch := r.choices -> b.id::text; a := ch ->> 'action';
+    nm := coalesce(nullif(btrim(ch ->> 'name'), ''), c.e ->> 'title'); tx := coalesce(nullif(btrim(ch ->> 'text'), ''), c.e ->> 'text');
+    if a = 'keep' then kb := kb + 1;
+    elsif a = 'accept' then changed := changed || jsonb_build_object('title', b.number || '. ' || nm, 'was', case when nm <> c.e ->> 'title' then c.e ->> 'title' end,
+      'text', tx, 'note', review_tally(review_counts(r.iteration_id, b.id)));
+    elsif a = 'archive' then gone := gone || jsonb_build_object('title', b.number || '. ' || (c.e ->> 'title'), 'note', review_tally(review_counts(r.iteration_id, b.id)));
+    elsif a = 'refine' then refine := refine || to_jsonb(c.e ->> 'title');
+    end if;
+    select coalesce(jsonb_agg(w order by md5(w)), '[]') into lines from (select distinct btrim(words) w from review_marks
+      where iteration_id = r.iteration_id and target = b.id and words is not null
+        and btrim(words) is distinct from btrim(case when a = 'accept' then tx else c.e ->> 'text' end)
+        and btrim(words) is distinct from btrim(c.e ->> 'text')
+        and btrim(words) is distinct from btrim(coalesce(ch ->> 'from_text', ''))) x;
+    select lines || coalesce(jsonb_agg('Name: ' || z.nm order by md5(z.nm)), '[]') into lines from (select distinct name nm from review_marks
+      where iteration_id = r.iteration_id and target = b.id and name is not null and name is distinct from case when a = 'accept' then nm else c.e ->> 'title' end) z;
+    if jsonb_array_length(lines) > 0 then other := other || jsonb_build_object('title', b.number || '. ' || case when a = 'accept' then nm else c.e ->> 'title' end, 'lines', lines); end if;
+  end loop;
+
+  for c in select key k, value v from jsonb_each(r.choices) where key like 'i:%' or key like 'p:%' order by key loop
+    ch := c.v; a := ch ->> 'action'; kind := null; vid := null; tx := null;
+    if c.k like 'p:%' then
+      select p.kind, p.body, case when p.kind = 'behavior' then (select value_id from behavior_values where behavior_id = p.record_id limit 1) end
+        into kind, tx, vid from proposals p where p.id = substr(c.k, 3)::uuid and p.org_id = o;
+    else
+      select i.kind, i.value_id, i.body into kind, vid, tx from review_ideas i where i.id = substr(c.k, 3)::uuid and i.iteration_id = r.iteration_id;
+    end if;
+    continue when kind is null;
+    tx := coalesce(nullif(btrim(ch ->> 'text'), ''), tx); vid := coalesce(nullif(ch ->> 'value_id', '')::uuid, vid);
+    nm := nullif(btrim(ch ->> 'name'), '');
+    if a = 'add' and kind = 'value' then newvals := newvals || jsonb_build_object('title', nm, 'text', tx, 'note', 'Added');
+    elsif a = 'add' then
+      added := added || jsonb_build_object('title', coalesce((select x.number || '. ' from behaviors x where x.id = (r.made -> c.k ->> 'row')::uuid), '') || nm,
+        'text', tx, 'note', (select name from values_ where id = vid and org_id = o));
+    elsif a = 'refine' then refine := refine || to_jsonb(coalesce(nm, tx));
+    elsif a = 'not_now' and c.k like 'p:%' and kind = 'behavior' then
+      turned := turned || jsonb_build_object('title', tx, 'value', (select name from values_ where id = vid and org_id = o));
+    end if;
+  end loop;
+  select coalesce(jsonb_agg(jsonb_build_object('title', x.body, 'value', (select name from values_ where id = x.value_id and org_id = o)) order by md5(x.body)), '[]') into ideas
+    from (select min(id::text) k, value_id, min(body) body from review_ideas where iteration_id = r.iteration_id and review_ideas.kind = 'behavior'
+           group by value_id, lower(btrim(body)), lower(btrim(coalesce(name, '')))) x
+   where coalesce(r.choices -> ('i:' || x.k) ->> 'action', '') not in ('add', 'refine');
+  for c in select name, body from review_ideas where iteration_id = r.iteration_id and review_ideas.kind = 'value' order by md5(body) loop
+    continue when exists (select 1 from jsonb_array_elements(newvals) x where lower(x ->> 'title') = lower(coalesce(c.name, '')) or x ->> 'text' = c.body);
+    newvals := newvals || jsonb_build_object('title', coalesce(c.name, c.body), 'text', case when c.name is not null and c.name <> c.body then c.body end, 'note', 'Not now');
+  end loop;
+
+  return coalesce(r.recap, '{}') || jsonb_build_object('updated', now(), 'changed', changed, 'added', added, 'archived', gone,
+    'kept', jsonb_build_object('behaviors', kb, 'values', kv), 'values', newvals, 'ideas', ideas || turned, 'other', other, 'refine', refine);
+end $$;
+revoke execute on function review_recap_build(culture_reviews) from public, anon, authenticated;
+
+-- Save: only the choices that changed are applied, old against new, in one go.
+create or replace function review_save(p_iteration uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r culture_reviews; o uuid; m jsonb; c record; oc jsonb; nc jsonb; oa text; na text; knd text; rid uuid; row_ jsonb; left_ jsonb; edited boolean;
+  nm text; tx text; vid uuid; oname text; otext text; pid uuid; card uuid; p proposals; n int; any_ boolean := false; stayed text[] := '{}'; no_board boolean := false; title text; touched jsonb := '{}';
+begin
+  select * into r from culture_reviews where iteration_id = p_iteration;
+  if r.iteration_id is null or not coalesce(can_edit(r.org_id), false) then raise exception 'A champion or admin changes what was decided.'; end if;
+  if r.redo is null then return jsonb_build_object('changed', false); end if;
+  r := review_to_change(p_iteration);
+  if r.redo is null then return jsonb_build_object('changed', false); end if;
+  o := r.org_id;
+  perform pg_advisory_xact_lock(hashtext('behaviors-' || o));
+  m := review_made(r);
+
+  -- Values first, then behaviors, then what was added.
+  for c in select 1 g, t.n, t.e ->> 'id' k, 'value' kind, t.e from jsonb_array_elements(r.content -> 'values') with ordinality t(e, n)
+           union all select 2, t.n, t.e ->> 'id', 'behavior', t.e from jsonb_array_elements(r.content -> 'items') with ordinality t(e, n)
+           union all select 3, row_number() over (order by k.key), k.key, null, null from jsonb_object_keys(r.redo) k(key) where k.key like 'i:%' or k.key like 'p:%'
+           order by 1, 2 loop
+    oc := r.choices -> c.k; nc := r.redo -> c.k; oa := oc ->> 'action'; na := nc ->> 'action';
+    continue when na is null or review_asks(oc) is not distinct from review_asks(nc);
+    pid := null; card := (m -> c.k ->> 'card')::uuid;
+    -- A review with no record of its cards: they are on the board that finish made.
+    if card is null and oa = 'refine' and r.made is null then
+      select k.id into card from board_cards k join boards bd on bd.id = k.board_id
+       where bd.org_id = o and bd.scope = 'culture' and bd.created_at = r.finished_at
+         and (k.behavior_id::text = c.k or k.title = left(coalesce(c.e ->> 'name', c.e ->> 'title', nullif(btrim(oc ->> 'name'), ''), oc ->> 'text'), 300)) limit 1;
+    end if;
+
+    if c.kind is not null then
+      rid := c.k::uuid; knd := c.kind; row_ := review_row(o, knd, rid);
+      continue when row_ is null;
+      any_ := true;
+      left_ := m -> c.k -> 'left'; edited := left_ is not null and left_ is distinct from row_;
+      oname := coalesce(c.e ->> 'name', c.e ->> 'title'); otext := c.e ->> 'text';
+      -- The words: the new ones, or back to what the review started with, or left as they are.
+      if na = 'accept' then nm := coalesce(nullif(btrim(nc ->> 'name'), ''), oname); tx := coalesce(nullif(btrim(nc ->> 'text'), ''), otext);
+      elsif oa = 'accept' and not edited then nm := oname; tx := otext;
+      else nm := row_ ->> 'name'; tx := row_ ->> 'text'; end if;
+      if knd = 'value' then
+        if nm <> row_ ->> 'name' and exists (select 1 from values_ x where x.org_id = o and x.id <> rid and lower(btrim(x.name)) = lower(nm)) then
+          raise exception 'There is already a value called %.', nm; end if;
+        update values_ x set name = nm, description = tx, archived = (na = 'archive'), is_example = case when na in ('keep', 'accept') then false else x.is_example end where x.id = c.k::uuid;
+      else
+        update behaviors x set title = nm, description = tx, archived = (na = 'archive'),
+          is_example = case when na in ('keep', 'accept') then false else x.is_example end,
+          is_draft = case when na in ('keep', 'accept') then false else x.is_draft end where x.id = c.k::uuid;
+      end if;
+      if na in ('keep', 'accept', 'archive') then
+        for p in select * from proposals x where x.org_id = o and x.kind = c.kind and x.record_id = c.k::uuid and x.type = 'change' and x.state = 'open' and x.created_at <= r.finished_at loop
+          perform review_close_proposal(p.id, na = 'accept' and p.id = nullif(nc ->> 'from', '')::uuid);
+        end loop;
+        if na = 'accept' and nullif(nc ->> 'from', '') is not null then perform review_take_proposal((nc ->> 'from')::uuid); end if;
+      end if;
+      title := oname;
+    else
+      knd := null; vid := null; tx := null;
+      if c.k like 'p:%' then
+        pid := substr(c.k, 3)::uuid;
+        select x.kind, x.body, case when x.kind = 'behavior' then (select value_id from behavior_values where behavior_id = x.record_id limit 1) end
+          into knd, tx, vid from proposals x where x.id = pid and x.org_id = o;
+      else
+        select x.kind, x.value_id, x.body into knd, vid, tx from review_ideas x where x.id = substr(c.k, 3)::uuid and x.iteration_id = p_iteration;
+      end if;
+      continue when knd is null;
+      rid := (m -> c.k ->> 'row')::uuid; row_ := case when rid is not null then review_row(o, knd, rid) end;
+      -- Added before this release, and not findable now: it is changed on its own page.
+      continue when oa = 'add' and row_ is null and r.made is null;
+      any_ := true;
+      tx := coalesce(nullif(btrim(nc ->> 'text'), ''), tx); vid := coalesce(nullif(nc ->> 'value_id', '')::uuid, vid);
+      nm := nullif(btrim(nc ->> 'name'), '');
+      title := coalesce(nm, tx);
+      if na = 'add' then
+        if nm is null then raise exception 'Give the new % a name.', knd; end if;
+        if knd = 'value' then
+          if exists (select 1 from values_ x where x.org_id = o and x.id is distinct from rid and lower(btrim(x.name)) = lower(nm)) then raise exception 'There is already a value called %.', nm; end if;
+          if row_ is null then
+            insert into values_ (org_id, name, description, position, is_example)
+              values (o, nm, tx, (select coalesce(max(position), 0) + 1 from values_ where org_id = o), false) returning values_.id into rid;
+          else update values_ x set name = nm, description = tx, archived = false where x.id = (m -> c.k ->> 'row')::uuid;
+          end if;
+        else
+          if row_ is null then
+            select coalesce(max(number), 0) + 1 into n from behaviors where org_id = o;
+            insert into behaviors (org_id, number, title, description, is_draft, is_example) values (o, n, nm, tx, false, false) returning behaviors.id into rid;
+          else update behaviors x set title = nm, description = tx, archived = false where x.id = (m -> c.k ->> 'row')::uuid;
+          end if;
+          if (row_ is null or review_asks(oc) ->> 'v' is distinct from review_asks(nc) ->> 'v') and vid is not null
+             and exists (select 1 from values_ x where x.id = vid and x.org_id = o) then
+            delete from behavior_values where behavior_id = rid;
+            insert into behavior_values (behavior_id, value_id) values (rid, vid);
+          end if;
+        end if;
+        m := m || jsonb_build_object(c.k, coalesce(m -> c.k, '{}') || jsonb_build_object('row', rid));
+        if pid is not null then perform review_take_proposal(pid); end if;
+      else
+        if oa = 'add' and row_ is not null then
+          if knd = 'value' then update values_ x set archived = true where x.id = (m -> c.k ->> 'row')::uuid;
+          else update behaviors x set archived = true where x.id = (m -> c.k ->> 'row')::uuid; end if;
+        end if;
+        if na = 'not_now' and pid is not null then perform review_close_proposal(pid, false); end if;
+      end if;
+    end if;
+
+    touched := touched || jsonb_build_object(c.k, jsonb_build_array(coalesce(c.kind, knd), rid));
+    if oa = 'refine' and na <> 'refine' and card is not null then
+      if review_card_off(card) then m := jsonb_set(m, array[c.k], coalesce(m -> c.k, '{}') - 'card'); else stayed := stayed || title; end if;
+    elsif na = 'refine' and oa is distinct from 'refine' and not exists (select 1 from board_cards k where k.id = card) then
+      card := review_card_add(o, title, case when c.kind = 'behavior' then c.k::uuid end);
+      if card is null then no_board := true;
+      else m := m || jsonb_build_object(c.k, coalesce(m -> c.k, '{}') || jsonb_build_object('card', card)); end if;
+    end if;
+  end loop;
+
+  if not any_ then
+    update culture_reviews set redo = null where iteration_id = p_iteration;
+    return jsonb_build_object('changed', false);
+  end if;
+  -- What was changed here is noted as it now stands; anything edited on its own page stays marked.
+  for c in select key k, value v from jsonb_each(touched) loop
+    row_ := review_row(o, c.v ->> 0, (c.v ->> 1)::uuid);
+    if row_ is not null then m := m || jsonb_build_object(c.k, coalesce(m -> c.k, '{}') || jsonb_build_object('left', row_)); end if;
+  end loop;
+  r.made := m; r.choices := r.redo;
+  update culture_reviews set choices = r.choices, made = r.made, redo = null, updated_by = auth.uid() where iteration_id = p_iteration;
+  update culture_reviews set recap = review_recap_build(r) where iteration_id = p_iteration;
+  update notifications set text = 'Culture review: what was decided (updated)', read_at = null, created_at = now(), actor_id = auth.uid()
+   where kind = 'review_recap' and record_id = p_iteration;
+  return jsonb_build_object('changed', true, 'cards_left', to_jsonb(stayed), 'no_board', no_board);
+end $$;
+revoke execute on function review_save(uuid) from public, anon;
+grant execute on function review_save(uuid) to authenticated;
+
+create or replace function review_recap(p_iteration uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare r culture_reviews;
+begin
+  select * into r from culture_reviews where iteration_id = p_iteration;
+  if r.iteration_id is null or not coalesce(is_member(r.org_id), false) then raise exception 'That review isn''t one you can see.'; end if;
+  if r.recap is null then return null; end if;
+  return r.recap || jsonb_build_object('can_change', coalesce(can_edit(r.org_id), false) and review_reopenable(p_iteration));
+end $$;
+revoke execute on function review_recap(uuid) from public, anon;
+grant execute on function review_recap(uuid) to authenticated;
 
 /* ---------------------------------------------------------------- speed */
 
