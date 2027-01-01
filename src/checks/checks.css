@@ -461,10 +461,13 @@ body{margin:0;background:var(--hlg-sand)}
 .hlg-modal,.chk-head,.hlg-moved{font-family:'Source Sans 3',system-ui,sans-serif}
 .hlg-modal .hlg-invite .btn{font-family:'Source Sans 3',system-ui,sans-serif;border-radius:4px;font-weight:700}
 #hlg-pact-root{--ink:#3B4554;font-family:'Source Sans 3',system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif}
-#hlg-pact-root h1,#hlg-pact-root h2,#hlg-pact-root h3,#hlg-pact-root h4,#hlg-pact-root .res-h,#hlg-pact-root .acct-hi,.hlg-modal h3{font-family:'Archivo',system-ui,sans-serif;color:#1D2B3A}
+#hlg-pact-root h1,#hlg-pact-root h2,#hlg-pact-root h3,#hlg-pact-root h4,#hlg-pact-root .res-h,#hlg-pact-root .acct-hi,.hlg-modal h3{font-family:'Archivo',system-ui,sans-serif}
 #hlg-pact-root h1,#hlg-pact-root h2,#hlg-pact-root .res-h{font-weight:800}
 #hlg-pact-root .hlg-block h2{color:#fff}
 #hlg-pact-root .q-num,#hlg-pact-root .section-h,#hlg-pact-root .group-h{color:#7F6000;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+/* The front page of a survey goes dark with the device, and the light gold is unreadable there. Headings take the color of what they sit on. */
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) #hlg-pact-root .hlg :is(.section-h,.hlg-youget){color:#DFB05E} }
+:root[data-theme="dark"] #hlg-pact-root .hlg :is(.section-h,.hlg-youget){color:#DFB05E}
 #hlg-pact-root .btn{border-radius:4px;font-weight:700}
 #hlg-pact-root .btn-p{background:#278ED1;color:#fff}
 #hlg-pact-root .btn-p:hover{background:#1B6FA8}
