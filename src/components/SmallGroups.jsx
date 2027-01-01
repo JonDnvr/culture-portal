@@ -12,6 +12,7 @@ import { ItemDialog } from './items.jsx';
 import { SituationRows, cleanGroups } from './GroupSettings.jsx';
 import './smallgroups.css';
 import SearchPick from './SearchPick.jsx';
+import { numbered, byNumber } from '../lib/sgNumbers.js';
 import { openReview } from './reviewEvent.js';
 
 /*
@@ -163,7 +164,7 @@ function Run({ ctx, ritual, live = null, runId = null }) {
   const d = r.data;
   const nameOf = (u) => (u === ctx.userId ? 'You' : (ctx.people ?? []).find((p) => p.user_id === u)?.display_name ?? live?.nameOf?.(u) ?? 'Someone');
   const recap = !!runId;
-  const p = { ctx, ritual, live, d, c: d.content, act: r.act, boxes, nameOf, recap, lead: d.lead && !recap, running: d.running && !recap };
+  const p = { ctx, ritual, live, d, c: numbered(d.content, ctx.behaviors, d.running && !recap), act: r.act, boxes, nameOf, recap, lead: d.lead && !recap, running: d.running && !recap };
   // Words that would not save, on a screen whose box has gone.
   const lost = recap ? [] : Object.keys(boxes.texts).filter((at) => boxes.states[at] === 'error' && (d.shown.includes(Number(at)) || d.at !== Number(at)));
   const View = d.step === 'still_true' ? StillTrue : d.step === 'situations' ? Situations : Rounds;
@@ -361,7 +362,8 @@ function Situations(p) {
   const counts = c.items.map((x) => ({ x, n: (res?.groups ?? []).filter((g) => g.picks.includes(x.key)).length })).filter((y) => y.n).sort((a, b) => b.n - a.n);
   const stories = ctx.behaviors?.some((b) => !b.archived);
   const save = (g) => {
-    const used = g.picks.map(title).filter(Boolean);
+    // The story's words carry no number.
+    const used = g.picks.map((k) => c.items.find((x) => x.key === k)?.name).filter(Boolean);
     const first = ctx.behaviors.find((b) => b.id === g.picks.find((k) => ctx.behaviors.some((x) => x.id === k)));
     setExample({ behaviorId: first?.id, body: `${s.title}. ${g.body}${used.length > 1 ? `\n\nAlso used: ${used.slice(1).join(', ')}.` : ''}` });
   };
@@ -397,7 +399,7 @@ function Situations(p) {
             <p className="meta">When the room is shown, everyone sees what you pick and write, as Group 1, Group 2 and so on.</p>
             <p className="fl" id="sg-help">{c.question || 'What helps here?'}</p>
             <div className="sg-chips" role="group" aria-labelledby="sg-help">
-              {c.items.map((x) => (
+              {byNumber(c.items).map((x) => (
                 <button key={x.key} type="button" className="pill small" aria-pressed={picks.includes(x.key)}
                   onClick={() => act('sg_write', pick(d.at, x.key), { at: d.at })}>{x.title}</button>
               ))}
@@ -519,7 +521,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
                   <div className="sg-words">
                     {mine(i) === 'reword' && (
                       <label><span className="fl">What would you call it?</span>
-                        <Grow oneLine className="field" maxLength={x.kind === 'value' ? 80 : 200} value={own[x.key]?.name ?? x.title ?? ''} onChange={(e) => write(x.key, { name: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                        <Grow oneLine className="field" maxLength={x.kind === 'value' ? 80 : 200} value={own[x.key]?.name ?? x.name ?? ''} onChange={(e) => write(x.key, { name: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
                       </label>
                     )}
                     {mine(i) === 'reword' && (
@@ -593,7 +595,7 @@ function KeepGoing({ ctx, live }) {
       <p>Each person picks one {ctx.term.one} to practice, and a day to start.</p>
       <div className="sg-box">
         <label className="fl" htmlFor="keep-b">My {ctx.term.one}</label>
-        <SearchPick id="keep-b" value={mine} onChange={setPick} label={`My ${ctx.term.one}`} items={list.map((b) => ({ id: b.id, name: b.title }))} />
+        <SearchPick id="keep-b" value={mine} onChange={setPick} label={`My ${ctx.term.one}`} items={list.map((b) => ({ id: b.id, name: `${b.number}. ${b.title}` }))} />
         <label className="fl" htmlFor="keep-w">What I’ll do</label>
         <Grow oneLine id="keep-w" className="field" maxLength={200} placeholder="Every Monday, I’ll…" value={what} onChange={(e) => setWhat(e.target.value)} />
         <label className="fl" htmlFor="keep-d">The day I start</label>
@@ -604,7 +606,7 @@ function KeepGoing({ ctx, live }) {
         <div className="sg-box">
           <label className="fl" htmlFor="keep-week">{ctx.term.One} of the week, to start with</label>
           <SearchPick id="keep-week" value={first} onChange={setWeek} label={`${ctx.term.One} of the week, to start with`}
-            items={hardFirst.map((b) => ({ id: b.id, name: b.title, note: hard.includes(b.id) ? 'marked hardest' : null }))} />
+            items={hardFirst.map((b) => ({ id: b.id, name: `${b.number}. ${b.title}`, note: hard.includes(b.id) ? 'marked hardest' : null }))} />
           <p className="meta">The ones marked hardest come first.</p>
           <p><button type="button" className="btn ghost small" onClick={start}>Start with this one</button> {ctx.org.weekly_behavior_id === first && <span className="sg-tag">This week’s</span>}</p>
         </div>

@@ -1,6 +1,7 @@
 // R11.33: survey results with fewer than 3 people, archiving and deleting survey rounds, and a suggested new name in
 // the Culture review. Needs PGlite, like test-review.mjs.
 import { seenRows, taggedSince } from '../src/lib/seenRows.js';
+import { numbered, byNumber } from '../src/lib/sgNumbers.js';
 import { fromCard, overTyped } from '../src/lib/practiceDraft.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -667,4 +668,13 @@ test('a number is changed only by reordering, which saves all of it or none and 
   const other = await world(db);
   await assert.rejects(call(db, w.champion, 'reorder_behaviors', w.org, [w.b[2], other.b[0]]), /list has changed/);
   assert.deepEqual(await numbers(), [1, 3, 4], 'nothing moved');
+});
+
+test('small groups show each behavior’s number as it is now, and a finished session keeps what it said', () => {
+  const content = { items: [{ key: 'a', title: 'Say it', number: 7, value: 'Candor' }, { key: 'v', kind: 'value', title: 'Care' }, { key: 'l1', title: 'A typed line' }], cuts: [3] };
+  const behaviors = [{ id: 'a', number: 2, title: 'Say it' }];
+  assert.deepEqual(numbered(content, behaviors, true).items.map((x) => x.title), ['2. Say it', 'Care', 'A typed line']);
+  assert.equal(numbered(content, behaviors, false).items[0].title, '7. Say it');
+  assert.equal(numbered(content, behaviors, true).items[0].name, 'Say it');
+  assert.deepEqual(byNumber([{ number: 12 }, {}, { number: 3 }]).map((x) => x.number), [3, 12, undefined]);
 });

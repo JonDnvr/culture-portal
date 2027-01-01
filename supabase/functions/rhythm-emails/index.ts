@@ -1386,13 +1386,13 @@ const ideaCount = (parts: string[]) => ['tip', 'point', 'question'].map((k) => {
 /** Once, after drafts are finished: ask everyone for ideas, starting with one behavior. */
 async function ideasInvite(orgId: string, behaviorId: string, by: string | null, preview = false) {
   const { data: org } = await admin.from('organizations').select('*').eq('id', orgId).single();
-  const { data: b } = await admin.from('behaviors').select('id, title, description').eq('id', behaviorId).eq('org_id', orgId).maybeSingle();
+  const { data: b } = await admin.from('behaviors').select('id, number, title, description').eq('id', behaviorId).eq('org_id', orgId).maybeSingle();
   if (!b) return { sent: 0 };
   const { data: ppl } = await admin.from('memberships').select('user_id, display_name, email, email_opt_out, inactive').eq('org_id', orgId);
   const to = (ppl ?? []).filter((p: Row) => p.email && !p.inactive && !p.email_opt_out && p.user_id !== by);
   const many = String(org.behavior_label_plural || 'behaviors').toLowerCase();
   const html = `<p>The wording of our ${esc(many)} is settled. Now add what helps you practice them: a coaching tip, a teaching point, or a question for discussion.</p>` +
-    `<p style="margin:14px 0 4px">Start with <b>${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button(org.accent, 'Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
+    `<p style="margin:14px 0 4px">Start with <b>${b.number}. ${esc(b.title)}</b></p><p style="margin:0 0 10px;color:#3E4A46">${esc(b.description ?? '')}</p><p>${button(org.accent, 'Add an idea', link(`behavior:${b.id}:idea`))}</p>`;
   const mails = to.map((p: Row) => optOut(itemMail(org, p, 'Add your ideas', `Add your ideas, starting with ${b.title}`, html, null, `you belong to ${org.name}`), org.id, p.user_id, 'email_opt_out'));
   if (preview) return { mails: mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, text: m.text })) };
   if (mails.length) await deliver(mails);
