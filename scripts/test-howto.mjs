@@ -199,3 +199,10 @@ test('one change shows once in History, however it was made', { skip }, async ()
   await q(db, champion, `insert into behavior_edits (org_id, behavior_id, field, from_val, to_val, by) values ($1, $2, 'quick_tip', '', 'T', $3)`, [org, card, champion]);
   assert.deepEqual(await history(card), ['quick_tip']);
 });
+
+test('the practice screen does not show a list a second time under its box', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (f) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
+  assert.match(read('PracticeScreen.jsx'), /<PracticeList [^\n]*bare \/>/);
+  assert.match(read('Ideas.jsx'), /!bare && items\.length > 0/);
+});

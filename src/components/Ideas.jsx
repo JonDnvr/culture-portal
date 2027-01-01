@@ -123,7 +123,8 @@ function Idea({ ctx, rec, reload, c }) {
 }
 
 /** One list in "How to practice it", with the team's ideas under it once the wording is final. */
-export function PracticeList({ ctx, b, rec, reload, part }) {
+/** `bare`: the screen already shows the lines, so only the team's ideas and the link to add one. */
+export function PracticeList({ ctx, b, rec, reload, part, bare = false }) {
   const p = PARTS[part];
   const items = b[p.field] ?? [];
   const [adding, setAdding] = useState(false);
@@ -133,11 +134,11 @@ export function PracticeList({ ctx, b, rec, reload, part }) {
   // A line that came from an idea says whose it was, while it still reads the same.
   const from = new Map(mine.filter((c) => c.added_at).map((c) => [c.added_text, c]));
   const show = (c) => window.dispatchEvent(new CustomEvent('cp-thread', { detail: { kind: 'behavior', id: b.id, action: `comment:${c.id}` } }));
-  if (!items.length && !waiting.length && !open) return null;
+  if ((bare || !items.length) && !waiting.length && !open) return null;
   return (
     <div className="block">
-      <h4>{p.title}</h4>
-      {items.length > 0 && (
+      {!bare && <h4>{p.title}</h4>}
+      {!bare && items.length > 0 && (
         <ul>{items.map((x, i) => {
           const c = from.get(x);
           const n = c ? (rec.comments ?? []).filter((r) => r.parent_id === c.id).length : 0;

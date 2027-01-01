@@ -98,7 +98,7 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
           {can && state.draft?.suggested?.[p.field] && state.draft.suggested[p.field] !== form[p.field] && (
             <p className="meta">{coach ?? 'Miles'} suggests: {state.draft.suggested[p.field]} <button type="button" className="xlink" onClick={() => setForm({ ...form, [p.field]: state.draft.suggested[p.field] })}>Use it</button></p>
           )}
-          {IDEA_PART[p.field] && rec && <PracticeList ctx={ctx} b={b} rec={rec} reload={async () => { await reloadRec(); await ctx.reload?.(); }} part={IDEA_PART[p.field]} />}
+          {IDEA_PART[p.field] && rec && <PracticeList ctx={ctx} b={b} rec={rec} reload={async () => { await reloadRec(); await ctx.reload?.(); }} part={IDEA_PART[p.field]} bare />}
         </div>
       ))}
       {can && (
