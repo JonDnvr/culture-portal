@@ -145,7 +145,7 @@ export function SetUp({ ctx, onClose }) {
 }
 
 /** One thing to mark: Keep, Reword, or Retire, with the words or comment that go with it. */
-function MarkRow({ row, mine, set, save, typed, value }) {
+function MarkRow({ row, mine, set, save, typed, value, nameMax = 200 }) {
   const m = mine?.mark ?? null;
   const pick = (mark) => {
     const next = m === mark ? null : { ...mine, mark, words: mine?.words ?? row.text ?? '' };
@@ -164,6 +164,11 @@ function MarkRow({ row, mine, set, save, typed, value }) {
           </div>
         )}
       </div>
+      {m === 'reword' && (
+        <label><span className="fl">What would you call it?</span>
+          <Grow oneLine className="field" maxLength={nameMax} value={mine.name ?? row.name} onChange={(e) => { typed(row.id); set(row.id, { ...mine, name: e.target.value }); }} onBlur={() => save(row.id, mine)} />
+        </label>
+      )}
       {m === 'reword' && (
         <label><span className="fl">How would you say it?</span>
           <Grow value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
@@ -212,7 +217,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
   const typed = (id) => dirty.current.add(id);
   const save = async (id, m) => {
     dirty.current.delete(id);
-    try { await boardCall('review_mark', { p_iteration: it.id, p_target: id, p_mark: m?.mark ?? null, p_words: m?.words ?? null, p_comment: m?.comment ?? null }); }
+    try { await boardCall('review_mark', { p_iteration: it.id, p_target: id, p_mark: m?.mark ?? null, p_words: m?.words ?? null, p_comment: m?.comment ?? null, p_name: m?.name ?? null }); }
     catch (e) { toast(e.message); }
   };
   const suggest = async (kind, value, name, body) => {
@@ -326,12 +331,12 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
               {g.value && (
                 <section className="panel rvcard rvvalue">
                   <span className="partlabel">{cap(w.v)}</span>
-                  <MarkRow row={{ id: g.value.id, title: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} typed={typed} value={{ readOnly: !markValues }} />
+                  <MarkRow nameMax={80} row={{ id: g.value.id, title: g.value.name, name: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} typed={typed} value={{ readOnly: !markValues }} />
                 </section>
               )}
               {g.items.length > 0 && (
                 <section className="panel rvcard">
-                  {g.items.map((b) => <MarkRow key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, text: b.text }} mine={marks[b.id]} set={set} save={save} typed={typed} />)}
+                  {g.items.map((b) => <MarkRow key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, name: b.title, text: b.text }} mine={marks[b.id]} set={set} save={save} typed={typed} />)}
                 </section>
               )}
               {markBehaviors && g.value && (
@@ -397,13 +402,16 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
     return Math.max(0, options.findIndex((o) => (c.from ? o.proposal === c.from : o.w === (c.from_text ?? c.text))));
   });
   const [name, setName] = useState(c?.name ?? row.name ?? '');
+  // Suggested names come apart from the wordings, so neither says who wrote the other.
+  const names = isNew || !row.names?.length ? [] : [{ n: row.name, label: 'Name now' }, ...row.names.map((n, i) => ({ n, label: `Suggested name ${i + 1}` }))];
   const [text, setText] = useState(c?.text ?? options[from]?.w ?? row.text ?? '');
   const [valueId, setValueId] = useState(c?.value_id ?? row.value_id ?? '');
   const kind = isNew ? `New ${row.kind === 'value' ? w.v : w.b}` : cap(row.kind === 'value' ? w.v : w.b);
   const valueName = values.find((x) => x.id === row.value_id)?.name;
   const title = isNew ? (row.name || (row.kind === 'behavior' && valueName ? `New ${w.b} for ${valueName}` : kind)) : `${row.number ? `${row.number}. ` : ''}${row.name}`;
   const facts = isNew ? (row.n > 1 ? `Suggested by ${row.n} people` : null) : TALLY(row.counts);
-  const result = c && ({ keep: 'Kept as it is', accept: `New wording: ${c.text}`, add: `Added: ${c.name ?? c.text}`, refine: 'Goes to a Refine board', not_now: 'Not now', archive: 'Archived' })[c.action];
+  const renamed = c?.action === 'accept' && !isNew && c.name && c.name !== row.name;
+  const result = c && ({ keep: 'Kept as it is', accept: `${renamed ? `New name: ${c.name}. ` : ''}New wording: ${c.text}`, add: `Added: ${c.name ?? c.text}`, refine: 'Goes to a Refine board', not_now: 'Not now', archive: 'Archived' })[c.action];
   const same = !isNew && name.trim() === row.name && text.trim() === (row.text ?? '');
   const pickFrom = (i) => { setFrom(i); setText(options[i].w ?? ''); };
   const act = (action) => choose(row.key, { action, name: name.trim(), text: text.trim(), value_id: valueId || null, from: options[from]?.proposal ?? null, from_text: options[from]?.w ?? null });
@@ -428,6 +436,17 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
                 <label key={o.label} className={from === i ? 'rvpick on' : 'rvpick'}>
                   <input type="radio" name={`from-${row.key}`} checked={from === i} onChange={() => pickFrom(i)} />
                   <span><span className="meta">{o.label}</span><span className="rvwording">{o.w}</span></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {names.length > 0 && (
+            <fieldset>
+              <legend>Name</legend>
+              {names.map((o) => (
+                <label key={o.label} className={name === o.n ? 'rvpick on' : 'rvpick'}>
+                  <input type="radio" name={`name-${row.key}`} checked={name === o.n} onChange={() => setName(o.n)} />
+                  <span><span className="meta">{o.label}</span><span className="rvwording">{o.n}</span></span>
                 </label>
               ))}
             </fieldset>
@@ -576,7 +595,7 @@ export function Recap({ ctx, id, onClose, initial }) {
     </section>
   );
   const named = (x) => (
-    <><b>{x.title}{x.value ? ` (${w.v})` : ''}</b>{x.text && <p>{x.text}</p>}{x.note && <span className="meta">{x.note}</span>}</>
+    <><b>{x.title}{x.value ? ` (${w.v})` : ''}</b>{x.was && <span className="meta">Renamed from {x.was}</span>}{x.text && <p>{x.text}</p>}{x.note && <span className="meta">{x.note}</span>}</>
   );
   const kept = [r.kept?.behaviors && many(r.kept.behaviors, w.b, w.bs), r.kept?.values && many(r.kept.values, w.v, w.vs)].filter(Boolean).join(' and ');
   return (

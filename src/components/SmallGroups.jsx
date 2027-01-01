@@ -468,7 +468,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
   const [idea, setIdea] = useState('');
   useEffect(() => { if (review && !recap) boardCall('review_view', { p_iteration: itId }).then((r) => setOwn(r.marks ?? {})).catch(() => {}); }, [itId, review]);
   const write = (key, patch) => setOwn((cur) => ({ ...cur, [key]: { ...cur[key], ...patch } }));
-  const saveWords = (key, mark) => boardCall('review_mark', { p_iteration: itId, p_target: key, p_mark: mark, p_words: own[key]?.words ?? null, p_comment: own[key]?.comment ?? null }).catch((e) => toast(e.message));
+  const saveWords = (key, mark) => boardCall('review_mark', { p_iteration: itId, p_target: key, p_mark: mark, p_words: own[key]?.words ?? null, p_comment: own[key]?.comment ?? null, p_name: own[key]?.name ?? null }).catch((e) => toast(e.message));
   const suggest = async () => {
     if (!idea.trim()) return;
     try { await boardCall('review_suggest', { p_iteration: itId, p_kind: 'behavior', p_value: null, p_name: null, p_body: idea.trim() }); setIdea(''); toast('Thank you. It’s in.'); }
@@ -517,6 +517,11 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
                 ) : <span className="sg-tag">{CHOICES.find(([k]) => k === d.settled[x.key])?.[1] ?? 'Not settled'}</span>)}
                 {review && !shown && running && ['reword', 'retire'].includes(mine(i)) && (
                   <div className="sg-words">
+                    {mine(i) === 'reword' && (
+                      <label><span className="fl">What would you call it?</span>
+                        <Grow oneLine className="field" maxLength={x.kind === 'value' ? 80 : 200} value={own[x.key]?.name ?? x.title ?? ''} onChange={(e) => write(x.key, { name: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                      </label>
+                    )}
                     {mine(i) === 'reword' && (
                       <label><span className="fl">How would you say it?</span>
                         <Grow className="field" value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />

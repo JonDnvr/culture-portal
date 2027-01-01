@@ -523,7 +523,7 @@ async function recapMails(org: Row, itId: string, recap: Row) {
   const people = (await asyncMembers(org.id, ids)).filter((p: Row) => p.async_emails !== false);
   const list = (title: string, rows: Row[], line: (x: Row) => string) => (rows?.length
     ? `<h3 style="font-size:15px;margin:18px 0 6px">${title}</h3><ul style="padding-left:18px">${rows.map((x) => `<li style="margin:0 0 6px">${line(x)}</li>`).join('')}</ul>` : '');
-  const named = (x: Row) => `<b>${esc(x.title)}</b>${x.text ? `<br>${esc(x.text)}` : ''}`;
+  const named = (x: Row) => `<b>${esc(x.title)}</b>${x.was ? `<br><i>Renamed from ${esc(x.was)}</i>` : ''}${x.text ? `<br>${esc(x.text)}` : ''}`;
   const kept = recap.kept ?? {};
   const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   const keptLine = [kept.behaviors && count(kept.behaviors, 'behavior'), kept.values && count(kept.values, 'value')].filter(Boolean).join(' and ');
