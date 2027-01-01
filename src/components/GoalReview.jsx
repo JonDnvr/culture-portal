@@ -65,7 +65,8 @@ function Horizon({ ctx, kind, data, reload, run }) {
     ...saved,
     draft_final: mine.reduce((d, [k, n]) => { const id = k.split('|')[1]; if (n === null) delete d[id]; else d[id] = n; return d; }, { ...saved.draft_final })
   };
-  const next = nextOf(data, v);  const current = v.status === 'current';
+  const next = nextOf(data, v);
+  const current = v.status === 'current';
   const name = versionName(v, ctx.org, null, { withDate: false });
   const nextName = next ? versionName(next, ctx.org, null, { withDate: false }) : `Next ${WORD[kind]}`;
   const canBands = ctx.canLead && !!next && next.status !== 'closed';

@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
 
     // One behavior's "How to practice it", for drafting them all (R11.13): the same draft, card and approval.
     if (input.draft === 'practice') {
-      const ctx = await buildContext(asUser, orgId, user.id, mem, undefined);
+      const ctx = await buildContext(asUser, svc, orgId, user.id, mem, undefined);
       const { card } = await draftPracticeCard({ db: asUser, svc, orgId, userId: user.id, ctx, args: { behavior_number: input.behavior_number }, said: [], once: { used: false }, deadline: started + RESEARCH_BY });
       return json({ card });
     }
@@ -117,7 +117,7 @@ Deno.serve(async (req) => {
       }));
     }
 
-    const context = await buildContext(asUser, orgId, user.id, mem, input.page);
+    const context = await buildContext(asUser, svc, orgId, user.id, mem, input.page);
     // Skills: the ones the page and the question call for load now; Miles can load more.
     const offered = (id: string) => !!skillById(id) && (context.execute || id !== 'design_measure');
     const loaded: string[] = [...new Set([...autoSkills(input.page, message), ...sticky])].filter(offered).slice(0, 4);
@@ -257,7 +257,10 @@ async function draftRecognition(db: any, svc: any, orgId: string, userId: string
 
 // Everything here is read as the person asking. People other than the asker
 // are never listed by name: activity is counted by behavior, ritual or team.
-async function buildContext(db: any, orgId: string, userId: string, mem: any, page: any) {
+// Only service_role may run view_only_row. A failed check means view only.
+const viewOnly = (r: any) => !!r.error || !!r.data;
+
+async function buildContext(db: any, svc: any, orgId: string, userId: string, mem: any, page: any) {
   const since90 = new Date(Date.now() - 90 * DAY).toISOString();
   const [outcomes, org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
     items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes, liveVersions, itemEvents, itemWeeks] = await Promise.all([
@@ -499,7 +502,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const [quarters, archived, held] = !org.data?.execute_enabled ? [{ data: [] }, { data: [] }, { data: false }] : await Promise.all([
     db.from('period_versions').select('id, name, status, fiscal_start, starts_on, ends_on, archived').eq('org_id', orgId).eq('scope', 'measures').eq('kind', 'quarter'),
     db.from('measures').select('id, name, unit, owner_id, active').eq('org_id', orgId).eq('active', false),
-    db.rpc('view_only_row', { p_table: 'measure_values', r: { org_id: orgId } })
+    svc.rpc('view_only_row', { p_table: 'measure_values', r: { org_id: orgId } })
   ]);
   const allMeasures = [...M.map((m: any) => ({ ...m, active: true })), ...(archived.data ?? [])];
   const detail = statusDetail({
@@ -512,8 +515,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     execute: !!org.data?.execute_enabled,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
-    allMeasures, measureQuarters: quarters.data ?? [], fiscalYearStart: org.data?.fiscal_year_start ?? 1, numbersViewOnly: !!held.data,
-    canEnterNumbers: !!org.data?.execute_enabled && !held.data && (role !== 'member' || allMeasures.some((m: any) => m.owner_id === userId)),
+    allMeasures, measureQuarters: quarters.data ?? [], fiscalYearStart: org.data?.fiscal_year_start ?? 1, numbersViewOnly: viewOnly(held),
+    canEnterNumbers: !!org.data?.execute_enabled && !viewOnly(held) && (role !== 'member' || allMeasures.some((m: any) => m.owner_id === userId)),
     behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
     thisWeekCodes: twCode, versions: liveVersions.data ?? [], goals: GOALS
   };

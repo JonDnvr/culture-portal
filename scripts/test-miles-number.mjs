@@ -1,6 +1,7 @@
 // R11.32: Miles enters a measure's weekly number. node --test scripts/test-miles-number.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolveTool, editRules, TOOLS } from '../supabase/functions/ai-coach/tools.ts';
@@ -144,4 +145,15 @@ test('Save and Undo write the week, unless someone changed it since the card', a
   await m.applyMeasureValue(onScreen, { ...card, from: null });
   await m.applyMeasureValue(onScreen, { ...card, from: null }, true);
   assert.equal(table.size, 0);
+});
+
+test('view only is read with the service client, and a failed check counts as view only', () => {
+  const src = readFileSync(new URL('../supabase/functions/ai-coach/index.ts', import.meta.url), 'utf8');
+  assert.match(src, /svc\.rpc\('view_only_row'/);
+  assert.doesNotMatch(src, /db\.rpc\('view_only_row'/);
+  assert.equal(src.match(/buildContext\(asUser, svc,/g).length, 2);
+  const viewOnly = new Function(`return ${src.match(/const viewOnly = \(r: any\) => (.*);/)[1].replace(/^/, '(r) => ')}`)();
+  assert.equal(viewOnly({ data: null, error: { message: 'permission denied' } }), true);
+  assert.equal(viewOnly({ data: true }), true);
+  assert.equal(viewOnly({ data: false }), false);
 });
