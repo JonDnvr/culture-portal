@@ -32,3 +32,40 @@ export function buttonColors(accent) {
   const fill = colorOr(accent);
   return { fill, text: textOn(fill) };
 }
+
+/* ---------------------------------------------------------------- the signed-in portal's buttons (R11.33) */
+
+/** `share` of `other` mixed into `hex`. */
+const mix = (hex, other, share) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + parseInt(other.slice(i, i + 2), 16) * share)
+  .toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+/** `hex`, moved toward `other` only as far as it takes to stand out from `on` by `need`. */
+const until = (hex, other, on, need) => {
+  let c = hex;
+  for (let n = 1; n <= 20 && contrast(c, on) < need; n += 1) c = mix(hex, other, n / 20);
+  return c;
+};
+/** A hover shade: away from the words on it, so they stay readable; the other way where that would not show. */
+const shade = (fill, ink) => {
+  const [first, second] = ink === '#fff' ? ['#000000', '#FFFFFF'] : ['#FFFFFF', '#000000'];
+  const a = mix(fill, first, 0.18);
+  return contrast(a, fill) >= 1.15 ? a : mix(fill, second, 0.18);
+};
+const filled = (fill) => ({ fill, ink: textOn(fill), hover: shade(fill, textOn(fill)) });
+/** The card behind ghost buttons and around filled ones, in dark mode. */
+const DARK_CARD = '#161F1C';
+
+/**
+ * What an organization's own color makes of the portal's buttons, selected tabs, and pills, or null with the
+ * starting color. `text` is for ghost buttons: their words and border sit on a light card, or on the dark one.
+ */
+export function portalColors(accent) {
+  const own = ownColor(accent);
+  if (!own) return null;
+  const text = until(own, '#000000', '#FFFFFF', 4.5);
+  const darker = mix(text, '#000000', 0.25);
+  const lit = until(own, '#FFFFFF', DARK_CARD, 4.5);
+  return {
+    light: { ...filled(own), text, textHover: contrast(darker, text) >= 1.15 ? darker : mix(text, '#FFFFFF', 0.2) },
+    dark: { ...filled(until(own, '#FFFFFF', DARK_CARD, 3)), text: lit, textHover: mix(lit, '#FFFFFF', 0.35) }
+  };
+}

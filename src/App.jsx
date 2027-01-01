@@ -1,5 +1,5 @@
 import React, { Fragment, useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
-import { ownColor, textOn } from '../supabase/functions/_shared/button.js';
+import { ownColor, textOn, portalColors } from '../supabase/functions/_shared/button.js';
 import { installLongPress } from './lib/longPress.js';
 import Jump from './components/Jump.jsx';
 import { openThread, roundAbout, setSocialOrg } from './lib/socialKinds.js';
@@ -238,6 +238,19 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'send') return <Suspense fallback={null}><SendDialog ctx={ctx} {...open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
+}
+
+/** Puts an organization's button colors on the page, and returns how to take them off. */
+function wearColor(accent) {
+  const c = portalColors(accent);
+  if (!c) return undefined;
+  const root = document.documentElement;
+  const names = [];
+  for (const [theme, set] of [['', c.light], ['d-', c.dark]]) {
+    for (const [k, v] of Object.entries(set)) { const name = `--own-${theme}${k}`; root.style.setProperty(name, v); names.push(name); }
+  }
+  root.classList.add('owncolor');
+  return () => { root.classList.remove('owncolor'); names.forEach((n) => root.style.removeProperty(n)); };
 }
 
 const ALL_ROLES = ['member', 'leader', 'admin', 'champion', 'owner'];
@@ -492,6 +505,8 @@ function App() {
     if (org?.id) getOffState(org.id).then((s) => { if (live) setOff(s ? { ...s, org: org.id } : null); }).catch(() => {});
     return () => { live = false; };
   }, [org?.id, org?.execute_enabled, org?.rhythms_enabled, data?.systems, data?.rhythms]);
+  // The organization's own color on buttons (R11.33). Set on the whole page, so dialogs drawn outside the shell have it too.
+  useEffect(() => wearColor(org?.accent), [org?.accent]);
   // Full screen: the side menu can fold to its icons.
   const [railMin, setRailMin] = useState(() => { try { return localStorage.getItem('cp.railmin') === '1'; } catch { return false; } });
   const toggleRail = () => setRailMin((v) => { try { localStorage.setItem('cp.railmin', v ? '0' : '1'); } catch { /* ignore */ } return !v; });

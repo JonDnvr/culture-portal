@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { replay, applyFile } from './db-chain.mjs';
-import { START, DEEP, contrast, ownColor, colorOr } from '../supabase/functions/_shared/button.js';
+import { START, DEEP, contrast, ownColor, colorOr, portalColors, textOn } from '../supabase/functions/_shared/button.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const read = (f) => readFileSync(join(repo, f), 'utf8');
@@ -83,4 +83,27 @@ test('an organization with its own color is as before; without one the theme sup
   // Seed data aside, the old bronze is left only as fixed decoration.
   for (const f of ['src/App.jsx', 'src/components/ui.jsx', 'src/views/Home.jsx', 'src/views/Admin.jsx', 'src/checks/nav.js']) assert.doesNotMatch(read(f), /#9C7A3C/i, f);
   assert.match(read('supabase/schema.sql'), /accent\s+text default '#278ED1'/);
+});
+
+test("an organization's own color on buttons reads as a fill, as words on white, and on dark", () => {
+  assert.equal(portalColors(null), null);
+  assert.equal(portalColors(START), null);
+  for (const [name, accent] of [['light', '#FFD166'], ['dark', '#0B1F3A'], ['mid', '#D9622B'], ['black', '#000000'], ['white', '#FFFFFF']]) {
+    const { light, dark } = portalColors(accent);
+    assert.equal(light.fill, accent, name);
+    for (const [theme, c, card] of [['light', light, '#FFFFFF'], ['dark', dark, '#161F1C']]) {
+      const at = `${name}, ${theme}`;
+      assert.equal(c.ink, textOn(c.fill), at);
+      const ink = c.ink === '#fff' ? '#FFFFFF' : c.ink;
+      assert.ok(contrast(ink, c.fill) >= 4.2, `${at}: words on the fill`);
+      assert.ok(contrast(ink, c.hover) >= 4.2, `${at}: words on the hover fill ${contrast(ink, c.hover)}`);
+      assert.ok(contrast(c.hover, c.fill) >= 1.1, `${at}: hover shows`);
+      assert.ok(contrast(c.text, card) >= 4.5, `${at}: ghost words`);
+      assert.ok(contrast(c.textHover, card) >= 4.5, `${at}: ghost words on hover`);
+      if (theme === 'dark') assert.ok(contrast(c.fill, card) >= 3, `${at}: the fill stands out`);
+    }
+    // A color that reads on white is used for ghost buttons as it is.
+    if (contrast(accent, '#FFFFFF') >= 4.5) assert.equal(light.text, accent, name);
+    else assert.notEqual(light.text, accent, name);
+  }
 });

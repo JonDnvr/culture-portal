@@ -50,6 +50,12 @@
   --chrome-hover:rgba(255,255,255,.08); --chrome-current:rgba(255,255,255,.13); --chrome-line:rgba(255,255,255,.08);
   --chrome-line-tab:rgba(255,255,255,.12); --chrome-line-btn:rgba(255,255,255,.18); --chrome-edge:transparent; --chip-bg:initial;
 }
+/* An organization's own color on buttons (R11.33): App.jsx sets the --own values when there is one. */
+:root.owncolor{--btn:var(--own-fill);--btn-ink:var(--own-ink);--btn-hover:var(--own-hover);--btn-text:var(--own-text);--btn-text-hover:var(--own-textHover)}
+@media (prefers-color-scheme: dark){
+  :root.owncolor:not([data-theme="light"]){--btn:var(--own-d-fill);--btn-ink:var(--own-d-ink);--btn-hover:var(--own-d-hover);--btn-text:var(--own-d-text);--btn-text-hover:var(--own-d-textHover)}
+}
+:root.owncolor[data-theme="dark"]{--btn:var(--own-d-fill);--btn-ink:var(--own-d-ink);--btn-hover:var(--own-d-hover);--btn-text:var(--own-d-text);--btn-text-hover:var(--own-d-textHover)}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{background:var(--paper);color:var(--ink);font-family:"Newsreader",Georgia,serif;
@@ -115,8 +121,8 @@ section{margin-top:36px}
 .btn{font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;border-radius:4px;padding:8px 14px;
   border:2px solid var(--btn,var(--spruce));background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));cursor:pointer}
 .btn:hover{background:var(--btn-hover,var(--spruce-soft));border-color:var(--btn-hover,var(--spruce-soft))}
-.btn.ghost{background:var(--card);color:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce))}
-.btn.ghost:hover{border-color:var(--btn-hover,var(--spruce-soft));color:var(--btn-hover,var(--spruce-soft))}
+.btn.ghost{background:var(--card);color:var(--btn-text,var(--btn,var(--spruce)));border-color:var(--btn-text,var(--btn,var(--spruce)))}
+.btn.ghost:hover{border-color:var(--btn-text-hover,var(--btn-hover,var(--spruce-soft)));color:var(--btn-text-hover,var(--btn-hover,var(--spruce-soft)))}
 .btn:disabled{opacity:.55;cursor:default}
 .btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
 textarea,input:not([type]),input[type=text],input[type=password],input[type=email],input[type=number],input[type=search],input[type=url],input[type=date],input[type=datetime-local],select.field{width:100%;background:var(--card);border:1px solid var(--line);
@@ -406,7 +412,7 @@ input[type=file]{font-family:"Archivo";font-size:13px}
   padding:8px 12px;white-space:nowrap;overflow:hidden}
 .scale .pill .sig{font-family:"Archivo";font-size:11.5px;color:var(--muted);
   overflow:hidden;text-overflow:ellipsis}
-.scale .pill[aria-pressed="true"] .sig{color:rgba(255,255,255,.85)}
+.scale .pill[aria-pressed="true"] .sig{color:inherit;opacity:.85}
 
 @media (max-width:880px){
   .sectionhead{flex-wrap:wrap}
