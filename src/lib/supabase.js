@@ -1348,11 +1348,23 @@ export async function closePulseRound(orgId) {
   return data;
 }
 
-/** Every round, newest first: the open one, then each closed one with its date. */
-export async function listPulseRounds(orgId) {
+/** Every round, newest first: the open one, then each closed one with its date. Archived ones only when asked for. */
+export async function listPulseRounds(orgId, { archived = false } = {}) {
   const { data, error } = await supabase.rpc('pulse_round_history', { p_org: orgId });
   if (error) throw error;
-  return data ?? [];
+  return (data ?? []).filter((r) => archived || !r.archived);
+}
+
+/** A closed round out of the scores and trends, or back in. Champions and admins. */
+export async function archivePulseRound(orgId, round, archived = true) {
+  const { error } = await supabase.rpc('archive_pulse_round', { p_org: orgId, p_round: round, p_archived: archived });
+  if (error) throw error;
+}
+
+/** A closed round and its answers, for good. Its number is never used again. */
+export async function deletePulseRound(orgId, round) {
+  const { error } = await supabase.rpc('delete_pulse_round', { p_org: orgId, p_round: round });
+  if (error) throw error;
 }
 
 /* -------------------------------------------- bulk apply and reordering */

@@ -226,6 +226,8 @@ export const getPulseStatus = (...a) => impl.getPulseStatus(...a);
 export const setPulseClosePct = (...a) => impl.setPulseClosePct(...a);
 export const closePulseRound = (...a) => impl.closePulseRound(...a);
 export const listPulseRounds = (...a) => impl.listPulseRounds(...a);
+export const archivePulseRound = (...a) => impl.archivePulseRound(...a);
+export const deletePulseRound = (...a) => impl.deletePulseRound(...a);
 export const createValue = (...a) => impl.createValue(...a);
 export const updateValue = (...a) => impl.updateValue(...a);
 export const deleteValue = (...a) => impl.deleteValue(...a);

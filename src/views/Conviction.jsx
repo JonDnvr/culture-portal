@@ -1,8 +1,8 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  getPulse, getPulseSheets, listPulseRounds, applyRitual
+  getPulse, getPulseSheets, listPulseRounds, archivePulseRound, deletePulseRound, applyRitual
 } from '../lib/api.js';
-import { pad, N, NumList, PulseBar, CategoryBadge, Tag, useToast, Modal, Loading } from '../components/ui.jsx';
+import { pad, N, NumList, PulseBar, CategoryBadge, Tag, useToast, Modal, Loading, Switch, confirmAction } from '../components/ui.jsx';
 import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
 import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
@@ -27,11 +27,12 @@ export default function Conviction({ ctx }) {
   }, []);
   // Pulse rounds, newest first, and the one the score tabs show. The open
   // round when nothing is picked.
-  const [rounds, setRounds] = useState([]);
+  // Archived ones are only listed on Survey rounds, and only for those who can restore them.
+  const [allRounds, setRounds] = useState([]);
   const [roundNo, setRoundNo] = useState(null);
-  useEffect(() => {
-    listPulseRounds(ctx.org.id).then(setRounds).catch(() => setRounds([]));
-  }, [ctx.org.id]);
+  const loadRounds = () => listPulseRounds(ctx.org.id, { archived: true }).then(setRounds).catch(() => setRounds([]));
+  useEffect(() => { loadRounds(); }, [ctx.org.id]);
+  const rounds = allRounds.filter((r) => !r.archived);
   const round = rounds.find((r) => r.round === roundNo) ?? rounds[0] ?? null;
   const pick = { rounds, round, onPick: setRoundNo };
 
@@ -50,8 +51,9 @@ export default function Conviction({ ctx }) {
       </div>}
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
       {tab === 'detail' && <DetailScores ctx={ctx} {...pick} />}
-      {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
-        onOpen={(n) => { setRoundNo(n); setTab('detail'); }} />}
+      {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={allRounds}
+        onOpen={(n) => { setRoundNo(n); setTab('detail'); }}
+        onChanged={async () => { await loadRounds(); ctx.refreshActivity(); }} />}
       {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'team' && <Suspense fallback={<Loading />}><TeamChecks ctx={ctx} /></Suspense>}
@@ -95,7 +97,22 @@ const participation = (r) => (r.finished != null && r.members
   ? `${r.finished} of ${r.members} (${Math.round((100 * r.finished) / r.members)}%)` : '—');
 
 /** Every round, open and closed, with what came in. */
-function PulseRounds({ ctx, rounds, onOpen }) {
+function PulseRounds({ ctx, rounds, onOpen, onChanged }) {
+  const toast = useToast();
+  const [showArchived, setShowArchived] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const archived = rounds.filter((r) => r.archived);
+  const shown = showArchived ? rounds : rounds.filter((r) => !r.archived);
+  const change = async (r, work, done) => {
+    setBusy(r.round);
+    try { await work(); await onChanged(); toast(done); } catch (e) { toast(e.message); }
+    setBusy(null);
+  };
+  const remove = async (r) => {
+    const answers = `${r.responses} ${r.responses === 1 ? 'answer' : 'answers'}`;
+    if (!(await confirmAction({ title: `Delete round ${r.round}?`, body: `Round ${r.round} and its ${answers} are removed for good. This can't be undone.`, action: 'Delete round' }))) return;
+    await change(r, () => deletePulseRound(ctx.org.id, r.round), `Round ${r.round} is deleted.`);
+  };
   if (!rounds.length) return <section><div className="empty">No survey rounds yet. The first one starts when people rate the {ctx.term.many} as they sign in.</div></section>;
   return (
     <section>
@@ -105,6 +122,7 @@ function PulseRounds({ ctx, rounds, onOpen }) {
           ? `With fewer than ${MIN} people, scores show once everyone has rated.`
           : `Scores need answers from ${MIN} people.`}</span>
       </div>
+      {ctx.canEdit && archived.length > 0 && <Switch on={showArchived} set={setShowArchived} title={`Show archived (${archived.length})`} />}
       <div className="tablewrap">
         <table>
           <thead>
@@ -115,9 +133,9 @@ function PulseRounds({ ctx, rounds, onOpen }) {
             </tr>
           </thead>
           <tbody>
-            {rounds.map((r) => (
+            {shown.map((r) => (
               <tr key={r.round}>
-                <td className="name">Round {r.round}</td>
+                <td className="name">Round {r.round}{r.archived && <> <Tag>Archived</Tag></>}</td>
                 <td>{r.is_open ? <Tag>open now</Tag> : day(r.closed_at)}</td>
                 <td className="meta">{howClosed(r)}</td>
                 <td>{participation(r)}</td>
@@ -125,7 +143,18 @@ function PulseRounds({ ctx, rounds, onOpen }) {
                 <td>{r.responses}</td>
                 <td>{r.avg_score != null ? Number(r.avg_score).toFixed(1) : '—'}</td>
                 <td>{r.spread != null && r.responses ? Number(r.spread).toFixed(1) : '—'}</td>
-                <td><button className="btn ghost small" onClick={() => onOpen(r.round)} disabled={!r.responses}>See scores</button></td>
+                <td>
+                  <span className="rowactions">
+                    {!r.archived && <button className="btn ghost small" onClick={() => onOpen(r.round)} disabled={!r.responses}>See scores</button>}
+                    {ctx.canEdit && !r.is_open && (
+                      <>
+                        <button className="btn ghost small" disabled={busy === r.round}
+                          onClick={() => change(r, () => archivePulseRound(ctx.org.id, r.round, !r.archived), r.archived ? `Round ${r.round} is restored.` : `Round ${r.round} is archived.`)}>{r.archived ? 'Restore' : 'Archive'}</button>
+                        <button className="btn ghost small danger" disabled={busy === r.round} onClick={() => remove(r)}>Delete</button>
+                      </>
+                    )}
+                  </span>
+                </td>
               </tr>
             ))}
           </tbody>
