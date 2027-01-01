@@ -331,6 +331,7 @@ export const listMilesThreads = (...a) => impl.listMilesThreads(...a);
 export const getMilesThread = (...a) => impl.getMilesThread(...a);
 export const rateMilesMessage = (...a) => impl.rateMilesMessage(...a);
 export const getAiUsage = (...a) => impl.getAiUsage(...a);
+export const getAiUsageAll = (...a) => impl.getAiUsageAll(...a);
 
 /* one thing into the next (R11.3) */
 export const myWeek = (...a) => impl.myWeek(...a);

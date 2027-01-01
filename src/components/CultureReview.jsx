@@ -4,10 +4,10 @@
  * Every read and write goes through the review_* functions, which never say who wrote a suggestion or a comment.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { boardCall, joinLive, listAsyncEmails, sendRhythmEmail, closeAsync } from '../lib/api.js';
+import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
-import { useToast, confirmAction, Tag } from './ui.jsx';
+import { useToast, showToast, confirmAction, Tag } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords } from './examples.jsx';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
@@ -86,13 +86,12 @@ export function SetUp({ ctx, onClose }) {
       const id = await boardCall('review_start', { o: ctx.org.id, p_what: what, p_how: how, p_blocks: blocks,
         p_until: how === 'async' ? end.toISOString() : null, p_note: how === 'async' ? note : null, p_who: who === 'some' ? people : null, p_team: null });
       ctx.refreshActivity?.({ recent: true });
-      if (how === 'live') { onClose(); ctx.openLive(id); return undefined; }
-      try {
-        const list = await listAsyncEmails(ctx.org.id);
-        const to = list.filter((m) => m.on && m.userId !== ctx.userId && (who === 'all' || people.includes(m.userId))).map((m) => m.email);
-        if (to.length) await sendRhythmEmail({ asyncId: id, to, note: null });
-        toast(to.length ? `The review is open. ${many(to.length, 'email', 'emails')} sent.` : 'The review is open.');
-      } catch (e) { toast(`The review is open, but the email didn’t go: ${e.message}`); }
+      // The review opens at once (R11.33). The server works out who is asked and sends behind it.
+      if (how === 'async') {
+        sendRhythmEmail({ asyncId: id, everyoneAsked: true, note: null })
+          .then((r) => showToast(r?.sent ? `The review is open. ${many(r.sent, 'email', 'emails')} sent.` : 'The review is open.'))
+          .catch((e) => showToast(`The review is open, but the email didn’t go: ${e.message}`));
+      }
       onClose();
       ctx.openLive(id);
     } catch (e) { toast(e.message); setBusy(false); }

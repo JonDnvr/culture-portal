@@ -189,3 +189,12 @@ test('a suggested name: kept only when new, shuffled apart from wordings, and ap
   assert.deepEqual(recap.changed.map((x) => x.was).sort(), ['Behavior 1', 'Candor']);
   assert.deepEqual(recap.other.find((x) => x.title === 'Care').lines, ['Name: Kindness']);
 });
+
+test('Miles spending for every organization comes in one call, for a super user only', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  await assert.rejects(call(db, w.champion, 'ai_usage_all'), /super user/);
+  await db.query('insert into platform_admins (user_id) values ($1)', [w.champion]);
+  const all_ = await call(db, w.champion, 'ai_usage_all');
+  assert.deepEqual(all_[w.org], await call(db, w.champion, 'ai_usage', w.org));
+});

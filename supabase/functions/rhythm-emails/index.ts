@@ -439,6 +439,7 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
     : it.system_category_id ? (await admin.from('system_categories').select('name').eq('id', it.system_category_id).maybeSingle()).data?.name
       : (await admin.from('rituals').select('name').eq('id', it.ritual_id).maybeSingle()).data?.name;
   let people = to ? await asyncMembers(org.id, null, to) : await asyncMembers(org.id, await asyncIds(it));
+  if (opts.except) people = people.filter((p) => p.user_id !== opts.except);
   const optedOut = people.filter((p) => p.async_emails === false);
   people = people.filter((p) => p.async_emails !== false);
   if (reminder) {
@@ -1035,6 +1036,7 @@ const names = async (orgId: string, ids: string[]) => {
 async function aboutMails(it: Row, org: Row, item: Row, opts: { reminder?: boolean; to?: string[] | null; note?: string | null; sender?: Row | null }) {
   const { reminder = false, to = null, note = null } = opts;
   let people = to ? await asyncMembers(org.id, null, to) : await asyncMembers(org.id, await asyncIds(it));
+  if (opts.except) people = people.filter((p) => p.user_id !== opts.except);
   const optedOut = people.filter((p) => p.async_emails === false);
   people = people.filter((p) => p.async_emails !== false);
   if (reminder) {
@@ -1589,7 +1591,7 @@ Deno.serve(async (req) => {
   const asUser = createClient(URL_, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: 'Sign in first.' }, 401);
-  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, recapId, orgId: forOrg, captureNotice: captureFor, weeklyPreview, recommendLook } = await req.json().catch(() => ({}));
+  const { rhythmId, ritualId, part, onDate, test, preview, asyncId, remind, to: sendTo, note, recipients, notesAddress, settleImport, teamCard: cardFor, decidePrompts, decideKind, decideSummary, decided, comment, parseRhythm, recapId, orgId: forOrg, captureNotice: captureFor, weeklyPreview, recommendLook, everyoneAsked } = await req.json().catch(() => ({}));
   if (recommendLook) {
     const { data: may } = await asUser.rpc('can_edit', { p_org: recommendLook });
     if (!may) return json({ error: 'Only a champion or admin can ask Miles to look.' }, 403);
@@ -1700,15 +1702,21 @@ Deno.serve(async (req) => {
     const { data: it } = await admin.from('iterations').select('*').eq('id', asyncId).single();
     const { data: org } = await admin.from('organizations').select('*').eq('id', it.org_id).single();
     if (it.status !== 'open') return json({ error: 'It is not open any more.' }, 400);
-    const list = Array.isArray(sendTo) ? sendTo.map((e: unknown) => String(e).trim()).filter(Boolean).slice(0, 500) : null;
-    if (!list?.length) return json({ error: 'Add at least one email address.' }, 400);
+    // Everyone it asks but the sender, worked out here (R11.33): one request, so closing the page can't stop it halfway.
+    const list = !everyoneAsked && Array.isArray(sendTo) ? sendTo.map((e: unknown) => String(e).trim()).filter(Boolean).slice(0, 500) : null;
+    if (!everyoneAsked && !list?.length) return json({ error: 'Add at least one email address.' }, 400);
     const { data: me } = await admin.from('memberships').select('display_name, email').eq('org_id', it.org_id).eq('user_id', user.id).maybeSingle();
     try {
-      const res = await asyncMails(it, org, { reminder: !!remind, to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me });
-      if (preview) return json({ preview: true, mails: res.mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html })), optedOut: res.optedOut, missing: res.missing });
-      await deliver(res.mails);
-      await admin.from('iterations').update({ async_emailed_at: new Date().toISOString(), async_emailed: res.mails.length }).eq('id', it.id);
-      return json({ sent: res.mails.length, optedOut: res.optedOut, missing: res.missing });
+      const work = (async () => {
+        const res = await asyncMails(it, org, { reminder: !!remind, to: list, note: typeof note === 'string' && note.trim() ? note.trim().slice(0, 4000) : null, sender: me, except: everyoneAsked ? user.id : null });
+        if (preview) return { preview: true, mails: res.mails.map((m: Row) => ({ to: m.to[0], subject: m.subject, html: m.html })), optedOut: res.optedOut, missing: res.missing };
+        await deliver(res.mails);
+        await admin.from('iterations').update({ async_emailed_at: new Date().toISOString(), async_emailed: res.mails.length }).eq('id', it.id);
+        return { sent: res.mails.length, optedOut: res.optedOut, missing: res.missing };
+      })();
+      // The sending carries on if the person who asked has closed the page.
+      (globalThis as Row).EdgeRuntime?.waitUntil(work.catch((e: unknown) => console.error('async email', e)));
+      return json(await work);
     } catch (e) { return json({ error: e instanceof Error ? e.message : String(e) }, 500); }
   }
   if (!rhythmId || !ritualId || !['before', 'after'].includes(part) || !/^\d{4}-\d{2}-\d{2}$/.test(onDate ?? '')) return json({ error: 'Say which rhythm, ritual, part, and date.' }, 400);

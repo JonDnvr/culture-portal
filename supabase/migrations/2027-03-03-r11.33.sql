@@ -729,3 +729,14 @@ begin
   insert into notifications (org_id, user_id, kind, record_kind, record_id, actor_id, text, digested_at)
   select o, u, 'review_recap', 'review', p_iteration, auth.uid(), 'Culture review: what was decided', now() from review_answered(p_iteration) u;
 end $function$;
+
+/* ---------------------------------------------------------------- speed */
+
+-- Miles spending for every organization in one request, for the super user's Admin (one call each before).
+create or replace function ai_usage_all() returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce(is_platform_admin(), false) then raise exception 'Only a super user sees every organization'; end if;
+  return (select coalesce(jsonb_object_agg(o.id, ai_usage(o.id)), '{}') from organizations o);
+end $$;
+revoke execute on function ai_usage_all() from public, anon;
+grant execute on function ai_usage_all() to authenticated;

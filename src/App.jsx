@@ -500,11 +500,12 @@ function App() {
   // What is off here (R11.23), read again when the organization's systems change.
   const [off, setOff] = useState(null);
   const [offKey, setOffKey] = useState(null);
+  const [offTurn, setOffTurn] = useState(0);
   useEffect(() => {
     let live = true;
     if (org?.id) getOffState(org.id).then((s) => { if (live) setOff(s ? { ...s, org: org.id } : null); }).catch(() => {});
     return () => { live = false; };
-  }, [org?.id, org?.execute_enabled, org?.rhythms_enabled, data?.systems, data?.rhythms]);
+  }, [org?.id, org?.execute_enabled, org?.rhythms_enabled, offTurn]);
   // The organization's own color on buttons (R11.33). Set on the whole page, so dialogs drawn outside the shell have it too.
   useEffect(() => wearColor(org?.accent), [org?.accent]);
   // Full screen: the side menu can fold to its icons.
@@ -620,6 +621,16 @@ function App() {
     // Only the Awards wall draws on how spread out the pulse was.
     spread: async (o) => { const pulseSpread = await soft(getPulseSpreadByRound(o.id), []); return (d) => ({ ...d, activity: { ...d.activity, pulseSpread } }); }
   };
+  // Read again when the systems or rhythms change, not when they first arrive.
+  const seenSets = useRef({});
+  const systemsNow = data?.systems;
+  const rhythmsNow = groupsRef.current?.loaded.has('rhythms') ? data?.rhythms : undefined;
+  useEffect(() => {
+    const was = seenSets.current;
+    // (The second half of a first load hands over the same systems in a new list.)
+    if (was.org === org?.id && !was.pending && ((was.systems && systemsNow !== was.systems) || (was.rhythms && rhythmsNow !== was.rhythms))) setOffTurn((n) => n + 1);
+    seenSets.current = { org: org?.id, systems: systemsNow, rhythms: rhythmsNow, pending: !!data?.pending };
+  }, [org?.id, systemsNow, rhythmsNow, data?.pending]);
   const ensure = useCallback((name, force = false) => {
     const g = groupsRef.current;
     if (!org || g.org !== org.id) return Promise.resolve();
@@ -667,23 +678,31 @@ function App() {
       const rp = listRituals(org.id);
       const lib = Promise.all([bp, sp, rp]).then(([behaviors, systems, rituals]) => ({ behaviors, systems, rituals }));
       lib.catch(() => { /* reported by the load below */ });
-      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, items, iterations, pulseStatus, noticeReads, , teamUnread, trial] = await Promise.all([
+      // What Home's first screen is made of, and what only other screens and the badges need (R11.33). Both are
+      // asked for at once; on a first load that lands on Home, Home draws as soon as the first group is in.
+      const essentials = Promise.all([
         listValues(org.id), sp, bp,
         rp, listCategories(),
         soft(listPeople(org.id), []), soft(listTeams(org.id), []), soft(listTeamMembers(org.id), []),
+        soft(trialState(org.id), null)
+      ]);
+      const others = Promise.all([
         soft(listItems(org.id), []),
         soft(listIterations(org.id, { ...WITH_DRAFTS, since: historyRef.current.since, behaviors: bp.catch(() => null) }), []),
-        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib), soft(listTeamUnread(org.id), []), soft(trialState(org.id), null)
+        soft(getPulseStatus(org.id), null), soft(listMyNoticeReads(), []), refreshHistory(lib), soft(listTeamUnread(org.id), [])
       ]);
+      others.catch(() => { /* reported when awaited below */ });
+      const [values, systems, rawBehaviors, rawRituals, categories, people, teams, teamMembers, trial] = await essentials;
       libraryRef.current = { behaviors: rawBehaviors, systems, rituals: rawRituals };
       const { behaviors, rituals } = shapeLibrary({ behaviors: rawBehaviors, values, systems, rituals: rawRituals });
-      setData((d) => {
-        const keep = first || !d ? null : d;
+      const show = ([items, iterations, pulseStatus, noticeReads, , teamUnread], pending) => setData((d) => {
+        const keep = (first && (pending || !d?.pending)) || !d ? null : d;
         return {
           // The later groups start empty on a first load, and keep what they held on a reload.
           counts: keep?.counts ?? {}, awardTypes: keep?.awardTypes ?? [], strategy: keep?.strategy ?? EMPTY_STRATEGY, measures: keep?.measures ?? [],
           ritualFilters: keep?.ritualFilters ?? [], rhythms: keep?.rhythms ?? [],
           launchHeld: !!trial?.launch_held,
+          pending,
           values, behaviors: behaviors.filter((b) => !b.is_draft), draftBehaviors: behaviors.filter((b) => b.is_draft), categories, people, teamMembers, noticeReads, teamUnread, items,
           // Pickers and team views use the active teams; archived ones keep their pages (allTeams).
           teams: teams.filter((t) => !t.archived), allTeams: teams,
@@ -696,6 +715,11 @@ function App() {
           drafts: { iterations: drafts(iterations), recognitions: keep?.drafts.recognitions ?? [], stories: keep?.drafts.stories ?? [], grants: keep?.drafts.grants ?? [] }
         };
       });
+      // A link to some other page waits for everything, as before: it may point at something not in yet.
+      if (first && !PENDING_OPEN && START_PATH === '/') show([[], [], null, [], null, []], true);
+      const rest = await others;
+      if (g.org !== org.id) return; // another organization was picked meanwhile
+      show(rest, false);
       // Tier 2, once Home is up: the groups a reload already had are fetched again; a first load fetches all but the Awards wall's.
       const names = first ? ['activity', 'strategy', 'awards', 'rhythms', 'counts'] : [...g.loaded].filter((n) => n !== 'history');
       names.forEach((n) => ensure(n, true));
@@ -1059,6 +1083,8 @@ function App() {
           {(EDITORS.includes(role) || isSuper) && view !== 'admin' && <BillingBanner ctx={ctx} />}
           <div className={view === 'behavior' || view === 'record' ? 'view wide' : 'view'}>
             <Suspense fallback={<Loading page />}>
+            {/* Other screens wait for the rest of the organization, so none of them says "none" too early. */}
+            {view !== 'home' && data.pending ? <Loading page /> : <>
             {view === 'home' && <Home key={navN} ctx={ctx} />}
             {view === 'clarity' && <Clarity key={navN} ctx={ctx} />}
             {view === 'behavior' && <Behavior ctx={ctx} id={behaviorId} />}
@@ -1085,6 +1111,7 @@ function App() {
             {view === 'record' && detail?.kind === 'weekly' && <WeeklyIssuePage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             {view === 'record' && detail?.kind === 'weeklydesk' && <WeeklyDeskPage key={detail.id} ctx={ctx} id={detail.id} onBack={ctx.back} />}
             {view === 'record' && detail?.kind === 'recommend' && <RecommendationsPage key={ctx.org.id} ctx={ctx} onBack={ctx.back} />}
+            </>}
             </Suspense>
           </div>
         </main>

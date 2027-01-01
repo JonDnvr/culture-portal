@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { N, Tag } from '../components/ui.jsx';
+import { N, Tag, Loading } from '../components/ui.jsx';
 import BehaviorActions from '../components/BehaviorActions.jsx';
 import HomeBadges from './HomeBadges.jsx';
 import { ListSocial, sendThread } from '../components/ListSocial.jsx';
@@ -71,7 +71,8 @@ export default function Home({ ctx }) {
         </section>
       )}
 
-      <HomeBadges ctx={ctx} />
+      {/* Held at its own height until the sessions are in, so nothing below moves. */}
+      {ctx.pending ? <section className="homebadges homebadgeswait" aria-busy="true"><Loading /></section> : <HomeBadges ctx={ctx} />}
 
       <section>
         <div className="sectionhead"><h2>Purpose</h2></div>
@@ -322,13 +323,14 @@ function WaitingStack({ ctx }) {
   const [w, setW] = useState(null);
   const labels = labelsFor(ctx.org);
   useEffect(() => {
+    if (ctx.pending) return undefined;   // asked once, when the items are in
     let live = true;
     const load = () => myWeek(ctx.org.id).then((x) => live && setW(x)).catch(() => live && setW(null));
     // Items and counts often change together: read once for both.
     const t = setTimeout(load, 250);
     window.addEventListener('cp-week', load);
     return () => { live = false; clearTimeout(t); window.removeEventListener('cp-week', load); };
-  }, [ctx.org.id, ctx.items, ctx.counts, ctx.activity?.recognitions]);
+  }, [ctx.org.id, ctx.pending, ctx.items, ctx.counts, ctx.activity?.recognitions]);
   if (!w) return null;
   const fire = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
   const open = (id, action = null) => { if (action) window.__cpPending = { kind: 'item', id, action }; fire('cp-item', { id }); };

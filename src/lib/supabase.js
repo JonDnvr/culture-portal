@@ -2701,6 +2701,8 @@ export async function rateMilesMessage(id, rating) {
   if (error) throw error;
 }
 
+export const getAiUsageAll = () => rpc('ai_usage_all').then((x) => x ?? {});
+
 export async function getAiUsage(orgId) {
   const { data, error } = await supabase.rpc('ai_usage', { p_org: orgId });
   if (error) throw error;

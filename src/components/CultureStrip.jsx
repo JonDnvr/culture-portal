@@ -16,12 +16,12 @@ export function useStanding(ctx) {
   const acts = !!(ctx.canLead || ctx.canEdit);
   useEffect(() => {
     let live = true;
-    if (acts) {
+    if (acts && !ctx.pending) {
       Promise.all([boardCall('review_status', { o: ctx.org.id }), cultureProgram(ctx.org.id)])
         .then(([review, f]) => live && setS({ review, f })).catch(() => live && setS(null));
     }
     return () => { live = false; };
-  }, [ctx.org.id, acts, turn, ctx.behaviors, ctx.values, ctx.activity?.iterations?.length]);
+  }, [ctx.org.id, acts, turn, ctx.pending, ctx.behaviors, ctx.values, ctx.activity?.iterations?.length]);
   return [acts ? s : null, () => setTurn((n) => n + 1)];
 }
 

@@ -3,7 +3,7 @@ import { Icon } from '../components/icons.jsx';
 import {
   listMembers,
   createUser, updateUserRole, removeUser, resetUserPassword,
-  createOrganization, listAllOrganizations, getAiUsage,
+  createOrganization, listAllOrganizations, getAiUsage, getAiUsageAll,
   updateOrganization, setWeeklyBehavior, setRecentWindow, setPulseCount,
   createValue, updateValue, deleteValue,
   getBilling,
@@ -702,8 +702,7 @@ function useMilesSpend(allOrgs) {
   const [spend, setSpend] = useState({});
   useEffect(() => {
     if (!allOrgs?.length) return;
-    Promise.all(allOrgs.map((o) => getAiUsage(o.id).then((u) => [o.id, u]).catch(() => [o.id, null])))
-      .then((xs) => setSpend(Object.fromEntries(xs)));
+    getAiUsageAll().then(setSpend).catch(() => setSpend({}));
   }, [allOrgs]);
   return spend;
 }
