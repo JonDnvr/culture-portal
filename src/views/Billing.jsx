@@ -8,7 +8,7 @@ import {
   money, longDate, addDays, rateFor, TRIAL_DAYS, GRACE_DAYS
 } from '../lib/billing.js';
 import { BUNDLE } from '../../supabase/functions/_shared/bundles.js';
-import { Tag, confirmAction, Switch } from '../components/ui.jsx';
+import { Tag, confirmAction, Switch, Grow } from '../components/ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { BundlePlans, MilesCredit, SuperBundle, planName } from './Bundles.jsx';
 import { billed } from '../lib/sizes.js';
@@ -292,7 +292,7 @@ export function SuperBilling({ ctx, billing, events, reload, toast }) {
             </div>
           </div>
           <label className="fl">Note, for your records</label>
-          <input type="text" value={ov.note} disabled={!ov.kind} onChange={(e) => setOv({ ...ov, note: e.target.value })}
+          <Grow oneLine value={ov.note} disabled={!ov.kind} onChange={(e) => setOv({ ...ov, note: e.target.value })}
             placeholder="Invoice 2026-114, net 30" />
           <div className="btnrow">
             <button className="btn small" onClick={async () => {

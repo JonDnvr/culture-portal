@@ -7,7 +7,7 @@ import { getRecord, recordsTied, setFollow, askMiles, addComment, addProposal, l
 import { zone, ZONES } from '../lib/periods.js';
 import { currentOf, latestIn } from '../lib/versions.js';
 import { Rich } from './RichText.jsx';
-import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink, Box, Loading } from './ui.jsx';
+import { Tag, Avatar, findPerson, ItemHead, BNum, useToast, MoreMenu, copyLink, Box, Loading, Grow } from './ui.jsx';
 import { labelsFor, personName, LinkedItems } from './items.jsx';
 import { keepsKind } from '../lib/itemCore.js';
 import { Activity, SocialBar, STATUS, canProposeOn } from './Activity.jsx';
@@ -359,7 +359,7 @@ function AskMiles({ ctx, rec, extra = null }) {
     <Box as="section" className="shellmiles" title={<><img className="milesmini" src="/miles.webp" alt="" /> Miles</>}>
       {extra && <div className="threadmilesx">{extra}</div>}
       <form className="milesask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
-        <input type="text" className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
+        <Grow oneLine className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about this ${word}`} aria-label={`Ask Miles about this ${word}`} disabled={busy} />
         <button type="submit" className="btn small" disabled={busy || !q.trim()}>{busy ? '…' : 'Ask'}</button>
       </form>
       {!ans && !busy && asks.length > 0 && (

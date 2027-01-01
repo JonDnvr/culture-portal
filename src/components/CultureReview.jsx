@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
-import { useToast, showToast, confirmAction, Tag } from './ui.jsx';
+import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords } from './examples.jsx';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
@@ -132,7 +132,7 @@ export function SetUp({ ctx, onClose }) {
           </div>
           <div>
             <label className="fl" htmlFor="rv-note">Note to the team (optional)</label>
-            <textarea id="rv-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Grow id="rv-note" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
         </>
       )}
@@ -166,12 +166,12 @@ function MarkRow({ row, mine, set, save, typed, value }) {
       </div>
       {m === 'reword' && (
         <label><span className="fl">How would you say it?</span>
-          <textarea rows={2} value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
+          <Grow value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
         </label>
       )}
       {(m === 'reword' || m === 'retire') && (
         <label><span className="fl">Comment (optional)</span>
-          <input className="field" type="text" value={mine.comment ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, comment: e.target.value }); }} onBlur={() => save(row.id, mine)} />
+          <Grow className="field" value={mine.comment ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, comment: e.target.value }); }} onBlur={() => save(row.id, mine)} />
         </label>
       )}
     </div>
@@ -182,8 +182,8 @@ function MarkRow({ row, mine, set, save, typed, value }) {
 function Suggest({ label, text, setText, onAdd }) {
   return (
     <div className="rvsuggest">
-      <input className="field" type="text" aria-label={label} placeholder={label} value={text}
-        onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onAdd(); }} />
+      <Grow className="field" aria-label={label} placeholder={label} value={text}
+        onChange={(e) => setText(e.target.value)} onEnter={onAdd} />
       <button type="button" className="btn ghost small" onClick={onAdd} disabled={!text.trim()}>Suggest it</button>
     </div>
   );
@@ -363,9 +363,9 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
               {markValues && (
                 <div>
                   <label className="fl" htmlFor="rv-vname">A {w.v} we should add</label>
-                  <input id="rv-vname" className="field" type="text" value={idea.name} onChange={(e) => setIdea({ ...idea, name: e.target.value })} />
+                  <Grow oneLine id="rv-vname" className="field" value={idea.name} onChange={(e) => setIdea({ ...idea, name: e.target.value })} />
                   <label className="fl" htmlFor="rv-vmean">What does it mean here?</label>
-                  <textarea id="rv-vmean" rows={2} value={idea.meaning} onChange={(e) => setIdea({ ...idea, meaning: e.target.value })} />
+                  <Grow id="rv-vmean" value={idea.meaning} onChange={(e) => setIdea({ ...idea, meaning: e.target.value })} />
                   <button type="button" className="btn ghost small" disabled={!idea.name.trim()} onClick={sendValue}>Suggest it</button>
                 </div>
               )}
@@ -438,8 +438,8 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
               <ul className="plainlist">{row.comments.map((x, i) => <li key={i}>{x}</li>)}</ul>
             </div>
           )}
-          <label><span className="fl">Name</span><input className="field" type="text" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label><span className="fl">Final wording. Edit it as you like.</span><textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <label><span className="fl">Name</span><Grow oneLine className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label><span className="fl">Final wording. Edit it as you like.</span><Grow value={text} onChange={(e) => setText(e.target.value)} /></label>
           {isNew && row.kind === 'behavior' && values.length > 0 && (
             <label><span className="fl">{cap(w.v)}</span>
               <select className="field" value={valueId ?? ''} onChange={(e) => setValueId(e.target.value)}>

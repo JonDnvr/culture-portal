@@ -1,7 +1,7 @@
 import React from 'react';
 import PersonPicker from './PersonPicker.jsx';
 import OwnerField, { hasOwner } from './OwnerField.jsx';
-import { CheckOption, N } from './ui.jsx';
+import { CheckOption, N, Grow } from './ui.jsx';
 import { labelsFor, aAn, tomorrow } from '../lib/itemCore.js';
 
 /** Everyone who can own something, by name. */
@@ -76,14 +76,14 @@ export function CloseOptions({ ctx, d, setD, a, setA, lockDecision = false, noDe
   return (
     <div className="closeoptions">
       {!noDecision && <CheckOption on={d.on} set={(v) => setD({ ...d, on: lockDecision || v })} disabled={lockDecision}>Add a {labels.decision.one.toLowerCase()} that solves it</CheckOption>}
-      {!noDecision && d.on && <input id={`${idPrefix}-d`} type="text" className="field" style={{ marginTop: 6 }} placeholder="What was decided" aria-label={labels.decision.one}
+      {!noDecision && d.on && <Grow oneLine id={`${idPrefix}-d`} className="field" style={{ marginTop: 6 }} placeholder="What was decided" aria-label={labels.decision.one}
         value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} autoFocus={!lockDecision} />}
       {!noDecision && d.on && <ValuePick ctx={ctx} value={d.values ?? []} onChange={(values) => setD({ ...d, values })} />}
       {!noDecision && d.on && <CheckDate id={`${idPrefix}-check`} value={d.check} onChange={(check) => setD({ ...d, check })} />}
       <CheckOption on={a.on} set={(v) => setA({ ...a, on: v })}>Add {aAn(labels.commitment.one.toLowerCase())} toward it</CheckOption>
       {a.on && (
         <div className="tworow" style={{ marginTop: 6 }}>
-          <input type="text" className="field" placeholder="Who does what" aria-label={labels.commitment.one} value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
+          <Grow oneLine className="field" placeholder="Who does what" aria-label={labels.commitment.one} value={a.title} onChange={(e) => setA({ ...a, title: e.target.value })} />
           <OwnerField ctx={ctx} value={a.owner} onChange={(v) => setA({ ...a, owner: v })} />
           <input type="date" className="field" value={a.due} onChange={(e) => setA({ ...a, due: e.target.value })} aria-label="Due" />
         </div>

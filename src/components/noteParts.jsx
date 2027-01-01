@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { labelsFor } from '../lib/itemCore.js';
 import { NOTE_MAX, mergeNotes, noteIncoming, keepBoth } from '../lib/council.js';
 import { listCouncilNotes, watchCouncilNotes } from '../lib/councilData.js';
-import { showToast } from './ui.jsx';
+import { showToast, Grow } from './ui.jsx';
 import './council.css';
 
 export const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Someone';
@@ -171,7 +171,7 @@ export function Raise({ ctx, run, theme = null, about, body = null }) {
       </span>
       {type && (
         <form className="cpadd" style={{ flexBasis: '100%' }} onSubmit={add}>
-          <input type="text" autoFocus value={title} maxLength={300} aria-label={`${word} on ${about}`} placeholder={`The ${word.toLowerCase()}, in a sentence`}
+          <Grow oneLine autoFocus value={title} maxLength={300} aria-label={`${word} on ${about}`} placeholder={`The ${word.toLowerCase()}, in a sentence`}
             onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setType(null); }} />
           <button type="submit" className="btn small" disabled={busy || !title.trim()}>{busy ? 'Adding…' : 'Add'}</button>
           <button type="button" className="btn ghost small" onClick={() => setType(null)}>Cancel</button>

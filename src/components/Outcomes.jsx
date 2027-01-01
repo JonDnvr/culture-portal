@@ -6,6 +6,7 @@ import { saveItem } from '../lib/api.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { isOpen, labelsFor } from '../lib/itemCore.js';
 import { DECISION_RIGHTS } from '../../supabase/functions/_shared/decisionRights.js';
+import { Grow } from './ui.jsx';
 
 /**
  * Decision rights as a working list (R11.11.1): the open outcomes of the people
@@ -59,9 +60,9 @@ function OutcomeForm({ ctx, run, onClose }) {
   return (
     <form className="outcomeform" onSubmit={save}>
       <label className="fl" htmlFor="oc-title">Outcome</label>
-      <input id="oc-title" ref={first} className="field" value={f.title} onChange={set('title')} autoFocus />
+      <Grow oneLine id="oc-title" ref={first} className="field" value={f.title} onChange={set('title')} autoFocus />
       <label className="fl" htmlFor="oc-done">What good looks like</label>
-      <input id="oc-done" className="field" value={f.done_means} onChange={set('done_means')} />
+      <Grow oneLine id="oc-done" className="field" value={f.done_means} onChange={set('done_means')} />
       <div className="grid2">
         <div>
           <label className="fl" htmlFor="oc-owner">Owner</label>

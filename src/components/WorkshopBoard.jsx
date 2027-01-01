@@ -6,7 +6,7 @@ import { boardCall, boardHelp, getAiUsage, joinLive, listTeamChecks, subscribeBo
 import { lowestCs, newestResult } from '../lib/teamChecks.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
-import { CheckOption, Loading } from './ui.jsx';
+import { CheckOption, Loading, Grow } from './ui.jsx';
 import { SaveLine } from './FilterView.jsx';
 import { AskForm } from './AskForm.jsx';
 import { ItemDialog } from './items.jsx';
@@ -254,7 +254,7 @@ function Rename({ text, save, word = 'Rename', start }) {
   const send = async (e) => { e.preventDefault(); if (t.trim() && await save(t.trim())) setT(null); };
   return (
     <form className="wb-row wb-rename" onSubmit={send} onClick={keep} onKeyDown={keep}>
-      <input className="field wb-grow" value={t} maxLength={500} autoFocus aria-label={`${word}: ${text}`} onChange={(e) => setT(e.target.value)} />
+      <Grow oneLine className="field wb-grow" value={t} maxLength={500} autoFocus aria-label={`${word}: ${text}`} onChange={(e) => setT(e.target.value)} />
       <button type="submit" className="btn small" disabled={!t.trim()}>Save</button>
       <button type="button" className="btn ghost small" onClick={() => setT(null)}>Cancel</button>
     </form>
@@ -296,7 +296,7 @@ function Add({ onAdd, label, disabled }) {
   };
   return (
     <form className="wb-row" onSubmit={send}>
-      <input className="field wb-grow" value={text} maxLength={500} aria-label={label} placeholder="One idea at a time" onChange={(e) => setText(e.target.value)} disabled={disabled} />
+      <Grow oneLine className="field wb-grow" value={text} maxLength={500} aria-label={label} placeholder="One idea at a time" onChange={(e) => setText(e.target.value)} disabled={disabled} />
       <button type="submit" className="btn small" disabled={disabled || !text.trim()}>Add</button>
     </form>
   );
@@ -905,7 +905,7 @@ function Draft({ ctx, board, c, notes, act, setErr, coach, closed, edits, state,
     <div className="wb-box">
       {c.draft && <span className="wb-tag warn">Draft</span>}
       <label className="fl" htmlFor="wb-t">Behavior</label>
-      <input id="wb-t" className="field" value={title} disabled={fixed} maxLength={300} onChange={(e) => type(t, e.target.value)} onBlur={() => flush(t)} />
+      <Grow oneLine id="wb-t" className="field" value={title} disabled={fixed} maxLength={300} onChange={(e) => type(t, e.target.value)} onBlur={() => flush(t)} />
       <label className="fl" htmlFor="wb-d">What good looks like</label>
       <textarea id="wb-d" className="field" rows={3} value={good} disabled={fixed} placeholder="What would you see someone do?" onChange={(e) => type(g, e.target.value)} onBlur={() => flush(g)} />
       {saving && <SaveLine state={saving} retry={() => { flush(t); flush(g); }} who={saving === 'saved' ? 'It is a draft in Name.' : ''} />}

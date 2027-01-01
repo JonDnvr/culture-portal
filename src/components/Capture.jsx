@@ -1,7 +1,7 @@
 import Section from './Section.jsx';
 import React, { useEffect, useState } from 'react';
 import { hasOwner } from './OwnerField.jsx';
-import { useToast } from './ui.jsx';
+import { useToast, Grow } from './ui.jsx';
 import { labelsFor, personName } from './items.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { saveItem, settleScribeImport, setSessionPerson, setSessionRituals, listSessionDrafts, addTranscript, listSessionRituals } from '../lib/api.js';
@@ -103,7 +103,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
             {d.proposals.map((p, i) => (
               <li key={i}>
                 <label><input type="checkbox" checked={!!p.keep} onChange={(e) => set('proposals', i, 'keep', e.target.checked)} /> <span className="meta">{labels[p.kind]?.one ?? p.kind}</span></label>{' '}
-                <input className="inline" value={p.title} onChange={(e) => set('proposals', i, 'title', e.target.value)} aria-label="Title" />{' '}
+                <Grow oneLine className="inline" value={p.title} onChange={(e) => set('proposals', i, 'title', e.target.value)} aria-label="Title" />{' '}
                 {p.kind !== 'decision' && (
                   <PersonPicker ctx={ctx} compact value={p.owner_id ?? ''} onChange={(v) => set('proposals', i, 'owner_id', v || null)} label="Owner" placeholder="None" />
                 )}

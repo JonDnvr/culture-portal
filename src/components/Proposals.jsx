@@ -5,7 +5,7 @@ import { offerNext } from './NextStep.jsx';
 import { CloseOptions, closeOptionsError } from './CloseOptions.jsx';
 import { labelsFor } from '../lib/itemCore.js';
 import { isDraftText } from '../lib/drafts.js';
-import { Tag, useToast } from './ui.jsx';
+import { Tag, useToast, Grow } from './ui.jsx';
 import { viaWord, canProposeOn, AnsweredConcerns } from './Activity.jsx';
 import { RoundStrip } from './Round.jsx';
 import { AskForm } from './AskForm.jsx';
@@ -350,7 +350,7 @@ export function Proposals({ ctx, rec, reload: reloadThread, onChosen = null, bar
       <div className="threadchoose">
         <Concerns p={p} choosing={choosing} setChoosing={setChoosing} />
         {isNew && (<><label className="fl" htmlFor={`bt-${p.id}`}>Title of the new {ctx.term?.one ?? 'behavior'}</label>
-          <input id={`bt-${p.id}`} type="text" className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
+          <Grow oneLine id={`bt-${p.id}`} className="field" value={choosing.title} onChange={(e) => set({ title: e.target.value })} /></>)}
         <label className="fl" htmlFor={`bb-${p.id}`}>{isNew ? 'Description' : 'The new wording'}</label>
         <textarea id={`bb-${p.id}`} rows={3} value={choosing.body} onChange={(e) => set({ body: e.target.value })} />
         {commentBox(`bc-${p.id}`)}

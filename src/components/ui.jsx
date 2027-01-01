@@ -195,6 +195,43 @@ function formState(root) {
 }
 
 /**
+ * A box for a sentence or more (R11.33): it wraps, and grows with what is typed. onEnter keeps Enter sending, with
+ * Shift+Enter for a new line. oneLine is for titles and other one-line words: no line breaks, pasted ones become
+ * spaces, and Enter sends the form it sits in, as it did in an input.
+ */
+export const Grow = React.forwardRef(function Grow({ className = 'field', oneLine, onEnter, onChange, onKeyDown, rows = 2, ...rest }, ref) {
+  const box = useRef(null);
+  const fit = useCallback(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    if (el.scrollHeight) el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, []);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    if (!box.current || typeof ResizeObserver === 'undefined') return undefined;
+    let width = 0;
+    const seen = new ResizeObserver(([e]) => { if (e.contentRect.width !== width) { width = e.contentRect.width; fit(); } });
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, [fit]);
+  return (
+    <textarea {...rest} rows={rows} className={`${className} growbox`.trim()}
+      ref={(el) => { box.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; }}
+      onChange={(e) => {
+        if (oneLine && /[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*[\r\n]+\s*/g, ' ');
+        fit(); onChange?.(e);
+      }}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (e.defaultPrevented || e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+        if (onEnter && !e.shiftKey) { e.preventDefault(); onEnter(e); }
+        else if (oneLine) { e.preventDefault(); e.target.form?.requestSubmit(); }
+      }} />
+  );
+});
+
+/**
  * Every pop-up. A click outside it does nothing, so a stray click cannot lose
  * a form. Leaving without saving asks first only when something in it is
  * different from how it opened: typed, picked or toggled, and not put back.

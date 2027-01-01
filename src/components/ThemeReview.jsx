@@ -5,7 +5,7 @@ import { saveStrategy } from '../lib/api.js';
 import { FinalDialog, usePeriodData } from './PeriodBar.jsx';
 import { labelsFor, personName } from './items.jsx';
 import { StrategyDialog } from './StrategyForms.jsx';
-import { useToast } from './ui.jsx';
+import { useToast, Grow } from './ui.jsx';
 import './reviews.css';
 
 // A plain date, without the weekday: these span years.
@@ -141,7 +141,7 @@ function Renew({ t, onSave, onCancel }) {
   return (
     <form className="rv-form" onSubmit={submit} aria-label={`Renew ${t.title}`}>
       <label className="fl" htmlFor={`rn-title-${t.id}`}>Title</label>
-      <input id={`rn-title-${t.id}`} type="text" className="field" value={f.title} onChange={set('title')} autoFocus />
+      <Grow oneLine id={`rn-title-${t.id}`} className="field" value={f.title} onChange={set('title')} autoFocus />
       <label className="fl" htmlFor={`rn-out-${t.id}`}>Success outcome for the next stretch</label>
       <textarea id={`rn-out-${t.id}`} className="field" rows={2} value={f.success_outcome} onChange={set('success_outcome')} />
       <div className="grid2">

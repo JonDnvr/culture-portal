@@ -6,7 +6,7 @@ import {
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
 import { DraftsPanel, RecordEditor } from './RecordEditor.jsx';
-import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, Empty } from '../components/ui.jsx';
+import { N, Tag, BehaviorTag, Modal, Avatar, findPerson, useToast, CheckOption, Empty, Grow } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { GoldStar, Crest } from '../components/badges.jsx';
 import { useListTools, MoreButton, searchable, behaviorWords, behaviorPicks, ListBar, ALL } from '../components/listTools.jsx';
@@ -347,8 +347,8 @@ function TellMiles({ ctx, toast, onDraft }) {
     <div className="tellmiles">
       <label className="fl" htmlFor="tell-miles"><img className="milesmini" src="/miles.webp" alt="" /> Tell Miles what you saw</label>
       <div className="milesask">
-        <input id="tell-miles" type="text" className="field" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="Sam called the client before the date slipped" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
+        <Grow id="tell-miles" className="field" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
+          placeholder="Sam called the client before the date slipped" onEnter={go} />
         <button type="button" className="btn small" disabled={busy || !text.trim()} onClick={go}>{busy ? 'Drafting…' : 'Fill it in'}</button>
       </div>
       <span className="meta" role="status">{said}</span>
@@ -468,7 +468,7 @@ export function PostForm({ ctx, kind, initial = null, seed = null, onClose, onDo
             </div>
           )}
           <label className="fl">Title, a short line for the gold star</label>
-          <input type="text" maxLength={90} placeholder="Held the Thursday deadline when the server went down"
+          <Grow oneLine maxLength={90} placeholder="Held the Thursday deadline when the server went down"
             value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         </>
       )}

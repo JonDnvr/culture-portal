@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Rich } from './RichText.jsx';
 import { plainText } from '../lib/format.js';
-import { BNum, Tag, useToast, Loading } from './ui.jsx';
+import { BNum, Tag, useToast, Loading, Grow } from './ui.jsx';
 import { categoriesOf } from '../lib/categories.js';
 import ItemTable from './ItemTable.jsx';
 import { labelsFor, isOpen, personName, today } from './items.jsx';
@@ -353,7 +353,7 @@ function RateRecap({ ctx, st, onNotes, live = null, added = [], onRate = null })
       {!live && (
         <>
           <label className="fl" htmlFor="wu-tell">Who else needs to hear</label>
-          <input id="wu-tell" type="text" value={tell} onChange={(e) => { setTell(e.target.value); push(e.target.value, own); }} />
+          <Grow oneLine id="wu-tell" value={tell} onChange={(e) => { setTell(e.target.value); push(e.target.value, own); }} />
         </>
       )}
       <h4>How was this session?</h4>
@@ -423,7 +423,7 @@ function WhoHears({ ctx, live, usual }) {
       {people.length > 0 && (
         <>
           <label className="fl" htmlFor="wh-note">What to tell them, optional</label>
-          <input id="wh-note" type="text" className="field" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => put({})} />
+          <Grow oneLine id="wh-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => put({})} />
           <p className="meta">When the session ends, a comment on its recap names them, so it's in their Inbox.</p>
         </>
       )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { setOnScreen } from '../lib/sessionScope.js';
-import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil } from '../components/ui.jsx';
+import { Modal, Avatar, Tag, useToast, confirmAction, confirmDelete, BackLink, CheckOption, ItemHead, Pencil, Grow } from '../components/ui.jsx';
 import Section from '../components/Section.jsx';
 import { Activity, SocialBar } from '../components/Activity.jsx';
 import { RecordSide, useSharedRecord } from '../components/RecordShell.jsx';
@@ -345,7 +345,7 @@ export function TeamEdit({ ctx = null, team, toast, onClose, onDone }) {
       <label className="fl" htmlFor="te-name">Name</label>
       <input id="te-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <label className="fl" htmlFor="te-purpose">A brief description: why it exists</label>
-      <input id="te-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
+      <Grow oneLine id="te-purpose" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
       <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
       {ctx?.canLead && <CheckOption on={f.closed} set={(v) => setF({ ...f, closed: v })}>Closed to joining: people ask, and whoever adds people says yes</CheckOption>}
     </Modal>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { combineRocks } from '../lib/api.js';
 import OwnerField, { hasOwner } from './OwnerField.jsx';
 import { combinedDone, widerView } from '../lib/reviews.js';
-import { Modal, useToast } from './ui.jsx';
+import { Modal, useToast, Grow } from './ui.jsx';
 import { labelsFor } from './items.jsx';
 import { FootErr } from './StrategyForms.jsx';
 import SearchPick from './SearchPick.jsx';
@@ -48,7 +48,7 @@ export default function CombineDialog({ ctx, keep, others, onClose, onDone }) {
       <label className="fl" htmlFor="cb-other">Combine with</label>
       <SearchPick id="cb-other" value={other.id} onChange={setOtherId} label="Combine with" items={others.map((r) => ({ id: r.id, name: r.title }))} />
       <label className="fl" htmlFor="cb-title">Title of the combined {rock}</label>
-      <input id="cb-title" type="text" className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <Grow oneLine id="cb-title" className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
       <label className="fl" htmlFor="cb-owner">Owner</label>
       <OwnerField ctx={ctx} id="cb-owner" value={owner} onChange={setOwner} />
       <label className="fl" htmlFor="cb-done">Done means</label>

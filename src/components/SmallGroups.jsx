@@ -6,7 +6,7 @@ import { useSessionRun } from '../lib/sessionRun.js';
 import { surveyScores, surveyWord } from '../lib/surveyScores.js';
 import { pick, ready as readyArgs, roundMark, settle, stillMark, tapQueue } from '../lib/sgTaps.js';
 import { itemPractice, practicedByBehavior, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
-import { Loading, confirmAction, useToast } from './ui.jsx';
+import { Loading, confirmAction, useToast, Grow } from './ui.jsx';
 import { SaveLine } from './FilterView.jsx';
 import { ItemDialog } from './items.jsx';
 import { SituationRows, cleanGroups } from './GroupSettings.jsx';
@@ -264,7 +264,7 @@ function GroupBox({ d, boxes, nameOf, label, id }) {
   return (
     <>
       <label className="fl" htmlFor={id}>{label}</label>
-      <textarea id={id} className="field" rows={3} maxLength={4000} value={text ?? box?.body ?? ''} onChange={(e) => boxes.type(at, e.target.value)} onBlur={() => boxes.done(at)} />
+      <Grow id={id} className="field" maxLength={4000} value={text ?? box?.body ?? ''} onChange={(e) => boxes.type(at, e.target.value)} onBlur={() => boxes.done(at)} />
       <SaveLine state={boxes.states[at] ?? ''} retry={() => boxes.flush(at)} who={text === null && box?.by ? `Last typed by ${nameOf(box.by)}.` : ''} />
     </>
   );
@@ -519,11 +519,11 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
                   <div className="sg-words">
                     {mine(i) === 'reword' && (
                       <label><span className="fl">How would you say it?</span>
-                        <textarea className="field" rows={2} value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                        <Grow className="field" value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
                       </label>
                     )}
                     <label><span className="fl">Comment (optional)</span>
-                      <input className="field" type="text" value={own[x.key]?.comment ?? ''} onChange={(e) => write(x.key, { comment: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                      <Grow className="field" value={own[x.key]?.comment ?? ''} onChange={(e) => write(x.key, { comment: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
                     </label>
                   </div>
                 )}
@@ -539,7 +539,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
       {review && !recap && running && (
         <div className="sg-words">
           <label className="fl" htmlFor="sg-missing">What’s missing? Suggestions show without names.</label>
-          <input id="sg-missing" className="field" type="text" value={idea} onChange={(e) => setIdea(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') suggest(); }} />
+          <Grow id="sg-missing" className="field" value={idea} onChange={(e) => setIdea(e.target.value)} onEnter={suggest} />
           <button type="button" className="btn ghost small" disabled={!idea.trim()} onClick={suggest}>Suggest it</button>
         </div>
       )}
@@ -590,7 +590,7 @@ function KeepGoing({ ctx, live }) {
         <label className="fl" htmlFor="keep-b">My {ctx.term.one}</label>
         <SearchPick id="keep-b" value={mine} onChange={setPick} label={`My ${ctx.term.one}`} items={list.map((b) => ({ id: b.id, name: b.title }))} />
         <label className="fl" htmlFor="keep-w">What I’ll do</label>
-        <input id="keep-w" type="text" className="field" maxLength={200} placeholder="Every Monday, I’ll…" value={what} onChange={(e) => setWhat(e.target.value)} />
+        <Grow oneLine id="keep-w" className="field" maxLength={200} placeholder="Every Monday, I’ll…" value={what} onChange={(e) => setWhat(e.target.value)} />
         <label className="fl" htmlFor="keep-d">The day I start</label>
         <input id="keep-d" type="date" className="field" value={day} onChange={(e) => setDay(e.target.value)} />
         <p><button type="button" className="btn small" disabled={!what.trim() || !day} onClick={() => setOpen(true)}>Add it to my action items</button> {added && <span className="sg-tag" role="status">Added to your action items</span>}</p>

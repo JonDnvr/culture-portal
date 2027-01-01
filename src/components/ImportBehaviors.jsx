@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Modal, Tag, useToast, confirmAction } from './ui.jsx';
+import { Modal, Tag, useToast, confirmAction, Grow } from './ui.jsx';
 import { draftFromDocument, saveImportedBehaviors, createRitual, setRitualBehaviors, recordIteration, setCultureStep } from '../lib/api.js';
 import { importInstructions, parseImport, looksLike, inSource, WANTS, FIELD_NAMES, BEHAVIOR_KEYS } from '../../supabase/functions/_shared/importLayout.js';
 import { transcriptText } from '../../supabase/functions/_shared/transcript.js';
@@ -278,7 +278,7 @@ function Suggestion({ s, ctx, set }) {
           )}
           {keys.map((k) => field(k, FIELD_NAMES[k], LISTS.includes(k)
             ? <Lines id={id(k)} value={s[k]} onChange={(v) => set({ [k]: v })} />
-            : k === 'title' ? <input id={id(k)} type="text" value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
+            : k === 'title' ? <Grow oneLine id={id(k)} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />
               : <textarea id={id(k)} rows={k === 'description' ? 3 : 2} value={s[k]} onChange={(e) => set({ [k]: e.target.value })} />))}
           {isBeh && values.length > 0 && (s.kind === 'new' || more || s.value_ids.length > 0) && (
             <div className="impfield"><span className="lab">Values</span><div className="chips" role="group" aria-label="Values">
@@ -290,7 +290,7 @@ function Suggestion({ s, ctx, set }) {
               {categories.map((c) => <button key={c.name} type="button" className="pill" aria-pressed={s.categories.includes(c.name)} onClick={() => tog('categories', c.name)}>{c.name}</button>)}</div></div>
           )}
           {s.kind === 'ritual' && <>
-            {field('title', 'Name', <input id={id('title')} type="text" value={s.title} onChange={(e) => set({ title: e.target.value })} />)}
+            {field('title', 'Name', <Grow oneLine id={id('title')} value={s.title} onChange={(e) => set({ title: e.target.value })} />)}
             {field('cadence', 'Cadence', <input id={id('cadence')} type="text" value={s.cadence} onChange={(e) => set({ cadence: e.target.value })} />)}
             {field('description', 'Description', <textarea id={id('description')} rows="2" value={s.description} onChange={(e) => set({ description: e.target.value })} />)}
             {field('practice', 'The practice', <textarea id={id('practice')} rows="4" value={s.practice} onChange={(e) => set({ practice: e.target.value })} />)}

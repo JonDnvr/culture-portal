@@ -24,7 +24,7 @@ import { AskButton, aboutOfRun } from '../components/DecideAsync.jsx';
 import { PracticeChanges } from '../components/BehaviorThread.jsx';
 import { openThread } from '../lib/socialKinds.js';
 import { linkItem } from '../lib/api.js';
-import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, NoRun, RUN_WAYS, copyLink } from '../components/ui.jsx';
+import { pad, N, Tag, BNum, BehaviorTag, Modal, Avatar, findPerson, useToast, confirmAction, confirmDelete, celebrate, BackLink, CheckOption, Empty, ItemHead, Pencil, MoreMenu, RunMenu, NoRun, RUN_WAYS, copyLink, Grow } from '../components/ui.jsx';
 import PersonPicker from '../components/PersonPicker.jsx';
 import { BuildProgram } from '../components/TrialGuide.jsx';
 import BehaviorActions from '../components/BehaviorActions.jsx';
@@ -1294,7 +1294,7 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
       <label className="fl" htmlFor="sys-name">Name</label>
       <input id="sys-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Monthly Peer Session" />
       <label className="fl" htmlFor="sys-desc">What it's for, optional</label>
-      <input id="sys-desc" type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      <Grow oneLine id="sys-desc" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <label className="fl" htmlFor="sys-owner">Owner, optional</label>
       <PersonPicker ctx={ctx} id="sys-owner" value={f.owner_id ?? ''} onChange={(v) => v && setF({ ...f, owner_id: v })} placeholder="None" label="Owner" />
     </Modal>
@@ -1376,7 +1376,7 @@ function AgendaEditor({ ctx, system, toast, onClose, onDone }) {
       <label className="fl" htmlFor="sysed-name">Name</label>
       <input id="sysed-name" type="text" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} />
       <label className="fl" htmlFor="sysed-desc">What it's for</label>
-      <input id="sysed-desc" type="text" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
+      <Grow oneLine id="sysed-desc" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
       <label className="fl" htmlFor="sysed-owner">Owner</label>
       <PersonPicker ctx={ctx} id="sysed-owner" value={meta.owner_id ?? ''} onChange={(v) => v && setMeta({ ...meta, owner_id: v })} placeholder="None" label="Owner" />
       <label className="fl" htmlFor="sysed-rules">Rules to keep in view, one a line, optional</label>
@@ -1443,7 +1443,7 @@ export function PlacementForm({ system, placement, behavior, toast, onClose, onD
       <label className="fl">Cadence</label>
       <input type="text" value={f.cadence} onChange={set('cadence')} />
       <label className="fl">What happens (the artifact)</label>
-      <input type="text" value={f.artifact} onChange={set('artifact')} />
+      <Grow oneLine value={f.artifact} onChange={set('artifact')} />
       <label className="fl">Template, optional</label>
       <textarea rows={8} value={f.template} onChange={set('template')}
         placeholder="The questions, checklist, or script people follow when they run it." />
@@ -1625,7 +1625,7 @@ function FilterForm({ ctx, initial, toast, onClose, onSaved }) {
       <label className="fl" htmlFor="flt-name">Name</label>
       <input id="flt-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="High-priority blockers" />
       <label className="fl" htmlFor="flt-purpose">What it's for, optional</label>
-      <input id="flt-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
+      <Grow oneLine id="flt-purpose" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} />
       <label className="fl">Starts from</label>
       <div className="filtertiles">
         {FILTER_BASES.map((k) => (

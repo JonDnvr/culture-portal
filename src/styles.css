@@ -2363,3 +2363,5 @@ a.btn,a.btn:hover{text-decoration:none}
 .inboxrow.updates { cursor: default; }
 .updateline { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
 .updateline > :first-child { text-align: left; }
+/* A box that grows with what is typed (R11.33). */
+textarea.growbox{resize:none;overflow:hidden;line-height:1.45}

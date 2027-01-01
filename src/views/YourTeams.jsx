@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Icon } from '../components/icons.jsx';
-import { Modal, useToast, Tag, CheckOption } from '../components/ui.jsx';
+import { Modal, useToast, Tag, CheckOption, Grow } from '../components/ui.jsx';
 import { Rich } from '../components/RichText.jsx';
 import { addToTeam, askToJoin, leaveTeam, keepTeam, createTeam, markNoticesRead } from '../lib/api.js';
 import { unreadNotices, newTeamRows } from '../lib/teams.js';
@@ -174,7 +174,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
           <label className="fl" htmlFor="nt-name">Name</label>
           <input id="nt-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Holiday drive" />
           <label className="fl" htmlFor="nt-purpose">Why it exists, in a line</label>
-          <input id="nt-purpose" type="text" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })}
+          <Grow oneLine id="nt-purpose" value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })}
             placeholder="Raise $40,000 for the food bank by Christmas" />
           <CheckOption on={f.isPrivate} set={(v) => setF({ ...f, isPrivate: v })}>Private: only its people see it</CheckOption>
           <div className="btnrow">

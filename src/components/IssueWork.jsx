@@ -7,7 +7,7 @@ import { Proposals } from './Proposals.jsx';
 import { useSharedRecord } from './RecordShell.jsx';
 import Section from './Section.jsx';
 import { Rich } from './RichText.jsx';
-import { confirmAction, showToast } from './ui.jsx';
+import { confirmAction, showToast, Grow } from './ui.jsx';
 
 /**
  * One issue at a time, through five steps (R11.1). Any step but the last can be
@@ -70,8 +70,7 @@ function Questions({ ctx, item, act, may, ask, setAsk }) {
         </ul>
       )}
       <div className="inlineform">
-        <input type="text" className="field" value={ask} aria-label="Ask a question" placeholder="Ask a question" onChange={(e) => setAsk(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } }} />
+        <Grow className="field" value={ask} aria-label="Ask a question" placeholder="Ask a question" onChange={(e) => setAsk(e.target.value)} onEnter={send} />
         <button type="button" className="btn small" disabled={!ask.trim()} onClick={send}>Ask</button>
       </div>
     </div>

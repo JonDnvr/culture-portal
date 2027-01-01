@@ -6,7 +6,7 @@ import {
   applyRitual, unapplyRitual, createRitual, updateRitual, saveRitualPractice, setRitualSystems,
   updateBehavior, deleteBehavior, listRecognitions, listStories, listIterations, markFluency, getAiUsage
 } from '../lib/api.js';
-import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink } from '../components/ui.jsx';
+import { pad, NumList, Tag, NamesTag, BNum, Modal, Avatar, findPerson, useToast, confirmAction, ItemHead, MoreMenu, RunMenu, copyLink, Grow } from '../components/ui.jsx';
 import { KeepDraft } from '../components/records.jsx';
 import { openHowto } from '../components/reviewEvent.js';
 import PersonPicker from '../components/PersonPicker.jsx';
@@ -487,7 +487,7 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
       <label className="fl">Number</label>
       <input type="text" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />
       <label className="fl">Title, a verb phrase</label>
-      <input type="text" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <Grow oneLine value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       <label className="fl">Description</label>
       <textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       {ctx?.canEdit && <>
@@ -514,7 +514,7 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
         <p className="meta">Pick any that fit; none is fine. It shows under each one in the category filters and counts.</p>
       </div>
       <label className="fl">Try this</label>
-      <input type="text" value={f.quick_tip} onChange={(e) => setF({ ...f, quick_tip: e.target.value })} />
+      <Grow oneLine value={f.quick_tip} onChange={(e) => setF({ ...f, quick_tip: e.target.value })} />
       <label className="fl">Coaching tips, one per line</label>
       <textarea rows={3} value={f.coaching_tips} onChange={(e) => setF({ ...f, coaching_tips: e.target.value })} />
       <label className="fl">Teaching points, one per line</label>
@@ -559,7 +559,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
           <input type="text" placeholder="Every session, at hire, quarterly"
             value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })} />
           <label className="fl">Artifact</label>
-          <input type="text" placeholder="The thing that exists: a form, a log, a question"
+          <Grow oneLine placeholder="The thing that exists: a form, a log, a question"
             value={f.artifact} onChange={(e) => setF({ ...f, artifact: e.target.value })} />
           <label className="fl">Template, optional now</label>
           <textarea rows={6} placeholder="The actual words: the agenda block, the interview question, the checklist item"

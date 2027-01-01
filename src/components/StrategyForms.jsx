@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, confirmAction, confirmDelete, useToast } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, useToast, Grow } from './ui.jsx';
 import OwnerField, { hasOwner } from './OwnerField.jsx';
 import { saveStrategy, deleteStrategy, createMeasure, updateMeasure, deleteMeasure } from '../lib/api.js';
 import { personName, MilesDraftButton, LinkedItems } from './items.jsx';
@@ -89,7 +89,7 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
         <div className="createdline meta">Created by you, today.<MilesDraftButton ctx={ctx} kind={kind} form={f} /></div>
       )}
       <label className="fl" htmlFor="st-title">{L.one}</label>
-      <input id="st-title" type="text" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus
+      <Grow oneLine id="st-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus
         placeholder={{ theme: 'A destination about three years out', initiative: 'A one-year effort that moves the theme', outcome: 'What changes when this goes well' }[kind]} />
       {table !== 'outcomes' && (
         <div className="grid2">
@@ -108,14 +108,14 @@ export function StrategyDialog({ ctx, labels, table, row, onClose, onSaved, head
       {table === 'themes' && (
         <>
           <label className="fl" htmlFor="st-outcome">Success outcome, 3 years out</label>
-          <input id="st-outcome" type="text" className="field" value={f.success_outcome ?? ''} onChange={set('success_outcome')}
+          <Grow oneLine id="st-outcome" className="field" value={f.success_outcome ?? ''} onChange={set('success_outcome')}
             placeholder="What is true in three years when this goes well" />
         </>
       )}
       {table === 'initiatives' && (
         <>
           <label className="fl" htmlFor="st-done">Done looks like</label>
-          <input id="st-done" type="text" className="field" value={f.done_means ?? ''} onChange={set('done_means')}
+          <Grow oneLine id="st-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')}
             placeholder="What is true at year end when this is done" />
           <label className="fl" htmlFor="st-budget">Budget, optional</label>
           <input id="st-budget" type="text" inputMode="numeric" className="field" value={budget} onChange={(e) => setBudget(e.target.value)}
@@ -224,7 +224,7 @@ export function MeasureDialog({ ctx, labels, strategy, measure, canEdit, onClose
       </div>
       <p className="meta">The sum type sets how a quarter or a year adds up its weekly numbers on the Year and 3-year views.</p>
       <label className="fl" htmlFor="ms-note">How it is counted, optional</label>
-      <input id="ms-note" type="text" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
+      <Grow oneLine id="ms-note" className="field" value={f.note ?? ''} onChange={set('note')} placeholder="How it is counted, or where it comes from" />
       <p className="meta">A measure runs until it is archived. Bands for each version, and the weekly numbers, are typed on the {L.many} tab.</p>
       {!isNew && <LinkedItems ctx={ctx} to={{ measure: f.id }} show={['issue', 'commitment']} />}
     </Modal>

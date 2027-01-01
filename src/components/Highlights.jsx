@@ -4,7 +4,7 @@ import { useSessionRun } from '../lib/sessionRun.js';
 import { listHighlights, addHighlight, deleteHighlight, highlightBecame } from '../lib/api.js';
 import { labelsFor } from '../lib/itemCore.js';
 import { ItemDialog } from './items.jsx';
-import { Tag, useToast } from './ui.jsx';
+import { Tag, useToast, Grow } from './ui.jsx';
 import { PostForm } from './lazy.jsx';
 
 const nameOf = (ctx, id) => (ctx.people ?? []).find((p) => p.user_id === id)?.display_name ?? 'Someone';
@@ -102,8 +102,7 @@ export default function Highlights({ ctx, onNotes = null }) {
           <button type="button" aria-pressed={tone === 'good'} onClick={() => setTone('good')}>Good news</button>
           <button type="button" aria-pressed={tone === 'bad'} onClick={() => setTone('bad')}>Bad news</button>
         </div>
-        <input type="text" className="field" value={text} aria-label="Your highlight" placeholder="Your highlight, in a sentence" onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <Grow className="field" value={text} aria-label="Your highlight" placeholder="Your highlight, in a sentence" onChange={(e) => setText(e.target.value)} onEnter={add} />
         <button type="button" className="btn small" disabled={busy || !text.trim()} onClick={add}>Add</button>
       </div>
       <p className="meta">Name it, don't solve it. {rows.length > 0 && shared.length > 0 && shared.length <= 8 ? `Still to share: ${shared.map((x) => nameOf(ctx, x)).join(', ')}.` : 'They show on the recap.'}</p>

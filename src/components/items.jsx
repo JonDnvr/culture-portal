@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Icon } from './icons.jsx';
 import OwnerField, { hasOwner } from './OwnerField.jsx';
-import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink, Box } from './ui.jsx';
+import { Modal, confirmAction, confirmDelete, N, Empty, showToast, Tag, Crumbs, MoreMenu, copyLink, Box, Grow } from './ui.jsx';
 import PersonPicker from './PersonPicker.jsx';
 import { CloseOptions, closeOptionsError, ownerChoices, BehaviorPick, CheckDate, ValuePick } from './CloseOptions.jsx';
 import { RichTextArea, Rich } from './RichText.jsx';
@@ -226,7 +226,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
         {isNew && <MilesDraftButton ctx={ctx} kind={f.kind} form={f} />}
       </div>
       <label className="fl" htmlFor="it-title">{L.one}</label>
-      <input id="it-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus={isNew}
+      <Grow oneLine id="it-title" className="field" value={f.title ?? ''} onChange={set('title')} autoFocus={isNew}
         placeholder={{ commitment: 'What, in a few words', rock: 'A milestone due this quarter', goal: 'A target on a measure',
           issue: 'Start with "How to" or "I wish"', decision: 'What was decided' }[f.kind]} />
 
@@ -305,7 +305,7 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           {f.decision_right && (
             <>
               <label className="fl" htmlFor="it-good">What good looks like</label>
-              <input id="it-good" className="field" value={f.done_means ?? ''} onChange={set('done_means')} />
+              <Grow oneLine id="it-good" className="field" value={f.done_means ?? ''} onChange={set('done_means')} />
             </>
           )}
         </>
@@ -322,8 +322,8 @@ export function ItemDialog({ ctx, item, seed, strategy, items, onClose, onSaved 
           <label className="fl" htmlFor="it-done">Done means</label>
           {/* Two combined rocks each keep a line of their own. */}
           {String(f.done_means ?? '').includes('\n')
-            ? <textarea id="it-done" className="field" rows={3} value={f.done_means} onChange={set('done_means')} />
-            : <input id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />}
+            ? <Grow id="it-done" className="field" value={f.done_means} onChange={set('done_means')} />
+            : <Grow oneLine id="it-done" className="field" value={f.done_means ?? ''} onChange={set('done_means')} placeholder="One measurable sentence" />}
         </>
       )}
       {f.kind === 'decision' && f.state === 'open' && <CheckDate id="it-check" value={f.check_on} onChange={(v) => setF({ ...f, check_on: v || null })} />}
