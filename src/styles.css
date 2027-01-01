@@ -1004,6 +1004,13 @@ td.ccell,.answers th.ccell{text-align:center}
   .mtable.ptable.closemeasures td.name{min-width:0}
   .mtable.ptable.closemeasures th,.mtable.ptable.closemeasures td{padding-left:6px;padding-right:6px}
   .mtable.ptable.closemeasures th.carrycol{white-space:normal}
+  /* Rocks and initiatives: the title on its own line, Final status and Then side by side under it. */
+  .mtable.ptable.closethen,.mtable.ptable.closethen tbody{display:block;width:100%;min-width:0}
+  .mtable.ptable.closethen thead,.mtable.ptable.closethen td.wideonly{display:none}
+  .mtable.ptable.closethen tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 8px;padding:8px;border-bottom:1px solid var(--line)}
+  .mtable.ptable.closethen td{display:block;padding:0;border:0;min-width:0}
+  .mtable.ptable.closethen td.name{grid-column:1/-1;min-width:0}
+  .mtable.ptable.closethen select{width:100%;max-width:100%}
 }
 .mtable.ptable th,.mtable.ptable td{white-space:nowrap}
 .mtable.ptable td.name{white-space:normal;min-width:210px}

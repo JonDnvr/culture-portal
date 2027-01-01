@@ -5,7 +5,7 @@
  * No screens and no server calls, so it can be tested on its own.
  */
 import { score, zone, bandsValid, addDays } from './periods.js';
-import { versionsOf, fiscalOf } from './versions.js';
+import { versionsOf, fiscalOf, latestIn } from './versions.js';
 import { isOpen, unscored } from './itemCore.js';
 
 /** A close counts as "just closed" for six weeks. */
@@ -183,6 +183,22 @@ export function closedDuring(data, v, theme, today) {
     .map((x) => Date.parse(x.closed_at)).sort((a, b) => b - a)[0];
   return last === undefined || Date.parse(theme.closed_at) > last;
 }
+
+/**
+ * What a measures close offers for one measure on a close date (R11.31): the
+ * latest number and the suggested final, from weeks ending on or before that
+ * date. A final typed in the goal review still wins.
+ */
+export function measureSuggestion(measure, v, values, org, date) {
+  const upTo = (values ?? []).filter((x) => x.measure_id === measure.id && x.week_ending <= date);
+  return { latest: latestIn(v, measure.id, upTo, org), value: String(finalOf(measure, v, upTo, org).value ?? '') };
+}
+
+/** The close dialog's measure rows on a new date. A final typed in the dialog stays. */
+export const redated = (rows, v, values, org, date) => rows.map((r) => {
+  const s = measureSuggestion(r.m, v, values, org, date);
+  return { ...r, latest: s.latest, value: r.typed ? r.value : s.value };
+});
 
 /** A count per owner, most first. */
 export function perOwner(list) {

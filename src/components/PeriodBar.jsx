@@ -7,9 +7,9 @@ import {
   KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus, allComplete
 } from '../lib/periods.js';
 import {
-  versionsOf, versionName, fiscalOf, overdue, startsLater, latestIn, currentOf, EMPTY_DATA
+  versionsOf, versionName, fiscalOf, overdue, startsLater, currentOf, EMPTY_DATA
 } from '../lib/versions.js';
-import { finalOf, thenFor, thenAfter, combinedAway, closeDateDefault, nextStart, longDay, closedDuring } from '../lib/reviews.js';
+import { thenFor, thenAfter, combinedAway, measureSuggestion, redated, closeDateDefault, nextStart, longDay, closedDuring } from '../lib/reviews.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { numberFrom } from '../lib/calc.js';
@@ -175,17 +175,15 @@ const THEME_STATUS = { on: 'On track', risk: 'At risk', off: 'Off track', done: 
  * measure starts from the final typed in the goal review, when there is one.
  * `picks` is what a review chose for open rocks or initiatives.
  */
-function finalRows(ctx, scope, v, data, picks = {}) {
+function finalRows(ctx, scope, v, data, picks = {}, date) {
   if (scope === 'measures') {
     const values = data.values ?? [];
     return (ctx.measures ?? []).filter((m) => m.active !== false || v.final?.measures?.[m.id]).map((m) => {
       const prev = v.final?.measures?.[m.id];
-      const mine = values.filter((x) => x.measure_id === m.id);
-      const l = v.status === 'closed' ? null : latestIn(v, m.id, mine, ctx.org);
-      const start = v.status === 'closed' ? null : finalOf(m, v, mine, ctx.org).value;
+      const s = v.status === 'closed' ? null : measureSuggestion(m, v, values, ctx.org, date);
       const g = (data.goals ?? []).find((x) => x.measure_id === m.id && x.version_id === v.id);
-      return { id: m.id, m, latest: l, bands: g ?? prev?.bands ?? null,
-        value: prev ? String(prev.value ?? '') : String(start ?? ''), carry: prev?.carry !== false };
+      return { id: m.id, m, latest: s?.latest ?? null, bands: g ?? prev?.bands ?? null,
+        value: prev ? String(prev.value ?? '') : s?.value ?? '', carry: prev?.carry !== false };
     });
   }
   if (v.kind === 'quarter') {
@@ -240,10 +238,15 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
   const planned = fiscalOf(v, ctx.org);
   const [date, setDate] = useState(() => closeDateDefault(v, todayISO()));
   const [name, setName] = useState(v.name ?? '');
-  const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data, picks));
+  const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data, picks, date));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (id, k, val) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: val } : r)));
+  // The numbers offered follow the close date.
+  const changeDate = (d) => {
+    setDate(d);
+    if (closing && scope === 'measures' && d >= v.starts_on) setRows((rs) => redated(rs, v, data.values, ctx.org, d));
+  };
   // A rock's final status and what happens to it change together.
   const setCode = (id, code) => setRows((rs) => rs.map((r) => (r.id !== id ? r
     : { ...r, code, disposition: closing && r.open ? thenAfter(r.disposition, r.code, code) : r.disposition })));
@@ -320,7 +323,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
       {closing && (
         <div className="closedate">
           <label className="fl" htmlFor="cl-date">Close date</label>
-          <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} aria-describedby="cl-next" onChange={(e) => setDate(e.target.value)} />
+          <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} aria-describedby="cl-next" onChange={(e) => changeDate(e.target.value)} />
           <p id="cl-next" className="meta" aria-live="polite">
             {date && date >= v.starts_on
               ? `${nextName} starts ${longDay(nextStart(date))}, and becomes current.`
@@ -345,7 +348,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
       {!rows.length && <p className="meta">No {what.many.toLowerCase()} in this version.</p>}
       {rows.length > 0 && scope === 'measures' && (
         <>
-          <label className="fl">Final values. Each starts as the one typed in the goal review, otherwise {v.kind === 'quarter' ? 'the latest entered' : "the period's weeks by the measure's sum type"}; change any that aren't the {v.kind === 'quarter' ? 'quarter' : v.kind === 'year' ? 'year' : 'period'}-end number.</label>
+          <label className="fl">Final values. Each starts as the one typed in the goal review, otherwise {v.kind === 'quarter' ? 'the latest entered' : "the period's weeks by the measure's sum type"}{closing ? ', up to the close date' : ''}; change any that aren't the {v.kind === 'quarter' ? 'quarter' : v.kind === 'year' ? 'year' : 'period'}-end number.</label>
           <div className="tablewrap">
             <table className="mtable ptable closemeasures">
               <thead><tr><th>{labels.measure.one}</th><th className="wideonly">Owner</th>{closing && <th className="wideonly">Latest</th>}<th>Final value</th><th className="wideonly">Zone</th>{closing && <th className="carrycol">Carry forward</th>}</tr></thead>
@@ -358,7 +361,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
                       <td className="wideonly"><Owner8 ctx={ctx} id={r.m.owner_id} /></td>
                       {closing && <td className="wideonly">{r.latest ? `${fmtNum(r.latest.value)} (${fmtWeek(r.latest.week_ending)})` : <span className="gap">&mdash;</span>}</td>}
                       <td><input className="numcell" inputMode="decimal" aria-label={`${r.m.name} final value`} value={r.value}
-                        onChange={(e) => set(r.id, 'value', e.target.value)} /></td>
+                        onChange={(e) => { const value = e.target.value; setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, value, typed: true } : x))); }} /></td>
                       <td className="wideonly"><ZoneChip z={r.bands && val !== null && !Number.isNaN(val) ? zone(val, r.bands, r.m.direction) : null}
                         s={r.bands && val !== null && !Number.isNaN(val) ? score(val, r.bands, r.m.direction) : null} /></td>
                       {closing && (
@@ -380,13 +383,13 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
         <>
           <label className="fl">Final status of each {labels.rock.one.toLowerCase()}, starting from its latest code{closing ? ', and what happens to the open ones' : ''}</label>
           <div className="tablewrap">
-            <table className="mtable ptable">
-              <thead><tr><th>{labels.rock.one}</th><th>Owner</th><th>Final status</th>{closing && <th>Then</th>}</tr></thead>
+            <table className="mtable ptable closethen">
+              <thead><tr><th>{labels.rock.one}</th><th className="wideonly">Owner</th><th>Final status</th>{closing && <th>Then</th>}</tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="name">{r.r.title}</td>
-                    <td><Owner8 ctx={ctx} id={r.r.owner_id} /></td>
+                    <td className="wideonly"><Owner8 ctx={ctx} id={r.r.owner_id} /></td>
                     <td>
                       <select className="field inline" value={r.code} aria-label={`${r.r.title} final status`} onChange={(e) => setCode(r.id, e.target.value)}>
                         <option value="">No status</option>
@@ -409,13 +412,13 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
         <>
           <label className="fl">Final status of each {labels.initiative.one.toLowerCase()}, starting from its {labels.rock.many.toLowerCase()}{closing ? ', and what happens to the open ones' : ''}</label>
           <div className="tablewrap">
-            <table className="mtable ptable">
-              <thead><tr><th>{labels.initiative.one}</th><th>Owner</th><th>Final status</th>{closing && <th>Then</th>}</tr></thead>
+            <table className="mtable ptable closethen">
+              <thead><tr><th>{labels.initiative.one}</th><th className="wideonly">Owner</th><th>Final status</th>{closing && <th>Then</th>}</tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="name">{r.ini.title}</td>
-                    <td><Owner8 ctx={ctx} id={r.ini.owner_id} /></td>
+                    <td className="wideonly"><Owner8 ctx={ctx} id={r.ini.owner_id} /></td>
                     <td>
                       <select className="field inline" value={r.status} aria-label={`${r.ini.title} final status`} onChange={(e) => set(r.id, 'status', e.target.value)}>
                         <option value="">No status</option>

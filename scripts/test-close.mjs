@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
-import { thenAfter, thenFor, closeDateDefault, nextStart, longDay, closedDuring } from '../src/lib/reviews.js';
+import { thenAfter, thenFor, measureSuggestion, redated, closeDateDefault, nextStart, longDay, closedDuring } from '../src/lib/reviews.js';
 import { windowOf, versionWeeks, overdue, latestIn, trendPair, noWeeksNote } from '../src/lib/versions.js';
 import { todayISO, addDays, weekEnding } from '../src/lib/periods.js';
 import { PRACTICE_TABS, PRACTICE_LINE } from '../src/lib/off.js';
@@ -77,6 +77,31 @@ test('a theme closed before a later-starting period begins still counts in it', 
 test('Practice lists Calendar, Playbook, Team, and Rhythms after This week or month', () => {
   assert.deepEqual(PRACTICE_TABS, [['calendar', 'Calendar'], ['playbook', 'Playbook'], ['teams', 'Team'], ['rhythms', 'Rhythms']]);
   assert.match(PRACTICE_LINE, /Calendar, Playbook, Team, and Rhythms/);
+});
+
+const quarter = { id: 'q', scope: 'measures', kind: 'quarter', status: 'current', fiscal_start: '2026-10-01', starts_on: '2026-10-01' };
+const week = (week_ending, value, measure_id = 'm') => ({ measure_id, week_ending, value });
+const calls = { id: 'm', rollup: 'last' };
+const entered = [week('2026-12-11', 10), week('2026-12-18', 20), week('2026-12-25', 30), week('2026-12-18', 99, 'other')];
+
+test('a measures close offers only numbers up to the close date', () => {
+  const at = (date, v = quarter, m = calls) => { const s = measureSuggestion(m, v, entered, org, date); return [s.latest?.week_ending ?? null, s.value]; };
+  assert.deepEqual(at('2026-12-31'), ['2026-12-25', '30']);
+  assert.deepEqual(at('2026-12-24'), ['2026-12-18', '20']);
+  assert.deepEqual(at('2026-12-18'), ['2026-12-18', '20'], 'the date itself counts');
+  assert.deepEqual(at('2026-12-01'), [null, '']);
+  // A year adds its weeks up, to the same date.
+  const year = { ...quarter, kind: 'year', fiscal_start: '2026-01-01', starts_on: '2026-01-01' };
+  assert.equal(at('2026-12-18', year, { id: 'm', rollup: 'sum' })[1], '30');
+  // A final typed in the goal review wins on any date.
+  assert.equal(at('2026-12-18', { ...quarter, draft_final: { m: 25 } })[1], '25');
+});
+
+test('changing the close date moves the suggestion, and a typed final stays', () => {
+  const rows = [{ id: 'm', m: calls, value: '30' }, { id: 'm2', m: calls, value: '31', typed: true }];
+  const back = redated(rows, quarter, entered, org, '2026-12-18');
+  assert.deepEqual(back.map((r) => [r.value, r.latest.week_ending]), [['20', '2026-12-18'], ['31', '2026-12-18']]);
+  assert.deepEqual(redated(back, quarter, entered, org, '2026-12-31').map((r) => r.value), ['30', '31']);
 });
 
 /* ------------------------------------------------------------ the database */
