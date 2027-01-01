@@ -1380,4 +1380,58 @@ begin
   end loop;
 end $$;
 
+/* ------------------------------------- a behavior's number is changed on Admin's Rotation tab */
+
+-- The next number is given out under a lock, so two people adding at once can't get the same one. R11.32 sends the
+-- number it worked out itself; one already taken is replaced rather than refused.
+create or replace function number_new_behavior() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.number is not null and auth.uid() is null then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('behaviors-' || new.org_id));
+  if new.number is null or exists (select 1 from behaviors b where b.org_id = new.org_id and b.number = new.number) then
+    new.number := (select coalesce(max(b.number), 0) + 1 from behaviors b where b.org_id = new.org_id);
+  end if;
+  return new;
+end $$;
+revoke execute on function number_new_behavior() from public, anon, authenticated;
+drop trigger if exists number_new_behavior on behaviors;
+create trigger number_new_behavior before insert on behaviors for each row execute function number_new_behavior();
+
+-- A number never changes along with anything else. A change of the number alone is Rotation's (R11.32's saves it that
+-- way, row by row), and only champions and admins can update a behavior at all.
+create or replace function guard_behavior_number() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.number is distinct from old.number and auth.uid() is not null
+     and (to_jsonb(new) - 'number' - 'updated_at') is distinct from (to_jsonb(old) - 'number' - 'updated_at') then
+    raise exception 'A behavior’s number is changed on Admin’s Rotation tab.';
+  end if;
+  return new;
+end $$;
+revoke execute on function guard_behavior_number() from public, anon, authenticated;
+drop trigger if exists guard_behavior_number on behaviors;
+create trigger guard_behavior_number before update on behaviors for each row execute function guard_behavior_number();
+
+-- A new order, all of it or none. Those not in the list (unpublished and archived ones) keep their numbers, and the
+-- listed ones take the lowest numbers left, in order.
+create or replace function reorder_behaviors(o uuid, p_ids uuid[])
+returns void language plpgsql security definer set search_path = public as $$
+declare n int := 0; i uuid;
+begin
+  if not (coalesce(can_edit(o), false) or is_platform_admin()) then raise exception 'Only a champion or admin can change the order.'; end if;
+  perform pg_advisory_xact_lock(hashtext('behaviors-' || o));
+  if (select count(*) from behaviors where org_id = o and id = any (p_ids)) <> coalesce(array_length(p_ids, 1), 0) then
+    raise exception 'The list has changed. Open it again.';
+  end if;
+  update behaviors b set number = -x.at from unnest(p_ids) with ordinality x(id, at) where b.id = x.id and b.org_id = o;
+  foreach i in array p_ids loop
+    n := n + 1;
+    while exists (select 1 from behaviors where org_id = o and number = n and not (id = any (p_ids))) loop n := n + 1; end loop;
+    update behaviors set number = n where id = i;
+  end loop;
+end $$;
+revoke execute on function reorder_behaviors(uuid, uuid[]) from public, anon;
+grant execute on function reorder_behaviors(uuid, uuid[]) to authenticated;
+
 notify pgrst, 'reload schema';

@@ -225,12 +225,8 @@ export async function deleteValue(valueId) {
 
 export async function createBehavior(orgId, fields) {
   // R7: Cs live in behavior_categories; behaviors.category is no longer written.
-  const { valueIds = [], categories = [], category: _old, ...rest } = fields;
-  if (!rest.number) {
-    // The next free one, past drafts and archived ones, which keep theirs.
-    const { data: last } = await supabase.from('behaviors').select('number').eq('org_id', orgId).order('number', { ascending: false }).limit(1);
-    rest.number = (last?.[0]?.number ?? 0) + 1;
-  }
+  // The database gives the next number, so two people adding at once can't get the same one.
+  const { valueIds = [], categories = [], category: _old, number: _number, ...rest } = fields;
   const { data, error } = await supabase
     .from('behaviors').insert({ org_id: orgId, ...rest }).select().single();
   if (error) throw error;
@@ -247,7 +243,7 @@ export async function listArchivedBehaviors(orgId) {
 }
 
 export async function updateBehavior(behaviorId, fields) {
-  const { valueIds, categories, category: _old, keepDraft, ...rest } = fields;
+  const { valueIds, categories, category: _old, number: _number, keepDraft, ...rest } = fields;
   const { data, error } = await supabase
     .from('behaviors').update(rest).eq('id', behaviorId).select().single();
   if (error) throw error;
@@ -1386,15 +1382,9 @@ export async function setRitualBehaviors(ritualId, behaviorIds) {
 }
 
 export async function reorderBehaviors(orgId, orderedIds) {
-  // Two passes: park the numbers out of the way, then set them, so the
-  // unique (org_id, number) constraint never collides mid-update.
-  for (const [i, id] of orderedIds.entries()) {
-    await supabase.from('behaviors').update({ number: 1000 + i }).eq('id', id);
-  }
-  for (const [i, id] of orderedIds.entries()) {
-    const { error } = await supabase.from('behaviors').update({ number: i + 1 }).eq('id', id);
-    if (error) throw error;
-  }
+  // One call: the whole order is saved, or none of it.
+  const { error } = await supabase.rpc('reorder_behaviors', { o: orgId, p_ids: orderedIds });
+  if (error) throw error;
 }
 
 /* ------------------------------------------- joining: three ways in */

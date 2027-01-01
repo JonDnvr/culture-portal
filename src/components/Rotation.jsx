@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useToast, pad, Tag } from './ui.jsx';
-import { reorderBehaviors, createBehavior } from '../lib/api.js';
+import { reorderBehaviors, createBehavior, listArchivedBehaviors } from '../lib/api.js';
 import { categoriesOf } from '../lib/categories.js';
 import { tagWord } from '../lib/drafts.js';
 import { BehaviorForm } from './lazy.jsx';
@@ -16,6 +16,13 @@ export function Rotation({ ctx }) {
   useEffect(() => { setOrder(behaviors.map((b) => b.id)); }, [behaviors.map((b) => b.id).join(',')]);
 
   const byId = Object.fromEntries(behaviors.map((b) => [b.id, b]));
+
+  // The numbers the list can't have: unpublished and archived behaviors keep theirs.
+  const [archived, setArchived] = useState([]);
+  useEffect(() => { if (editing) listArchivedBehaviors(org.id).then(setArchived).catch(() => {}); }, [editing, org.id]);
+  const held = new Set([...archived, ...(ctx.draftBehaviors ?? [])].map((b) => b.number));
+  let last = 0;
+  const numbers = order.map(() => { do last += 1; while (held.has(last)); return last; });
 
   function drop(targetId) {
     if (!dragging || dragging === targetId) return;
@@ -51,7 +58,7 @@ export function Rotation({ ctx }) {
       </div>
 
       {editing && (
-        <div className="notice">Drag a {term.one} to move it. Saving renumbers the list, so the number always matches the order.</div>
+        <div className="notice">Drag a {term.one} to move it. Saving renumbers the list in this order. Unpublished and archived ones keep their numbers.</div>
       )}
 
       <div className="rowlist">
@@ -68,7 +75,7 @@ export function Rotation({ ctx }) {
               <div>
                 <div className="t rotline">
                   {editing && <span className="grip">⠿</span>}
-                  <span className="rottitle"><span className="bnum">{editing ? pad(i + 1) : pad(b.number)}.</span> {b.title}</span>
+                  <span className="rottitle"><span className="bnum">{pad(editing ? numbers[i] : b.number)}.</span> {b.title}</span>
                   {b.description && <span className="rotdesc">{b.description}</span>}
                 </div>
                 <div className="tagrow">

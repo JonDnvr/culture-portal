@@ -632,3 +632,39 @@ test('an example can be owned and written ahead; keeping it keeps both, removing
   await db.query('update behaviors set archived = true where id = $1', [w.b[2]]);
   await assert.rejects(call(db, lead, 'claim_behavior', w.b[2]), /can’t be owned/);
 });
+
+test('a number is changed only by reordering, which saves all of it or none and steps around drafts', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db, { drafts: false });
+  const lead = await member(db, w.org, 'leader');
+  const admin = await member(db, w.org, 'admin');
+  const boss = await val(db, `insert into auth.users (email) values ('boss@x.test') returning id`);
+  await db.query('insert into platform_admins (user_id) values ($1)', [boss]);
+  const numbers = async () => (await all(db, 'select number from behaviors where org_id = $1 and id = any ($2) order by array_position($2, id)', [w.org, w.b])).map((r) => r.number);
+  const add = async (user, extra = '') => (await q(db, user, `insert into behaviors (org_id, title, description${extra && ', number'}) values ($1, 'New', 'One'${extra && `, ${extra}`}) returning number`, [w.org]))[0].number;
+  assert.equal(await add(w.champion), 4);
+  assert.equal(await add(admin, '4'), 5, 'one already taken is replaced, as when two add at once');
+  await db.query('update behaviors set is_draft = true where org_id = $1 and number = 4', [w.org]);
+  await db.query('update behaviors set archived = true where org_id = $1 and number = 5', [w.org]);
+
+  // R11.32 sends the number with the form, unchanged, and its Rotation tab changes numbers alone.
+  await q(db, w.champion, `update behaviors set number = 1, title = 'Renamed' where id = $1`, [w.b[0]]);
+  await assert.rejects(q(db, w.champion, `update behaviors set number = 9, title = 'Moved' where id = $1`, [w.b[0]]), /Rotation tab/);
+  await q(db, w.champion, 'update behaviors set number = 1001 where id = $1', [w.b[0]]);
+  await q(db, w.champion, 'update behaviors set number = 1 where id = $1', [w.b[0]]);
+
+  for (const [who, id] of [['member', w.m[0]], ['leader', lead]]) {
+    await assert.rejects(call(db, id, 'reorder_behaviors', w.org, [w.b[2], w.b[1], w.b[0]]), /champion or admin/, who);
+  }
+  for (const id of [w.champion, admin, boss]) await call(db, id, 'reorder_behaviors', w.org, [w.b[2], w.b[1], w.b[0]]);
+  assert.deepEqual(await numbers(), [3, 2, 1]);
+  // The draft takes 2, which the list then steps around.
+  await db.query('update behaviors set number = 20 where id = $1', [w.b[1]]);
+  await db.query('update behaviors set number = 2 where org_id = $1 and is_draft', [w.org]);
+  await call(db, w.champion, 'reorder_behaviors', w.org, [w.b[0], w.b[1], w.b[2]]);
+  assert.deepEqual(await numbers(), [1, 3, 4], 'the draft keeps 2 and the archived one 5');
+
+  const other = await world(db);
+  await assert.rejects(call(db, w.champion, 'reorder_behaviors', w.org, [w.b[2], other.b[0]]), /list has changed/);
+  assert.deepEqual(await numbers(), [1, 3, 4], 'nothing moved');
+});

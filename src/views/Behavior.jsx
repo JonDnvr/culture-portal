@@ -456,7 +456,6 @@ function RecentList({ items, onOpen, term = DEFAULT_TERM, all = false }) {
 /** One form for creating and editing a behavior; lists are one item per line. */
 export function BehaviorForm({ behavior, values, categories, onSave, onClose, toast, wide, term = DEFAULT_TERM, title = `Edit ${term.one}`, keepable = false, ctx = null }) {
   const [f, setF] = useState({
-    number: behavior?.number ?? '',
     title: behavior?.title ?? '',
     description: behavior?.description ?? '',
     // R7: the 6Cs this behavior carries, any number, none required.
@@ -490,7 +489,6 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
     setBusy(true);
     try {
       await onSave({
-        number: Number(f.number) || undefined,
         title: f.title.trim(),
         description: f.description.trim(),
         categories: f.categories,
@@ -513,8 +511,7 @@ export function BehaviorForm({ behavior, values, categories, onSave, onClose, to
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save behavior'}</button>
       </>}>
-      <label className="fl">Number</label>
-      <input type="text" value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} />
+      {behavior?.number != null && <p className="meta">Number {behavior.number}. Numbers are changed on Admin’s Rotation tab.</p>}
       <label className="fl">Title, a verb phrase</label>
       <Grow oneLine value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
       <label className="fl">Description</label>
