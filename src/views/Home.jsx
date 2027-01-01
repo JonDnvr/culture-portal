@@ -51,7 +51,8 @@ export default function Home({ ctx }) {
       <KeepCopy onOpen={() => openHandout(org, values, behaviors, false, term, showCats)} />
       {tips.claimed && <SurveyPeople org={org} />}
       {ctx.role === 'champion' && <TrialGuide ctx={ctx} tips={tips} />}
-      {ctx.role === 'champion' && !tips.facts?.guide && <RoundCard ctx={ctx} />}
+      {/* The champion, unless their 30-day guide is showing it; a super user always (R11.33). */}
+      {((ctx.role === 'champion' && !tips.facts?.guide) || ctx.isSuper) && <RoundCard ctx={ctx} />}
       <WaitingStack ctx={ctx} />
       {ctx.canLead && heldFor.current === org.id && <ReadyHome ctx={ctx} />}
 
