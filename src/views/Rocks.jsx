@@ -8,7 +8,7 @@ import { RowSocial, useRowView } from '../components/ListSocial.jsx';
 import PickIt from '../components/PickIt.jsx';
 import { VersionBar, Owner8, OwnerPick, THEME_STATUS, CodeSelect } from '../components/PeriodBar.jsx';
 import { fmtWeek, CODES, CODE_ORDER, initiativeStatus, INIT_STATUS } from '../lib/periods.js';
-import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses } from '../lib/versions.js';
+import { versionsOf, currentOf, versionName, versionWeeks, trailingCloses, fiscalOf, noWeeksNote } from '../lib/versions.js';
 import OpenItem from '../components/OpenItem.jsx';
 
 /**
@@ -162,8 +162,11 @@ function QuarterView({ ctx, labels, v, rocks, weeksBy, onCode, onOpen, focus, fi
     }))
   ];
 
+  const noWeeks = noWeeksNote(v, ctx.org);
+
   return (
     <>
+      {noWeeks && <p className="meta">{noWeeks}</p>}
       <DataTable cols={cols} rows={rocks} noun={labels.rock.many.toLowerCase()} filters={{ ...(view?.filters ?? {}), ...(filters ?? {}) }}
         search={(r) => [r.title, r.done_means, themeOf(ctx, r.theme_id)?.title, initOf(ctx, r.initiative_id)?.title, personName(ctx, r.owner_id)].join(' ')}
         initialSort={view?.sort ?? { key: 'theme', dir: 1 }} initialQ={view?.q ?? ''} right={right} showing={view?.cols}
@@ -306,9 +309,16 @@ export function ThreeYearView({ ctx, whose = () => true, labels, v, data, onEdit
     return rollup([...inits.filter((i) => i.theme_id === t.id && i.version_id === cv.id && !i.is_default).map((i) => cv.final?.initiatives?.[i.id]?.status), loose]);
   };
   const showNow = v.status === 'current' && yv;
-  // A theme's rocks in a year: the quarters that start inside it.
-  const yearRocks = (t, yr) => (yr ? rocks.filter((r) => r.theme_id === t.id && r.state !== 'dropped' && r.quarter_start
-    && r.quarter_start >= yr.starts_on && (yr.status !== 'closed' || r.quarter_start <= yr.ends_on)) : null);
+  // A theme's rocks in a year: the quarters of its fiscal year, or of its own
+  // dates where those run wider at the start or shorter at the end (R11.31).
+  const yearRocks = (t, yr) => {
+    if (!yr) return null;
+    const f = fiscalOf(yr, ctx.org);
+    const from = yr.starts_on < f.start ? yr.starts_on : f.start;
+    const to = yr.status !== 'closed' ? null : yr.ends_on < f.end ? yr.ends_on : f.end;
+    return rocks.filter((r) => r.theme_id === t.id && r.state !== 'dropped' && r.quarter_start
+      && r.quarter_start >= from && (!to || r.quarter_start <= to));
+  };
   const label = (s) => (v.status === 'closed' ? THEME_STATUS[s] : INIT_STATUS[s]?.label) ?? '';
 
   const cols = [

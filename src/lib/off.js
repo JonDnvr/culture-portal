@@ -116,7 +116,9 @@ export function askWho({ isSuper, role, people, off }) {
   return { who: 'champion', email: people?.find((p) => p.role === 'champion' && p.email)?.email ?? null };
 }
 /** What Practice covers, said when it is switched off. */
-export const PRACTICE_LINE = 'Practice covers Teams, Calendar, Playbook, and Rhythms. This Week keeps working.';
+export const PRACTICE_LINE = 'Practice covers Calendar, Playbook, Team, and Rhythms. This Week keeps working.';
+/** Practice's tabs after This week or month, in order (R11.31). The Team tab keeps the key older links use. */
+export const PRACTICE_TABS = [['calendar', 'Calendar'], ['playbook', 'Playbook'], ['teams', 'Team'], ['rhythms', 'Rhythms']];
 const OPEN_KINDS = ['commitment', 'notice'];   // always editable
 
 // ritual_always, as the database has it.

@@ -73,7 +73,7 @@ Keep it under about 15 lines. Plain bullets, no headings beyond the parts above 
     words: /\b(clos(e|ing) (out )?(the |this |our )?(quarter|year|period|q[1-4])|end of (the )?(quarter|year)|next quarter|plan(ning)? (the |our |next )?(quarter|year)|carry (it |them )?(forward|over)|roll ?over|new rocks|q[1-4] (rocks|plan))\b/i,
     prompt: `SKILL: CLOSING AND PLANNING A PERIOD.
 
-Closing: a leader, champion or admin closes a period with the "Close this period" button on Rocks or Measures. Closing locks that period's codes and numbers; it still counts in results. You can't close it yourself: walk them through it.
+Closing: a leader, champion or admin closes a period with the "Close this period" button on Rocks or Measures. Closing locks that period's codes and numbers; it still counts in results. You can't close it yourself: walk them through it. The close dialog starts with the Close date (today unless they change it), and the next period becomes current the day after; when closing measures, Carry forward set to No archives that measure once the period closes, and its history stays.
 For each open rock in the period, recommend one of: Done (coded C or met its "done means"), Carry forward (still matters, unfinished; say what changes next quarter), or Drop (no longer matters; say why). One line per rock with your reason, using its codes and weeks off. Flag rocks that were R or Y for most of the quarter: carrying them unchanged rarely works, so suggest splitting or re-scoping.
 For a year close, do the same for initiatives: Done, Carry, or Drop.
 

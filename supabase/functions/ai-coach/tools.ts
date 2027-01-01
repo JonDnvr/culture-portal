@@ -534,7 +534,11 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const title = String(a.title ?? '').trim();
     if (!title) throw new Error('It needs a title.');
     const o = ownerOf(a.owner_name);
-    const row = { theme_id: t.id, title, done_means: a.done_means ?? null, year: Number(a.year) || new Date().getFullYear(), owner_id: o?.user_id ?? ctx.userId };
+    // It joins the current year, or the one planned ahead when asked for. The calendar year alone could name a year already closed.
+    const years = (ctx.versions ?? []).filter((x: any) => x.scope === 'rocks' && x.kind === 'year');
+    const yv = years.find((x: any) => x.status === 'ahead' && Number(String(x.fiscal_start).slice(0, 4)) === Number(a.year)) ?? years.find((x: any) => x.status === 'current');
+    const year = yv ? Number(String(yv.fiscal_start).slice(0, 4)) : Number(a.year) || new Date().getFullYear();
+    const row = { theme_id: t.id, title, done_means: a.done_means ?? null, year, ...(yv ? { version_id: yv.id } : {}), owner_id: o?.user_id ?? ctx.userId };
     return { type: 'initiative_new', row, label: title, themeTitle: t.title, summary: `New initiative under ${t.title}: ${short(title)}`, status: 'proposed' };
   }
 

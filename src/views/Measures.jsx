@@ -9,7 +9,7 @@ import PickIt from '../components/PickIt.jsx';
 import { VersionBar, NumCell, ZoneChip, ZONE_SHORT, TrendArrow, OwnerPick } from '../components/PeriodBar.jsx';
 import { score, zone, fmtWeek, fmtNum, bandsValid, todayISO } from '../lib/periods.js';
 import {
-  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair } from '../lib/versions.js';
+  versionsOf, currentOf, versionName, versionWeeks, priorOf, trailingCloses, latestIn, trendPair, startsLater, noWeeksNote } from '../lib/versions.js';
 import OpenItem from '../components/OpenItem.jsx';
 
 /**
@@ -91,7 +91,8 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
 
   const themes = ctx.strategy?.themes ?? [];
   const themeTitle = (m) => themes.find((t) => t.id === m.theme_id)?.title ?? '';
-  const measures = (ctx.measures ?? []).filter((m) => m.active !== false || showArchived);
+  // A closed period keeps what it closed with, archived since or not.
+  const measures = (ctx.measures ?? []).filter((m) => m.active !== false || showArchived || (v?.status === 'closed' && v.final?.measures?.[m.id]));
   const horizonName = { quarter: 'goal', year: 'target', three_year: 'outcome' }[kind];
 
   // History columns, newest first.
@@ -215,7 +216,7 @@ export default function MeasuresView({ ctx, only, onShowAll, whose = () => true,
       <VersionBar ctx={ctx} scope="measures" kind={kind} setKind={setKind} version={v} setVersionId={setVersionId} data={data} onChanged={reload} newButton={newButton} />
       <p className="meta periodhint">
         {!v ? '' : v.status === 'ahead' ? `Set the ${horizonName} bands for ${versionName(v, ctx.org, all)}. Numbers are entered once it goes live.`
-          : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : "Type this week's number in the first week column.")
+          : kind === 'quarter' ? (v.status === 'closed' ? `Final values as ${versionName(v, ctx.org, all)} closed, with its weeks.` : noWeeksNote(v, ctx.org) || (startsLater(v) ? '' : "Type this week's number in the first week column."))
             : kind === 'year' ? 'Annual targets. This quarter and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'
               : '3-year outcomes. This year and the four before it, each summed up from its weeks by the measure\'s sum type (Avg, Sum, or Last).'}
         {' '}Zone: below threshold Unacc, to target Sat, to stretch Good, past stretch Great.

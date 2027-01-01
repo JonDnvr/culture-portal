@@ -7,9 +7,9 @@ import {
   KINDS, KIND_LABEL, shift, todayISO, score, zone, fmtNum, fmtWeek, CODES, CODE_ORDER, INIT_STATUS, initiativeStatus, allComplete
 } from '../lib/periods.js';
 import {
-  versionsOf, versionName, fiscalOf, overdue, latestIn, currentOf, EMPTY_DATA
+  versionsOf, versionName, fiscalOf, overdue, startsLater, latestIn, currentOf, EMPTY_DATA
 } from '../lib/versions.js';
-import { finalOf, thenFor, combinedAway } from '../lib/reviews.js';
+import { finalOf, thenFor, thenAfter, combinedAway, closeDateDefault, nextStart, longDay, closedDuring } from '../lib/reviews.js';
 import { labelsFor, personName } from './items.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { numberFrom } from '../lib/calc.js';
@@ -23,6 +23,7 @@ function versionState(v, org) {
   if (v.status === 'closed' && v.archived) return { key: 'archived', label: `Archived · ${fmtDate(v.ends_on)}` };
   if (v.status === 'closed') return { key: 'closed', label: `Closed ${fmtDate(v.ends_on)}${v.revised_at ? ', revised' : ''}` };
   if (v.status === 'ahead') return { key: 'ahead', label: 'Ahead, for planning' };
+  if (startsLater(v)) return { key: 'current', label: `Current from ${fmtDate(v.starts_on)}` };
   return { key: overdue(v, org) ? 'ended' : 'current', label: overdue(v, org) ? `Current; ${fiscalOf(v, org).label} ended ${fmtDate(fiscalOf(v, org).end)}` : `Current since ${fmtDate(v.starts_on)}` };
 }
 
@@ -184,7 +185,7 @@ function finalRows(ctx, scope, v, data, picks = {}) {
       const start = v.status === 'closed' ? null : finalOf(m, v, mine, ctx.org).value;
       const g = (data.goals ?? []).find((x) => x.measure_id === m.id && x.version_id === v.id);
       return { id: m.id, m, latest: l, bands: g ?? prev?.bands ?? null,
-        value: prev ? String(prev.value ?? '') : String(start ?? '') };
+        value: prev ? String(prev.value ?? '') : String(start ?? ''), carry: prev?.carry !== false };
     });
   }
   if (v.kind === 'quarter') {
@@ -209,7 +210,7 @@ function finalRows(ctx, scope, v, data, picks = {}) {
     });
   }
   // A theme closed during this period in the theme review still belongs to its record.
-  const closedNow = (t) => v.status === 'current' && t.closed_at && String(t.closed_at).slice(0, 10) >= v.starts_on;
+  const closedNow = (t) => closedDuring(data, v, t, todayISO());
   return (ctx.strategy?.themes ?? []).filter((t) => t.active || v.final?.themes?.[t.id] || closedNow(t)).map((t) => {
     const prev = v.final?.themes?.[t.id];
     const how = closedNow(t) ? { achieved: 'done', not_achieved: 'off' }[t.closed_as] : '';
@@ -237,13 +238,15 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
   const labels = labelsFor(ctx.org);
   const closing = mode === 'close';
   const planned = fiscalOf(v, ctx.org);
-  const today = todayISO();
-  const [date, setDate] = useState(today > planned.end ? planned.end : today);
+  const [date, setDate] = useState(() => closeDateDefault(v, todayISO()));
   const [name, setName] = useState(v.name ?? '');
   const [rows, setRows] = useState(() => finalRows(ctx, scope, v, data, picks));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (id, k, val) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: val } : r)));
+  // A rock's final status and what happens to it change together.
+  const setCode = (id, code) => setRows((rs) => rs.map((r) => (r.id !== id ? r
+    : { ...r, code, disposition: closing && r.open ? thenAfter(r.disposition, r.code, code) : r.disposition })));
   const build = () => {
     if (scope === 'measures') {
       const measures = {};
@@ -255,6 +258,8 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
           zone: r.bands && val !== null ? zone(val, r.bands, r.m.direction) : null, score: r.bands && val !== null ? score(val, r.bands, r.m.direction) : null,
           name: r.m.name, unit: r.m.unit, direction: r.m.direction, owner_id: r.m.owner_id, theme_id: r.m.theme_id
         };
+        // A close records the choice; a revision keeps what was recorded.
+        if (closing || v.final?.measures?.[r.id]?.carry !== undefined) measures[r.id].carry = r.carry;
       }
       return [{ measures }, {}];
     }
@@ -291,8 +296,11 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
     try { [final, decisions] = build(); } catch (e) { setErr(e.message); return; }
     setBusy(true);
     try {
-      if (closing) await closeVersion(v.id, date, v.fiscal_start, name, final, decisions);
-      else await reviseVersion(v.id, final, name);
+      if (closing) {
+        await closeVersion(v.id, date, v.fiscal_start, name, final, decisions);
+        // A measure not carried forward was archived with the close.
+        if (scope === 'measures' && rows.some((r) => !r.carry)) await ctx.refreshItems();
+      } else await reviseVersion(v.id, final, name);
       await onDone();
     } catch (e) { setErr(e.message); setBusy(false); }
   };
@@ -309,19 +317,24 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
         <button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn" onClick={go} disabled={busy}>{busy ? 'Saving…' : closing ? 'Close this period' : 'Save revision'}</button>
       </>}>
+      {closing && (
+        <div className="closedate">
+          <label className="fl" htmlFor="cl-date">Close date</label>
+          <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} aria-describedby="cl-next" onChange={(e) => setDate(e.target.value)} />
+          <p id="cl-next" className="meta" aria-live="polite">
+            {date && date >= v.starts_on
+              ? `${nextName} starts ${longDay(nextStart(date))}, and becomes current.`
+              : `Choose ${longDay(v.starts_on)} or later.`}
+          </p>
+        </div>
+      )}
       <p className="meta">
         {closing
-          ? <>The version becomes read-only and stays in History, showing the final {scope === 'measures' ? 'values' : 'statuses'} below. {next ? `${nextName}, planned ahead, goes live` : `${nextName} starts`} the next day.
+          ? <>The version becomes read-only and stays in History, showing the final {scope === 'measures' ? 'values' : 'statuses'} below.
             {scope === 'measures' && ' Bands copy forward as a starting point.'} Later, only the final {scope === 'measures' ? 'values' : 'statuses'} and the name can be revised.</>
           : <>Only the final {scope === 'measures' ? 'values' : 'statuses'} and the name change. Everything else stays as it closed.</>}
       </p>
       <div className="grid2">
-        {closing && (
-          <div>
-            <label className="fl" htmlFor="cl-date">Close date</label>
-            <input id="cl-date" type="date" className="field" value={date} min={v.starts_on} onChange={(e) => setDate(e.target.value)} />
-          </div>
-        )}
         <div>
           <label className="fl" htmlFor="cl-name">Name, optional</label>
           <input id="cl-name" type="text" className="field" value={name} onChange={(e) => setName(e.target.value)}
@@ -334,26 +347,33 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
         <>
           <label className="fl">Final values. Each starts as the one typed in the goal review, otherwise {v.kind === 'quarter' ? 'the latest entered' : "the period's weeks by the measure's sum type"}; change any that aren't the {v.kind === 'quarter' ? 'quarter' : v.kind === 'year' ? 'year' : 'period'}-end number.</label>
           <div className="tablewrap">
-            <table className="mtable ptable">
-              <thead><tr><th>{labels.measure.one}</th><th>Owner</th>{closing && <th>Latest</th>}<th>Final value</th><th>Zone</th></tr></thead>
+            <table className="mtable ptable closemeasures">
+              <thead><tr><th>{labels.measure.one}</th><th className="wideonly">Owner</th>{closing && <th className="wideonly">Latest</th>}<th>Final value</th><th className="wideonly">Zone</th>{closing && <th className="carrycol">Carry forward</th>}</tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const val = num(r.value);
                   return (
                     <tr key={r.id}>
                       <td className="name">{r.m.name}{r.m.unit ? <span className="meta"> · {r.m.unit}</span> : null}</td>
-                      <td><Owner8 ctx={ctx} id={r.m.owner_id} /></td>
-                      {closing && <td>{r.latest ? `${fmtNum(r.latest.value)} (${fmtWeek(r.latest.week_ending)})` : <span className="gap">&mdash;</span>}</td>}
+                      <td className="wideonly"><Owner8 ctx={ctx} id={r.m.owner_id} /></td>
+                      {closing && <td className="wideonly">{r.latest ? `${fmtNum(r.latest.value)} (${fmtWeek(r.latest.week_ending)})` : <span className="gap">&mdash;</span>}</td>}
                       <td><input className="numcell" inputMode="decimal" aria-label={`${r.m.name} final value`} value={r.value}
                         onChange={(e) => set(r.id, 'value', e.target.value)} /></td>
-                      <td><ZoneChip z={r.bands && val !== null && !Number.isNaN(val) ? zone(val, r.bands, r.m.direction) : null}
+                      <td className="wideonly"><ZoneChip z={r.bands && val !== null && !Number.isNaN(val) ? zone(val, r.bands, r.m.direction) : null}
                         s={r.bands && val !== null && !Number.isNaN(val) ? score(val, r.bands, r.m.direction) : null} /></td>
+                      {closing && (
+                        <td><select className="field inline" aria-label={`${r.m.name}: carry forward`} value={r.carry ? 'yes' : 'no'}
+                          onChange={(e) => set(r.id, 'carry', e.target.value === 'yes')}>
+                          <option value="yes">Yes</option><option value="no">No</option>
+                        </select></td>
+                      )}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          {closing && <p className="meta">No archives the {labels.measure.one.toLowerCase()} for every horizon once this period closes. Its history stays, and it can be restored.</p>}
         </>
       )}
       {rows.length > 0 && scope === 'rocks' && v.kind === 'quarter' && (
@@ -368,10 +388,7 @@ export function FinalDialog({ ctx, mode, scope, version: v, data, picks, onClose
                     <td className="name">{r.r.title}</td>
                     <td><Owner8 ctx={ctx} id={r.r.owner_id} /></td>
                     <td>
-                      <select className="field inline" value={r.code} aria-label={`${r.r.title} final status`} onChange={(e) => {
-                        set(r.id, 'code', e.target.value);
-                        if (closing && r.open) set(r.id, 'disposition', e.target.value === 'C' ? 'done' : r.disposition === 'done' ? 'carry' : r.disposition);
-                      }}>
+                      <select className="field inline" value={r.code} aria-label={`${r.r.title} final status`} onChange={(e) => setCode(r.id, e.target.value)}>
                         <option value="">No status</option>
                         {CODE_ORDER.map((c) => <option key={c} value={c}>{c} · {CODES[c].label}</option>)}
                       </select>

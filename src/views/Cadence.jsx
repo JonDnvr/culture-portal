@@ -49,7 +49,7 @@ import { dropPlacement } from '../components/dropThings.js';
 import LaunchNote from '../components/LaunchNote.jsx';
 import { OffGroup, OffIntro, PracticeOff } from './Off.jsx';
 import SearchPick from '../components/SearchPick.jsx';
-import { hasPracticeWork, readOnly } from '../lib/off.js';
+import { hasPracticeWork, readOnly, PRACTICE_TABS } from '../lib/off.js';
 
 const tabFor = (t) => ({ rituals: 'playbook', systems: 'playbook', sessions: 'calendar' }[t] ?? t);
 
@@ -113,7 +113,7 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         {tabs && (
           <>
-            {[['teams', 'Teams'], ['calendar', 'Calendar'], ['playbook', 'Playbook'], ['rhythms', 'Rhythms']].map(([k, name]) => (
+            {PRACTICE_TABS.map(([k, name]) => (
               <button key={k} className={`tab${off}`} aria-pressed={shown === k} onClick={() => setTab(k)}>{name}{offWord}</button>
             ))}
           </>

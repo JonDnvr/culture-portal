@@ -995,6 +995,16 @@ td.ccell,.answers th.ccell{text-align:center}
 .periodlabel{font-family:"Archivo";font-size:17px;font-weight:700;min-width:90px;text-align:center}
 .periodhint{margin:2px 0 6px}
 .mtable.ptable{min-width:100%;width:auto}
+/* R11.31: the close date leads the close dialog; on a phone the measures close keeps the name, final value and Carry forward. */
+.closedate{margin-bottom:10px}
+.closedate .field{max-width:220px}
+.closedate .meta{margin:4px 0 0}
+@media (max-width:640px){
+  .mtable.ptable.closemeasures .wideonly{display:none}
+  .mtable.ptable.closemeasures td.name{min-width:0}
+  .mtable.ptable.closemeasures th,.mtable.ptable.closemeasures td{padding-left:6px;padding-right:6px}
+  .mtable.ptable.closemeasures th.carrycol{white-space:normal}
+}
 .mtable.ptable th,.mtable.ptable td{white-space:nowrap}
 .mtable.ptable td.name{white-space:normal;min-width:210px}
 .mtable.ptable .sticky{position:sticky;left:0;background:var(--card);z-index:1}

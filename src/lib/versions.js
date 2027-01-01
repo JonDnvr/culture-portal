@@ -43,14 +43,17 @@ export function windowOf(v, org) {
   const f = fiscalOf(v, org);
   if (v.status === 'closed') return { kind: v.kind, start: v.starts_on, end: v.ends_on };
   if (v.status === 'ahead') return { kind: v.kind, start: v.starts_on, end: f.end };
-  return { kind: v.kind, start: v.starts_on, end: todayISO() > f.end ? todayISO() : f.end };
+  // A close can be dated ahead, so the current period may not have started (R11.31).
+  return { kind: v.kind, start: v.starts_on, end: [f.end, todayISO(), v.starts_on].sort()[2] };
 }
 
 /** Week-ending Fridays in a version that can hold a value or code, newest first. */
 export function versionWeeks(v, org) {
   if (v.status === 'ahead') return [];
   const w = windowOf(v, org);
-  const last = v.status === 'closed' ? w.end : weekEnding(todayISO());
+  // A period closed with a date still ahead shows no weeks that haven't come.
+  const now = weekEnding(todayISO());
+  const last = v.status === 'closed' && w.end < now ? w.end : now;
   return weeksIn({ start: w.start, end: last > w.end ? w.end : last }).filter((x) => x <= last);
 }
 
@@ -58,7 +61,14 @@ export function versionWeeks(v, org) {
 /** What a screen holds before its period data loads. */
 export const EMPTY_DATA = { goals: [], values: [], weeks: [], versions: [] };
 
-export const overdue = (v, org) => v?.status === 'current' && fiscalOf(v, org).end < todayISO();
+export const overdue = (v, org) => v?.status === 'current' && !startsLater(v) && fiscalOf(v, org).end < todayISO();
+
+/** Current, but its first day is still ahead (R11.31). */
+export const startsLater = (v) => v?.status === 'current' && v.starts_on > todayISO();
+
+/** What a list of weeks says before the first one begins. */
+export const noWeeksNote = (v, org) => (startsLater(v) && !versionWeeks(v, org).length
+  ? `No weekly columns yet. This period starts ${fmtDay(v.starts_on)}.` : '');
 
 /** The version closed just before this one, for the prior column and the trend. Archived ones are skipped. */
 export function priorOf(data, v) {

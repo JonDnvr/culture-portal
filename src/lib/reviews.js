@@ -149,6 +149,41 @@ export function thenFor({ code, state }) {
   return code === 'C' ? 'done' : code === 'D' ? 'drop' : 'carry';
 }
 
+/**
+ * "Then" after a rock's final status changes (R11.31): Complete closes it as
+ * done and Dropped closes it as dropped. Moving away from either carries it
+ * again, if that status had set it; any other choice stays.
+ */
+export function thenAfter(then, from, to) {
+  if (to === 'C') return 'done';
+  if (to === 'D') return 'drop';
+  if ((from === 'C' && then === 'done') || (from === 'D' && then === 'drop')) return 'carry';
+  return then;
+}
+
+/* ------------------------------------------------------------ closing */
+
+/** The close date a dialog opens on: today, or the period's first day if that is later. */
+export const closeDateDefault = (v, today) => (v.starts_on > today ? v.starts_on : today);
+
+/** The day the next period starts: the one after the close. '' until there is a date. */
+export const nextStart = (date) => (date ? addDays(date, 1) : '');
+
+/** "January 1, 2027". */
+export const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * Was this theme closed during the current period? A period that starts later
+ * (R11.31) has been under way since the close before it.
+ */
+export function closedDuring(data, v, theme, today) {
+  if (v.status !== 'current' || !theme.closed_at) return false;
+  if (v.starts_on <= today) return String(theme.closed_at).slice(0, 10) >= v.starts_on;
+  const last = versionsOf(data, v.scope, v.kind).filter((x) => x.status === 'closed' && x.closed_at)
+    .map((x) => Date.parse(x.closed_at)).sort((a, b) => b - a)[0];
+  return last === undefined || Date.parse(theme.closed_at) > last;
+}
+
 /** A count per owner, most first. */
 export function perOwner(list) {
   const n = new Map();
