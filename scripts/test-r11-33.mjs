@@ -4,6 +4,7 @@ import { seenRows, taggedSince } from '../src/lib/seenRows.js';
 import { numbered, byNumber } from '../src/lib/sgNumbers.js';
 import { fromCard, overTyped } from '../src/lib/practiceDraft.js';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { replay, applyFile } from './db-chain.mjs';
@@ -677,4 +678,15 @@ test('small groups show each behavior’s number as it is now, and a finished se
   assert.equal(numbered(content, behaviors, false).items[0].title, '7. Say it');
   assert.equal(numbered(content, behaviors, true).items[0].name, 'Say it');
   assert.deepEqual(byNumber([{ number: 12 }, {}, { number: 3 }]).map((x) => x.number), [3, 12, undefined]);
+});
+
+test('the top bar reads search (phone), Awards, to-dos, Inbox, Admin, picture, Miles, in the order the keyboard takes', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const foot = app.slice(app.indexOf('const FOOT = ['), app.indexOf('];', app.indexOf('const FOOT = [')));
+  assert.deepEqual([...foot.matchAll(/id: '(\w+)'/g)].map((m) => m[1]), ['wall', 'mine', 'admin']);
+  const bar = app.slice(app.indexOf('<div className="topnav">'), app.indexOf('</header>', app.indexOf('<div className="topnav">')));
+  const at = ['{phoneSearch}', '{foot.map', '<InboxButton', 'adminbtn', '<MeMenu', '<MilesButton'].map((x) => bar.indexOf(x));
+  assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1])), at.join());
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /\.(topbtn|phonesearch|adminbtn|mebtn)[^{}]*\{[^}]*\border:/, 'nothing reorders them by CSS');
 });

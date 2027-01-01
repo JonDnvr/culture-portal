@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
+import React, { useEffect, useState, useCallback, useRef, Suspense, lazy } from 'react';
 import { ownColor, textOn, portalColors } from '../supabase/functions/_shared/button.js';
 import { installLongPress } from './lib/longPress.js';
 import Jump from './components/Jump.jsx';
@@ -294,8 +294,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 // In the header: Commitments and Awards, then Inbox, then Admin (for whoever has it) just left of your picture. A
 // phone has no room for Admin there (R11.33): it hides the button and offers Admin in the picture menu instead.
 const FOOT = [
-  { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'wall', label: 'Awards', roles: ALL_ROLES },
+  { id: 'mine', label: 'Commitments', roles: ALL_ROLES },
   { id: 'admin', label: 'Admin', roles: EDITORS }
 ];
 
@@ -1025,7 +1025,7 @@ function App() {
   const owed = owedCount(data.items, userId);
   // The organization's own color. With the starting navy the theme supplies it, lighter on dark surfaces.
   const own = ownColor(org.accent);
-  // A phone's search, just before Commitments, or first where there is none; wider screens search from the rail. Its
+  // A phone's search, first in the row, before Awards; wider screens search from the rail. Its
   // empty label holds its icon level with the others'.
   const phoneSearch = (
     <button type="button" className="topbtn phonesearch" aria-label="Search: jump to any page or record" onClick={() => window.dispatchEvent(new Event('cp-jump'))}><span className="navicon" style={{ color: own || 'var(--accent)' }}><Icon name="search" size={18} /></span><span className="tlabel" aria-hidden="true">&nbsp;</span></button>
@@ -1040,16 +1040,13 @@ function App() {
           <span className="orgname">{org.name}</span>
         </button>
         <div className="topnav">
-          {!foot.some((n) => n.id === 'mine') && phoneSearch}
+          {phoneSearch}
           {foot.map((n) => (
-            <Fragment key={n.id}>
-            {n.id === 'mine' && phoneSearch}
-            <button className="topbtn" aria-current={section === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
+            <button key={n.id} className="topbtn" aria-current={section === n.id ? 'page' : undefined} onClick={() => ctx.goto(n.id)}>
               <span className="navicon" style={{ color: own || 'var(--accent)' }}><NavIcon id={n.id} /></span>
               <span className="tlabel">{n.id === 'mine' ? labelsFor(org).commitment.many : n.label}</span>
               {n.id === 'mine' && owed > 0 && <span className="countchip" aria-label={`${owed} due or overdue`}>{owed}</span>}
             </button>
-            </Fragment>
           ))}
           {/* Everyone has an Inbox, super admins too (R10.11). */}
           <InboxButton ctx={ctx} current={section === 'inbox'} />
