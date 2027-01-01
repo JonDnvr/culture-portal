@@ -7,7 +7,7 @@ import { boardCall } from '../lib/api.js';
 import { personName } from './items.jsx';
 import { useToast, Avatar } from './ui.jsx';
 
-export const canOwn = (ctx, b) => !!ctx.canLead && !b.owner_id && !b.archived && !b.is_example;
+export const canOwn = (ctx, b) => !!ctx.canLead && !b.owner_id && !b.archived && !(b.is_example && ctx.org?.has_example_content);
 
 export default function BehaviorOwner({ ctx, b, label = true, claim = true }) {
   const toast = useToast();

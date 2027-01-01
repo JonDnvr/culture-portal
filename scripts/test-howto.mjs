@@ -158,3 +158,44 @@ test('the screen lists every behavior with where it stands', async () => {
   const filled = m.fromCard(b(1, { hard_rule: 'Mine', coaching_tips: ['a'] }), card);
   assert.deepEqual([filled.values.quick_tip, filled.values.hard_rule, filled.values.coaching_tips, filled.suggested], ['New', 'Mine', 'a\nb', { hard_rule: 'Other' }]);
 });
+
+test('only final behaviors start approved; Approve all takes what is written, as written, with one history line each', { skip }, async () => {
+  const db = await replay(PGlite, repo, (f) => f < '2027-02-21');
+  const { org, champion, member } = await makeOrg(db, 'asis');
+  const draft = await behavior(db, org, 1, { rule: 'Say it.', draft: true });
+  const example = await behavior(db, org, 2, { rule: 'Say it.', example: true });
+  await applyFile(db, join(repo, 'supabase', 'migrations', NAME));
+  await applyFile(db, join(repo, 'supabase', 'migrations', '2027-02-22-r11.30e-owner.sql'));
+  const approved = async (id) => !!(await val(db, 'select practice_approved_at from behaviors where id = $1', [id]));
+  assert.deepEqual([await approved(draft), await approved(example)], [false, false]);
+
+  await db.query('update behaviors set is_draft = false where id = $1', [draft]);
+  await db.query('update behaviors set is_example = false where id = $1', [example]);
+  const empty = await behavior(db, org, 3);
+  const steps = async () => (await call(db, champion, 'culture_program', org)).steps.howto;
+  assert.deepEqual([(await steps()).total, (await steps()).approved, (await steps()).to_check, (await steps()).done], [3, 0, 2, false]);
+
+  assert.equal(await call(db, member, 'approve_practice_as_written', org), 0, 'a member may edit none of them');
+  assert.equal(await call(db, champion, 'approve_practice_as_written', org), 2);
+  assert.deepEqual([await approved(draft), await approved(example), await approved(empty)], [true, true, false]);
+  assert.equal(await val(db, 'select hard_rule from behaviors where id = $1', [draft]), 'Say it.');
+  const history = async (id) => (await call(db, champion, 'get_record', 'behavior', id)).history.filter((h) => /practice|rule|tip|question|point/.test(h.field)).map((h) => h.field);
+  assert.deepEqual(await history(draft), ['practice_approved']);
+});
+
+test('one change shows once in History, however it was made', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const { org, champion } = await makeOrg(db, 'once');
+  const history = async (id) => (await call(db, champion, 'get_record', 'behavior', id)).history.map((h) => h.field).filter((f) => f !== 'created').sort();
+  const approvedHere = await behavior(db, org, 1);
+  await call(db, champion, 'approve_practice', approvedHere, { quick_tip: 'Ask first.', hard_rule: 'Say it.' });
+  assert.deepEqual(await history(approvedHere), ['hard_rule', 'quick_tip'], 'approval: a line a part, nothing twice');
+  // The edit form writes the row; Miles' card (savePractice) writes the row and behavior_edits.
+  const form = await behavior(db, org, 2);
+  await q(db, champion, `update behaviors set hard_rule = 'H' where id = $1`, [form]);
+  assert.deepEqual(await history(form), ['hard_rule']);
+  const card = await behavior(db, org, 3);
+  await q(db, champion, `update behaviors set quick_tip = 'T' where id = $1`, [card]);
+  await q(db, champion, `insert into behavior_edits (org_id, behavior_id, field, from_val, to_val, by) values ($1, $2, 'quick_tip', '', 'T', $3)`, [org, card, champion]);
+  assert.deepEqual(await history(card), ['quick_tip']);
+});

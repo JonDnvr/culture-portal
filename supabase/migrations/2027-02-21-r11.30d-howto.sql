@@ -15,12 +15,14 @@ end $$;
 alter table behaviors add column if not exists practice_approved_at timestamptz;
 alter table behaviors add column if not exists practice_approved_by uuid;
 
--- A behavior that already has its rule or its "Try this" counts as approved, once.
+-- A final behavior that already has its rule or its "Try this" counts as approved, once. A draft or an example never
+-- does: nobody has read it as the organization's own.
 do $$
 begin
   if not exists (select 1 from data_marks where mark = 'r11.30-practice-approved') then
     update behaviors set practice_approved_at = now()
-     where btrim(coalesce(hard_rule, '')) <> '' or btrim(coalesce(quick_tip, '')) <> '';
+     where (btrim(coalesce(hard_rule, '')) <> '' or btrim(coalesce(quick_tip, '')) <> '')
+       and not coalesce(archived, false) and not coalesce(is_draft, false) and not coalesce(is_example, false);
     insert into data_marks (mark) values ('r11.30-practice-approved');
   end if;
 end $$;
@@ -43,6 +45,15 @@ returns setof behaviors language sql stable security definer set search_path = p
   select * from behaviors where org_id = o and not coalesce(archived, false) and not coalesce(is_draft, false) and not coalesce(is_example, false);
 $$;
 revoke execute on function practice_final(uuid) from public, anon, authenticated;
+
+-- Whether any of the six parts has something in it.
+create or replace function practice_written(b behaviors)
+returns boolean language sql stable set search_path = public as $$
+  select exists (select 1 from jsonb_each(to_jsonb(b)) x
+    cross join lateral jsonb_array_elements_text(case jsonb_typeof(x.value) when 'array' then x.value else jsonb_build_array(x.value) end) t
+   where x.key in ('quick_tip', 'hard_rule', 'failure_state', 'coaching_tips', 'teaching_points', 'questions') and btrim(t) <> '');
+$$;
+revoke execute on function practice_written(behaviors) from public, anon, authenticated;
 
 -- Who may write a behavior's practice content.
 create or replace function can_practice(p_behavior uuid)
@@ -85,7 +96,7 @@ grant execute on function save_practice_draft(uuid, jsonb) to authenticated;
 -- The six parts, as approved. Each change is on the behavior's history.
 create or replace function approve_practice(p_behavior uuid, p_parts jsonb)
 returns void language plpgsql security definer set search_path = public as $$
-declare b behaviors; f text; was text; now_ text; lines text[];
+declare b behaviors; f text; was text; now_ text; lines text[]; changed int := 0;
 begin
   if not can_practice(p_behavior) then raise exception 'You can’t write how to practice this one.'; end if;
   select * into b from behaviors where id = p_behavior for update;
@@ -110,12 +121,34 @@ begin
       execute format('update behaviors set %I = $1 where id = $2', f) using nullif(now_, ''), p_behavior;
     end if;
     insert into behavior_edits (org_id, behavior_id, field, from_val, to_val, via, by) values (b.org_id, p_behavior, f, was, now_, 'portal', auth.uid());
+    changed := changed + 1;
   end loop;
+  -- Changed parts each have their line in History. Approved as it stood, the approval is the line.
+  if changed = 0 and b.practice_approved_at is null then
+    insert into record_events (org_id, kind, record_id, field, via, by) values (b.org_id, 'behavior', p_behavior, 'practice_approved', 'portal', auth.uid());
+  end if;
   update behaviors set practice_approved_at = now(), practice_approved_by = auth.uid() where id = p_behavior;
   delete from practice_drafts where behavior_id = p_behavior;
 end $$;
 revoke execute on function approve_practice(uuid, jsonb) from public, anon;
 grant execute on function approve_practice(uuid, jsonb) to authenticated;
+
+-- "Approve all": what is written and waiting, exactly as written, on the ones this person may edit. One with a draft
+-- still to read is left for them to open.
+create or replace function approve_practice_as_written(o uuid)
+returns int language plpgsql security definer set search_path = public as $$
+declare b behaviors; n int := 0;
+begin
+  for b in select * from practice_final(o) x where x.practice_approved_at is null order by x.number for update loop
+    continue when not practice_written(b) or not can_practice(b.id) or exists (select 1 from practice_drafts d where d.behavior_id = b.id);
+    update behaviors set practice_approved_at = now(), practice_approved_by = auth.uid() where id = b.id;
+    insert into record_events (org_id, kind, record_id, field, via, by) values (o, 'behavior', b.id, 'practice_approved', 'portal', auth.uid());
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke execute on function approve_practice_as_written(uuid) from public, anon;
+grant execute on function approve_practice_as_written(uuid) to authenticated;
 
 create or replace function reopen_practice(p_behavior uuid)
 returns void language plpgsql security definer set search_path = public as $$
@@ -142,7 +175,9 @@ $$;
 
 create or replace function practice_count(o uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('total', count(*), 'approved', count(*) filter (where practice_approved_at is not null)) from practice_final(o);
+  select jsonb_build_object('total', count(*), 'approved', count(*) filter (where b.practice_approved_at is not null),
+    'to_check', count(*) filter (where b.practice_approved_at is null
+      and (practice_written(b.*::behaviors) or exists (select 1 from practice_drafts d where d.behavior_id = b.id)))) from practice_final(o) b;
 $$;
 revoke execute on function practice_count(uuid) from public, anon, authenticated;
 

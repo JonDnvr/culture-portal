@@ -133,6 +133,14 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
   const final = all.filter(isFinal);
   const approved = final.filter((b) => state?.[b.id]?.approved_at).length;
   const missing = final.filter((b) => state?.[b.id]?.can && statusOf(b, state[b.id]) === 'Not started');
+  // Written and waiting, which this person may approve; one with a draft is opened and read instead.
+  const asWritten = final.filter((b) => state?.[b.id]?.can && !state[b.id].draft && statusOf(b, state[b.id]) === 'To check');
+  const approveAll = async () => {
+    if (!window.confirm(`Approve ${asWritten.length} as written? Nothing in them is changed.`)) return;
+    try { const n = await boardCall('approve_practice_as_written', { o: ctx.org.id }); toast(`Approved ${n}.`); }
+    catch (e) { toast(e.message); }
+    await load(); await ctx.reload?.();
+  };
   const listed = mine ? all.filter((b) => b.owner_id === ctx.userId) : all;
   const unfinished = listed.filter(isFinal);
   const open = listed.find((b) => b.id === sel) ?? unfinished.find((b) => !state?.[b.id]?.approved_at) ?? unfinished[0];
@@ -168,6 +176,10 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
             <p><b>{coach} can draft the {missing.length} not started.</b> It uses your {coach} credit. Nothing changes until a person approves each one.</p>
             <div className="btnrow"><button type="button" className="btn small" disabled={running} onClick={draftAll}>{running ? 'Drafting…' : 'Draft them all'}</button></div>
           </section>
+        )}
+        {asWritten.length > 0 && (
+          <div className="btnrow"><button type="button" className="btn ghost small" onClick={approveAll}>Approve all {asWritten.length}</button>
+            <span className="meta">Written and not yet approved. This approves them as written.</span></div>
         )}
         {noCoach && ctx.canEdit && <p className="meta">Miles drafting isn’t on for your organization or its credit is used up. You can write them yourself.</p>}
         {!all.length && <p className="meta">There is nothing to write yet.</p>}

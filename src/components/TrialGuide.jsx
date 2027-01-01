@@ -42,6 +42,13 @@ function WeekSteps({ steps }) {
   ));
 }
 
+/** What Launch still lacks: written and not yet approved, and not written at all. */
+export function practiceWaiting({ total, approved, to_check: check = 0 }) {
+  const none = total - approved - check;
+  return [check > 0 && `${check} ${check === 1 ? 'has' : 'have'} practice content to check.`,
+    none > 0 && `${none} of ${total} ${none === 1 ? 'doesn’t' : 'don’t'} have practice content yet.`].filter(Boolean).join(' ');
+}
+
 export const Progress = ({ done, of }) => (
   <>
     <p className="trialcount">{done} of {of} steps done</p>
@@ -290,7 +297,7 @@ export function BuildProgram({ ctx, system }) {
                 {r.optional && <span className="meta"> (Optional)</span>}
                 <span className="meta trialnote">{note(r)}</span>
                 {r.key === 'launch' && !r.done && f.steps?.howto?.total > f.steps.howto.approved && (
-                  <span className="meta trialnote">{f.steps.howto.total - f.steps.howto.approved} of {f.steps.howto.total} don’t have practice content yet. <button type="button" className="xlink" onClick={() => openHowto()}>Write them</button></span>
+                  <span className="meta trialnote">{practiceWaiting(f.steps.howto)} <button type="button" className="xlink" onClick={() => openHowto()}>{f.steps.howto.to_check ? 'Check them' : 'Write them'}</button></span>
                 )}
               </span>
               {canLead && !off && (

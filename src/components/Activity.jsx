@@ -189,6 +189,7 @@ const FIELD = {
   award_type_id: () => 'changed the award', recipient_user_id: () => "changed who it's for", team_id: () => 'changed the team',
   // Rituals and systems (R12).
   practice: () => 'edited how to practice it',
+  practice_approved: () => 'approved how to practice it',
   // A behavior's owner and how to practice it (R11.30).
   owner_id: (e, labels, term, who) => `changed the owner from ${who(e.from_val)} to ${who(e.to_val)}`,
   quick_tip: () => 'edited “Try this”', hard_rule: () => 'edited the rule', failure_state: () => 'edited “When we miss”',

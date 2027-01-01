@@ -13,6 +13,14 @@ end $$;
 alter table behaviors add column if not exists owner_id uuid references auth.users (id) on delete set null;
 create index if not exists behaviors_owner on behaviors (owner_id) where owner_id is not null;
 
+-- is_example means an example only while the organization has example content; after that it means a draft, and a
+-- draft can be owned.
+create or replace function real_example(o uuid, flag boolean)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(flag, false) and coalesce((select has_example_content from organizations where id = o), false);
+$$;
+revoke execute on function real_example(uuid, boolean) from public, anon, authenticated;
+
 -- Checked for every write, direct or through a function.
 create or replace function guard_behavior_owner() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -49,7 +57,7 @@ alter table notifications add constraint notifications_kind_check check (kind in
 create or replace function tell_behavior_owner() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.owner_id is null or auth.uid() is null or new.owner_id = auth.uid() or new.is_example then return new; end if;
+  if new.owner_id is null or auth.uid() is null or new.owner_id = auth.uid() or real_example(new.org_id, new.is_example) then return new; end if;
   if tg_op = 'UPDATE' then
     if new.owner_id is not distinct from old.owner_id then return new; end if;
   end if;
@@ -68,7 +76,7 @@ begin
   select * into b from behaviors where id = p_behavior for update;
   if b.id is null or not coalesce(is_member(b.org_id), false) or (b.is_draft and not can_edit(b.org_id)) then raise exception 'That is no longer there.'; end if;
   if not can_lead(b.org_id) then raise exception 'Only a leader can own one.'; end if;
-  if coalesce(b.archived, false) or coalesce(b.is_example, false) then raise exception 'That one can’t be owned.'; end if;
+  if coalesce(b.archived, false) or real_example(b.org_id, b.is_example) then raise exception 'That one can’t be owned.'; end if;
   if b.owner_id = auth.uid() then return; end if;
   if b.owner_id is not null then
     raise exception '% already owns this.', coalesce((select coalesce(display_name, email) from memberships where org_id = b.org_id and user_id = b.owner_id), 'Someone');
