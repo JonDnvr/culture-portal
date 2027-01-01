@@ -2365,3 +2365,7 @@ a.btn,a.btn:hover{text-decoration:none}
 .updateline > :first-child { text-align: left; }
 /* A box that grows with what is typed (R11.33). */
 textarea.growbox{resize:none;overflow:hidden;line-height:1.45}
+/* Story and recognition counts on a Name card, each with its list (R11.33). */
+.postcounts{display:contents}
+.seenlist .menuhead{position:static}
+.seenlist{text-transform:none}

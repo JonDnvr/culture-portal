@@ -14,10 +14,30 @@ import { useToast } from '../components/ui.jsx';
 import { NameStrip, ReviewOurs, useStanding } from '../components/CultureStrip.jsx';
 // The add form loads only when an admin opens it.
 const BehaviorForm = lazy(() => import('./Behavior.jsx').then((m) => ({ default: m.BehaviorForm })));
-import { ListSocial, sendThread, clickOpen } from '../components/ListSocial.jsx';
+import { ListSocial, SeenList, sendThread, clickOpen } from '../components/ListSocial.jsx';
 
 const ALL = 'All';
 const UNAPPLIED = '__none__';
+
+/** A card's story and recognition counts. A click or a key here never reaches the card under it. */
+function PostCounts({ ctx, id, c }) {
+  const [open, setOpen] = useState(null);
+  const chip = (only, n, icon, words) => n > 0 && (
+    <span className="threadrw">
+      <button type="button" className="chip gold" aria-haspopup="dialog" aria-expanded={open === only} onClick={() => setOpen(open === only ? null : only)}>
+        <Icon name={icon} size={13} /> {n} {words}
+      </button>
+      {open === only && <SeenList ctx={ctx} behaviorId={id} only={only} onClose={() => setOpen(null)} />}
+    </span>
+  );
+  if (!c?.stories && !c?.recognitions) return null;
+  return (
+    <span className="postcounts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
+      {chip('story', c.stories, 'book', c.stories === 1 ? 'story' : 'stories')}
+      {chip('recognition', c.recognitions, 'star', 'recognized')}
+    </span>
+  );
+}
 
 /**
  * Filters stack in the order the team thinks in: which value are we talking
@@ -150,17 +170,8 @@ export default function Clarity({ ctx }) {
                 </div>
                 <div className="chips">
                   {b.owner_id && <BehaviorOwner ctx={ctx} b={b} claim={false} />}
-                  {/* Stories and recognition for it, each opening the list it counts (R10.10). */}
-                  {(cnt(b.id)?.stories ?? 0) > 0 && (
-                    <button className="chip gold" title="Stories about it" onClick={() => { window.__cpPending = { kind: 'behavior', id: b.id, action: 'seen' }; openBehavior(b.id); }}>
-                      <Icon name="book" size={13} /> {cnt(b.id).stories} {cnt(b.id).stories === 1 ? 'story' : 'stories'}
-                    </button>
-                  )}
-                  {(cnt(b.id)?.recognitions ?? 0) > 0 && (
-                    <button className="chip gold" title="Recognition for it" onClick={() => { window.__cpPending = { kind: 'behavior', id: b.id, action: 'seen' }; openBehavior(b.id); }}>
-                      <Icon name="star" size={13} /> {cnt(b.id).recognitions} recognized
-                    </button>
-                  )}
+                  {/* Stories and recognition for it, each opening the list it counts, here (R11.33). */}
+                  <PostCounts ctx={ctx} id={b.id} c={cnt(b.id)} />
                   <button className="chip gold" onClick={() => setDetail({ kind: 'practice', b })}>
                     <Metronome size={13} /> Practiced {pr.count} of {pr.of} <WeekMarks marks={pr.marks} />
                   </button>

@@ -1,5 +1,6 @@
 // R11.33: survey results with fewer than 3 people, archiving and deleting survey rounds, and a suggested new name in
 // the Culture review. Needs PGlite, like test-review.mjs.
+import { seenRows, taggedSince } from '../src/lib/seenRows.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -197,4 +198,33 @@ test('Miles spending for every organization comes in one call, for a super user 
   await db.query('insert into platform_admins (user_id) values ($1)', [w.champion]);
   const all_ = await call(db, w.champion, 'ai_usage_all');
   assert.deepEqual(all_[w.org], await call(db, w.champion, 'ai_usage', w.org));
+});
+
+test('a behavior’s story and recognition counts are exactly what their lists hold', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db, { drafts: false });
+  const [b, other] = w.b;
+  const [u, v] = w.m;
+  const story = (by, extra = {}) => db.query("insert into stories (org_id, behavior_id, author_id, author_name, body, is_draft, archived) values ($1, $2, $3, 'Someone', $4, $5, $6)",
+    [w.org, extra.b ?? b, by, 'A story', !!extra.draft, !!extra.archived]);
+  const rec = (by, extra = {}) => db.query("insert into recognitions (org_id, behavior_id, author_id, author_name, recipient, body, is_draft, archived) values ($1, $2, $3, 'Someone', $4, $5, $6, $7)",
+    [w.org, extra.b ?? b, by, 'Sam', 'Well done', !!extra.draft, !!extra.archived]);
+  const said = (by, days) => db.query(`insert into record_comments (org_id, kind, record_id, user_id, body, behavior_ids, created_at) values ($1, 'behavior', $2, $3, 'Saw it', array[$4]::uuid[], now() - ($5 || ' days')::interval)`,
+    [w.org, other, by, b, String(days)]);
+  await story(u); await story(v); await story(u, { draft: true }); await story(v, { draft: true }); await story(u, { archived: true }); await story(u, { b: other });
+  await rec(u); await rec(v, { draft: true }); await rec(u, { archived: true });
+  await said(u, 2); await said(v, 29); await said(u, 45);
+  const count = (await call(db, v, 'record_counts', w.org))[b];
+  const rows = {
+    stories: await q(db, v, 'select * from stories where org_id = $1 and behavior_id = $2', [w.org, b]),
+    recognitions: await q(db, v, 'select * from recognitions where org_id = $1 and behavior_id = $2', [w.org, b]),
+    comments: await q(db, v, 'select * from record_comments where org_id = $1 and $2 = any (behavior_ids) and created_at > $3', [w.org, b, taggedSince()])
+  };
+  assert.equal(seenRows(rows, 'story').length, count.stories);
+  assert.equal(count.stories, 2);
+  assert.equal(seenRows(rows, 'recognition').length, count.recognitions);
+  assert.equal(count.recognitions, 1);
+  assert.equal(seenRows(rows).length, count.stories + count.recognitions + count.seen30);
+  assert.equal(count.seen30, 2);
+  assert.deepEqual([...new Set(seenRows(rows, 'story').map((x) => x.kind))], ['story']);
 });

@@ -1,4 +1,4 @@
-import Section from '../components/Section.jsx';
+import Section, { openSection } from '../components/Section.jsx';
 import React, { useState, useEffect } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
@@ -72,6 +72,23 @@ export default function Behavior({ ctx, id }) {
     markFluency(org.id, b.id, 'description').catch(() => {}).finally(() => ctx.refreshActivity(had ? { ifStale: true } : {}));
   }, [org.id, b?.id]);
   const [recent, setRecent] = useState({ stories: [], recognitions: [], iterations: [] });
+  // Arriving from a story or recognition count: Recent opens on those, all of them (R11.33).
+  const [posts, setPosts] = useState(false);
+  useEffect(() => {
+    setPosts(false);
+    let timer = null;
+    const show = () => {
+      window.__cpPending = null;
+      setPosts(true);
+      openSection(`recent-${id}`);
+      timer = setTimeout(() => document.getElementById(`recent-${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 400);
+    };
+    const mine = (d) => d?.kind === 'behavior' && d.id === id && d.action === 'posts';
+    const on = (e) => { if (mine(e.detail)) show(); };
+    if (mine(window.__cpPending)) show();
+    window.addEventListener('cp-thread', on);
+    return () => { clearTimeout(timer); window.removeEventListener('cp-thread', on); };
+  }, [id]);
   const [showOld, setShowOld] = useState(false);
   const toast = useToast();
   const days = org.recent_days ?? 45;
@@ -280,29 +297,30 @@ export default function Behavior({ ctx, id }) {
       </Section>
 
       </>} recent={
-      <Section k="behavior.recent" title="Recent">
-        <p className="meta">Last {days} days. Open any line for the full record.</p>
+      <Section k="behavior.recent" title="Recent" id={`recent-${b.id}`}>
+        <p className="meta">{posts ? 'Stories and recognition, all of them.' : `Last ${days} days.`} Open any line for the full record.</p>
+        {posts && <button type="button" className="linkbtn" onClick={() => setPosts(false)}>Show everything recent</button>}
         <RecentList
           items={[
-            ...recent.stories.map((x) => ({
+            ...recent.stories.filter((x) => !posts || (!x.is_draft && !x.archived)).map((x) => ({
               kind: 'Story', id: x.id, open: 'story', when: x.created_at,
               who: findPerson(ctx.people, { id: x.author_id, name: x.author_name }), whoName: x.author_name,
               lead: x.author_name, text: plainText(x.body), extra: (x.story_attachments ?? []).length
             })),
-            ...recent.recognitions.map((x) => ({
+            ...recent.recognitions.filter((x) => !posts || (!x.is_draft && !x.archived)).map((x) => ({
               kind: 'Recognition', id: x.id, open: 'recognition', when: x.created_at,
               who: findPerson(ctx.people, { id: x.recipient_user_id, name: x.recipient }), whoName: x.recipient,
               lead: `${x.author_name} → ${x.recipient}${x.title ? `: ${x.title}` : ''}`, text: plainText(x.body),
               extra: (x.attachments ?? []).length
             })),
-            ...recent.iterations.map((x) => ({
+            ...(posts ? [] : recent.iterations).map((x) => ({
               kind: x.system ? 'Session' : 'Ritual run', id: x.id, open: 'iteration', when: x.held_at,
               who: findPerson(ctx.people, { id: x.recorded_by, name: x.recorded_by_name }), whoName: x.recorded_by_name,
               lead: x.ritual?.name ?? x.system?.name ?? 'Run',
               text: x.notes || `Run by ${x.recorded_by_name}`, extra: (x.attachments ?? []).length
             }))
           ]}
-          onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} />
+          onOpen={(kind, id) => ctx.openRecord(kind, id)} term={term} all={posts} />
       </Section>
       } />
 
@@ -398,8 +416,8 @@ function AskMilesToDraft({ ctx, b }) {
 }
 
 /** One list, newest first, each row labelled by type. Reading, not posting. */
-function RecentList({ items, onOpen, term = DEFAULT_TERM }) {
-  const rows = [...items].sort((a, b) => new Date(b.when) - new Date(a.when)).slice(0, 8);
+function RecentList({ items, onOpen, term = DEFAULT_TERM, all = false }) {
+  const rows = [...items].sort((a, b) => new Date(b.when) - new Date(a.when)).slice(0, all ? undefined : 8);
   if (!rows.length) {
     return <div className="empty">Nothing recorded for this {term.one} yet. Practice it, tell a story, or recognize someone, and it shows here.</div>;
   }

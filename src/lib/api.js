@@ -358,6 +358,7 @@ export const subscribeBoard = (...a) => impl.subscribeBoard(...a);
 export const boardHelp = (...a) => impl.boardHelp(...a);
 export const subscribeSg = (...a) => impl.subscribeSg(...a);
 export const suggestSituations = (...a) => impl.suggestSituations(...a);
+export const listTaggedComments = (...a) => impl.listTaggedComments(...a);
 export const draftPracticeFor = (...a) => impl.draftPracticeFor(...a);
 
 /* Bundles (R11.18). */

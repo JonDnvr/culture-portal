@@ -2383,6 +2383,12 @@ export async function inboxRead(orgId, ids = null) {
 }
 
 /** Counts for every record a list shows: reactions, comments, proposals, rounds. */
+/** Comments tagged with a behavior since a date, wherever they were written. */
+export async function listTaggedComments(orgId, behaviorId, since) {
+  return allPages(() => supabase.from('record_comments').select('id, kind, record_id, user_id, body, created_at')
+    .eq('org_id', orgId).contains('behavior_ids', [behaviorId]).gt('created_at', since).order('created_at', { ascending: false }).order('id'));
+}
+
 export async function listRecordCounts(orgId) {
   const { data, error } = await supabase.rpc('record_counts', { p_org: orgId });
   if (error) throw error;

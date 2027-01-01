@@ -1,8 +1,9 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
-import { react, setFollow, listStories, listRecognitions } from '../lib/api.js';
+import { react, setFollow, listStories, listRecognitions, listTaggedComments } from '../lib/api.js';
+import { seenRows, taggedSince } from '../lib/seenRows.js';
 import { useToast, RunMenu, Loading, useOnScreen } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
-import { socialFor, recordLink } from '../lib/socialKinds.js';
+import { socialFor, recordLink, openThread } from '../lib/socialKinds.js';
 import { clearPeek } from '../lib/longPress.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendRecord } from '../lib/socialActions.js';
 
@@ -133,7 +134,7 @@ function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = nul
           {ctx && kind === 'behavior'
             ? <button type="button" className="rowcount" aria-expanded={seenOpen} onClick={(e) => { e.stopPropagation(); setSeenOpen(!seenOpen); }} title={`Seen in action: ${split}`} aria-label={`${seen} seen in action`}><EyeIcon size={14} /> {seen}</button>
             : chip(seen, 'seen in action', 'seen', <EyeIcon size={14} />, false, `Seen in action: ${split}`)}
-          {seenOpen && <SeenList ctx={ctx} behaviorId={id} onOpenAll={() => { setSeenOpen(false); onOpen(id, 'seen'); }} onClose={() => setSeenOpen(false)} />}
+          {seenOpen && <SeenList ctx={ctx} behaviorId={id} onClose={() => setSeenOpen(false)} />}
         </span>
       )}
       {want.includes('issues') && chip(c.issues, c.issues === 1 ? 'issue raised' : 'issues raised', null, <FlagIcon size={14} />)}
@@ -144,30 +145,50 @@ function Counts({ id, c, onOpen = openItem, kind = 'item', sub = null, ctx = nul
   );
 }
 
-/** The stories and recognition a behavior's seen-in-action count is made of, newest first. */
-function SeenList({ ctx, behaviorId, onOpenAll, onClose }) {
+const LISTS = {
+  all: { head: 'Seen in action', none: 'Nothing to list yet.' },
+  story: { head: 'Stories', none: 'No stories yet.' },
+  recognition: { head: 'Recognition', none: 'No recognition yet.' }
+};
+const ROW_WORD = { story: 'Story', recognition: 'Recognition', comment: 'Comment' };
+
+/** What a count is made of, newest first: a behavior's stories, its recognition, or everything seen in action. */
+export function SeenList({ ctx, behaviorId, only = null, onClose }) {
   const [rows, setRows] = useState(null);
   const pop = useOnScreen(rows ?? true);   // the list grows once loaded
+  const { head, none } = LISTS[only ?? 'all'];
   useEffect(() => {
     let live = true;
-    Promise.all([listStories(ctx.org.id, { behaviorId }).catch(() => []), listRecognitions(ctx.org.id, { behaviorId }).catch(() => [])])
-      .then(([s, r]) => live && setRows([
-        ...s.map((x) => ({ kind: 'story', id: x.id, who: x.author_name, text: x.title || x.body, at: x.created_at })),
-        ...r.map((x) => ({ kind: 'recognition', id: x.id, who: `${x.author_name ?? 'Someone'} → ${x.recipient ?? ''}`, text: x.title || x.body, at: x.created_at }))
-      ].sort((a, b) => String(b.at).localeCompare(String(a.at)))));
+    Promise.all([
+      only === 'recognition' ? [] : listStories(ctx.org.id, { behaviorId }),
+      only === 'story' ? [] : listRecognitions(ctx.org.id, { behaviorId }),
+      only ? [] : listTaggedComments(ctx.org.id, behaviorId, taggedSince())
+    ]).then(([stories, recognitions, comments]) => {
+      const named = comments.map((c) => ({ ...c, who: ctx.people?.find((x) => x.user_id === c.user_id)?.display_name ?? 'Someone' }));
+      if (live) setRows(seenRows({ stories, recognitions, comments: named }, only));
+    }).catch(() => live && setRows(false));
     return () => { live = false; };
-  }, [behaviorId]);
-  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  }, [behaviorId, only]);
+  // Escape closes it from wherever focus is, and focus goes back to the count that opened it.
+  useEffect(() => {
+    const from = document.activeElement;
+    const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); from?.focus?.({ preventScroll: true }); } };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   const plain = (t) => String(t ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+  const open = (x) => { onClose(); if (x.kind === 'comment') openThread(x.on.kind, x.on.id, `comment:${x.id}`); else ctx.openRecord?.(x.kind, x.id); };
+  const page = () => { onClose(); ctx.openBehavior?.(behaviorId); sendThread('behavior', behaviorId, 'posts'); };
   return (
-    <div ref={pop} className="menupop seenlist" role="dialog" aria-label="Seen in action" onClick={(e) => e.stopPropagation()}>
-      {rows === null ? <Loading /> : !rows.length ? <p className="meta">Only tagged comments so far.</p> : rows.slice(0, 12).map((x) => (
-        <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => { onClose(); ctx.openRecord?.(x.kind, x.id); }}>
-          <span className="kindword">{x.kind === 'story' ? 'Story' : 'Recognition'}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
+    <div ref={pop} className="menupop seenlist" role="dialog" aria-label={head} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="menuhead">{head}</div>
+      {rows === null ? <Loading /> : rows === false ? <p className="meta">That didn’t load. Close it and try again.</p> : !rows.length ? <p className="meta">{none}</p> : rows.map((x) => (
+        <button key={`${x.kind}-${x.id}`} type="button" className="mi" onClick={() => open(x)}>
+          <span className="kindword">{ROW_WORD[x.kind]}</span> <b>{x.who}</b> <span className="meta">{fmtDay(String(x.at).slice(0, 10))}</span>
           <span className="seenlinet">{plain(x.text)}</span>
         </button>
       ))}
-      <button type="button" className="mi xlink" onClick={onOpenAll}>Open the {ctx.term?.one ?? 'behavior'}'s page</button>
+      <button type="button" className="mi xlink" onClick={page}>Open the {ctx.term?.one ?? 'behavior'}'s page</button>
     </div>
   );
 }
