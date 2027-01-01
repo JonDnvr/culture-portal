@@ -21,6 +21,7 @@ import { RoundCard } from '../components/CultureStrip.jsx';
 import TipBar, { useTrialTips } from '../components/TrialTips.jsx';
 import SurveyPeople from '../components/SurveyPeople.jsx';
 import { colorOr } from '../../supabase/functions/_shared/button.js';
+import { FOOT_WORDS, FOOT_LINK } from '../lib/footLine.js';
 
 export default function Home({ ctx }) {
   const { org, behaviors, values, goto, openBehavior, term, showCats, categories } = ctx;
@@ -175,6 +176,8 @@ export default function Home({ ctx }) {
           </div>
         </section>
       )}
+
+      <footer className="homefoot">{FOOT_WORDS} <a href={FOOT_LINK.href} target="_blank" rel="noopener noreferrer">{FOOT_LINK.text}</a></footer>
     </>
   );
 }

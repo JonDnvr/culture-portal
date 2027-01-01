@@ -5,6 +5,7 @@ import { dropExpired, holdResult, saveKept } from './kept.js';
 import { headerHTML, MINE } from './nav.js';
 import { isLeader, parseEmails, surveyFor } from './surveys.js';
 import { CHECK_PAGES, checkIcon } from '../lib/checkPages.js';
+import { FOOT_WORDS, FOOT_LINK } from '../lib/footLine.js';
 import { DEBRIEF_URL, OPTIN_WORDING, getSource } from '../lib/campaign.js';
 import stone from '../assets/horizon-stone.webp';
 import logo from '../assets/hlg-logo.webp';
@@ -254,7 +255,7 @@ export function header(here, keep, answering) {
   return top;
 }
 
-const FOOT = `<footer class="hlg-foot">Built to drive high performing culture: name the behaviors, practice them with rhythm, and integrate them into how you already run. <a href="${SITE.home}">horizonlinegroup.com</a></footer>`;
+const FOOT = `<footer class="hlg-foot">${FOOT_WORDS} <a href="${FOOT_LINK.href}">${FOOT_LINK.text}</a></footer>`;
 
 /** Every free check on one page, from "Free checks" in the menu. */
 export function startAll(root) {
