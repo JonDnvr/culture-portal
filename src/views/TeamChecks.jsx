@@ -56,7 +56,7 @@ export default function TeamChecks({ ctx }) {
                 : <button className="btn" disabled>Set up the survey</button>}
             </div>
           </>
-        ) : <p className="meta">{leads ? 'There are no teams yet.' : 'Join a team from Your teams to run it for one.'}</p>}
+        ) : <p className="meta">{leads ? 'There are no teams yet.' : 'Join a team from My teams to run it for one.'}</p>}
         {/* The surveys app's own setup, with no team chosen. */}
         <p className="meta"><a className="xlink" href={`${HOME}?team=none`}>Run one for another group</a></p>
       </div>

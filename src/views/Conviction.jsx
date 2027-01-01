@@ -7,7 +7,7 @@ import { inCategory } from '../lib/categories.js';
 import { fmtDay } from '../lib/dates.js';
 import { practicedByBehavior, itemPractice, recognitionPractice, sessionRitualId } from '../lib/gamify.js';
 import { aAn } from '../lib/itemCore.js';
-const TABS = ['summary', 'detail', 'answers', 'saydo', 'rounds', 'rhythm', 'team'];
+const TABS = ['summary', 'detail', 'answers', 'saydo', 'rounds', 'team'];
 // The run window lives with Practice; it loads when a run is recorded from here.
 const TeamChecks = lazy(() => import('./TeamChecks.jsx'));
 const RecordIteration = lazy(() => import('./Cadence.jsx').then((m) => ({ default: m.RecordIteration })));
@@ -19,7 +19,12 @@ export default function Conviction({ ctx }) {
     const asked = window.__cpSurveyTab ?? (new URLSearchParams(window.location.search).get('check') === 'team' ? 'team' : 'summary');
     return TABS.includes(asked) ? asked : 'summary';
   });
-  useEffect(() => { window.__cpSurveyTab = null; }, []);
+  // Recent sessions moved to Practice (R11.33): an older link that asked for them here goes there.
+  useEffect(() => {
+    const asked = window.__cpSurveyTab;
+    window.__cpSurveyTab = null;
+    if (asked === 'rhythm' && ctx.canLead) { ctx.goto('cadence'); window.__cpCadence = { tab: 'recent' }; }
+  }, []);
   // Pulse rounds, newest first, and the one the score tabs show. The open
   // round when nothing is picked.
   const [rounds, setRounds] = useState([]);
@@ -41,14 +46,12 @@ export default function Conviction({ ctx }) {
         <button className="tab" aria-pressed={tab === 'answers'} onClick={() => setTab('answers')}>Individual answers</button>
         <button className="tab" aria-pressed={tab === 'saydo'} onClick={() => setTab('saydo')}>Say and do</button>
         <button className="tab" aria-pressed={tab === 'rounds'} onClick={() => setTab('rounds')}>Survey rounds</button>
-        <button className="tab" aria-pressed={tab === 'rhythm'} onClick={() => setTab('rhythm')}>Recent Sessions</button>
         <button className="tab" aria-pressed={tab === 'team'} onClick={() => setTab('team')}>Team Culture Check</button>
       </div>}
       {tab === 'summary' && <Summary ctx={ctx} {...pick} />}
       {tab === 'detail' && <DetailScores ctx={ctx} {...pick} />}
       {tab === 'rounds' && <PulseRounds ctx={ctx} rounds={rounds}
         onOpen={(n) => { setRoundNo(n); setTab('detail'); }} />}
-      {tab === 'rhythm' && <RhythmIterations ctx={ctx} />}
       {tab === 'saydo' && <SayAndDo ctx={ctx} {...pick} />}
       {tab === 'answers' && <Answers ctx={ctx} {...pick} />}
       {tab === 'team' && <Suspense fallback={<Loading />}><TeamChecks ctx={ctx} /></Suspense>}
@@ -504,68 +507,5 @@ function Answers({ ctx, rounds, round, onPick }) {
         <div className="notice">Left out, with fewer than {MIN} answers: <NumList items={held} />.</div>
       )}
     </section>
-  );
-}
-
-/* ------------------------------------------------------- rhythm iterations */
-
-function RhythmIterations({ ctx }) {
-  const { org, rituals, systems } = ctx;
-  const runs = ctx.activity?.iterations ?? [];
-  // The ritual or system whose name was clicked, to record a run of it.
-  const [recording, setRecording] = useState(null);
-  const toast = useToast();
-  const days = org.recent_days ?? 45;
-
-  useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, [org.id]);
-
-  const cutoff = Date.now() - days * 86400000;
-  // Rituals and systems side by side: a system run is recorded the same way.
-  const rowFor = (item, kind, match) => {
-    const mine = runs.filter(match);
-    const recent = mine.filter((x) => new Date(x.held_at).getTime() >= cutoff);
-    return { ritual: item, kind, total: mine.length, recent: recent.length, last: mine[0] ?? null };
-  };
-  const summary = [
-    ...rituals.map((r) => rowFor(r, 'Ritual', (x) => x.ritual_id === r.id)),
-    ...systems.map((sy) => rowFor({ ...sy, cadence: 'System' }, 'System', (x) => x.system_category_id === sy.id))
-  ].sort((a, b) => (b.last ? new Date(b.last.held_at) : 0) - (a.last ? new Date(a.last.held_at) : 0));
-
-  return (
-    <>
-      <section>
-        <div className="sectionhead">
-          <h2>Rituals and systems, by recency</h2>
-          <span className="note">Recent means the last {days} days</span>
-        </div>
-        <div className="tablewrap">
-          <table>
-            <thead><tr><th>Ritual or system</th><th>Cadence</th><th>Last run</th><th>Recent</th><th>All time</th></tr></thead>
-            <tbody>
-              {summary.map(({ ritual, kind, total, recent, last }) => (
-                <tr key={`${kind}-${ritual.id}`} className={last ? '' : 'flagged'}>
-                  <td className="name">
-                    <button className="linkbtn" title={`Record a run of ${ritual.name}`}
-                      onClick={() => setRecording({ kind, item: ritual })}>{ritual.name}</button>
-                  </td>
-                  <td className="meta">{ritual.cadence}</td>
-                  <td>{last ? fmtDay(last.held_at) : <span className="gap">never</span>}</td>
-                  <td>{recent || <span className="gap">0</span>}</td>
-                  <td>{total}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {recording && (
-        <Suspense fallback={null}><RecordIteration ctx={ctx} toast={toast}
-          ritual={recording.kind === 'Ritual' ? recording.item : undefined}
-          system={recording.kind === 'System' ? systems.find((s) => s.id === recording.item.id) : undefined}
-          onClose={() => setRecording(null)}
-          onDone={() => { setRecording(null); ctx.refreshActivity(); }} /></Suspense>
-      )}
-    </>
   );
 }

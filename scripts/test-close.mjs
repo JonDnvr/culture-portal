@@ -74,9 +74,9 @@ test('a theme closed before a later-starting period begins still counts in it', 
   assert.equal(closedDuring(data, begun, { closed_at: '2026-02-01T10:00:00Z' }, today), false);
 });
 
-test('Practice lists Calendar, Playbook, Team, and Rhythms after This week or month', () => {
-  assert.deepEqual(PRACTICE_TABS, [['calendar', 'Calendar'], ['playbook', 'Playbook'], ['teams', 'Team'], ['rhythms', 'Rhythms']]);
-  assert.match(PRACTICE_LINE, /Calendar, Playbook, Team, and Rhythms/);
+test('Practice lists Calendar, Playbook, Teams, Rhythms, and Recent sessions after This week or month', () => {
+  assert.deepEqual(PRACTICE_TABS, [['calendar', 'Calendar'], ['playbook', 'Playbook'], ['teams', 'Teams'], ['rhythms', 'Rhythms'], ['recent', 'Recent sessions']]);
+  assert.match(PRACTICE_LINE, /Calendar, Playbook, Teams, and Rhythms/);
 });
 
 const quarter = { id: 'q', scope: 'measures', kind: 'quarter', status: 'current', fiscal_start: '2026-10-01', starts_on: '2026-10-01' };

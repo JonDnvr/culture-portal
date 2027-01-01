@@ -378,7 +378,7 @@ export function pressing(w, org) {
 }
 
 export const PREF_TOPICS = [
-  ['top3', 'Your top three'], ['behavior', 'Behavior of the week'], ['teams', 'Your teams'],
+  ['top3', 'Your top three'], ['behavior', 'Behavior of the week'], ['teams', 'My teams'],
   ['celebrate', 'Worth celebrating'], ['decided', 'Decided'], ['themes', 'Themes']
 ];
 export const prefsOf = (m) => ({ off: m?.weekly_off ?? [], teams: m?.weekly_teams !== false, me: m?.weekly_me !== false, email: m?.week_emails !== false });
@@ -421,10 +421,10 @@ export function compose({ org, edition, teams = [], week = null, follows = [], p
   if (prefs.teams && on('teams')) {
     const news = teams.map((t) => ({ ...t, lines: theirs(t) })).filter((t) => t.lines.length || t.note).sort((a, z) => z.lines.length - a.lines.length || a.name.localeCompare(z.name));
     if (news.length) {
-      sections.push({ key: 'teams', head: news.length === 1 ? 'Your team' : 'Your teams',
+      sections.push({ key: 'teams', head: news.length === 1 ? 'My team' : 'My teams',
         items: news.slice(0, 2).flatMap((t) => [...t.lines.map((l, i) => ({ ...item(l), why: null, sub: i ? null : t.name })),
           ...(t.note ? [{ text: t.note, sub: t.lines.length ? null : t.name }] : [])]),
-        more: news.length > 2 ? { text: `${news.length - 2} more of your teams`, link: `team:${news[2].id}` } : null });
+        more: news.length > 2 ? { text: `${news.length - 2} more of my teams`, link: `team:${news[2].id}` } : null });
     }
   }
   for (const [key, head] of [['celebrate', 'Worth celebrating'], ['decided', 'Decided'], ['themes', word(org, 'theme', true)]]) {

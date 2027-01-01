@@ -10,7 +10,7 @@ import { AddPeople, TeamEdit } from '../components/lazy.jsx';
 const fmt = fmtDay;
 
 /**
- * Your teams, from the name badge: new notices to read, teams you were just
+ * My teams, from the name badge: new notices to read, teams you were just
  * added to (Keep or Leave), every team you're on, open teams to join,
  * starting a team, and the teams you've left. Leaders and up, and whoever
  * started a team, add people. Everything here saves as it's pressed, so
@@ -79,7 +79,7 @@ export default function YourTeams({ ctx, section = null, onClose }) {
   );
 
   return (
-    <Modal title="Your teams" onClose={onClose} asksOnLeave={show === 'start' && !!f.name.trim()}
+    <Modal title="My teams" onClose={onClose} asksOnLeave={show === 'start' && !!f.name.trim()}
       footer={<button className="btn ghost" onClick={onClose}>Close</button>}>
       <div className="yourteams">
       {noticeList.length > 0 && (

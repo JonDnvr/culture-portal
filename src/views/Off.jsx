@@ -87,7 +87,7 @@ export function PracticeOff({ ctx }) {
   if (!ctx.canLead) return null;
   return (
     <div className="panel offintro">
-      <h3>Calendar, Playbook, Team, and Rhythms <span className="tag">Off</span></h3>
+      <h3>Calendar, Playbook, Teams, and Rhythms <span className="tag">Off</span></h3>
       <p>Practice is where teams get their own page, sessions go on a calendar, rituals and systems sit in a playbook, and rhythms repeat them. This Week keeps working.</p>
       <AskLine ctx={ctx} />
     </div>

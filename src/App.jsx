@@ -46,7 +46,7 @@ import { billingNotices, accessState } from './lib/billing.js';
 import { billingToday, getMyEmailPrefs, myCalendar, resetCalendarLinks, setMyWeekly, recordExists, setDigestEmails, setEmailOptOut, setMeetingEmails, setBriefEmails, setAsyncEmails, setEmailReplies, setReminders, undoEmailChange, setRsvp, closeAsync } from './lib/api.js';
 import Home from './views/Home.jsx';
 import { unreadNotices, unreadTeamPosts, newTeamRows, liveForMe } from './lib/teams.js';
-// Your teams and a live session pull in Practice's screens; they load when opened.
+// My teams and a live session pull in Practice's screens; they load when opened.
 const YourTeams = lazy(() => import('./views/YourTeams.jsx'));
 const LiveSession = lazy(() => import('./views/LiveSession.jsx'));
 import { subscribeOrgLive } from './lib/api.js';
@@ -933,7 +933,7 @@ function App() {
       const [teams, teamMembers, people] = await Promise.all([listTeams(org.id), listTeamMembers(org.id), listPeople(org.id)]);
       setData((d) => ({ ...d, teams: teams.filter((t) => !t.archived), allTeams: teams, teamMembers, people }));
     },
-    // Your teams, opened at a section: 'join' or 'start'.
+    // My teams, opened at a section: 'join' or 'start'.
     openTeams: (section = null) => setTeamsOpen(section || true),
     openLive: (id, at = null) => {
       // A round on a record lives on the record (R10.9): opening the run opens it.
@@ -1217,7 +1217,7 @@ function MeMenu({ ctx, section, me, orgs, inSession, onPicture, onEmail, onPassw
         <Avatar person={me} name={org.displayName} size={28} />
         <span className="tlabel">{first}</span>
         {newTeams > 0 && (
-          <span className="countchip" aria-label={`${newTeams} new on your teams`}>
+          <span className="countchip" aria-label={`${newTeams} new in My teams`}>
             {newTeams}
           </span>
         )}
@@ -1228,7 +1228,7 @@ function MeMenu({ ctx, section, me, orgs, inSession, onPicture, onEmail, onPassw
           {hasAdmin && <button className="mi adminmi" role="menuitem" onClick={act(() => ctx.goto('admin'))}>Admin</button>}
           {!isSuper && (
             <button className="mi" role="menuitem" onClick={act(onTeams)}>
-              Your teams{newTeams ? ` (${newTeams} new)` : ''}
+              My teams{newTeams ? ` (${newTeams} new)` : ''}
             </button>
           )}
           <a className="mi" role="menuitem" href="/checks?account=1" {...beside} onClick={followed}>My surveys</a>

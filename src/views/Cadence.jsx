@@ -113,7 +113,7 @@ export default function Cadence({ ctx }) {
         <button className="tab" aria-pressed={shown === 'week'} onClick={() => setTab('week')}>{UNIT[cadenceOf(ctx.org).kind].this.replace(/(^|\s)\S/g, (c) => c.toUpperCase())}</button>
         {tabs && (
           <>
-            {PRACTICE_TABS.map(([k, name]) => (
+            {PRACTICE_TABS.filter(([k]) => k !== 'recent' || ctx.canLead).map(([k, name]) => (
               <button key={k} className={`tab${off}`} aria-pressed={shown === k} onClick={() => setTab(k)}>{name}{offWord}</button>
             ))}
           </>
@@ -125,6 +125,7 @@ export default function Cadence({ ctx }) {
       <NoRun.Provider value={!on && shown !== 'week'}>
         {(on || had) && shown === 'teams' && <TeamsTab key={only?.teamId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
         {(on || had) && shown === 'rhythms' && <Rhythms key={only?.rhythmId ?? 'all'} ctx={seen} only={only} onShowAll={() => setOnly(null)} />}
+        {(on || had) && shown === 'recent' && ctx.canLead && <RecentSessions ctx={seen} />}
         {(on || had) && shown === 'calendar' && <Calendar ctx={seen} only={only} onShowAll={() => setOnly(null)} onRhythm={(id) => show('rhythms', { rhythmId: id })} />}
         {(on || had) && shown === 'playbook' && (
           <Playbook ctx={seen} initialBehavior={['rituals', 'systems'].includes(hint?.tab) ? hint.behavior : null}
@@ -132,6 +133,72 @@ export default function Cadence({ ctx }) {
         )}
       </NoRun.Provider>
       {(shown === 'week' || shown === 'playbook') && <OffGroup ctx={ctx} />}
+    </>
+  );
+}
+
+/* ------------------------------------------------------- recent sessions */
+
+/** Every ritual and system by when it last ran, with a way to record a run. View only, the names are plain text. */
+function RecentSessions({ ctx }) {
+  const { org, rituals, systems } = ctx;
+  const runs = ctx.activity?.iterations ?? [];
+  // The ritual or system whose name was clicked, to record a run of it.
+  const [recording, setRecording] = useState(null);
+  const toast = useToast();
+  const days = org.recent_days ?? 45;
+
+  useEffect(() => { ctx.refreshActivity({ ifStale: true }); }, [org.id]);
+
+  const cutoff = Date.now() - days * 86400000;
+  // Rituals and systems side by side: a system run is recorded the same way.
+  const rowFor = (item, kind, match) => {
+    const mine = runs.filter(match);
+    const recent = mine.filter((x) => new Date(x.held_at).getTime() >= cutoff);
+    return { ritual: item, kind, total: mine.length, recent: recent.length, last: mine[0] ?? null };
+  };
+  const summary = [
+    ...rituals.map((r) => rowFor(r, 'Ritual', (x) => x.ritual_id === r.id)),
+    ...systems.map((sy) => rowFor({ ...sy, cadence: 'System' }, 'System', (x) => x.system_category_id === sy.id))
+  ].sort((a, b) => (b.last ? new Date(b.last.held_at) : 0) - (a.last ? new Date(a.last.held_at) : 0));
+
+  return (
+    <>
+      <section>
+        <div className="sectionhead">
+          <h2>Rituals and systems, by recency</h2>
+          <span className="note">Recent means the last {days} days</span>
+        </div>
+        <div className="tablewrap">
+          <table>
+            <thead><tr><th>Ritual or system</th><th>Cadence</th><th>Last run</th><th>Recent</th><th>All time</th></tr></thead>
+            <tbody>
+              {summary.map(({ ritual, kind, total, recent, last }) => (
+                <tr key={`${kind}-${ritual.id}`} className={last ? '' : 'flagged'}>
+                  <td className="name">
+                    {ctx.readOnly || ctx.viewOnly?.(kind.toLowerCase(), ritual.id) ? ritual.name : (
+                      <button className="linkbtn" title={`Record a run of ${ritual.name}`}
+                        onClick={() => setRecording({ kind, item: ritual })}>{ritual.name}</button>
+                    )}
+                  </td>
+                  <td className="meta">{ritual.cadence}</td>
+                  <td>{last ? fmtDay(last.held_at) : <span className="gap">never</span>}</td>
+                  <td>{recent || <span className="gap">0</span>}</td>
+                  <td>{total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {recording && (
+        <RecordIteration ctx={ctx} toast={toast}
+          ritual={recording.kind === 'Ritual' ? recording.item : undefined}
+          system={recording.kind === 'System' ? systems.find((s) => s.id === recording.item.id) : undefined}
+          onClose={() => setRecording(null)}
+          onDone={() => { setRecording(null); ctx.refreshActivity(); }} />
+      )}
     </>
   );
 }
