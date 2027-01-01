@@ -1,4 +1,5 @@
 import { invitedBy } from './invited.js';
+import { readForShare } from '../../supabase/functions/_shared/shareRecord.js';
 import { getSource } from './campaign.js';
 import { createClient } from '@supabase/supabase-js';
 import { accessState } from './billing.js';
@@ -2444,6 +2445,10 @@ export async function grantAward(orgId, { awardTypeId, recipientUserId = null, t
 /** Same email function as stories; it formats each kind of record its own way. */
 export const shareRecognitionByEmail = (id, recipients, note) =>
   invokeFunction('share-story', { kind: 'recognition', id, recipients, note });
+export const shareRecordByEmail = (kind, id, recipients, note) =>
+  invokeFunction('share-story', { kind, id, recipients, note });
+/** What the dialog shows, read under the sender's own sign-in. The function reads it the same way. */
+export const readRecordForShare = (kind, id) => readForShare(supabase, kind, id);
 export const shareAwardByEmail = (id, recipients, note) =>
   invokeFunction('share-story', { kind: 'award', id, recipients, note });
 

@@ -85,6 +85,7 @@ const RitualPage = detailPage('RitualPage');
 const PlacementPage = detailPage('PlacementPage');
 const RhythmRecord = lazy(() => import('./views/Rhythms.jsx').then((m) => ({ default: m.RhythmRecord })));
 const SystemPage = lazy(() => SCREENS.cadence().then((m) => ({ default: m.SystemPage })));
+const SendDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.SendDialog })));
 const ShareDialog = lazy(() => SCREENS.connection().then((m) => ({ default: m.ShareDialog })));
 const PostForm = lazy(() => import('./views/Connection.jsx').then((m) => ({ default: m.PostForm })));
 const DecideWriteDialog = lazy(() => import('./components/DecideAsync.jsx').then((m) => ({ default: m.DecideDialog })));
@@ -192,9 +193,11 @@ function ShareHost({ ctx }) {
     window.addEventListener('cp-howto', howto);
     const post = (e) => setOpen({ ...e.detail, kind: 'post', postKind: e.detail.kind });
     const newItem = (e) => setOpen({ ...e.detail, kind: 'new-item' });
+    const send = (e) => setOpen({ kind: 'send', record: e.detail });
+    window.addEventListener('cp-send', send);
     window.addEventListener('cp-post', post);
     window.addEventListener('cp-new-item', newItem);
-    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-run', run); window.removeEventListener('cp-source', source); window.removeEventListener('cp-review', review); window.removeEventListener('cp-howto', howto); window.removeEventListener('cp-recognize', recognize); };
+    return () => { window.removeEventListener('cp-post', post); window.removeEventListener('cp-new-item', newItem); window.removeEventListener('cp-decide-write', write); window.removeEventListener('cp-share', on); window.removeEventListener('cp-issue-close', close); window.removeEventListener('cp-item', item); window.removeEventListener('cp-nav', nav); window.removeEventListener('cp-done', done); window.removeEventListener('cp-practice', practice); window.removeEventListener('cp-run', run); window.removeEventListener('cp-source', source); window.removeEventListener('cp-review', review); window.removeEventListener('cp-howto', howto); window.removeEventListener('cp-recognize', recognize); window.removeEventListener('cp-send', send); };
   }, []);
   const answer = (ok) => { setAsk(null); ask.resolve?.(ok); };
   return (
@@ -233,6 +236,7 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
   if (open.kind === 'review') return <Suspense fallback={null}><ReviewScreen ctx={ctx} mode={open.mode} id={open.id} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} system={open.system ?? null} ritual={open.ritual} rhythm={open.rhythm ?? null} date={open.date ?? null} behaviorIds={open.behaviorIds ?? null} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'send') return <Suspense fallback={null}><SendDialog ctx={ctx} {...open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
   return <Suspense fallback={null}><ShareDialog ctx={ctx} kind={open.kind} record={open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
 }
 

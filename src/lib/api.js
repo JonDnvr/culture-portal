@@ -64,6 +64,8 @@ export const getWeeklyIssue = (...a) => impl.getWeeklyIssue(...a);
 export const weeklyChangeLoses = (...a) => impl.weeklyChangeLoses(...a);
 export const weeklyPreview = (...a) => impl.weeklyPreview(...a);
 export const recordExists = (...a) => impl.recordExists(...a);
+export const shareRecordByEmail = (...a) => impl.shareRecordByEmail(...a);
+export const readRecordForShare = (...a) => impl.readRecordForShare(...a);
 export const listTeamEmails = (...a) => impl.listTeamEmails(...a);
 
 /* billing */

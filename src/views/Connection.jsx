@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ListSocial, clickOpen } from '../components/ListSocial.jsx';
 import {
-  createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail,
+  createStory, createRecognition, shareStoryByEmail, shareRecognitionByEmail, shareAwardByEmail, shareRecordByEmail, readRecordForShare,
   updateStory, updateRecognition, listTeamEmails, draftRecognition
 } from '../lib/api.js';
 import { RecordActions, FormButtons, FileEditor, formMode } from '../components/records.jsx';
@@ -17,6 +17,8 @@ import { RichTextArea, Rich } from '../components/RichText.jsx';
 import { storyAbout, aboutWords } from '../lib/ties.js';
 import Recipients, { splitAddresses } from '../components/Recipients.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { sendLink } from '../lib/socialActions.js';
+import { recordLink } from '../lib/socialKinds.js';
 
 const PREVIEW = 260;
 
@@ -655,6 +657,71 @@ export function ShareRecord({ ctx, kind, id, summary, onClose, toast }) {
   );
 }
 
+
+/**
+ * Send, from any record (R11.30): the same dialog as "Email it" on Recognize, with "Copy link" in it. A story or a
+ * recognition gets exactly that dialog. A draft or anything only some people can see can only be linked.
+ */
+export function SendDialog({ ctx, kind, id, title = '', onClose, toast }) {
+  const [found, setFound] = useState(undefined);
+  const [people, setPeople] = useState(null);
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const row = kind === 'story' ? ctx.activity?.stories?.find((x) => x.id === id) : kind === 'recognition' ? ctx.activity?.recognitions?.find((x) => x.id === id) : null;
+  const asBefore = row && !row.is_draft && !row.slim;
+  const copy = () => sendLink(recordLink(kind, id), title, toast);
+
+  useEffect(() => {
+    if (asBefore) return;
+    readRecordForShare(kind, id).then((x) => {
+      setFound(x);
+      if (!x || x.blocked) return;
+      listTeamEmails(ctx.org.id).then((list) => {
+        setPeople(list);
+        // An item of a team starts with that team; everything else starts empty.
+        if (x.teamId) setTo(list.filter((m) => !m.off && m.teamIds?.includes(x.teamId)).map((m) => m.email).join(', '));
+      }).catch(() => setPeople([]));
+    }).catch(() => setFound(null));
+  }, [kind, id]);
+
+  if (asBefore) return <ShareDialog ctx={ctx} kind={kind} record={row} onClose={onClose} toast={toast} />;
+
+  async function send() {
+    const recipients = splitAddresses(to);
+    if (!recipients.length) return toast('Add at least one email address.');
+    setBusy(true);
+    try {
+      const res = await shareRecordByEmail(kind, id, recipients, note.trim() || null);
+      toast(`Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`);
+      onClose();
+    } catch (e) { toast(e.message); } finally { setBusy(false); }
+  }
+
+  const can = found && !found.blocked;
+  return (
+    <Modal title={found ? `Send this ${found.label.toLowerCase()}` : 'Send'} onClose={onClose} wide={can}
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" onClick={copy}>Copy link</button>
+        {can && <button className="btn" onClick={send} disabled={busy}>{busy ? 'Sending…' : 'Send'}</button>}
+      </>}>
+      {found === undefined && <p className="meta">Opening…</p>}
+      {found === null && <p className="meta">Copy the link to send it.</p>}
+      {found?.blocked && <p>Only some people can see this, or it is still a draft, so it isn’t emailed. Copy the link: it opens for whoever may see it.</p>}
+      {can && (
+        <>
+          <p className="rectitle">{found.title}</p>
+          {found.facts.length > 0 && <p className="meta">{found.facts.map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>}
+          {found.text && <Rich className="quiet" text={found.text} />}
+          <Recipients ctx={ctx} people={people} value={to} onChange={setTo} />
+          <label className="fl" htmlFor="shareNote">Add a note, optional</label>
+          <RichTextArea id="shareNote" rows={3} value={note} onChange={setNote} />
+        </>
+      )}
+    </Modal>
+  );
+}
 
 /* -------------------------------------------------------------- what's good */
 

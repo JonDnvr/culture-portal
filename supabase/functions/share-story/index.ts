@@ -16,6 +16,7 @@ import { renderRich } from '../_shared/format.js';
 import { buttonColors, colorOr } from '../_shared/button.js';
 import { cardEmail } from '../_shared/card.ts';
 import { htmlToText, oneLine } from '../_shared/html-text.js';
+import { readForShare, SENDABLE } from '../_shared/shareRecord.js';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
 const FROM = Deno.env.get('STORY_FROM_EMAIL') ?? 'culture@example.com';
@@ -210,6 +211,20 @@ Deno.serve(async (req) => {
         values, note, body: g.citation, open: 'awards',
         byline: `Conferred by ${g.granted_by_name}, ${fmtDate(g.granted_at)}`,
         links: await sign(asUser, g.award_grant_attachments)
+      });
+    } else if (SENDABLE.includes(kind)) {
+      // Every other record (R11.30): read only with the sender's sign-in, never the service key.
+      const x = await readForShare(asUser, kind, id);
+      if (!x) return json({ error: 'That was not found.' }, 404);
+      if (x.blocked) return json({ error: 'Only some people can see this, so it isn’t emailed. Send them the link instead.' }, 400);
+      orgId = x.orgId;
+      const word = x.label.toLowerCase();
+      subject = `${x.org.name}: ${x.title}`;
+      const facts = x.facts.map(([k, v]: string[]) => `${k}: ${v}`);
+      html = layout({
+        accent: colorOr(x.org.accent), orgName: x.org.name, kicker: x.label, title: x.title, note,
+        body: x.text || `A ${word} in the portal.`, rich: true, open: `${kind}:${id}`,
+        byline: [...facts, ...(x.behaviors ?? [])].join(' · '), links: []
       });
     } else {
       return json({ error: `Unknown kind: ${kind}` }, 400);

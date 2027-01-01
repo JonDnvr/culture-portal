@@ -4,7 +4,7 @@ import { useToast, RunMenu, Loading, useOnScreen } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 import { socialFor, recordLink } from '../lib/socialKinds.js';
 import { clearPeek } from '../lib/longPress.js';
-import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendRecord } from '../lib/socialActions.js';
 
 /**
  * What lists show of the thread (R10.7 phase 5): counts on each row, a dot for
@@ -206,7 +206,7 @@ function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = null, ca
       {acts.includes('done') && !['done', 'cancelled'].includes(extra.state) && <IconBtn label="Mark done" onClick={() => markDone({ id, title, behavior_ids: extra.behavior_ids })}><CheckIcon /></IconBtn>}
       {acts.includes('tostory') && <IconBtn label="Turn into a story" onClick={() => tellStory(extra.behaviorId ?? null, { kind, id }, extra.body ?? '')}><BookIcon /></IconBtn>}
       {acts.includes('follow') && <IconBtn label={c?.following ? 'Unfollow' : 'Follow'} on={!!c?.following} onClick={() => quick(() => setFollow(kind, id, !c?.following))}><BellIcon /></IconBtn>}
-      {acts.includes('send') && <IconBtn label="Send: copy the link" onClick={() => sendLink(recordLink(kind, id), title, toast)}><SendIcon /></IconBtn>}
+      {acts.includes('send') && <IconBtn label="Send" onClick={() => sendRecord(kind, id, title, toast)}><SendIcon /></IconBtn>}
     </span>
   );
 }

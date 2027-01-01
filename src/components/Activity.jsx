@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { addComment, editComment, deleteComment, react, setFollow, promoteComment, proposalConcerns } from '../lib/api.js';
 import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
-import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink } from '../lib/socialActions.js';
+import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink, sendRecord, onPhone } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast, RunMenu, useOnScreen } from './ui.jsx';
 import { BrainstormThis } from './Brainstorm.jsx';
 import { HistoryLine, labelsFor, personName } from './items.jsx';
@@ -161,7 +161,7 @@ export function SocialBar({ ctx = null, rec, reload, canPropose = false, sub = n
         {on('tostory') && <button type="button" className="threadact" onClick={() => tellStory((rec.ties ?? []).find((t) => t.kind === 'behavior')?.id ?? null, { kind: 'recognition', id: rec.id }, rec.body ?? '')}><Icon name="book" />Turn into a story</button>}
         <button type="button" className="threadact" aria-pressed={!!rec.following} onClick={follow}><Icon name="bell" />{rec.following ? 'Following' : 'Follow'}</button>
         <span className="threadrw">
-          <button type="button" className="threadact" aria-expanded={send} onClick={() => setSend(!send)}><Icon name="send" />Send</button>
+          <button type="button" className="threadact" aria-expanded={send} onClick={() => (onPhone() ? setSend(!send) : sendRecord(rec.kind, rec.id, rec.title, toast))}><Icon name="send" />Send</button>
           {send && (
             <div ref={sendPop} className="menupop threadsend" role="menu">
               <button type="button" className="mi" role="menuitem" onClick={copy}>Copy link</button>

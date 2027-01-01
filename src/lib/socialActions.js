@@ -1,3 +1,4 @@
+import { recordLink } from './socialKinds.js';
 
 /**
  * The actions beyond React, Comment and Follow, shared by rows, cards and
@@ -37,9 +38,16 @@ export const revisitDecision = (d) => fire('cp-new-item', { seed: { kind: 'issue
 // Done asks which behaviors were used first; resolves true once it is saved.
 export const markDone = (item) => new Promise((resolve) => fire('cp-done', { item, resolve }));
 
+/** A phone has its own share sheet, and Send there stays the link. */
+export const onPhone = () => !!navigator.share && /Mobi/i.test(navigator.userAgent);
+
+/** Off phones, Send is the same dialog as "Email it" on Recognize, with "Copy link" in it (R11.30). */
+export const sendRecord = (kind, id, title, toast) => (onPhone() ? sendLink(recordLink(kind, id), title, toast)
+  : fire('cp-send', { kind, id, title }));
+
 export async function sendLink(link, title, toast) {
   try {
-    if (navigator.share && /Mobi/i.test(navigator.userAgent)) { await navigator.share({ title, url: link }); return; }
+    if (onPhone()) { await navigator.share({ title, url: link }); return; }
     await navigator.clipboard.writeText(link);
     toast?.('Link copied.');
   } catch { toast?.(link); }
