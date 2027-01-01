@@ -424,7 +424,7 @@ export function compose({ org, edition, teams = [], week = null, follows = [], p
       sections.push({ key: 'teams', head: news.length === 1 ? 'My team' : 'My teams',
         items: news.slice(0, 2).flatMap((t) => [...t.lines.map((l, i) => ({ ...item(l), why: null, sub: i ? null : t.name })),
           ...(t.note ? [{ text: t.note, sub: t.lines.length ? null : t.name }] : [])]),
-        more: news.length > 2 ? { text: `${news.length - 2} more of my teams`, link: `team:${news[2].id}` } : null });
+        more: news.length > 2 ? { text: `${news.length - 2} more of your teams`, link: `team:${news[2].id}` } : null });
     }
   }
   for (const [key, head] of [['celebrate', 'Worth celebrating'], ['decided', 'Decided'], ['themes', word(org, 'theme', true)]]) {

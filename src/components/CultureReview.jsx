@@ -442,7 +442,7 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
           )}
           {names.length > 0 && (
             <fieldset>
-              <legend>Name</legend>
+              <legend>Which name</legend>
               {names.map((o) => (
                 <label key={o.label} className={name === o.n ? 'rvpick on' : 'rvpick'}>
                   <input type="radio" name={`name-${row.key}`} checked={name === o.n} onChange={() => setName(o.n)} />
