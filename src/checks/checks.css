@@ -325,6 +325,10 @@ body{margin:0;background:var(--hlg-sand)}
 .hlg-block.maturity{background:#1C3A5C}
 .hlg-block:hover{filter:brightness(1.08)}
 .hlg-block:focus-visible{outline:3px solid var(--hlg-gold);outline-offset:2px}
+/* The button that starts or continues a check. */
+#hlg-pact-root .btn.hlg-gold,.hlg .btn.hlg-gold{background:#DFB05E;border:2px solid #A0742A;color:#1D2B3A;border-radius:4px;font-weight:700;cursor:pointer}
+#hlg-pact-root .btn.hlg-gold:hover,.hlg .btn.hlg-gold:hover{background:#D5A34F}
+#hlg-pact-root .btn.hlg-gold:focus-visible,.hlg .btn.hlg-gold:focus-visible{outline:3px solid var(--hlg-navy);outline-offset:2px}
 .hlg-block .eb{font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.9}
 .hlg-block h2{margin:3px 0 5px;font-size:21px;font-weight:700;line-height:1.25;color:#fff}
 .hlg-block p{margin:0 0 12px;font-size:15.5px;line-height:1.5;max-width:76ch}

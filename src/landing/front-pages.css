@@ -5,6 +5,8 @@
   color-scheme:light;margin:0;min-height:100vh;display:flex;flex-direction:column;background:#fff;color:var(--hlg-ink);
   font:400 17px/1.5 "Source Sans 3",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 #root .fp,#root .fp *{font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+/* Headings are Archivo on every public page. */
+.fp :is(h1,h2,h3,h4),#root .fp :is(h1,h2,h3,h4),#root .fp :is(h1,h2,h3,h4) *{font-family:Archivo,system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 .fp *{box-sizing:border-box}
 /* The home page also loads the portal's styles.css, whose rules for bare nav, main and section are for the signed-in
    screens. Undone here at every width: these beat a bare element and give way to the classes below. */
