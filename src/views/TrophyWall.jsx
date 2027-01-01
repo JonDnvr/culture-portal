@@ -260,13 +260,13 @@ function GroupWall({ ctx, team, setModal }) {
             onClick={() => setModal({ kind: 'info', title: d.streak.seal.name, kicker: 'Practice Seal',
               art: <Seal size={64} months={d.streak.seal.months} tier={d.streak.seal.tier} />,
               status: `${d.streak.count} consecutive ${d.streak.unit.many} for ${name} · ${d.streak.seal.months} of 12 months`,
-              how: `An unbroken run of ${d.streak.unit.many} with a discussion of the featured ${ctx.term.one} recorded. Seals come at one month, a quarter, a half year, and a year of ${d.streak.unit.many}; each of the twelve notches is a month, so a full ring is a year. The ${d.streak.unit.one} in progress never breaks a run, and a missed ${d.streak.unit.one} starts it over.` })} />
+              how: `An unbroken run of ${d.streak.unit.many} with a discussion of the featured ${ctx.term.one} recorded. Seals come at a quarter, a half year, and a year of ${d.streak.unit.many}; each of the twelve notches is a month, so a full ring is a year. The ${d.streak.unit.one} in progress never breaks a run, and a missed ${d.streak.unit.one} starts it over.` })} />
         )}
       </Section>
 
       {!d.given && !d.set.earned && d.streak.seal.tier === 0 && !(d.cairn?.completed > 0) && !myGrants.length
         && !ex.promise.earned && !ex.rocks.length && !ex.issues.earned && (
-        <div className="empty" style={{ marginTop: 20 }}>No awards or badges for {name} yet. Recognize someone on the team, or practice for a month without a gap to earn the first seal.</div>
+        <div className="empty" style={{ marginTop: 20 }}>No awards or badges for {name} yet. Recognize someone on the team, or practice for three months without a gap to earn the first seal.</div>
       )}
 
       <section className="wallsection">

@@ -168,7 +168,6 @@ const isPractice = (it, sessionId) =>
 /* ------------------------------------------------------ behavior of the week */
 
 const SEAL_TIERS = [
-  { weeks: 4, tier: 1, name: 'One Month Kept' },
   { weeks: 12, tier: 2, name: 'One Quarter Kept' },
   { weeks: 26, tier: 3, name: 'Half Year Kept' },
   { weeks: 52, tier: 4, name: 'One Year Kept' }
@@ -176,7 +175,7 @@ const SEAL_TIERS = [
 
 /** Periods in a month of each cadence, so the seals mean the same span of time. */
 const PER_MONTH = { daily: 21, weekly: 4, monthly: 1 };
-const TIER_MONTHS = [1, 3, 6, 12];
+const TIER_MONTHS = [3, 6, 12];
 
 /** The highest seal a run has earned, and how many months its notches show. */
 function sealFor(count, cad = WEEKLY) {
@@ -186,7 +185,7 @@ function sealFor(count, cad = WEEKLY) {
   return {
     tier: best?.tier ?? 0, name: best?.name ?? null,
     months: Math.min(12, Math.floor(count / per)),
-    first: per // periods to the first seal
+    first: TIER_MONTHS[0] * per // periods to the first seal
   };
 }
 

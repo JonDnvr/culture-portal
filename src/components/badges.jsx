@@ -91,7 +91,8 @@ export function Flame({ n, size = 58 }) {
  */
 export function Seal({ size = 46, months = 0, tier = 1 }) {
   const notches = Array.from({ length: 12 }, (_, i) => {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2, on = i < months;
+    // Fills like a clock: month 1 at 1 o'clock, month 12 at 12.
+    const a = ((i + 1) / 12) * Math.PI * 2 - Math.PI / 2, on = i < months;
     return (
       <line key={i}
         x1={(36 + Math.cos(a) * 30).toFixed(1)} y1={(36 + Math.sin(a) * 30).toFixed(1)}
