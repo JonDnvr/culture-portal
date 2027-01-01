@@ -42,7 +42,8 @@ Which number a zone uses: the Quarter view compares the latest week with the qua
 Trend compares the two newest numbers shown: on the Quarter view the newest week against the one before; on Year and 3-year views the two newest periods.
 Rocks "# and %C": how many rocks were counted and what share is complete (done or coded C). Dropped rocks aren't counted.
 
-Versions: each horizon has a current version, can have one planned ahead, and keeps its closes. Closing a period locks its final values and statuses and keeps it counting in results. Weekly numbers and codes through the close date stay editable in that period; later weeks belong to the next one. Revise close changes a final. Archiving a close removes it from the trailing columns and from what you read.
+Versions: each horizon has a current version, can have one planned ahead, and keeps its closes. Closing a period locks its final values and statuses and keeps it counting in results. Weekly numbers and codes through the close date stay editable in that period; later weeks belong to the next one. Revise close changes a final.
+Weekly numbers: people type them on Measures or in a goal review, or tell you and confirm your card (the measure's owner, or a leader, champion or admin). Entering one never changes a final value; only Revise close does. Archiving a close removes it from the trailing columns and from what you read.
 
 How to answer: use the STATUS DETAIL in the record, which is worked out with these rules. Name the specific rocks, codes and numbers behind a status ("Off track because 'Hire VP Sales' was coded R on 11/27"). Always give the week a code was reported; call it "this week" only when it's from the latest week. When a rock hasn't been reported for weeks, say so: it's part of why the status reads the way it does. Lead with the answer in a sentence, then the evidence; skip anything that doesn't bear on the question. If the record doesn't show something, say so.`
   },

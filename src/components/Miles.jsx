@@ -4,7 +4,7 @@ export { MilesButton } from './MilesButton.jsx';
 import PracticeCard from './PracticeCard.jsx';
 import {
   askMiles, listMilesThreads, getMilesThread, rateMilesMessage, getAiUsage,
-  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek, listPeriodData,
+  updateBehaviorField, updateRitualField, saveItem, deleteItem, coachUpdateItem, setMilesActions, setItemWeek, listPeriodData, getMeasureValue, saveMeasureValue,
   saveStrategy, deleteStrategy, createMeasure, deleteMeasure, createBehavior, deleteBehavior, saveMeasureGoal,
   saveRhythm, deleteRhythm, createTeam, addToTeam, deleteTeam, setAgendaSlots, saveAnswer, addProposal, addComment
 } from '../lib/api.js';
@@ -17,7 +17,7 @@ import { agendaOf } from '../lib/agenda.js';
 // Bands live with the Execute screen's period data; tell it to reload.
 const periodsChanged = () => window.dispatchEvent(new Event('cp:periods-changed'));
 import { labelsFor, personName, fmtDay } from './items.jsx';
-import { weekEnding, todayISO, CODES } from '../lib/periods.js';
+import { weekEnding, todayISO, CODES, fmtNum } from '../lib/periods.js';
 import { codeHome } from '../lib/versions.js';
 import OpenItem from './OpenItem.jsx';
 
@@ -112,6 +112,14 @@ async function applyItem(ctx, id, changes) {
   }
 }
 
+/** Saves or puts back a week's number, unless someone changed it since the card was made (R11.32). */
+export async function applyMeasureValue(ctx, a, undo = false) {
+  const now = await getMeasureValue(a.measureId, a.week);
+  if (now !== (undo ? a.to : a.from)) throw new Error(`That week now reads ${now ?? 'nothing'}, so nothing was changed. Ask again for a new card.`);
+  await saveMeasureValue(ctx.org.id, a.measureId, a.week, undo ? a.from : a.to);
+  periodsChanged();
+}
+
 /**
  * Makes one proposed change as you and returns the card as saved (with the
  * new record's id, so Undo can remove it). `refresh` false leaves reloading
@@ -124,6 +132,7 @@ async function saveAction(ctx, a, refresh = true) {
   if (a.type === 'ritual') { await updateRitualField(a.id, a.field, a.to); await after(ctx.reload); return saved(); }
   if (a.type === 'item_update') { await applyItem(ctx, a.id, a.changes); await after(ctx.refreshItems); return saved(); }
   if (a.type === 'bands') { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.bands); periodsChanged(); return saved(); }
+  if (a.type === 'measure_value') { await applyMeasureValue(ctx, a); return saved(); }
   if (a.type === 'session_comment') {
     await saveAnswer(a.iterationId, a.ritualId, a.text);
     window.dispatchEvent(new CustomEvent('cp-answers', { detail: { iterationId: a.iterationId } }));
@@ -186,7 +195,7 @@ const savable = (a) => a.status === 'proposed' && !['recognition_new', 'behavior
 const needsReload = (a) => ['behavior', 'ritual', 'behavior_new', 'ritual_minutes', 'agenda_order', 'rhythm_new', 'team_new'].includes(a.type);
 
 /** One proposed change: Save makes it as you; Undo puts it back. */
-function ActionCard({ ctx, action, onChange }) {
+export function ActionCard({ ctx, action, onChange }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const labels = labelsFor(ctx.org);
@@ -214,6 +223,7 @@ function ActionCard({ ctx, action, onChange }) {
     if (a.type === 'initiative_new') return run(async () => { await deleteStrategy('initiatives', a.createdId); await ctx.refreshItems(); }, 'undone');
     if (a.type === 'measure_new') return run(async () => { await deleteMeasure(a.createdId); await ctx.refreshItems(); periodsChanged(); }, 'undone');
     if (a.type === 'bands') return run(async () => { await saveMeasureGoal(ctx.org.id, a.measureId, a.versionId, a.before); periodsChanged(); }, 'undone');
+    if (a.type === 'measure_value') return run(() => applyMeasureValue(ctx, a, true), 'undone');
     if (a.type === 'behavior_new') return run(async () => { await deleteBehavior(a.createdId); await ctx.reload(); }, 'undone');
     if (a.type === 'ritual_minutes') return run(async () => { await setAgendaSlots(a.rows.map((x) => ({ id: x.id, fields: { minutes: x.from } }))); await ctx.reload(); }, 'undone');
     if (a.type === 'session_comment') return run(async () => { await saveAnswer(a.iterationId, a.ritualId, a.before ?? ''); window.dispatchEvent(new CustomEvent('cp-answers', { detail: { iterationId: a.iterationId } })); }, 'undone');
@@ -229,6 +239,7 @@ function ActionCard({ ctx, action, onChange }) {
   const head = NEW_HEAD[a.type] ? `New ${NEW_HEAD[a.type].toLowerCase()}`
     : a.type === 'item_new' ? `New ${labels[a.row.kind]?.one.toLowerCase() ?? a.row.kind}`
     : a.type === 'bands' ? `${labels.measure.one} bands: ${a.label}`
+    : a.type === 'measure_value' ? `${labels.measure.one} number: ${a.label}`
     : a.type === 'item_update' ? `${labels[a.kind]?.one ?? 'Item'}: ${a.label}`
     : a.type === 'session_comment' ? `Your comment: ${a.label}`
     : a.type === 'ritual_minutes' ? `Minutes: ${a.label}`
@@ -304,6 +315,13 @@ function ActionCard({ ctx, action, onChange }) {
           {a.row.purpose && <li><span className="meta">Purpose</span> {a.row.purpose}</li>}
           {a.teamName ? <li><span className="meta">For</span> team {a.teamName}</li>
             : <li><span className="meta">{a.type === 'team_new' ? 'People' : 'For'}</span> {(a.peopleNames ?? []).join(', ') || 'no one yet'}</li>}
+        </ul>
+      )}
+      {a.type === 'measure_value' && (
+        <ul className="mchanges">
+          <li><span className="meta">Week ending</span> {fmtDay(a.week)}</li>
+          {a.period && <li><span className="meta">Period</span> {a.period}</li>}
+          <li><span className="meta">Number</span> {a.from !== null && <><del>{fmtNum(a.from)}</del> → </>}<ins>{fmtNum(a.to)}</ins>{a.unit ? ` ${a.unit}` : ''}</li>
         </ul>
       )}
       {a.type === 'bands' && (

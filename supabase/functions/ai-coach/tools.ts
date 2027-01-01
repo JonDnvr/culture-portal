@@ -5,6 +5,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { clock } from '../_shared/rhythm.js';
+import { measureNumber, measureWeek, quarterName } from '../_shared/measureEntry.js';
 
 const SIX_CS = ['Character', 'Connection', 'Cheer', 'Craft', 'Change', 'Cause'];
 const BEHAVIOR_FIELDS = ['title', 'description', 'hard_rule', 'failure_state', 'quick_tip'];
@@ -89,6 +90,19 @@ const STRATEGY_TOOLS = [
         threshold: { type: 'number' }, target: { type: 'number' }, stretch: { type: 'number' }
       },
       required: ['measure_ref', 'horizon']
+    }
+  },
+  {
+    name: 'propose_measure_value',
+    description: "Propose one measure's weekly number, as a card the person confirms. Use it when they state a measure's number (\"sales calls were 32\"). One call per measure and week. Only the measure's owner, or a leader, champion or admin, can enter it. Pass the number as they wrote it; never work one out, round it or guess it. A number read from a document or transcript goes on a card too, never anywhere else. If two measures could be the one they mean, ask which before calling. This never changes a period's final value (only Revise close does).",
+    input_schema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        measure_ref: { type: 'string', description: 'The REF in [[m:REF]], or the measure name exactly as listed.' },
+        value: { type: 'string', description: 'The number as the person wrote it, for example "32", "1,200", "$12k" or "4.5%". Nothing else in it.' },
+        week: { type: 'string', description: 'YYYY-MM-DD, any day of the week meant. Leave out for this week.' }
+      },
+      required: ['measure_ref', 'value']
     }
   },
   {
@@ -315,12 +329,15 @@ export function editRules(ctx: any) {
     'create commitments, issues, rocks and decisions (propose_new_item)',
     'draft a recognition for a colleague (propose_recognition)',
     'propose a change to a behavior, ritual or system (propose_change)',
+    ctx.canEnterNumbers ? `enter a weekly number for ${ctx.canLead ? 'any measure' : 'measures they own'} (propose_measure_value)` : null,
     !ctx.canLead ? null : ctx.execute ? 'create themes, initiatives and measures (propose_new_theme, propose_new_initiative, propose_new_measure)' : 'create themes and initiatives (propose_new_theme, propose_new_initiative)',
     ctx.canEdit ? 'create behaviors (propose_new_behavior)' : null
   ].filter(Boolean).join('; ');
   return `- Making changes: you can't save anything yourself. When the person clearly asks for a change, or agrees to one you suggested, call the matching propose_ tool. It appears as a card they confirm with Save, and Undo stays available after. Propose only what they asked for, one tool call per change. When they ask for several changes at once ("mark all my commitments done"), call the tool once for each item in the same reply, up to ten, and say in one line what the cards do; if there are more than ten, do the first ten and say how many are left. Make a fresh card for every item the request covers, even if an earlier card in the conversation covered it, unless the record shows the change is already in place. If something essential is missing or ambiguous (which behavior, which item, a date), ask first instead of guessing.
 - Weekly rock codes: a rock's THIS WEEK code is its own entry, separate from its latest code. When asked to code rocks for this week (set them all to G, carry their latest codes forward), make a card for every rock the request covers whose THIS WEEK is not coded yet or is coded differently, even when its latest code already matches. Never skip a rock because an earlier week has the same code.
-- This person (role: ${ctx.role}) can: ${can}. If they ask for something outside that, don't call a tool; say who can (a champion or admin for behaviors and rituals, the item's owner for an item).`;
+${!ctx.execute ? '' : `- Weekly measure numbers: ${ctx.canEnterNumbers
+    ? "when they state a measure's number, offer it with propose_measure_value, one card for each measure. Never guess a number, and if the unit or scale is unclear, ask. A number from a document or transcript is shown on a card, never taken as entered."
+    : ctx.numbersViewOnly ? 'this organization is view only, so none can be entered.' : "only the measure's owner, or a leader, champion or admin, can enter one; say so."} A period's final value never changes this way: only Revise close changes it.\n`}- This person (role: ${ctx.role}) can: ${can}. If they ask for something outside that, don't call a tool; say who can (a champion or admin for behaviors and rituals, the item's owner for an item).`;
 }
 
 const ref8 = (s: any) => String(s ?? '').replace(/^\[\[\w:|\]\]$/g, '').trim().toLowerCase().slice(0, 8);
@@ -566,6 +583,33 @@ export function resolveTool(name: string, a: any, ctx: any) {
     const label = v.name || `${HORIZON[a.horizon]} from ${v.fiscal_start}`;
     return { type: 'bands', measureId: m.id, versionId: v.id, label: m.name, versionLabel: label, direction: m.direction, bands, before,
       summary: `${short(m.name)}: ${HORIZON[a.horizon]} bands ${bands.threshold ?? '–'} / ${bands.target ?? '–'} / ${bands.stretch ?? '–'}`, status: 'proposed' };
+  }
+
+  if (name === 'propose_measure_value') {
+    if (!ctx.execute || ctx.numbersViewOnly) throw new Error('Execute is off or view only for this organization, so no numbers can be entered.');
+    const all = ctx.allMeasures ?? ctx.measures ?? [];
+    const said = String(a.measure_ref ?? '').trim().toLowerCase();
+    const named = all.filter((x: any) => String(x.name).trim().toLowerCase() === said);
+    // A current measure wins over an archived one of the same name.
+    const same = named.filter((x: any) => x.active !== false).length ? named.filter((x: any) => x.active !== false) : named;
+    const list = (xs: any[]) => xs.map((x) => `[[m:${String(x.id).slice(0, 8)}]] ${x.name}`).join(', ');
+    if (same.length > 1) throw new Error(`More than one measure is called that: ${list(same)}. Ask which one they mean.`);
+    const near = same.length ? [] : all.filter((x: any) => said.length > 2 && String(x.name).toLowerCase().includes(said));
+    const m = same[0] ?? byRef(all, a.measure_ref);
+    if (!m) throw new Error(near.length ? `No measure is called exactly that. Ask whether they mean ${list(near)}.` : 'That measure is not in the record.');
+    if (!ctx.canLead && m.owner_id !== ctx.userId) throw new Error(`Only ${m.name}'s owner, or a leader, champion or admin, can enter its numbers.`);
+    const value = measureNumber(a.value, m.unit);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });   // the portal's day
+    if (a.week && !isDate(a.week)) throw new Error('Dates must be YYYY-MM-DD.');
+    const friday = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + ((5 - x.getUTCDay() + 7) % 7)); return x.toISOString().slice(0, 10); };
+    const week = friday(a.week || today);
+    const v: any = measureWeek(m, week, ctx.measureQuarters, friday(today));
+    const was = (ctx.values ?? []).find((x: any) => x.measure_id === m.id && x.week_ending === week)?.value;
+    const from = was === undefined || was === null ? null : Number(was);
+    if (from === value) throw new Error(`${m.name} already has ${value} for the week ending ${week}.`);
+    const period = v && v.status === 'closed' ? quarterName(v, ctx.fiscalYearStart) : null;
+    return { type: 'measure_value', measureId: m.id, label: m.name, unit: m.unit ?? null, week, from, to: value, period,
+      summary: `${short(m.name)}: ${value} for the week ending ${week}${period ? ` (${period})` : ''}`, status: 'proposed' };
   }
 
   if (name === 'propose_new_measure') {

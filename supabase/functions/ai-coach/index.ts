@@ -138,7 +138,9 @@ Deno.serve(async (req) => {
     try {
       const convo: Msg[] = [{ role: 'system', content: system }, ...history, { role: 'user', content: message }];
       const opts = {
-        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, PRACTICE_TOOL, LOAD_SKILL_TOOL].filter((t: any) => context.execute || !/measure/.test(t.function?.name ?? t.name)),
+        tools: [...TOOLS, RECOGNIZE_TOOL, SEARCH_TOOL, PRACTICE_TOOL, LOAD_SKILL_TOOL].filter((t: any) => context.execute || !/measure/.test(t.function?.name ?? t.name))
+          // Entering a number is offered only to someone who could: a leader, or a member who owns a measure.
+          .filter((t: any) => (t.function?.name ?? t.name) !== 'propose_measure_value' || context.canEnterNumbers),
         onTool: async (name: string, args: any) => {
           if (name === 'load_skill') {
             const s = skillById(args?.skill);
@@ -167,6 +169,12 @@ Deno.serve(async (req) => {
             context.openProposals ??= (await asUser.from('proposals').select('id, kind, record_id, short, body').eq('org_id', orgId).eq('state', 'open').in('kind', ['behavior', 'ritual', 'system'])).data ?? [];
           }
           const a = resolveTool(name, args, context);
+          if (a.type === 'measure_value') {
+            // The old number on the card, read for that week: the record holds only the latest ones.
+            const { data: had } = await asUser.from('measure_values').select('value').eq('measure_id', a.measureId).eq('week_ending', a.week).maybeSingle();
+            a.from = had?.value === null || had?.value === undefined ? null : Number(had.value);
+            if (a.from === a.to) return `${a.label} already reads ${a.to} for the week ending ${a.week}. No card is needed.`;
+          }
           actions.push(a);
           return `Shown to the person as a card: "${a.summary}". Nothing changes until they press Save.`;
         }
@@ -254,7 +262,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const [outcomes, org, values, behaviors, bv, rituals, br, teams, its, recs, stories, pulse, awardTypes,
     items, themes, initiatives, people, measures, mValues, mGoals, qStart, closes, liveVersions, itemEvents, itemWeeks] = await Promise.all([
     db.from('outcomes').select('theme_id, title').eq('org_id', orgId),
-    db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id, execute_enabled').eq('id', orgId).single(),
+    db.from('organizations').select('name, vision, mission, creed, behavior_label, behavior_label_plural, weekly_behavior_id, execute_enabled, fiscal_year_start').eq('id', orgId).single(),
     db.from('values_').select('id, name, description').eq('org_id', orgId).eq('archived', false).order('position'),
     db.from('behaviors').select('id, number, title, description, category, quick_tip, failure_state, hard_rule')
       .eq('org_id', orgId).eq('archived', false).order('number'),
@@ -487,6 +495,13 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   lines.push('', `Today is ${new Date().toISOString().slice(0, 10)}. It is now ${mt(new Date())} Mountain time.`);
 
   const role = mem?.role ?? 'owner';
+  // Weekly numbers (R11.32): the quarters that decide which weeks take one, archived measures (their closed-period weeks), and view only.
+  const [quarters, archived, held] = !org.data?.execute_enabled ? [{ data: [] }, { data: [] }, { data: false }] : await Promise.all([
+    db.from('period_versions').select('id, name, status, fiscal_start, starts_on, ends_on, archived').eq('org_id', orgId).eq('scope', 'measures').eq('kind', 'quarter'),
+    db.from('measures').select('id, name, unit, owner_id, active').eq('org_id', orgId).eq('active', false),
+    db.rpc('view_only_row', { p_table: 'measure_values', r: { org_id: orgId } })
+  ]);
+  const allMeasures = [...M.map((m: any) => ({ ...m, active: true })), ...(archived.data ?? [])];
   const detail = statusDetail({
     today, userId, themes: T, initiatives: INI, items: IT.filter((i: any) => !i.archived), weeks: weekRows, versions: liveVersions.data ?? [],
     measures: M, values: VAL, goals: GOALS, who, zoneOf
@@ -497,6 +512,8 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
     execute: !!org.data?.execute_enabled,
     canEdit: ['admin', 'champion', 'owner'].includes(role),
     canLead: role !== 'member',
+    allMeasures, measureQuarters: quarters.data ?? [], fiscalYearStart: org.data?.fiscal_year_start ?? 1, numbersViewOnly: !!held.data,
+    canEnterNumbers: !!org.data?.execute_enabled && !held.data && (role !== 'member' || allMeasures.some((m: any) => m.owner_id === userId)),
     behaviors: B, rituals: R, items: IT, themes: T, initiatives: INI, people: P, values: values.data ?? [], measures: M,
     thisWeekCodes: twCode, versions: liveVersions.data ?? [], goals: GOALS
   };

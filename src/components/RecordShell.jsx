@@ -392,6 +392,8 @@ export function TiedPage({ ctx, tie }) {
   useEffect(() => { recordsTied(tie.kind, tie.id).then(setRows).catch(() => setRows([])); }, [tie.kind, tie.id]);
   // A measure's zone this quarter, as on the Measures tab.
   const [zoneNow, setZoneNow] = useState(null);
+  const [saved, setSaved] = useState(0);   // Miles saved a number or bands (R11.32)
+  useEffect(() => { const f = () => setSaved((n) => n + 1); window.addEventListener('cp:periods-changed', f); return () => window.removeEventListener('cp:periods-changed', f); }, []);
   useEffect(() => {
     if (tie.kind !== 'measure') return;
     const m = (ctx.measures ?? []).find((x) => x.id === tie.id);
@@ -402,7 +404,7 @@ export function TiedPage({ ctx, tie }) {
       const v = latestIn(mv, m.id, (data.values ?? []).filter((x) => x.measure_id === m.id), ctx.org);
       setZoneNow(g && v ? zone(v.value, g, m.direction) : null);
     }).catch(() => {});
-  }, [tie.kind, tie.id]);
+  }, [tie.kind, tie.id, saved]);
   const kinds = [...new Set((rows ?? []).map((r) => r.kind))];
   const shown = (rows ?? []).filter((r) => kind === 'all' || r.kind === kind);
   const word = { value: 'Value', behavior: ctx.term?.one ? ctx.term.one[0].toUpperCase() + ctx.term.one.slice(1) : 'Behavior', theme: 'Theme', team: 'Team', rock: labelsFor(ctx.org).rock?.one ?? 'Rock', measure: labelsFor(ctx.org).measure?.one ?? 'Measure' }[tie.kind] ?? 'Tied to';

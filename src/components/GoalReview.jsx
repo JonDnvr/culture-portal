@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtNum, fmtWeek, todayISO, bandsValid } from '../lib/periods.js';
 import { versionName, enterWeek, beforeWeeks } from '../lib/versions.js';
 import { reviewable, defaultPeriod, nextOf, measuresIn, bandsOf, finalOf, standing, tally, howTo, BAR_MARKS } from '../lib/reviews.js';
@@ -47,6 +47,10 @@ function Horizon({ ctx, kind, data, reload, run }) {
   const typed = useRef({});
   const [, setTyped] = useState(0);
   const [resets, setResets] = useState(0);
+  // Miles saved a number or bands: show them (R11.32).
+  const latestReload = useRef(reload);
+  latestReload.current = reload;
+  useEffect(() => { const f = () => latestReload.current(); window.addEventListener('cp:periods-changed', f); return () => window.removeEventListener('cp:periods-changed', f); }, []);
 
   const valuesBy = useMemo(() => {
     const m = new Map();
@@ -61,8 +65,7 @@ function Horizon({ ctx, kind, data, reload, run }) {
     ...saved,
     draft_final: mine.reduce((d, [k, n]) => { const id = k.split('|')[1]; if (n === null) delete d[id]; else d[id] = n; return d; }, { ...saved.draft_final })
   };
-  const next = nextOf(data, v);
-  const current = v.status === 'current';
+  const next = nextOf(data, v);  const current = v.status === 'current';
   const name = versionName(v, ctx.org, null, { withDate: false });
   const nextName = next ? versionName(next, ctx.org, null, { withDate: false }) : `Next ${WORD[kind]}`;
   const canBands = ctx.canLead && !!next && next.status !== 'closed';

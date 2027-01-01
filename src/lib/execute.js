@@ -198,6 +198,13 @@ export async function setDraftFinal(versionId, measureId, value) {
   if (error) throw new Error(error.message);
 }
 
+/** One week's number for one measure, or null. */
+export async function getMeasureValue(measureId, weekEnding) {
+  const { data, error } = await supabase.from('measure_values').select('value').eq('measure_id', measureId).eq('week_ending', weekEnding).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.value === null || data?.value === undefined ? null : Number(data.value);
+}
+
 export async function saveMeasureValue(orgId, measureId, weekEnding, value) {
   const q = value === null || value === ''
     ? supabase.from('measure_values').delete().eq('measure_id', measureId).eq('week_ending', weekEnding)

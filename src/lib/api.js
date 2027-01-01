@@ -346,7 +346,7 @@ export const decisionMeasure = (...a) => impl.decisionMeasure(...a);
 export {
   listStrategy, saveStrategy, deleteStrategy, listItems, saveItem, setDecisionRight, issueWork, deleteItem, listItemEventsBetween, listMilesEvents,
   getFollowThrough, updateBehaviorField, savePractice, undoPractice, updateRitualField, setMilesActions, coachUpdateItem,
-  listPeriodData, saveMeasureGoal, saveMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived, combineRocks
+  listPeriodData, saveMeasureGoal, saveMeasureValue, getMeasureValue, setItemWeek, closeVersion, reviseVersion, renameVersion, planAhead, setVersionArchived, combineRocks
 } from './execute.js';
 
 // The Workshop board (R11.13).
