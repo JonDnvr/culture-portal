@@ -79,7 +79,7 @@ export function CaptureDraft({ ctx, draft, sessionId = null, rhythm = null, onDo
   return (
     <div className="scribedraft capdraft">
       <div className="fl">
-        {d.subject || (fromTranscript ? 'Transcript' : 'Notes')} · {d.source === 'summary' ? 'meeting summary' : d.source === 'email' ? `from ${d.from_addr ?? 'email'}` : d.source === 'transcript' ? `transcript from ${d.from_addr ?? 'email'}` : `added by ${personName(ctx, d.from_user) || 'someone'}`}
+        {d.subject || (fromTranscript ? 'Transcript' : 'Notes')} · {d.source === 'summary' ? 'session summary' : d.source === 'email' ? `from ${d.from_addr ?? 'email'}` : d.source === 'transcript' ? `transcript from ${d.from_addr ?? 'email'}` : `added by ${personName(ctx, d.from_user) || 'someone'}`}
         {' · '}{fmtDayTime(d.received_at)}
       </div>
       {d.summary && <p className="milessum">{d.summary}</p>}
@@ -198,11 +198,11 @@ export function SessionCapture({ ctx, it, onChanged }) {
     <Section k="session.capture" className="sessioncapture" title={`Capture${drafts.length ? ` (${drafts.length} to review)` : ''}`}
       actions={!open && <button type="button" className="capadd" onClick={() => setOpen(true)} disabled={off}>+ Transcript</button>}>
       {noPair && <p className="meta">A one-to-one needs both people to turn Capture on, in a rhythm. This session has none.</p>}
-      {off && !noPair && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a meeting summary; everyone invited is told.</p>}
+      {off && !noPair && <p className="meta">Capture is off for {rhythm.name}. Turn it on in the rhythm's Fine-tune to add a transcript or forward a session summary; everyone invited is told.</p>}
       {open && (
         <div className="capadd">
           <div className="tagrow">
-            {[['transcript', 'Transcript'], ['summary', 'Meeting summary']].map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={kind === v} onClick={() => setKind(v)}>{t}</button>)}
+            {[['transcript', 'Transcript'], ['summary', 'Session summary']].map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={kind === v} onClick={() => setKind(v)}>{t}</button>)}
             <label className="btn ghost small">Upload .vtt, .docx or .txt<input type="file" accept=".vtt,.docx,.txt,.md" hidden onChange={pick} /></label>
           </div>
           <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the transcript or the summary Zoom, Teams, or Gemini sent." aria-label="Transcript" />

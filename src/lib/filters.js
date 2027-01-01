@@ -23,7 +23,7 @@ export const FILTERS = [
   { key: 'context_review', name: 'Three-year context', group: 'Talk and culture', about: 'Employees, customers, suppliers, and competitors, three years out.' },
   { key: 'attendance', name: 'Attendance', group: 'Talk and culture', about: 'Who is here: mark each person, and add anyone else who came.' },
   { key: 'wrap_up', name: 'Rating and recap', group: 'Talk and culture', about: 'What came out of the session, who else needs to hear, and everyone rates it 1 to 10.' },
-  { key: 'invite', name: 'Meeting invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
+  { key: 'invite', name: 'Session invite', group: 'Talk and culture', about: 'A calendar invite with the link and agenda.' },
   { key: 'rsvp', name: 'RSVP and links', group: 'Talk and culture', about: "Are you coming? plus links, such as an outside RSVP page." },
   { key: 'status_request', name: 'Status request', group: 'Execute', about: 'Each owner updates their rocks, measures, and commitments.' },
   { key: 'decide_async', name: 'Decide Async', group: 'Execute', about: "One item, its write-up and everyone's comments. For an issue, its owner decides." },

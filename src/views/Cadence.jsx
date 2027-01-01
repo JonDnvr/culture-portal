@@ -1154,14 +1154,14 @@ const minWords = (m) => (m ? `${m} min` : '');
 /** The seeded systems, from the Rhythm Meeting Cheat Sheets. */
 export const SYSTEM_LIBRARY = [
   { key: 'build_culture', name: 'Build your culture', about: 'Four weeks: gather what people see, write your values and behaviors, review them as a team, launch them, and start to practice.' },
-  { key: 'leadership_team', name: 'Leadership Team Meeting', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos, and issues.' },
+  { key: 'leadership_team', name: 'Leadership Team Session', about: 'Weekly, 90 minutes: the scorecard, rocks, to-dos, and issues.' },
   { key: 'standup', name: 'Standup', about: 'Weekdays, 15 minutes. Meets, or only checks in.' },
   { key: 'pact', name: 'PACT one-to-one', about: 'Weekly, about 55 minutes. The direct report leads.' },
   { key: 'leadership_council', name: 'Leadership Council', about: 'Monthly, 60 minutes: headlines, insights, and one or two topics.' },
   { key: 'team_council', name: 'Team Council', about: 'Monthly, 60 minutes: context, progress, and relevance.' },
   { key: 'strategy_refresh', name: 'Quarterly Strategy Refresh', about: 'Quarterly, half to a full day: close the quarter and set the next one.' },
   { key: 'strategy_annual', name: 'Annual Strategy Refresh', about: 'Once a year, a one or two day offsite: renew the vision, close the year, and set the next one.' },
-  { key: 'same_page', name: 'Same Page Meeting', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
+  { key: 'same_page', name: 'Same Page Session', about: 'Monthly, 2 to 4 hours, for the visionary and the integrator.' },
   { key: 'light_check_in', name: 'Lightweight check-in', about: 'Weekly, 15 minutes. A manager and one team member.' },
   { key: 'thinking_time', name: 'Thinking time', about: 'Weekly, 2 hours, on your own.' }
 ];
@@ -1225,7 +1225,7 @@ function SystemForm({ ctx, toast, onClose, onDone }) {
     <Modal title="New system" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save} disabled={busy}>Save system</button></>}>
       <label className="fl" htmlFor="sys-name">Name</label>
-      <input id="sys-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Monthly Peer Meeting" />
+      <input id="sys-name" type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Monthly Peer Session" />
       <label className="fl" htmlFor="sys-desc">What it's for, optional</label>
       <input id="sys-desc" type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <label className="fl" htmlFor="sys-owner">Owner, optional</label>

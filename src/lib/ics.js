@@ -48,7 +48,7 @@ function minutesOf(dur) {
 /** The fields the rhythm form takes, plus what couldn't be matched. */
 export function rhythmFromIcs(text, people = []) {
   const ev = readEvent(text);
-  if (!ev.DTSTART) throw new Error("That file has no meeting in it. Save the invite as an .ics file and try again.");
+  if (!ev.DTSTART) throw new Error("That file has no event in it. Save the invite as an .ics file and try again.");
   const start = when(ev.DTSTART);
   const end = when(ev.DTEND);
   const length = end ? Math.round((end.at - start.at) / 60000) : minutesOf(ev.DURATION?.value);

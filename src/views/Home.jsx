@@ -126,7 +126,7 @@ export default function Home({ ctx }) {
           <button className="btn ghost" onClick={() => openHandout(org, values, behaviors, true, term, showCats)}>Open the full handout</button>
         </div>
         <p className="meta" style={{ marginTop: 8 }}>
-          The handout is the one-line-per-{term.one} version for a meeting. The full handout adds
+          The handout is the one-line-per-{term.one} version for a session. The full handout adds
           the coaching tips, teaching points, discussion questions, failure state, and rule, for
           whoever is leading. Both open as a clean page you can print or save as a PDF.
         </p>

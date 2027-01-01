@@ -237,11 +237,11 @@ function mailFor(org: Row, r: Row, p: Row, parts: Section[], test: boolean, repl
   const subject = (test ? '[Test] ' : '') + (many ? `${r.name}: ${parts.map((x) => x.title).join(', ')}` : parts[0].subject);
   const hi = `<p>Hi ${esc(String(p.display_name ?? '').split(' ')[0] || 'there')},</p>`;
   const body = parts.map((x) => (many ? `<h3 style="font-family:Georgia,serif;font-weight:500;font-size:19px;margin:22px 0 4px">${esc(x.title)}</h3>` : '') + x.html).join('');
-  const foot = `<p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67;margin-top:24px">You get this because ${esc(org.name)} invites you to ${esc(r.name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns meeting emails off.</p>`;
+  const foot = `<p style="font-family:Arial,sans-serif;font-size:12px;color:#5F6C67;margin-top:24px">You get this because ${esc(org.name)} invites you to ${esc(r.name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns session emails off.</p>`;
   // The one email design (shared/card.ts), with the sender's note, if any, above everything.
   const said = note ? `<div style="font-style:italic;color:#3E4A46;margin:0 0 12px">${renderRich(note)}</div>` : '';
   const html = cardEmail({
-    accent: org.accent, orgName: org.name, kicker: r.name ?? 'Meeting', title: many ? (r.name ?? 'Meeting') : parts[0].headline ?? parts[0].subject,
+    accent: org.accent, orgName: org.name, kicker: r.name ?? 'Session', title: many ? (r.name ?? 'Session') : parts[0].headline ?? parts[0].subject,
     inner: `<div style="padding:12px 30px 10px;font-size:16px">${said}${hi}${body}${after}</div>`, foot
   });
   const text = htmlToText(html);
@@ -475,9 +475,9 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
       : `${asking(org, sender?.display_name ?? it.recorded_by_name)} asks for your answers: ${session}`;
     const m = mailFor(org, { name }, p, [{ subject, headline: reminder ? 'Still open' : 'Your answers are wanted', title: name ?? 'Session', html }], false, replyTo ?? sender?.email ?? null);
     // Its own opt-out, not meeting emails.
-    m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+    m.html = m.html.replace(/You get this because[\s\S]*?turns session emails off\./,
       `You get this because ${esc(org.name)} asked for your answers to ${esc(name)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
-    m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${org.name} asked for your answers to ${name}. Email preferences turns these emails off: ${link('emailprefs')}`);
+    m.text = m.text.replace(/You get this because[\s\S]*?turns session emails off\./, `You get this because ${org.name} asked for your answers to ${name}. Email preferences turns these emails off: ${link('emailprefs')}`);
     return optOut(m, org.id, p.user_id, 'async_emails');
   }));
   const missing = to ? to.filter((e) => !people.some((p) => String(p.email).toLowerCase() === e.toLowerCase()) && !optedOut.some((p) => String(p.email).toLowerCase() === e.toLowerCase())) : [];
@@ -487,9 +487,9 @@ async function asyncMails(it: Row, org: Row, opts: { reminder?: boolean; to?: st
 /** A review's email: one button, and no reply address, so nothing said in it can carry a name (R11.27). */
 function reviewMail(org: Row, p: Row, subject: string, headline: string, html: string, replyTo: string | null, why: string) {
   const m = mailFor(org, { name: 'Culture review' }, p, [{ subject, headline, title: 'Culture review', html }], false, replyTo);
-  m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+  m.html = m.html.replace(/You get this because[\s\S]*?turns session emails off\./,
     `You get this because ${esc(why)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
-  m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
+  m.text = m.text.replace(/You get this because[\s\S]*?turns session emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
   return optOut(m, org.id, p.user_id, 'async_emails');
 }
 
@@ -649,7 +649,7 @@ async function recapSummary(session: Row, r: Row, raised: Row[], avg: string | n
     answers?.length ? `Answers: ${answers.map((a: Row) => String(a.answer).slice(0, 300)).join(' | ')}` : '',
     avg ? `Average rating: ${avg} of 10` : ''
   ].filter(Boolean).join('\n');
-  const text = await milesWrites(session.org_id ?? r.org_id, 'summary', `You are Miles, writing the two or three sentence summary at the top of a meeting recap email: what was decided, what was raised, and anything that needs follow-up. ${WRITE_RULES} Never name who said what in answers.`, record, 300);
+  const text = await milesWrites(session.org_id ?? r.org_id, 'summary', `You are Miles, writing the two or three sentence summary at the top of a session recap email: what was decided, what was raised, and anything that needs follow-up. ${WRITE_RULES} Never name who said what in answers.`, record, 300);
   if (text) { session.ai_summary = text; await admin.from('iterations').update({ ai_summary: text }).eq('id', session.id); }
   return text;
 }
@@ -694,7 +694,7 @@ async function brief(r: Row, org: Row, now: string, preview: boolean) {
     `Check-ins so far: ${checkins?.length ? `${checkins.length} of ${people.length}: ${checkins.map((c: Row) => String(c.answer).replace(/\n/g, ' · ').slice(0, 240)).join(' | ')}` : 'none yet'}`,
     last?.[0] ? `Last session (${String(last[0].held_at).slice(0, 10)}) raised: ${lastItems?.length ? lastItems.map((i: Row) => `${i.kind} "${i.title}" (${i.state})`).join('; ') : 'nothing'}` : 'No earlier session.'
   ].join('\n');
-  const text = await milesWrites(org.id, 'brief', `You are Miles, writing the brief people read the day before their meeting. In 4 to 7 short bullet lines starting "- ": what's due, rocks at risk or blocked and the owner, the top issues to work, and what check-ins say so far (themes only, never who said what). End with one line: the one thing most worth the group's time. ${WRITE_RULES}`, record, 500);
+  const text = await milesWrites(org.id, 'brief', `You are Miles, writing the brief people read the day before their session. In 4 to 7 short bullet lines starting "- ": what's due, rocks at risk or blocked and the owner, the top issues to work, and what check-ins say so far (themes only, never who said what). End with one line: the one thing most worth the group's time. ${WRITE_RULES}`, record, 500);
   if (!text) return null;
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
   const briefHtml = `<ul>${lines.map((l) => `<li>${esc(l.replace(/^[-•*]\s*/, ''))}</li>`).join('')}</ul>`;
@@ -759,8 +759,8 @@ async function reminders(org: Row, now: string, preview: boolean) {
       : overdue.length ? `Overdue: ${overdue[0].title}${overdue.length > 1 ? ' and more' : ''}` : org.execute_enabled ? 'This week: codes and numbers' : 'This week: codes';
     const addr = preview ? null : await replyToken(org, p, 'items', { on_date: today }, new Date(Date.now() + 4 * 86400000).toISOString());
     const m = mailFor(org, { name: 'Your reminders' }, p, [{ subject, title: 'Your reminders', html }], false, addr, null, addr ? replyBox(['measures'], org.execute_enabled) : '');
-    m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns them off.`);
-    m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because you turned on reminders. Email preferences turns them off: ${link('emailprefs')}`);
+    m.html = m.html.replace(/You get this because[\s\S]*?turns session emails off\./, `You get this because you turned on reminders. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns them off.`);
+    m.text = m.text.replace(/You get this because[\s\S]*?turns session emails off\./, `You get this because you turned on reminders. Email preferences turns them off: ${link('emailprefs')}`);
     if (!preview) {
       await deliver([optOut(m, org.id, p.user_id, 'reminders')]);
       await admin.from('reminder_sends').insert({ user_id: p.user_id, org_id: org.id, on_date: today, kinds });
@@ -1016,9 +1016,9 @@ const aboutName = (org: Row, item: Row) => (item.kind === 'issue' ? `Decide Asyn
 /** One email about an item, with its own reason at the foot. */
 function itemMail(org: Row, p: Row, name: string, subject: string, html: string, replyTo: string | null, why: string) {
   const m = mailFor(org, { name }, p, [{ subject, title: name, html }], false, replyTo);
-  m.html = m.html.replace(/You get this because[\s\S]*?turns meeting emails off\./,
+  m.html = m.html.replace(/You get this because[\s\S]*?turns session emails off\./,
     `You get this because ${esc(why)}. <a href="${esc(link('emailprefs'))}" style="color:#5F6C67">Email preferences</a> turns these emails off.`);
-  m.text = m.text.replace(/You get this because[\s\S]*?turns meeting emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
+  m.text = m.text.replace(/You get this because[\s\S]*?turns session emails off\./, `You get this because ${why}. Email preferences turns these emails off: ${link('emailprefs')}`);
   return m;
 }
 
@@ -1236,7 +1236,7 @@ async function readRhythm(org: Row, text: string, asker: string | null = null) {
   const list = (rows: Row[], k: string) => rows.map((r, i) => `${i + 1} | ${r[k]}`).join('\n');
   const today = nowMountain().slice(0, 10);
   const out = await milesWrites(org.id, 'summary',
-    `You are Miles, filling in a form to schedule a recurring meeting (a rhythm) from one sentence. Today is ${today} (${new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}), Mountain time. Use only what the sentence says; leave out anything it doesn't. Pick the system, team and people by their numbers in the lists; a team name like "Ops" can match "Operations". "The agenda goes out Monday morning" for a Tuesday meeting means before_days 1. Reply with JSON only: {"system":1,"team":2,"people":[3],"repeats":"daily|weekdays|weekly|biweekly|monthly|quarterly|yearly","weekday":0-6 with 0 Sunday,"week_of_month":1-4 or -1 for last (only for "the 2nd Tuesday"),"day_of_month":1-31,"starts_on":"YYYY-MM-DD","starts_at":"HH:MM","ends_at":"HH:MM","before_days":1,"after_days":0,"name":"only if they named it"}`,
+    `You are Miles, filling in a form to schedule a recurring session (a rhythm) from one sentence. Today is ${today} (${new Date(`${today}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}), Mountain time. Use only what the sentence says; leave out anything it doesn't. Pick the system, team and people by their numbers in the lists; a team name like "Ops" can match "Operations". "The agenda goes out Monday morning" for a Tuesday session means before_days 1. Reply with JSON only: {"system":1,"team":2,"people":[3],"repeats":"daily|weekdays|weekly|biweekly|monthly|quarterly|yearly","weekday":0-6 with 0 Sunday,"week_of_month":1-4 or -1 for last (only for "the 2nd Tuesday"),"day_of_month":1-31,"starts_on":"YYYY-MM-DD","starts_at":"HH:MM","ends_at":"HH:MM","before_days":1,"after_days":0,"name":"only if they named it"}`,
     `SENTENCE: ${text}\nSYSTEMS:\n${list(systems ?? [], 'name')}\nTEAMS:\n${list(teams ?? [], 'name')}\nPEOPLE:\n${list(ms ?? [], 'display_name')}`, 250, asker);
   if (!out) return { off: true };
   let v: Row;
@@ -1280,7 +1280,7 @@ async function captureNotice(r: Row, preview = false) {
   const people = (await asyncMembers(org.id, ids)).filter((p) => p.email && !p.inactive);
   const { data: sys } = r.system_category_id ? await admin.from('system_categories').select('seeded_from').eq('id', r.system_category_id).maybeSingle() : { data: null };
   const pair = isOneToOne(sys);
-  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript, or a meeting summary (from Zoom, Teams, or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues, and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
+  const html = `<p><b>Capture is on for ${esc(r.name)}.</b> Notes, a transcript, or a session summary (from Zoom, Teams, or Gemini) can be emailed in or added to a session, and Miles drafts the record from it: who was there, ${org.execute_enabled ? 'decisions, issues, and action items' : (org.item_labels?.commitment?.[1] || 'commitments').toLowerCase()}, which parts of the agenda ran, and the recap.</p>` +
     `<ul><li>Nothing is saved until a person reviews the draft and approves it.</li><li>Recognition is only ever suggested, never posted for anyone.</li><li>Only what is approved is kept, with short quotes. The raw transcript is deleted after three days.</li>${pair ? '<li>This is a one-to-one: it captures only once both of you have turned Capture on.</li>' : ''}</ul>` +
     `<p>${button(org.accent, 'Open the rhythm', link(`rhythm:${r.id}`))}</p>`;
   const mails = people.map((p) => itemMail(org, p, r.name, `Capture is on for ${r.name}`, html, null, `you are invited to ${r.name}`));
@@ -1661,7 +1661,7 @@ Deno.serve(async (req) => {
       const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       // A transcript or summary adds Miles's recap (as edited), never the raw text; scribe notes go in as written.
       const words = imp.source === 'email' ? imp.body : (typeof settleImport.recap === 'string' ? settleImport.recap : imp.recap ?? imp.summary ?? '');
-      const head = imp.source === 'email' ? `Scribe notes${imp.from_addr ? ` from ${esc(imp.from_addr)}` : ''}` : `Recap from the ${imp.source === 'summary' ? 'meeting summary' : 'transcript'}, by Miles`;
+      const head = imp.source === 'email' ? `Scribe notes${imp.from_addr ? ` from ${esc(imp.from_addr)}` : ''}` : `Recap from the ${imp.source === 'summary' ? 'session summary' : 'transcript'}, by Miles`;
       const added = words.trim() ? `<p><b>${head}</b></p>${words.split(/\n{2,}/).map((x: string) => `<p>${esc(x).replace(/\n/g, '<br>')}</p>`).join('')}` : '';
       if (added) await admin.from('iterations').update({ notes: it.notes ? `${it.notes}${added}` : added }).eq('id', it.id);
     }

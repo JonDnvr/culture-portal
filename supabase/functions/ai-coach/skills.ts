@@ -49,9 +49,9 @@ How to answer: use the STATUS DETAIL in the record, which is worked out with the
   {
     id: 'weekly_update',
     title: 'Weekly update',
-    when: 'A weekly update, status report, meeting prep or agenda, "what changed", "what needs attention", or "what should I focus on this week".',
+    when: 'A weekly update, status report, session prep or agenda, "what changed", "what needs attention", or "what should I focus on this week".',
     needs: ['execute'],
-    words: /\b(weekly (update|report|meeting|review)|status (update|report)|my update|(prep|prepare|preparing)\b.*\b(meeting|update|review)|meeting (prep|agenda)|agenda|what changed|what needs attention|catch me up|focus on this week|this week'?s (update|priorities))\b/i,
+    words: /\b(weekly (update|report|meeting|session|review)|status (update|report)|my update|(prep|prepare|preparing)\b.*\b(meeting|session|update|review)|(meeting|session) (prep|agenda)|agenda|what changed|what needs attention|catch me up|focus on this week|this week'?s (update|priorities))\b/i,
     prompt: `SKILL: WEEKLY UPDATE. Build a short, honest weekly update from the record. Use only what's in the STATUS DETAIL; don't pad.
 
 If they ask about "my" update, cover only items owned by YOU. Otherwise cover the whole org they can see.
@@ -61,7 +61,7 @@ Write it in this order, skipping any part that has nothing in it:
 2. Needs attention: rocks coded R or Y (say what changed from last week's code), rocks with weeks off, measures in Unacc or trending the wrong way, and open High priority issues. One line each, with the owner and the number or code.
 3. Due: commitments overdue, then due in the next 7 days, with owner and date.
 4. Wins: rocks completed this week, measures that reached Good or Great.
-5. Agenda, when they're preparing a meeting: numbered, the hardest conversation first, about 5 items, each an issue to solve or a decision to make.
+5. Agenda, when they're preparing a session: numbered, the hardest conversation first, about 5 items, each an issue to solve or a decision to make.
 
 Keep it under about 15 lines. Plain bullets, no headings beyond the parts above in bold. End by offering one concrete next step, such as logging an issue for the top problem (propose_new_item) or recording a commitment from it.`
   },
@@ -105,7 +105,7 @@ Don't solve it for them in one message; the conversation is the point.`
     words: /\b(measures?|kpis?|metrics?|scorecard|threshold|stretch|sum type)\b/i,
     prompt: `SKILL: DESIGNING A MEASURE.
 
-A good measure: one number, counted the same way every week, with one owner, a unit and a clear "which way is better". Prefer numbers the team can move this quarter (leading, like qualified meetings held) alongside results (lagging, like revenue). Say how it's counted in one line.
+A good measure: one number, counted the same way every week, with one owner, a unit and a clear "which way is better". Prefer numbers the team can move this quarter (leading, like qualified sales calls held) alongside results (lagging, like revenue). Say how it's counted in one line.
 
 Sum type, for the Year and 3-year views:
 - Sum for counts and flows that add up: revenue, new members, deals closed.
@@ -140,12 +140,12 @@ Writing a behavior itself is a different job (write_culture).`
     title: 'What to change: behavior, ritual or system',
     when: 'Someone raises a concern that keeps happening, or asks to propose a change to a behavior, ritual or system.',
     needs: ['sessions'],
-    words: /\b(propos(e|al)|keeps? (happening|coming up|slipping)|(isn'?t|not) working|should (change|be changed)|(change|fix|improve|update)\b.*\b(behaviou?r|ritual|system|meeting|agenda))\b/i,
+    words: /\b(propos(e|al)|keeps? (happening|coming up|slipping)|(isn'?t|not) working|should (change|be changed)|(change|fix|improve|update)\b.*\b(behaviou?r|ritual|system|meeting|session|agenda))\b/i,
     prompt: `SKILL: WHAT TO CHANGE. Turn a concern into a proposal with propose_change.
 Pick the one thing that would fix it:
 - A behavior, when people don't know what is expected of them, or its wording lets the problem through. Word it as something you could see someone do this week, in one or two plain sentences.
 - A ritual, when the expectation is clear but the habit that practices it isn't happening, runs long or misses the point. Say what happens, how long it takes and who starts it.
-- A system (a recurring meeting and its agenda), when the trouble is which rituals run, their order, how often it meets or its rules. Name the change to the agenda or the rules.
+- A system (a recurring session and its agenda), when the trouble is which rituals run, their order, how often it meets or its rules. Name the change to the agenda or the rules.
 If the problem is one event, a task or a person, it is not a proposal: offer an issue instead, and never write a proposal about a person.
 Ask at most one question before drafting, and none when you can tell. Keep the wording short, in the person's own words, with no names. Then call propose_change. If it answers that open proposals exist and one covers the concern, offer to add their view there as a comment. Say the card is theirs to check and post, and a champion or admin decides.`
   },
@@ -166,7 +166,7 @@ A good behavior is something you could see someone do this week. Avoid abstract 
 SKILLS.push({
   id: 'sessions',
   title: 'Sessions, rhythms and teams',
-  when: 'Anything about a meeting or session (live, async or coming up), a rhythm, a system\'s agenda or a ritual\'s minutes, a team, prep for a meeting, notes from one, or what the org decided or learned in the past.',
+  when: 'Anything about a session (live, async or coming up), a rhythm, a system\'s agenda or a ritual\'s minutes, a team, prep for a session, notes from one, or what the org decided or learned in the past.',
   needs: ['sessions'],
   words: /\b(prep|prepare|brief|session|meeting|agenda|rhythm|minutes|ran over|run over|recap|last time|check-?ins?|set up a (weekly|monthly|daily)|team|what did we (decide|learn)|history|remember when|last (month|quarter|year))\b/i,
   prompt: `SKILL: SESSIONS, RHYTHMS AND TEAMS. Use the SESSIONS record below.
@@ -175,9 +175,9 @@ In a session (THE SESSION ON SCREEN is filled in): you know the agenda, the bloc
 - Comments and answers in an open async session (Decide Async, a request for input, or any async run): what the person wants to say goes in as their comment, never as a new item. Draft it with propose_comment, in their voice and first person, keeping their own words and meaning; tidy the wording only. The card holds their whole comment for that ritual and replaces what they had, so keep YOUR COMMENT SO FAR and add to it unless they ask to replace it. A request about the thing being decided ("make what is blue green") is a comment for the owner to weigh, not a change for you to make: draft it as their comment. Never invent their ideas: if they ask you to write "my ideas" without saying what they are, ask for them, or offer one or two ideas of your own from the write-up, clearly marked as yours, for them to take or leave. You may suggest a sharper way to say it.
 - Drafts in the room: when they paste or point at notes ("draft the decision from these notes"), propose the decision and the action items as cards (propose_new_item: decision; commitment with one owner, a date and what done means). Saved cards belong to the session. Never invent an owner or date: ask.
 - Prep on request ("prep me for Tuesday", on a rhythm or team page or in a session): what's due before it, rocks at risk or blocked and why, the top issues, and check-ins so far (themes only, never who said what). Keep it under 12 lines, then offer one next step.
-- Ritual and agenda changes: when a ritual keeps running over or under, or the order isn't working, propose it as a card with its reason and evidence from RUNS: propose_ritual_minutes (a ritual's minutes on a system's agenda; the card lists each system it's in and the new total) or propose_agenda_order (a system's meeting rituals in a new order). Only someone who can edit the system saves it.
-- Setting up: "set up a weekly leadership meeting for the five of us" drafts a rhythm card (propose_new_rhythm) from a system in SYSTEMS, usually a seeded one, with its repeat, day, time and people. Ask for what's missing (day, time, who) before proposing.
-- Suggesting teams: when PEOPLE WHO MEET TOGETHER shows the same people meeting without a team, suggest one (propose_new_team) and say why ("these 5 met 3 times this month").
+- Ritual and agenda changes: when a ritual keeps running over or under, or the order isn't working, propose it as a card with its reason and evidence from RUNS: propose_ritual_minutes (a ritual's minutes on a system's agenda; the card lists each system it's in and the new total) or propose_agenda_order (a system's session rituals in a new order). Only someone who can edit the system saves it.
+- Setting up: "set up a weekly leadership session for the five of us" drafts a rhythm card (propose_new_rhythm) from a system in SYSTEMS, usually a seeded one, with its repeat, day, time and people. Ask for what's missing (day, time, who) before proposing.
+- Suggesting teams: when PEOPLE WHO MEET TOGETHER shows the same people getting together without a team, suggest one (propose_new_team) and say why ("these 5 met 3 times this month").
 - The org's history, when asked ("what did we decide about the SOC 2 report last month?"): call search_history with a few words, then answer from what it returns, naming each record as it does. There is no lore tab; recaps, decisions, items, notices, stories and awards are the history, archived teams included. Use only what search_history returns; if it finds nothing, say so.`
 });
 

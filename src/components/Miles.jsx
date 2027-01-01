@@ -269,7 +269,7 @@ function ActionCard({ ctx, action, onChange }) {
       {a.type === 'ritual_minutes' && (
         <ul className="mchanges">
           {a.rows.map((x) => (
-            <li key={x.id}><span className="meta">{x.system}</span> <del>{x.from ?? 'none'} min</del> → <ins>{x.to} min</ins> <span className="meta">· meeting {x.totalFrom} → {x.totalTo} min</span></li>
+            <li key={x.id}><span className="meta">{x.system}</span> <del>{x.from ?? 'none'} min</del> → <ins>{x.to} min</ins> <span className="meta">· session {x.totalFrom} → {x.totalTo} min</span></li>
           ))}
         </ul>
       )}

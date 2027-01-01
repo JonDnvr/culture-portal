@@ -65,12 +65,12 @@
   },
   "results": [
    {
-    "m": "Meeting attendance",
+    "m": "Session attendance",
     "now": "91%",
     "trend": "up from 84%"
    },
    {
-    "m": "Issues processed per meeting",
+    "m": "Issues processed per session",
     "now": "3.2",
     "trend": "flat"
    },
@@ -90,7 +90,7 @@
    {
     "id": "r1",
     "n": "Arrival and open networking",
-    "when": "8:00 to 8:30, every meeting",
+    "when": "8:00 to 8:30, every session",
     "owner": "Host",
     "d": "The half hour before the work is where the team forms. It does not get cut when the agenda is full.",
     "tmpl": "Arrival block\n\nCoffee, no agenda, no devices. The host greets every member by name.\n\nWhen the day runs long, the overrun comes out of the close, never out of arrival."
@@ -100,8 +100,8 @@
     "n": "Full day, protected",
     "when": "8:30 to 5:00, monthly",
     "owner": "Members",
-    "d": "On the calendar as unavailable, not as a meeting.",
-    "tmpl": "Calendar standard\n\nThe meeting day is blocked as unavailable for the full year, set each December.\n\nHalf a day is not attendance. If the day cannot be protected, that is a conversation with the chair, not a quiet early exit."
+    "d": "On the calendar as unavailable, not as a session.",
+    "tmpl": "Calendar standard\n\nThe session day is blocked as unavailable for the full year, set each December.\n\nHalf a day is not attendance. If the day cannot be protected, that is a conversation with the chair, not a quiet early exit."
    },
    {
     "id": "r3",
@@ -109,12 +109,12 @@
     "when": "Assigned quarterly",
     "owner": "Chair",
     "d": "Accountability, Time Keeper, Historian and Penalty Flag. Nobody holds the same role twice in a row.",
-    "tmpl": "Role cards\n\nACCOUNTABILITY: capture every action commitment with its date; send the binder after the meeting; read the prior list at the next open.\n\nTIME KEEPER: call the start on time regardless of who is in the room; two-minute warnings; name overruns out loud.\n\nHISTORIAN: keep the attendance and issue log; flag patterns, not incidents.\n\nPENALTY FLAG: anyone may throw it for devices, side conversations, or a second conversation running under the first. Work stops ten seconds, then resumes. No defense, no apology speech."
+    "tmpl": "Role cards\n\nACCOUNTABILITY: capture every action commitment with its date; send the binder after the session; read the prior list at the next open.\n\nTIME KEEPER: call the start on time regardless of who is in the room; two-minute warnings; name overruns out loud.\n\nHISTORIAN: keep the attendance and issue log; flag patterns, not incidents.\n\nPENALTY FLAG: anyone may throw it for devices, side conversations, or a second conversation running under the first. Work stops ten seconds, then resumes. No defense, no apology speech."
    },
    {
     "id": "r4",
     "n": "Prepare significant issues to benefit all",
-    "when": "Before every meeting",
+    "when": "Before every session",
     "owner": "Member",
     "d": "Real topics, challenges and decisions, brought vulnerable and open.",
     "tmpl": "Issue prep\n\n1. The decision I am facing, in one sentence.\n2. What I have already tried.\n3. What I think the answer is, and why I might be wrong.\n4. What I want from the group: perspective, challenge, or a decision.\n5. What it costs me if I get this wrong.\n\nAn issue that benefits only the presenter is a smaller issue than the room deserves. Name who else in the group faces the same thing."
@@ -138,7 +138,7 @@
    {
     "id": "r7",
     "n": "RSVP on MyVistage, five days before",
-    "when": "5 days before each meeting",
+    "when": "5 days before each session",
     "owner": "Member",
     "d": "The chair builds the day around who is in the room.",
     "tmpl": "RSVP standard\n\nRSVP at least five days out so the chair can build the agenda around who is present and which issues get processed."
@@ -146,10 +146,10 @@
    {
     "id": "r8",
     "n": "Check in on MyVistage, one day before",
-    "when": "1 day before each meeting",
+    "when": "1 day before each session",
     "owner": "Member",
     "d": "Final confirmation and what you are bringing.",
-    "tmpl": "Check-in standard\n\nOne day out: confirm attendance and name the issue you are bringing.\n\nA check-in with no issue named is a signal to the chair that a 1:1 is needed before the meeting."
+    "tmpl": "Check-in standard\n\nOne day out: confirm attendance and name the issue you are bringing.\n\nA check-in with no issue named is a signal to the chair that a 1:1 is needed before the session."
    },
    {
     "id": "r9",
@@ -157,15 +157,15 @@
     "when": "After every session",
     "owner": "Member",
     "d": "Feedback is the mechanism of our growth, and it only works if everyone completes it.",
-    "tmpl": "Survey standard\n\nWithin 48 hours:\n1. What will you do differently because of this session? If nothing, say nothing.\n2. What did the speaker get wrong or leave out?\n3. Would you recommend this speaker to another team? Why or why not.\n\nThe chair reports completion rate at the next meeting."
+    "tmpl": "Survey standard\n\nWithin 48 hours:\n1. What will you do differently because of this session? If nothing, say nothing.\n2. What did the speaker get wrong or leave out?\n3. Would you recommend this speaker to another team? Why or why not.\n\nThe chair reports completion rate at the next session."
    },
    {
     "id": "r10",
     "n": "Accountability binder",
-    "when": "Every meeting, sent after",
+    "when": "Every session, sent after",
     "owner": "Accountability role",
-    "d": "Tracks action commitments. Members own them. The binder goes out after the meeting.",
-    "tmpl": "Accountability binder entry\n\nMember / Commitment / Where it lands (company, community, family) / Date committed / Due date / Status at next meeting / Reset in advance?\n\nSent to all members after the meeting. The reset column is read out loud, because resetting early is the behavior we want and silence is the one we do not."
+    "d": "Tracks action commitments. Members own them. The binder goes out after the session.",
+    "tmpl": "Accountability binder entry\n\nMember / Commitment / Where it lands (company, community, family) / Date committed / Due date / Status at next session / Reset in advance?\n\nSent to all members after the session. The reset column is read out loud, because resetting early is the behavior we want and silence is the one we do not."
    },
    {
     "id": "r11",
@@ -204,7 +204,7 @@
     "d": "What happens here stays here. We share learning, not details or stories.",
     "tip": "Before you repeat something outside the room, ask whether you are sharing the lesson or the person.",
     "coach": [
-     "Restate the standard at the open of every meeting, not just at onboarding.",
+     "Restate the standard at the open of every session, not just at onboarding.",
      "When a story leaks, address it directly and privately the same week."
     ],
     "teach": [
@@ -245,10 +245,10 @@
      "Care"
     ],
     "d": "Attend, be on time, stay in the room. We all lose when someone is not present. If you cannot attend, let the team know.",
-    "tip": "Put the full day on your calendar as unavailable, not as a meeting.",
+    "tip": "Put the full day on your calendar as unavailable, not as a session.",
     "coach": [
      "Start on time even when the room is half full. Waiting punishes the people who came.",
-     "Ask the chronically late member what the meeting is competing with. It is usually a real answer."
+     "Ask the chronically late member what the session is competing with. It is usually a real answer."
     ],
     "teach": [
      "Lateness is a message about relative value, whether or not it is meant that way.",
@@ -299,7 +299,7 @@
     ],
     "teach": [
      "Partial attention produces partial advice, and the member can tell.",
-     "One conversation at a time is what makes the room different from every other meeting they attend."
+     "One conversation at a time is what makes the room different from every other session they attend."
     ],
     "qs": [
      "When did you last feel fully heard here?",
@@ -321,7 +321,7 @@
      },
      {
       "s": "Accountability",
-      "cadence": "Every meeting",
+      "cadence": "Every session",
       "artifact": "Device basket at the door"
      }
     ]
@@ -350,7 +350,7 @@
      "What would make this issue sharper before you present it?"
     ],
     "miss": "Someone opens with a topic they thought of in the car, and fourteen executives spend an hour on it.",
-    "rule": "Issues submitted at least five days before the meeting, in writing, with the decision named.",
+    "rule": "Issues submitted at least five days before the session, in writing, with the decision named.",
     "score": 3.3,
     "spread": 1.6,
     "r": [
@@ -385,7 +385,7 @@
      "The challenge nobody else in their life will give them is the entire product."
     ],
     "qs": [
-     "What question did you hold back in the last meeting?",
+     "What question did you hold back in the last session?",
      "When has this group been too easy on you?"
     ],
     "miss": "The room is warm, everyone agrees, and the member leaves with the blind spot they arrived with.",
@@ -430,7 +430,7 @@
      "What commitment do you already know needs a reset?",
      "Where in your business are you waiting to be policed?"
     ],
-    "miss": "Commitments are reported as in progress for three consecutive meetings and nobody resets anything.",
+    "miss": "Commitments are reported as in progress for three consecutive sessions and nobody resets anything.",
     "rule": "Every commitment is entered with a date, and any date that moves is reset before it passes.",
     "score": 3.1,
     "spread": 1.7,
@@ -441,7 +441,7 @@
     "p": [
      {
       "s": "Accountability",
-      "cadence": "Every meeting",
+      "cadence": "Every session",
       "artifact": "Commitment log"
      },
      {
@@ -466,7 +466,7 @@
      "Commitment"
     ],
     "d": "Work to make our team stronger. Shared fate. The team belongs to members, not the chair.",
-    "tip": "Before you leave a meeting, ask what you contributed that was not about your own issue.",
+    "tip": "Before you leave a session, ask what you contributed that was not about your own issue.",
     "coach": [
      "Name the quiet contributors. Members who take more than they give usually do not know it.",
      "Hand real ownership to members. A team the chair carries is a team that never becomes theirs."
@@ -519,7 +519,7 @@
      "Whose progress here has gone unmentioned?"
     ],
     "miss": "Wins go unmentioned and failures stay private, and the group only sees the polished version of each other.",
-    "rule": "Every meeting opens with wins and closes with one lesson from something that did not work.",
+    "rule": "Every session opens with wins and closes with one lesson from something that did not work.",
     "score": 3.7,
     "spread": 1.1,
     "r": [],
@@ -586,7 +586,7 @@
     "d": "Express thanks for what someone's insight, challenge, or support meant to you.",
     "tip": "Name what it changed. \"Thanks\" is nice. \"That question changed my decision\" is useful.",
     "coach": [
-     "Close every meeting with gratitude, by name.",
+     "Close every session with gratitude, by name.",
      "Gratitude for a challenge is the highest-value version. Ask for that one specifically."
     ],
     "teach": [
@@ -598,7 +598,7 @@
      "Who have you been meaning to thank and have not?"
     ],
     "miss": "People give hard, generous input and never learn whether it mattered.",
-    "rule": "The meeting closes with each member naming one person and what their contribution changed.",
+    "rule": "The session closes with each member naming one person and what their contribution changed.",
     "score": 4.1,
     "spread": 0.8,
     "r": [],
@@ -646,7 +646,7 @@
       "s": "Reviews",
       "cadence": "Each speaker",
       "artifact": "Speaker survey",
-      "tmpl": "Speaker survey, sent within an hour of the session\n\n1. What will you do differently because of today? (If nothing, say nothing.)\n2. What did the speaker get wrong or leave out?\n3. Would you recommend this speaker to another team? Why or why not.\n\nDue in 48 hours. The chair reports completion rate at the next meeting, by name."
+      "tmpl": "Speaker survey, sent within an hour of the session\n\n1. What will you do differently because of today? (If nothing, say nothing.)\n2. What did the speaker get wrong or leave out?\n3. Would you recommend this speaker to another team? Why or why not.\n\nDue in 48 hours. The chair reports completion rate at the next session, by name."
      },
      {
       "s": "1:1s",
@@ -763,8 +763,8 @@
      "What are you taking back, and to whom?",
      "What did you learn here last month that never left the room?"
     ],
-    "miss": "Everyone leaves energized, nothing changes, and the next meeting covers the same ground.",
-    "rule": "The meeting does not close until every member names what they are taking back and where it lands.",
+    "miss": "Everyone leaves energized, nothing changes, and the next session covers the same ground.",
+    "rule": "The session does not close until every member names what they are taking back and where it lands.",
     "score": 3.4,
     "spread": 1.3,
     "r": [
@@ -830,7 +830,7 @@
      "Trust"
     ],
     "d": "This work is serious, and it should be energizing. Joy and performance are not opposites.",
-    "tip": "Protect the arrival block. The half hour before the meeting is where the team actually forms.",
+    "tip": "Protect the arrival block. The half hour before the session is where the team actually forms.",
     "coach": [
      "Do not cut the social block when the agenda is full. That block makes the hard rounds possible.",
      "Notice when the room stops laughing. It usually means something is unsaid."
@@ -841,7 +841,7 @@
     ],
     "qs": [
      "When did this group last feel energizing?",
-     "What would make you look forward to the next meeting?"
+     "What would make you look forward to the next session?"
     ],
     "miss": "The day becomes an obligation on the calendar, and attendance erodes before anyone says why.",
     "rule": "Arrival and networking time is protected, and the retreat happens every year regardless of the calendar.",
@@ -864,13 +864,13 @@
    {
     "who": "Chair",
     "f": "b13",
-    "when": "last meeting",
+    "when": "last session",
     "txt": "Someone finally named that two members were processing the same issue in different rooms for six months. Ten seconds of silence after the elephant check, then it came out."
    },
    {
     "who": "Marta",
     "f": "b5",
-    "when": "2 meetings ago",
+    "when": "2 sessions ago",
     "txt": "The challenge round reframed my issue completely. I came in asking how to fire someone and left knowing I had never actually set the expectation."
    }
   ],
@@ -966,18 +966,18 @@
   "rituals": [
    {
     "id": "v1",
-    "n": "Daily budget meeting",
+    "n": "Daily budget session",
     "when": "Every morning",
     "owner": "Managing editor",
     "d": "Assignments, dates and who is verifying what.",
-    "tmpl": "Budget meeting, 15 minutes\n\n1. What runs today, and who verified it.\n2. What slipped, and the renegotiated date.\n3. One credit, by name."
+    "tmpl": "Budget session, 15 minutes\n\n1. What runs today, and who verified it.\n2. What slipped, and the renegotiated date.\n3. One credit, by name."
    },
    {
     "id": "v2",
     "n": "Behavior of the week huddle",
     "when": "Mondays",
     "owner": "Managers",
-    "d": "Eight minutes on the week's behavior at the start of the staff meeting.",
+    "d": "Eight minutes on the week's behavior at the start of the staff session.",
     "tmpl": "Huddle script\n\n1. Read the behavior out loud. 1 min.\n2. The week's question. 3 min.\n3. Who saw someone do this? 2 min.\n4. One place each person will practice it. 2 min."
    },
    {
@@ -1099,7 +1099,7 @@
      "What are you sitting on right now?",
      "What would make it safer to speak up?"
     ],
-    "miss": "It comes out in a resignation or a meeting where it is too late.",
+    "miss": "It comes out in a resignation or a session where it is too late.",
     "rule": "Anything raised in good faith is heard without consequence.",
     "score": 3.1,
     "spread": 1.9,
@@ -1257,7 +1257,7 @@
     "d": "Say specifically who did the work, in front of others, close to when it happened.",
     "tip": "Name the person, the behavior and the effect.",
     "coach": [
-     "Start meetings with a credit rather than ending with one.",
+     "Start sessions with a credit rather than ending with one.",
      "Make sure credit reaches press, circulation and production."
     ],
     "teach": [
@@ -1269,7 +1269,7 @@
      "Which roles get thanked least?"
     ],
     "miss": "Good work disappears into the paper.",
-    "rule": "Every weekly meeting names at least one person and what they did.",
+    "rule": "Every weekly session names at least one person and what they did.",
     "score": 3.3,
     "spread": 1.4,
     "r": [

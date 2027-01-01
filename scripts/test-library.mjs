@@ -65,7 +65,7 @@ test('a new organization gets the new systems and agendas', { skip }, async () =
   const before = await val('select count(*)::int from record_events');
   const { org } = await makeOrg(db);
   assert.deepEqual((await all('select name from system_categories where org_id = $1 order by name', [org])).map((x) => x.name), [
-    'Annual Strategy Refresh', 'Leadership Council', 'Leadership Team Meeting', 'Lightweight check-in', 'PACT one-to-one', 'Quarterly Strategy Refresh', 'Same Page Meeting', 'Standup', 'Team Council', 'Thinking time']);
+    'Annual Strategy Refresh', 'Leadership Council', 'Leadership Team Session', 'Lightweight check-in', 'PACT one-to-one', 'Quarterly Strategy Refresh', 'Same Page Session', 'Standup', 'Team Council', 'Thinking time']);
   assert.deepEqual(await agenda(db, org, 'strategy_refresh'), renamed(QUARTERLY));
   assert.deepEqual(await agenda(db, org, 'strategy_annual'), renamed(ANNUAL));
   assert.deepEqual(await minutes(db, org, 'strategy_annual'), {

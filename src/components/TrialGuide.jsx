@@ -207,7 +207,7 @@ const NOTES = {
   review: 'Everyone marks each one and adds what’s missing, on their own time.',
   howto: 'Fill in how to live each one. Miles can draft them; a person approves each.',
   launch: 'One session to read them together and start one, once the drafts are final.',
-  practice: 'Use a meeting you already have.'
+  practice: 'Use a session you already run.'
 };
 
 /** Build your culture as a system: where the current round stands, and (for whoever leads) the way on for each step. */

@@ -382,7 +382,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   lines.push('', 'EXECUTE: THEMES > INITIATIVES > ROCKS (refs: [[t:REF]] theme, [[n:REF]] initiative, [[i:REF]] item, [[m:REF]] measure)');
   const M = measures.data ?? [], VAL = mValues.data ?? [], GOALS = mGoals.data ?? [];
   const curQ = qStart.data?.id ?? null;
-  const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'nobody yet');
+  const who = (id: string | null) => (id === userId ? 'YOU' : nameOf.get(id) ?? 'None');
   // Latest numbers and this quarter's bands; zone and score worked out here, as on the screens.
   const measureLine = (m: any) => {
     const vs = VAL.filter((v: any) => v.measure_id === m.id).slice(0, 4);
@@ -442,7 +442,7 @@ async function buildContext(db: any, orgId: string, userId: string, mem: any, pa
   const titleOf = (id: string) => IT.find((i: any) => i.id === id)?.title;
   const evText = (e: any) => ({
     created: 'created', state: `state ${e.from_val} → ${e.to_val}`, due: `due date ${e.from_val ?? 'none'} → ${e.to_val ?? 'none'}`,
-    owner: `owner ${nameOf.get(e.from_val) ?? 'nobody'} → ${nameOf.get(e.to_val) ?? 'nobody'}`, track: `track → ${e.to_val}`,
+    owner: `owner ${nameOf.get(e.from_val) ?? 'None'} → ${nameOf.get(e.to_val) ?? 'None'}`, track: `track → ${e.to_val}`,
     title: `renamed from "${e.from_val}"`, body: 'details edited', archived: e.to_val === 'true' ? 'archived' : 'unarchived',
     priority: `priority ${e.from_val ?? 'none'} → ${e.to_val ?? 'none'} (1 High, 2 Medium, 3 Low)`
   } as Record<string, string>)[e.kind] ?? e.kind;
@@ -540,12 +540,12 @@ async function sessionsContext(db: any, orgId: string, userId: string, page: any
   const nameOf = (id: string) => (id === userId ? 'YOU' : ctx.people.find((p: any) => p.user_id === id)?.display_name ?? 'someone');
   ctx.systems = S; ctx.slots = SL; ctx.teams = T.filter((t: any) => !t.archived); ctx.rhythms = R;
 
-  const L: string[] = ['SESSIONS (systems, rhythms, teams; times are Mountain):', '', 'SYSTEMS (meeting agenda in order, minutes each):'];
+  const L: string[] = ['SESSIONS (systems, rhythms, teams; times are Mountain):', '', 'SYSTEMS (session agenda in order, minutes each):'];
   for (const s of S) {
     const meet = SL.filter((x: any) => x.system_category_id === s.id && x.part === 'meeting').sort((a: any, b: any) => a.position - b.position);
     const tot = meet.reduce((n: number, x: any) => n + (Number(x.minutes) || 0), 0);
     const side = (part: string) => SL.filter((x: any) => x.system_category_id === s.id && x.part === part).map((x: any) => `[[r:${rRef(x.ritual_id)}]]`).join(' ');
-    L.push(`- ${s.name}: ${meet.map((x: any) => `[[r:${rRef(x.ritual_id)}]] ${x.minutes ?? '?'} min`).join(', ') || 'no meeting rituals'}; total ${tot} min${side('before') ? `; before: ${side('before')}` : ''}${side('after') ? `; after: ${side('after')}` : ''}`);
+    L.push(`- ${s.name}: ${meet.map((x: any) => `[[r:${rRef(x.ritual_id)}]] ${x.minutes ?? '?'} min`).join(', ') || 'no session rituals'}; total ${tot} min${side('before') ? `; before: ${side('before')}` : ''}${side('after') ? `; after: ${side('after')}` : ''}`);
   }
   // How each ritual's block ran against its minutes, from sessions run live.
   const ran = new Map<string, number[]>();

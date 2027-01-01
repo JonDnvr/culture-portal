@@ -218,7 +218,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_ritual_minutes',
-    description: "Propose new minutes for one ritual on a system's meeting agenda, from how its runs went. Leaders, champions and admins confirm it.",
+    description: "Propose new minutes for one ritual on a system's session agenda, from how its runs went. Leaders, champions and admins confirm it.",
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -232,7 +232,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_agenda_order',
-    description: "Propose a new order for a system's meeting rituals. Leaders, champions and admins confirm it.",
+    description: "Propose a new order for a system's session rituals. Leaders, champions and admins confirm it.",
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -245,7 +245,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_new_rhythm',
-    description: 'Propose a new rhythm: a system run on a schedule for some people or a team. One sentence like "Ops, every Tuesday 9:00-10:25 from Dec 15, the agenda goes out Monday morning" is enough: the name defaults to the team and system ("Ops Leadership Team Meeting"). Ask for the day, time and who only when they are not clear.',
+    description: 'Propose a new rhythm: a system run on a schedule for some people or a team. One sentence like "Ops, every Tuesday 9:00-10:25 from Dec 15, the agenda goes out Monday morning" is enough: the name defaults to the team and system ("Ops Leadership Team Session"). Ask for the day, time and who only when they are not clear.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -266,7 +266,7 @@ export const TOOLS = [
   },
   {
     name: 'propose_new_team',
-    description: 'Propose a new team with its people, when the same people keep meeting together. Anyone can start a team.',
+    description: 'Propose a new team with its people, when the same people keep getting together. Anyone can start a team.',
     input_schema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -639,7 +639,7 @@ export function resolveTool(name: string, a: any, ctx: any) {
         const t = total(meetingOf(x.system_category_id));
         return { id: x.id, system: sys?.name ?? 'a system', from: x.minutes ?? null, to, totalFrom: t, totalTo: t - (Number(x.minutes) || 0) + to };
       });
-    if (!rows.length) throw new Error(only ? `${r.name} isn't on ${only.name}'s meeting agenda, or already has ${to} minutes.` : `${r.name} isn't on any meeting agenda, or already has ${to} minutes.`);
+    if (!rows.length) throw new Error(only ? `${r.name} isn't on ${only.name}'s session agenda, or already has ${to} minutes.` : `${r.name} isn't on any session agenda, or already has ${to} minutes.`);
     return { type: 'ritual_minutes', label: r.name, rows, reason: a.reason ?? '', summary: `${r.name}: ${to} minutes in ${rows.length} ${rows.length === 1 ? 'system' : 'systems'}`, status: 'proposed' };
   }
 
@@ -647,12 +647,12 @@ export function resolveTool(name: string, a: any, ctx: any) {
     if (!ctx.canLead) throw new Error('Only leaders, champions, and admins change agendas.');
     const sys = systemNamed(a.system_name);
     const slots = meetingOf(sys.id);
-    if (slots.length < 2) throw new Error(`${sys.name} has fewer than two rituals in its meeting.`);
+    if (slots.length < 2) throw new Error(`${sys.name} has fewer than two rituals in its session.`);
     const picked: any[] = [];
     for (const ref of Array.isArray(a.order) ? a.order : []) {
       const r = byRef(ctx.rituals, ref);
       const slot = r && slots.find((x: any) => x.ritual_id === r.id);
-      if (!slot) throw new Error(`[[r:${ref8(ref)}]] isn't in ${sys.name}'s meeting.`);
+      if (!slot) throw new Error(`[[r:${ref8(ref)}]] isn't in ${sys.name}'s session.`);
       if (!picked.includes(slot)) picked.push(slot);
     }
     const order = [...picked, ...slots.filter((x: any) => !picked.includes(x))];

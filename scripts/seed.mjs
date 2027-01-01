@@ -166,8 +166,8 @@ const practice = check('adding the practice session', await db.from('rituals').i
   applies_to_all: true,
   name: 'Behavior of the week practice',
   cadence: 'Every Mtg , 3 minutes',
-  owner: 'Whoever is leading the meeting',
-  description: "The short session that puts the week's behavior in front of the team. It applies to every meeting for the week that has > 3 people.",
+  owner: 'Whoever is leading the session',
+  description: "The short session that puts the week's behavior in front of the team. It applies to every session for the week that has > 3 people.",
   practice: [
     '1. Read the behavior out loud.', '',
     "2. Ask the week's discussion question to a particular person.", '',

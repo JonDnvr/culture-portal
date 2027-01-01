@@ -111,7 +111,7 @@ export function SetUp({ ctx, onClose }) {
       <fieldset>
         <legend>How</legend>
         <Choice name="how" checked={how === 'async'} set={() => setHow('async')} label="On their own time" sub="One Inbox item and one email for each person" />
-        <Choice name="how" checked={how === 'live'} set={() => setHow('live')} label="Live, in a meeting" sub="Everyone marks at once, then you settle them in the room" />
+        <Choice name="how" checked={how === 'live'} set={() => setHow('live')} label="Live, in a session" sub="Everyone marks at once, then you settle them in the room" />
       </fieldset>
       <fieldset>
         <legend>Who responds</legend>

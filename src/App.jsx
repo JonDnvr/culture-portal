@@ -1401,17 +1401,17 @@ function EmailPrefs({ org, onClose }) {
       <Switch on={on} set={setOn} title="Things people share with me">
         Stories, recognition, and awards someone emails you, and the weekly practice prompt.
       </Switch>
-      <Switch on={meet} set={setMeet} title="Meetings I'm in">
+      <Switch on={meet} set={setMeet} title="Sessions I'm in">
         From the rhythms you're in: invites, RSVPs, check-ins, status requests, what you own after a session, and recaps.
       </Switch>
       <Switch on={!!meet && !!briefs} set={setBriefs} disabled={!meet} title="Miles's brief">
-        The day before each session: what's due, what's at risk, the top issues, and your own items. Needs Meetings I'm in.
+        The day before each session: what's due, what's at risk, the top issues, and your own items. Needs Sessions I'm in.
       </Switch>
       <Switch on={own} set={setOwn} title="Sessions to answer">
         A session opened for answers on your own time, with your own rocks, action items, and issues in it, and a reminder before it closes.
       </Switch>
       <Switch on={reply} set={setReply} title="Answer by replying">
-        Reply to a meeting's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.
+        Reply to a session's email and Miles saves what you said: answers, RSVPs, {org?.execute_enabled ? 'your rock codes and numbers, ' : ''}changes to your items. Then it emails you what it changed, each with an Undo link.
       </Switch>
       <Switch on={digest} set={setDigest} title="Items I follow">
         When you follow an item, a record, a theme, or a behavior (the bell), you get one email each morning with what happened on them: new comments and proposals, grouped by record. Nothing is sent on a day with nothing new. Mentions and replies reach your Inbox at once.

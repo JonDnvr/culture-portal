@@ -608,10 +608,10 @@ export default function Admin({ ctx }) {
 
           {org.rhythms_enabled && (
             <div className="panel">
-              <label className="fl" htmlFor="rhTime">Meeting emails go out at</label>
+              <label className="fl" htmlFor="rhTime">Session emails go out at</label>
               <select id="rhTime" className="field" value={String(org.rhythm_email_time ?? '07:30').slice(0, 5)}
                 onChange={async (e) => {
-                  try { await updateOrganization(org.id, { rhythm_email_time: e.target.value }); toast(`Meeting emails go out at ${e.target.value} Mountain time.`); await refreshOrgs(); }
+                  try { await updateOrganization(org.id, { rhythm_email_time: e.target.value }); toast(`Session emails go out at ${e.target.value} Mountain time.`); await refreshOrgs(); }
                   catch (err) { toast(err.message); }
                 }}>
                 {Array.from({ length: 37 }, (_, i) => 4 * 60 + i * 30).map((m) => {

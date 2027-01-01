@@ -250,7 +250,7 @@ test('the preview says what a change adds and hides', { skip }, async () => {
   const w = await makeOrg(db, 'Preview');
   const preview = (stage, addons) => as(db, w.user, async () => (await db.query('select rollout_preview($1, $2, $3) p', [w.org, stage, addons])).rows[0].p);
   const up = await preview(3, []);
-  assert.deepEqual(up.systems.map((s) => s.name), ['Standup', 'Leadership Team Meeting', 'Same Page Meeting']);
+  assert.deepEqual(up.systems.map((s) => s.name), ['Standup', 'Leadership Team Session', 'Same Page Session']);
   assert.ok(up.systems.every((s) => !('minutes' in s)));
   assert.ok(up.new.includes('Check-in') && up.kept.includes('Recognize'));
   await roll(db, w.user, w.org, 3);

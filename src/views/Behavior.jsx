@@ -556,7 +556,7 @@ function ApplySystemForm({ behavior, systems, ctx, onDone, onClose, toast }) {
           <label className="fl">System category</label>
           <SearchPick value={f.systemId ?? ''} onChange={(v) => setF({ ...f, systemId: v })} label="System category" items={available.map((s) => ({ id: s.id, name: s.name }))} />
           <label className="fl">Cadence</label>
-          <input type="text" placeholder="Every meeting, at hire, quarterly"
+          <input type="text" placeholder="Every session, at hire, quarterly"
             value={f.cadence} onChange={(e) => setF({ ...f, cadence: e.target.value })} />
           <label className="fl">Artifact</label>
           <input type="text" placeholder="The thing that exists: a form, a log, a question"

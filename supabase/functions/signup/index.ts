@@ -73,7 +73,7 @@ const EXAMPLE = {
     ],
     recognition: {
       behavior: 3, daysAgo: 4, recipient: 'A teammate', title: 'Named the people behind the launch',
-      body: 'Example. At the all-hands, they listed by name the four people who made the launch happen, and what each one did. Two of them had never been mentioned in a meeting before.'
+      body: 'Example. At the all-hands, they listed by name the four people who made the launch happen, and what each one did. Two of them had never been mentioned in a session before.'
     },
     story: {
       behavior: 2, daysAgo: 6,
@@ -113,7 +113,7 @@ const EXAMPLE = {
       coaching_tips: ['Thank the person before you respond to the content.', 'Ask directly: what are you not telling me?'],
       teaching_points: ['Problems raised early are cheap.', 'Silence is a decision, and usually the expensive one.'],
       questions: ['What are you sitting on right now?', 'What would make it safer to speak up here?'],
-      failure_state: 'It comes out in a resignation, or in a meeting where it is too late.',
+      failure_state: 'It comes out in a resignation, or in a session where it is too late.',
       hard_rule: 'Anything raised in good faith is heard without consequence.',
       values: ['Candor', 'Challenge']
     },
@@ -121,11 +121,11 @@ const EXAMPLE = {
       number: 3, title: 'Credit people out loud', categories: ['Connection'],
       description: 'Say specifically who did the work, in front of others, close to when it happened.',
       quick_tip: 'Name the person, the behavior, and the effect.',
-      coaching_tips: ['Open meetings with a credit rather than closing with one.', 'Make sure credit reaches the roles nobody sees.'],
+      coaching_tips: ['Open sessions with a credit rather than closing with one.', 'Make sure credit reaches the roles nobody sees.'],
       teaching_points: ['Recognition is information about what matters here.', 'People repeat what gets named.'],
       questions: ['Whose work went unnamed this month?', 'Which roles here get thanked least?'],
       failure_state: 'Good work disappears and the person who did it hears nothing.',
-      hard_rule: 'Every weekly meeting names at least one person and what they did.',
+      hard_rule: 'Every weekly session names at least one person and what they did.',
       values: ['Care']
     }
   ],
@@ -133,8 +133,8 @@ const EXAMPLE = {
     applies_to_all: true,
     name: 'Behavior of the week practice',
     cadence: 'Every Mtg , 3 minutes',
-    owner: 'Whoever is leading the meeting',
-    description: "The short session that puts the week's behavior in front of the team. It applies to every meeting for the week that has > 3 people.",
+    owner: 'Whoever is leading the session',
+    description: "The short session that puts the week's behavior in front of the team. It applies to every session for the week that has > 3 people.",
     practice: [
       '1. Read the behavior out loud.', '',
       "2. Ask the week's discussion question to a particular person.", '',

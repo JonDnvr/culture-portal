@@ -503,7 +503,7 @@ function ScribeNotes({ ctx, r, sessions, toast }) {
       <div className="byemail">
         {canCapture(ctx.org) && <div className="emailopt">
           <Switch on={captureOn} set={setCaptureTo} disabled={busy} title="Capture">
-            Email session notes, a meeting summary, or a transcript to this rhythm's address. Miles drafts the record for you to approve.
+            Email session notes, a session summary, or a transcript to this rhythm's address. Miles drafts the record for you to approve.
             {pact && <> <b>{captureState(ctx, r)}</b></>}
           </Switch>
           {captureOn && addr && <div className="addrrow"><code className="addr">{addr}</code><button type="button" className="xlink" onClick={copy}>Copy</button></div>}
@@ -853,9 +853,9 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
             </button>
           </div>
           <p className="meta">
-            Or from a calendar meeting:{' '}
+            Or from a calendar event:{' '}
             <label className="xlink">upload its invite (.ics)<input type="file" accept=".ics,text/calendar" hidden onChange={readInvite} /></label>
-            {' '}· In Google Calendar or Outlook, open the meeting and download or forward the invite. Day, time, length, and attendees come with it.
+            {' '}· In Google Calendar or Outlook, open the event and download or forward the invite. Day, time, length, and attendees come with it.
           </p>
         </div>
       )}
@@ -907,7 +907,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         <div><label className="fl" htmlFor="rh-from">From</label><input id="rh-from" type="time" value={f.starts_at} onChange={(e) => set('starts_at', e.target.value)} /></div>
         <div><label className="fl" htmlFor="rh-to">To</label><input id="rh-to" type="time" value={endsAt} onChange={(e) => { setEnded(true); set('ends_at', e.target.value); }} /></div>
       </div>
-      <p className="meta">Times are Mountain time.{length && !ended ? ` ${sys.name} runs ${length} minutes, so the end follows the start.` : ''}{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek }) ?? '') || 'none'}.` : ''}{f.calendar_uid ? ' Linked to its calendar meeting.' : ''}</p>
+      <p className="meta">Times are Mountain time.{length && !ended ? ` ${sys.name} runs ${length} minutes, so the end follows the start.` : ''}{f.repeats !== 'none' ? ` Next: ${fmtDate(nextOccurrence({ ...f, on_day: dayPicker ? Number(f.on_day) : null, on_week: onWeek }) ?? '') || 'none'}.` : ''}{f.calendar_uid ? ' Linked to its calendar event.' : ''}</p>
 
       <h3 className="formpart">Who</h3>
       <div className="tagrow">{FOR.map(([v, t]) => <button key={v} type="button" className="pill" aria-pressed={f.audience === v} onClick={() => set('audience', v)}>{t}</button>)}</div>
@@ -932,7 +932,7 @@ export function RhythmForm({ ctx, initial = null, presetTeamId = null, presetSys
         {canCapture(ctx.org) && (
           <>
           <label className="fl">Capture</label>
-          <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript, or a meeting summary</label>
+          <label className="checkline"><input type="checkbox" checked={capture} onChange={(e) => setCaptureOn(e.target.checked)} /> Draft the record from notes, a transcript, or a session summary</label>
           <p className="meta">Miles drafts who was there, {keepsKind(ctx.org, 'issue') ? 'decisions, issues, action items' : labelsFor(ctx.org).commitment.many.toLowerCase()} and the recap; a person approves it. Everyone invited is told when it goes on. The raw transcript is deleted after three days.{isOneToOne(sys) ? ' A one-to-one captures only once both of you say yes.' : ''}</p>
           </>
         )}
@@ -1015,7 +1015,7 @@ export function RhythmEmail({ ctx, r, x, onDate, onClose, onSent }) {
       <p className="meta">{r.name} · {x.part === 'before' ? 'before' : 'after'} the {onDate} session.</p>
       <Recipients ctx={ctx} people={people} value={to} onChange={setTo}
         hint={<>{people === null ? 'Finding who it invites…' : 'Started with everyone the rhythm invites for that date. Add or remove anyone.'}
-          {off.length > 0 && ` ${off.length} in the organization turned meeting emails off and won't get it.`}</>} />
+          {off.length > 0 && ` ${off.length} in the organization turned session emails off and won't get it.`}</>} />
       <label className="fl" htmlFor="rhNote">Add a note, optional</label>
       <RichTextArea id="rhNote" rows={3} value={note} onChange={setNote} />
       <p className="meta" style={{ marginTop: 12 }}>Each person gets their own: what this ritual asks of them, with their own items where it has them.</p>

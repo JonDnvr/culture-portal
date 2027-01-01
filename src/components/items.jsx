@@ -706,7 +706,7 @@ export function HistoryLine({ ctx, e, onUndone = null, onGone = null }) {
     created: 'created it',
     state: `changed it from ${e.from_val} to ${e.to_val}`,
     due: `moved the date from ${fmtDay(e.from_val) || 'none'} to ${fmtDay(e.to_val) || 'none'}${e.in_time === false ? ' (after the date had passed)' : ''}`,
-    owner: `handed it from ${personName(ctx, e.from_val) || 'nobody'} to ${personName(ctx, e.to_val) || 'nobody'}`,
+    owner: `handed it from ${personName(ctx, e.from_val) || 'None'} to ${personName(ctx, e.to_val) || 'None'}`,
     track: `marked it ${e.to_val === 'on' ? 'on track' : e.to_val === 'off' ? 'off track' : 'not set'}`,
     title: `renamed it from "${e.from_val}"`,
     body: e.from_val != null ? <>edited the details · <button className="xlink" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'See'} the earlier version</button></> : 'edited the details',
