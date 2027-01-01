@@ -2726,6 +2726,7 @@ export function subscribeSg(orgId, onChange) {
 }
 export const suggestSituations = (orgId, ritualId, list = null) => invokeFunction('ai-coach', { draft: 'situations', ritual_id: ritualId, list, org_id: orgId });
 export const boardHelp = (orgId, boardId, kind, cardId = null) => invokeFunction('ai-coach', { draft: 'board', kind, board_id: boardId, card_id: cardId, org_id: orgId });
+export const wordingHelp = (orgId, about) => invokeFunction('ai-coach', { ...about, draft: 'wording', org_id: orgId });
 export const draftPracticeFor = (orgId, number) => invokeFunction('ai-coach', { draft: 'practice', behavior_number: number, org_id: orgId });
 
 /* Platform admins: the tips list, and check completions, opt-ins and trials by source. */

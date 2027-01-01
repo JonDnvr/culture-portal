@@ -67,3 +67,9 @@
   .rvhead::after{content:"";flex-basis:100%;margin-top:-8px}
   .rvhead > .rvacts{order:1;margin-left:0}
 }
+/* Ask Miles beside the review (R11.33): on a wide screen the review makes room for him; on a phone he covers it. */
+.rvask{align-self:flex-start;margin-top:4px}
+.rvmiles{top:0;z-index:61}
+.rvmcard{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 0 8px}
+.rvmcard p{margin:0 0 8px}
+@media (min-width:1101px){.liveoverlay:has(.rvmiles){padding-right:360px}}

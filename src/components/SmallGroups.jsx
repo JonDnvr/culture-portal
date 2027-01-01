@@ -526,8 +526,12 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
                     )}
                     {mine(i) === 'reword' && (
                       <label><span className="fl">How would you say it?</span>
-                        <Grow className="field" value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
+                        <Grow id={`sg-words-${x.key}`} className="field" value={own[x.key]?.words ?? x.body ?? ''} onChange={(e) => write(x.key, { words: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
                       </label>
+                    )}
+                    {mine(i) === 'reword' && (
+                      <AskWording ctx={ctx} about={x.title} now={x.body} onUse={(t) => { write(x.key, { words: t }); focusBox(`sg-words-${x.key}`); }}
+                        ask={{ iteration_id: itId, phase: 'answer', key: x.key, name: own[x.key]?.name ?? x.name, typed: own[x.key]?.words && own[x.key].words !== x.body ? own[x.key].words : '' }} />
                     )}
                     <label><span className="fl">Comment (optional)</span>
                       <Grow className="field" value={own[x.key]?.comment ?? ''} onChange={(e) => write(x.key, { comment: e.target.value })} onBlur={() => saveWords(x.key, mine(i))} />
@@ -548,6 +552,8 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
           <label className="fl" htmlFor="sg-missing">What’s missing? Suggestions show without names.</label>
           <Grow id="sg-missing" className="field" value={idea} onChange={(e) => setIdea(e.target.value)} onEnter={suggest} />
           <button type="button" className="btn ghost small" disabled={!idea.trim()} onClick={suggest}>Suggest it</button>
+          <AskWording ctx={ctx} about="what’s missing" onUse={(t) => { setIdea(t); focusBox('sg-missing'); }}
+            ask={{ iteration_id: itId, phase: 'answer', key: 'new:behavior', typed: idea }} />
         </div>
       )}
       {review && shown && !recap && ctx.canEdit && (

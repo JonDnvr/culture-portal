@@ -3,6 +3,7 @@
 import { seenRows, taggedSince } from '../src/lib/seenRows.js';
 import { numbered, byNumber } from '../src/lib/sgNumbers.js';
 import { fromCard, overTyped } from '../src/lib/practiceDraft.js';
+import { asked, checked } from '../supabase/functions/_shared/wording.js';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -689,4 +690,25 @@ test('the top bar reads search (phone), Awards, to-dos, Inbox, Admin, picture, M
   assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1])), at.join());
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /\.(topbtn|phonesearch|adminbtn|mebtn)[^{}]*\{[^}]*\border:/, 'nothing reorders them by CSS');
+});
+
+test('Miles is told the one item, what was typed, and unsigned suggestions only while settling', () => {
+  const view = { values: [{ id: 'v1', name: 'Care' }], items: [{ key: 'b1', kind: 'behavior', name: 'Close the loop', text: 'Say when it is done.', words: [{ w: 'Report back.', proposal: 'p1' }], names: ['Finish it'], comments: ['Too vague'] }], new: [] };
+  const said = asked(view, { phase: 'settle', key: 'b1', typed: 'Tell them' });
+  assert.match(said, /Close the loop/);
+  assert.match(said, /- Report back\./);
+  assert.match(said, /- Finish it/);
+  assert.match(said, /- Too vague/);
+  assert.match(said, /typed so far: Tell them/);
+  assert.ok(!said.includes('p1'));
+  // Answering reads the review's own content, and never anyone else's suggestions.
+  const answer = { content: { values: [{ id: 'v1', name: 'Care', text: 'We look out.' }], items: [{ id: 'b1', title: 'Close the loop', text: 'Say when it is done.' }] }, ideas: [{ body: 'mine' }] };
+  const one = asked(answer, { phase: 'answer', key: 'b1' });
+  assert.match(one, /THE BEHAVIOR: Close the loop/);
+  assert.ok(!one.includes('mine') && !one.includes('We look out.'));
+  assert.match(asked(answer, { key: 'v1' }), /THE VALUE: Care/);
+  assert.match(asked(answer, { key: 'new:behavior', value_id: 'v1', typed: 'call back' }), /shows the value: Care/);
+  assert.equal(asked(answer, { key: 'nope' }), null);
+  assert.deepEqual(checked({ wordings: ['a', 'A', '', 'b', 'c', 'd'] }).wordings, ['a', 'b', 'c']);
+  assert.deepEqual(checked(null).wordings, []);
 });

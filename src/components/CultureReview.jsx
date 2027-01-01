@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
+import AskWording, { focusBox } from './AskWording.jsx';
 import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } from './examples.jsx';
 import { labelsFor } from './items.jsx';
@@ -145,7 +146,7 @@ export function SetUp({ ctx, onClose }) {
 }
 
 /** One thing to mark: Keep, Reword, or Retire, with the words or comment that go with it. */
-function MarkRow({ row, mine, set, save, typed, value, nameMax = 200 }) {
+function MarkRow({ ctx, itId, row, mine, set, save, typed, value, nameMax = 200 }) {
   const m = mine?.mark ?? null;
   const pick = (mark) => {
     const next = m === mark ? null : { ...mine, mark, words: mine?.words ?? row.text ?? '' };
@@ -171,8 +172,12 @@ function MarkRow({ row, mine, set, save, typed, value, nameMax = 200 }) {
       )}
       {m === 'reword' && (
         <label><span className="fl">How would you say it?</span>
-          <Grow value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
+          <Grow id={`rv-words-${row.id}`} value={mine.words ?? ''} onChange={(e) => { typed(row.id); set(row.id, { ...mine, words: e.target.value }); }} onBlur={() => save(row.id, mine)} />
         </label>
+      )}
+      {m === 'reword' && (
+        <AskWording ctx={ctx} about={row.title} now={row.text} onUse={(t) => { typed(row.id); set(row.id, { ...mine, words: t }); focusBox(`rv-words-${row.id}`); }}
+          ask={{ iteration_id: itId, phase: 'answer', key: row.id, name: mine.name ?? row.name, typed: mine.words && mine.words !== row.text ? mine.words : '' }} />
       )}
       {(m === 'reword' || m === 'retire') && (
         <label><span className="fl">Comment (optional)</span>
@@ -184,12 +189,13 @@ function MarkRow({ row, mine, set, save, typed, value, nameMax = 200 }) {
 }
 
 /** A box for one suggestion. */
-function Suggest({ label, text, setText, onAdd }) {
+function Suggest({ id, label, text, setText, onAdd, miles }) {
   return (
     <div className="rvsuggest">
-      <Grow className="field" aria-label={label} placeholder={label} value={text}
+      <Grow id={id} className="field" aria-label={label} placeholder={label} value={text}
         onChange={(e) => setText(e.target.value)} onEnter={onAdd} />
       <button type="button" className="btn ghost small" onClick={onAdd} disabled={!text.trim()}>Suggest it</button>
+      {miles && <AskWording about={label} {...miles} onUse={(t) => { setText(t); focusBox(id); }} />}
     </div>
   );
 }
@@ -331,19 +337,20 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
               {g.value && (
                 <section className="panel rvcard rvvalue">
                   <span className="partlabel">{cap(w.v)}</span>
-                  <MarkRow nameMax={80} row={{ id: g.value.id, title: g.value.name, name: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} typed={typed} value={{ readOnly: !markValues }} />
+                  <MarkRow ctx={ctx} itId={it.id} nameMax={80} row={{ id: g.value.id, title: g.value.name, name: g.value.name, text: g.value.text }} mine={marks[g.value.id]} set={set} save={save} typed={typed} value={{ readOnly: !markValues }} />
                 </section>
               )}
               {g.items.length > 0 && (
                 <section className="panel rvcard">
-                  {g.items.map((b) => <MarkRow key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, name: b.title, text: b.text }} mine={marks[b.id]} set={set} save={save} typed={typed} />)}
+                  {g.items.map((b) => <MarkRow ctx={ctx} itId={it.id} key={b.id} row={{ id: b.id, title: `${b.number}. ${b.title}`, name: b.title, text: b.text }} mine={marks[b.id]} set={set} save={save} typed={typed} />)}
                 </section>
               )}
               {markBehaviors && g.value && (
                 <section className="panel rvcard">
                   <h2>{g.items.length < 3 ? `${g.name} has only ${many(g.items.length, w.b, w.bs)}. What else shows it?` : 'Anything missing here?'}</h2>
                   {mineList(v.ideas.filter((x) => x.kind === 'behavior' && x.value_id === g.value.id))}
-                  <Suggest label={`Suggest a ${w.b} for ${g.name}`} {...box(`gap:${g.value.id}`)} />
+                  <Suggest id="rv-gap" label={`Suggest a ${w.b} for ${g.name}`} {...box(`gap:${g.value.id}`)}
+                    miles={{ ctx, about: `a new ${w.b} for ${g.name}`, ask: { iteration_id: it.id, phase: 'answer', key: 'new:behavior', value_id: g.value.id, typed: boxes[`gap:${g.value.id}`] ?? '' } }} />
                 </section>
               )}
             </>
@@ -362,7 +369,8 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
                       <option value="">None of these</option>
                     </select>
                   )}
-                  <Suggest label={`A ${w.b} we should add`} {...box('add')} />
+                  <Suggest id="rv-add" label={`A ${w.b} we should add`} {...box('add')}
+                    miles={{ ctx, about: `a new ${w.b}`, ask: { iteration_id: it.id, phase: 'answer', key: 'new:behavior', value_id: idea.value || null, typed: boxes.add ?? '' } }} />
                 </div>
               )}
               {markValues && (
@@ -372,6 +380,8 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
                   <label className="fl" htmlFor="rv-vmean">What does it mean here?</label>
                   <Grow id="rv-vmean" value={idea.meaning} onChange={(e) => setIdea({ ...idea, meaning: e.target.value })} />
                   <button type="button" className="btn ghost small" disabled={!idea.name.trim()} onClick={sendValue}>Suggest it</button>
+                  <AskWording ctx={ctx} about={idea.name.trim() || `a new ${w.v}`} onUse={(t) => { setIdea((cur) => ({ ...cur, meaning: t })); focusBox('rv-vmean'); }}
+                    ask={{ iteration_id: it.id, phase: 'answer', key: 'new:value', name: idea.name, typed: idea.meaning }} />
                 </div>
               )}
               {mineList(v.ideas.filter((x) => x.kind === 'value' || !values.some((y) => y.id === x.value_id)))}
@@ -392,7 +402,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
 const TALLY = (c) => (c ? [['keep', c.keep], ['reword', c.reword], ['retire', c.retire]].filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(' · ') : '');
 
 /** One thing to decide: the wording now, every suggested wording, and all the comments, together. */
-function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, onRemoved, again = false }) {
+function DecideCard({ ctx, itId, row, isNew, values, open, onOpen, choose, example, onRemoved, again = false }) {
   const w = words(ctx);
   const c = row.choice;
   const options = isNew ? [] : [{ w: row.text, label: again && !row.edited ? 'Wording at the review' : 'Wording now' }, ...row.words.map((x, i) => ({ ...x, label: `Suggestion ${i + 1}` }))];
@@ -460,7 +470,9 @@ function DecideCard({ ctx, row, isNew, values, open, onOpen, choose, example, on
             </div>
           )}
           <label><span className="fl">Name</span><Grow oneLine className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label><span className="fl">Final wording. Edit it as you like.</span><Grow value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <label><span className="fl">Final wording. Edit it as you like.</span><Grow id={`rv-final-${row.key}`} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <AskWording ctx={ctx} about={title} now={isNew ? null : row.text} onUse={(t) => { setText(t); focusBox(`rv-final-${row.key}`); }}
+            ask={{ iteration_id: itId, phase: 'settle', key: row.key, name, typed: text !== (row.text ?? '') ? text : '' }} />
           {isNew && row.kind === 'behavior' && values.length > 0 && (
             <label><span className="fl">{cap(w.v)}</span>
               <select className="field" value={valueId ?? ''} onChange={(e) => setValueId(e.target.value)}>
@@ -577,7 +589,7 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
       {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
-      {needs.map((x) => <DecideCard key={x.key} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} example={x.isNew ? null : exampleOf(x)} onRemoved={load} again={again} />)}
+      {needs.map((x) => <DecideCard key={x.key} itId={id} ctx={ctx} row={x} isNew={!!x.isNew} values={v.values} open={current === x.key} onOpen={() => setOpen(x.key)} choose={choose} example={x.isNew ? null : exampleOf(x)} onRemoved={load} again={again} />)}
       {kept.length > 0 && (
         <section className="panel rvcard">
           <h2>Most people kept these</h2>
