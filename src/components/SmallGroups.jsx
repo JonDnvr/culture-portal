@@ -490,7 +490,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
   return (
     <>
       <h3 className="srword" tabIndex={-1} data-home="">{shown ? 'The room is shown' : 'Mark each one'}</h3>
-      {!shown && running && <p className="meta">Mark each one quietly. The room sees only totals, and only when three or more people marked it.</p>}
+      {!shown && running && <p className="meta">Mark each one quietly. The room sees only totals, and only when three or more people marked it.{review ? ' Anything you leave unmarked counts as Keep.' : ''}</p>}
       {groups.map((v) => (
         <React.Fragment key={v || 'none'}>
           {v && <h4 className="partlabel">{v}</h4>}

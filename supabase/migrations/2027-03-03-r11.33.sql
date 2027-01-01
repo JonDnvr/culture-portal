@@ -592,6 +592,11 @@ begin
   o := r.org_id;
   select * into i from iterations where id = p_iteration;
   perform pg_advisory_xact_lock(hashtext('behaviors-' || o));
+  -- The totals this review is settled with, kept as they are from here on.
+  update culture_reviews set tallies = (select coalesce(jsonb_object_agg(x.id, review_tallied(p_iteration, x.id::uuid, true)), '{}')
+      from (select t.j ->> 'id' id from jsonb_array_elements(r.content -> 'values') t(j)
+            union select t.j ->> 'id' from jsonb_array_elements(r.content -> 'items') t(j)) x)
+   where iteration_id = p_iteration;
 
   -- Values first, so new behaviors can sit under a new name.
   for c in select t.e, t.n from jsonb_array_elements(r.content -> 'values') with ordinality t(e, n) where r.what <> 'behaviors' order by t.n loop
@@ -729,6 +734,61 @@ begin
   insert into notifications (org_id, user_id, kind, record_kind, record_id, actor_id, text, digested_at)
   select o, u, 'review_recap', 'review', p_iteration, auth.uid(), 'Culture review: what was decided', now() from review_answered(p_iteration) u;
 end $function$;
+
+/* ------------------------------------------------- unmarked counts as Keep */
+
+-- Someone who said they're done and left something unmarked counts as one Keep. It is worked out when counting, so
+-- review_marks holds only what people really marked. Finish keeps the totals it was settled with.
+alter table culture_reviews add column if not exists tallies jsonb;
+
+-- The Keeps assumed for one value or behavior. In a live review joining the room marks a person present, so nothing is
+-- assumed until marking is over: the room is shown, the session has ended, or it is being finished.
+create or replace function review_assumed(p_iteration uuid, p_target uuid, p_closing boolean default false)
+returns bigint language sql stable security definer set search_path = public as $$
+  select count(distinct p.user_id) from culture_reviews r
+    join iterations i on i.id = r.iteration_id
+    join session_people p on p.iteration_id = r.iteration_id and p.status in ('present', 'late', 'early')
+   where r.iteration_id = p_iteration
+     and ((r.what <> 'behaviors' and exists (select 1 from jsonb_array_elements(r.content -> 'values') e where e ->> 'id' = p_target::text))
+       or (r.what <> 'values' and exists (select 1 from jsonb_array_elements(r.content -> 'items') e where e ->> 'id' = p_target::text)))
+     -- A review finished before this release keeps what was marked.
+     and r.finished_at is null
+     and (p_closing or i.async_until is not null or i.status is distinct from 'live' or i.started_at <= now() - interval '12 hours'
+       or exists (select 1 from sg_runs x where x.iteration_id = p_iteration and x.step = 'still_true' and 0 = any (x.shown)))
+     and not exists (select 1 from review_marks m where m.iteration_id = p_iteration and m.user_id = p.user_id and m.target = p_target);
+$$;
+revoke execute on function review_assumed(uuid, uuid, boolean) from public, anon, authenticated;
+
+create or replace function review_tallied(p_iteration uuid, p_target uuid, p_closing boolean default false)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when m.n + a.n >= 3 then jsonb_build_object('keep', m.keep + a.n, 'reword', m.reword, 'retire', m.retire) end
+    from (select count(*) n, count(*) filter (where mark = 'keep') keep, count(*) filter (where mark = 'reword') reword,
+            count(*) filter (where mark = 'retire') retire
+            from review_marks where iteration_id = p_iteration and target = p_target) m,
+         (select review_assumed(p_iteration, p_target, p_closing) n) a;
+$$;
+revoke execute on function review_tallied(uuid, uuid, boolean) from public, anon, authenticated;
+
+create or replace function review_counts(p_iteration uuid, p_target uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when r.tallies is null then review_tallied(p_iteration, p_target)
+              else nullif(r.tallies -> p_target::text, 'null'::jsonb) end
+    from culture_reviews r where r.iteration_id = p_iteration;
+$$;
+revoke execute on function review_counts(uuid, uuid) from public, anon, authenticated;
+
+-- The live room shows the review's totals, assumed Keeps included.
+do $$
+declare d text := replace(pg_get_functiondef('sg_view(uuid)'::regprocedure), E'\r', '');
+  was text := $a$results := results || jsonb_build_object(c -> 'items' -> i ->> 'key', sg_counts(p_run, i, 0));$a$;
+  now_ text := $a$results := results || jsonb_build_object(c -> 'items' -> i ->> 'key',
+          case when exists (select 1 from culture_reviews where iteration_id = x.iteration_id)
+            then review_counts(x.iteration_id, (c -> 'items' -> i ->> 'key')::uuid) else sg_counts(p_run, i, 0) end);$a$;
+begin
+  if position('review_counts' in d) > 0 then return; end if;
+  if position(was in d) = 0 then raise exception 'Nothing to change in sg_view'; end if;
+  execute replace(d, was, now_);
+end $$;
 
 /* ---------------------------------------------------------------- speed */
 

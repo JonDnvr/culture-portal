@@ -183,7 +183,7 @@ test('live: the room marks values too, counts in the review, and can be settled 
   await call(db, w.champion, 'sg_settle', run, w.values[0], 'keep');
   const v = await call(db, w.champion, 'review_settle_view', it);
   const x = v.items.find((i) => i.key === w.values[0]);
-  assert.deepEqual([x.counts, x.room, x.words.map((y) => y.w)], [{ keep: 0, reword: 3, retire: 0 }, 'keep', ['Better words.']]);
+  assert.deepEqual([x.counts, x.room, x.words.map((y) => y.w)], [{ keep: 1, reword: 3, retire: 0 }, 'keep', ['Better words.']]);   // the champion was in the room and marked nothing
 });
 
 test('one list: the steps, a later round, marking a step, and Launch optional once launched', { skip }, async () => {

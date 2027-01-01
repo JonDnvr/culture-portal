@@ -228,3 +228,80 @@ test('a behavior’s story and recognition counts are exactly what their lists h
   assert.equal(count.seen30, 2);
   assert.deepEqual([...new Set(seenRows(rows, 'story').map((x) => x.kind))], ['story']);
 });
+
+/* ------------------------------------------------- unmarked counts as Keep */
+
+const tally = async (db, w, it, id, by = w.champion) => (await call(db, by, 'review_settle_view', it)).items.find((x) => x.key === id).counts;
+const mark = (db, u, it, target, m) => call(db, u, 'review_mark', it, target, m, null, null);
+const unmark = (db, u, it, target) => call(db, u, 'review_mark', it, target, null, null, null);
+
+test('whoever is done counts as Keep on what they left unmarked; a mark replaces it', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w);
+  const [a, b, c, idle] = w.m;
+  await mark(db, a, it, w.b[0], 'retire');
+  await mark(db, idle, it, w.b[1], 'reword');
+  await done(db, w, a, it);
+  await done(db, w, b, it);          // done with nothing marked
+  await done(db, w, c, it);
+  await close(db, w, it);
+  assert.deepEqual(await tally(db, w, it, w.b[0]), { keep: 2, reword: 0, retire: 1 });
+  assert.deepEqual(await tally(db, w, it, w.values[0]), { keep: 3, reword: 0, retire: 0 });
+  // Not done: no assumed Keeps, but what they saved still counts.
+  assert.deepEqual(await tally(db, w, it, w.b[1]), { keep: 3, reword: 1, retire: 0 });
+  assert.equal(await val(db, 'select count(*)::int from review_marks where iteration_id = $1', [it]), 2);
+});
+
+test('a mark changed after done replaces the assumed Keep, and taking it off brings the Keep back', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w);
+  for (const u of w.m.slice(0, 3)) await done(db, w, u, it);
+  const seen = () => val(db, 'select review_counts($1, $2)', [it, w.b[0]]);
+  assert.deepEqual(await seen(), { keep: 3, reword: 0, retire: 0 });
+  await mark(db, w.m[0], it, w.b[0], 'reword');
+  assert.deepEqual(await seen(), { keep: 2, reword: 1, retire: 0 });
+  await unmark(db, w.m[0], it, w.b[0]);
+  assert.deepEqual(await seen(), { keep: 3, reword: 0, retire: 0 });
+});
+
+test('a values-only review assumes nothing about behaviors', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w, { what: 'values' });
+  for (const u of w.m.slice(0, 3)) await done(db, w, u, it);
+  assert.deepEqual(await val(db, 'select review_counts($1, $2)', [it, w.values[0]]), { keep: 3, reword: 0, retire: 0 });
+  assert.equal(await val(db, 'select review_counts($1, $2)', [it, w.b[0]]), null);
+});
+
+test('in a live review nothing is assumed until the room is shown or the session ends', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w, { how: 'live' });
+  for (const u of w.m.slice(0, 3)) await done(db, w, u, it);   // joining the room marks them present
+  const seen = () => val(db, 'select review_counts($1, $2)', [it, w.b[0]]);
+  assert.equal(await seen(), null);
+  const run = await val(db, `insert into sg_runs (org_id, iteration_id, ritual_id, step, shown) values ($1, $2, $3, 'still_true', '{0}') returning id`, [w.org, it, w.ritual]);
+  assert.deepEqual(await seen(), { keep: 3, reword: 0, retire: 0 });
+  await db.query('delete from sg_runs where id = $1', [run]);
+  await db.query(`update iterations set status = 'closed' where id = $1`, [it]);
+  assert.deepEqual(await seen(), { keep: 3, reword: 0, retire: 0 });
+});
+
+test('finishing keeps the totals, and a review finished before this release keeps what was marked', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const w = await world(db);
+  const it = await start(db, w);
+  for (const u of w.m.slice(0, 3)) await done(db, w, u, it);
+  await close(db, w, it);
+  await call(db, w.champion, 'review_choose', it, w.b[0], JSON.stringify({ action: 'archive' }));
+  await call(db, w.champion, 'review_finish', it);
+  assert.equal((await call(db, w.champion, 'review_recap', it)).archived[0].note, '3 keep');
+  const seen = () => val(db, 'select review_counts($1, $2)', [it, w.b[0]]);
+  await done(db, w, w.m[3], it).catch(() => {});
+  await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present') on conflict do nothing`, [it, w.m[3]]);
+  assert.deepEqual(await seen(), { keep: 3, reword: 0, retire: 0 });
+  await db.query('update culture_reviews set tallies = null where iteration_id = $1', [it]);
+  assert.equal(await seen(), null);
+});

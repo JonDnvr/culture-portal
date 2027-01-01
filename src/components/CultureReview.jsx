@@ -323,7 +323,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
           {[...groups.map((x) => [x.name, count(x)]), ['What’s missing?', '']].map(([name, n], i) => (
             <button key={name} type="button" aria-current={i === tab ? 'step' : undefined} onClick={() => go(i)}><span>{name}</span><span className="meta">{n}</span></button>
           ))}
-          <p className="meta">Totals and suggestions are shown without names.</p>
+          <p className="meta">Anything you leave unmarked counts as Keep. Totals and suggestions are shown without names.</p>
         </nav>
         <div className="rvmain">
           {!missing && g && (
@@ -378,7 +378,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
             </section>
           )}
           <div className="rvfoot">
-            <span className="meta grow">{missing ? (unmarked ? `${unmarked} not marked yet. That’s fine; they count as no answer.` : 'You marked every one.') : 'Saved as you go.'}</span>
+            <span className="meta grow">{missing ? (unmarked ? `${unmarked} not marked. They count as Keep.` : 'You marked every one.') : 'Saved as you go.'}</span>
             {missing
               ? <button type="button" className="btn" onClick={done}>I’m done</button>
               : <button type="button" className="btn" onClick={() => go(tab + 1)}>Next: {groups[tab + 1]?.name ?? 'What’s missing?'}</button>}

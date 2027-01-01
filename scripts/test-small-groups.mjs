@@ -397,7 +397,7 @@ test('still true: counts under three hidden, settling changes no behavior, a mem
   await assert.rejects(go(t, t.w.user, 'sg_settle', r.id, a, 'keep'), /Show the room/);
   await go(t, t.w.user, 'sg_show', r.id);
   const res = (await view(t, t.m[0], r.id)).results;
-  assert.deepEqual([res[a], res[b] ?? null], [{ reword: 3 }, null]);
+  assert.deepEqual([res[a], res[b]], [{ keep: 2, reword: 3, retire: 0 }, { keep: 4, reword: 0, retire: 1 }]);   // in a review, those in the room who left one unmarked count as Keep
   const was = await t.all('select id, title, description, archived from behaviors where org_id = $1 order by number', [t.w.org]);
   await assert.rejects(go(t, t.m[0], 'sg_settle', r.id, a, 'keep'), /Only whoever leads/);
   await assert.rejects(go(t, t.w.user, 'sg_to_board', r.id), /Settle one/);
