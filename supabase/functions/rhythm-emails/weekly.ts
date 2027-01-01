@@ -168,7 +168,9 @@ async function issueFor(d: Deps, org: Row, p: Row, content: Row, teamIds: Set<st
   if (week && org.recommend_enabled && (must(await d.admin.rpc('miles_champions', { p_org: org.id })) as string[]).includes(p.user_id)) {
     week.miles = must(await d.admin.rpc('miles_undecided', { p_org: org.id }));
   }
-  return compose({ org, edition: content.edition, teams: content.teams.filter((t: Row) => teamIds.has(t.id)), week, prefs, date });
+  // The week's changes on the behaviors they follow (R11.30). None before the database has them.
+  const follows = prefs.off.includes('behavior') ? null : (await d.admin.rpc('behavior_lines', { o: org.id, p_user: p.user_id, p_since: new Date(Date.parse(`${date}T12:00:00Z`) - 7 * DAY).toISOString() })).data;
+  return compose({ follows: follows ?? [], org, edition: content.edition, teams: content.teams.filter((t: Row) => teamIds.has(t.id)), week, prefs, date });
 }
 
 /** The email for one person's copy. */

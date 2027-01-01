@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { getInbox, inboxRead } from '../lib/api.js';
+import { getInbox, inboxRead, setFollow } from '../lib/api.js';
+import { updateLine, updatesTitle, updateOpen } from '../../supabase/functions/_shared/behaviorUpdates.js';
 import { fmtDayTime } from '../lib/dates.js';
 import { PARTS } from '../lib/ideas.js';
 import { openReview } from './reviewEvent.js';
 import { ownColor } from '../../supabase/functions/_shared/button.js';
+import { useToast } from './ui.jsx';
 
 /**
  * The Inbox (R10.7): mentions of you and replies to you, on a page of its own
@@ -67,7 +69,28 @@ export function InboxButton({ ctx, current }) {
   );
 }
 
+/** The day's changes on the behaviors you follow: the first five, then the rest in place. */
+function Updates({ ctx, i, onLine, onUnfollow }) {
+  const [all, setAll] = useState(false);
+  const lines = i.lines ?? [];
+  const shown = all ? lines : lines.slice(0, 5);
+  return (
+    <div className={`inboxrow updates${i.read ? '' : ' unread'}`}>
+      {lines.length > 1 && <span className="t"><b>{updatesTitle(lines, ctx.org.behavior_label_plural)}</b></span>}
+      {shown.map((l) => (
+        <span className="updateline" key={`${l.behavior_id}-${l.part}-${l.source_id}`}>
+          <button type="button" className="linkbtn" onClick={() => onLine(i, l)}>{updateLine(l)}</button>
+          <button type="button" className="linkbtn meta" aria-label={`Unfollow ${l.number}. ${l.title}`} onClick={() => onUnfollow(l)}>Unfollow</button>
+        </span>
+      ))}
+      {lines.length > shown.length && <button type="button" className="linkbtn" onClick={() => setAll(true)}>See all {lines.length}</button>}
+      <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
+    </div>
+  );
+}
+
 export function InboxPage({ ctx }) {
+  const toast = useToast();
   const { data, load, ready } = useInbox(ctx.org.id);
   const [tab, setTabNow] = useState(lastTab);
   const setTab = (t) => { lastTab = t; setTabNow(t); };
@@ -94,6 +117,18 @@ export function InboxPage({ ctx }) {
     const action = i.comment_id ? `comment:${i.comment_id}` : ['asked', 'miles_added', 'declined'].includes(i.kind) ? 'proposals' : null;
     if (i.record_kind === 'behavior') { if (action) window.__cpPending = { kind: 'behavior', id: i.record_id, action }; ctx.openBehavior?.(i.record_id); }
     else window.dispatchEvent(new CustomEvent('cp-open', { detail: { kind: i.record_kind, id: i.record_id, action } }));
+  }
+  // One of the day's lines about a behavior you follow (R11.30).
+  function goLine(i, l) {
+    if (!i.read) { inboxRead(ctx.org.id, [i.id]).then(load).catch(() => {}); }
+    const [kind, id] = updateOpen(l).split(':');
+    if (kind !== 'behavior') { ctx.openRecord(kind, id); return; }
+    window.__cpPractice = { id, part: l.part };
+    ctx.openBehavior?.(id);
+  }
+  async function unfollow(l) {
+    try { await setFollow('behavior', l.behavior_id, false); toast(`You no longer follow ${l.number}. ${l.title}.`); load(); }
+    catch (e) { toast(e.message); }
   }
   async function all() { await inboxRead(ctx.org.id, null).catch(() => {}); load(); }
 
@@ -128,7 +163,7 @@ export function InboxPage({ ctx }) {
       {tab !== 'drafts' && !shown.length && <div className="empty">{!ready ? 'Loading…' : tab === 'you' ? 'Nothing for you. Mentions and replies show up here.' : 'No activity on what you follow yet.'}</div>}
       {tab !== 'drafts' && shown.length > 0 && (
         <div className="inboxlist">
-          {shown.map((i) => (
+          {shown.map((i) => (i.kind === 'behaviors' ? <Updates key={i.id} ctx={ctx} i={i} onLine={goLine} onUnfollow={unfollow} /> : (
             <button key={i.id} type="button" className={`inboxrow${i.read ? '' : ' unread'}`} onClick={() => go(i)}>
               <span className="t">{i.kind === 'weekly' ? <><b>Your weekly email</b> · {i.title}</>
                 : i.kind === 'weekly_preview' ? <><b>To look over</b> · {i.title}</>
@@ -139,7 +174,7 @@ export function InboxPage({ ctx }) {
               {i.text && !i.kind.startsWith('review_') && <span className="meta inboxtext">{i.text}</span>}
               <span className="meta">{fmtDayTime(i.at)}{!i.read && ' · Unread'}</span>
             </button>
-          ))}
+          )))}
         </div>
       )}
     </>

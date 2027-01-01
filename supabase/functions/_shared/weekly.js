@@ -9,6 +9,7 @@
 
 const DAY = 86400000;
 const at = (d) => new Date(`${d}T12:00:00Z`);
+import { updateLine, updatesTitle, updateOpen } from './behaviorUpdates.js';
 export const addDays = (d, n) => new Date(at(d).getTime() + n * DAY).toISOString().slice(0, 10);
 const dow = (d) => at(d).getUTCDay();
 
@@ -387,7 +388,7 @@ export const prefsOf = (m) => ({ off: m?.weekly_off ?? [], teams: m?.weekly_team
  * the organization's rechecked lines with their note and the teams' offers;
  * `teams` the person's own teams' rechecked lines.
  */
-export function compose({ org, edition, teams = [], week = null, prefs, date }) {
+export function compose({ org, edition, teams = [], week = null, follows = [], prefs, date }) {
   const on = (k) => !prefs.off.includes(k);
   const lines = arrange(edition?.lines ?? [], edition?.lead);
   const sections = [];
@@ -430,6 +431,10 @@ export function compose({ org, edition, teams = [], week = null, prefs, date }) 
     if (!on(key) || (key === 'themes' && !org.execute_enabled)) continue;
     const some = lines.filter((l) => l.topic === key);
     if (some.length) sections.push({ key, head: key === 'decided' && some.some((l) => l.facts[0]?.startsWith('solved:')) ? 'Decided and solved' : head, items: some.map(item) });
+  }
+  if (follows.length) {
+    sections.push({ key: 'follows', head: follows.length > 1 ? updatesTitle(follows, org.behavior_label_plural) : `On a ${String(org.behavior_label || 'behavior').toLowerCase()} you follow`, items: follows.slice(0, 5).map((l) => ({ text: updateLine(l), link: updateOpen(l) })),
+      more: follows.length > 5 ? { text: `and ${follows.length - 5} more`, link: 'inbox' } : null });
   }
   // The behavior on its own comes round every week; it is not news enough to send.
   if (!sections.some((s) => s.key !== 'behavior')) return null;

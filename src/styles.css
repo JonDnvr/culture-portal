@@ -2324,3 +2324,8 @@ a.btn,a.btn:hover{text-decoration:none}
 .culturestrip .grow{color:var(--ink)}
 .threadprops>p.meta{margin:0 14px 10px}
 .stepnext .btn{background:var(--btn,var(--spruce));border-color:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper))}
+
+/* R11.30: the day's changes on what you follow. */
+.inboxrow.updates { cursor: default; }
+.updateline { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.updateline > :first-child { text-align: left; }

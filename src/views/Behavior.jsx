@@ -34,7 +34,30 @@ import { MilesAsk } from '../components/MilesAskButton.jsx';
 const DEFAULT_TERM = termFor(null);
 
 
+/** Arriving from a notice: opens "How to practice it" and brings the part that changed into view (R11.30). */
+function usePracticePart(id) {
+  useEffect(() => {
+    const go = () => {
+      const want = window.__cpPractice;
+      if (!want || want.id !== id) return;
+      let tries = 0;
+      const look = () => {
+        window.dispatchEvent(new CustomEvent('cp-section', { detail: 'howto' }));
+        const el = document.getElementById(`bp-${want.part}`) ?? document.getElementById('howto');
+        if (!el && tries++ < 20) { setTimeout(look, 150); return; }
+        window.__cpPractice = null;
+        setTimeout(() => (document.getElementById(`bp-${want.part}`) ?? el)?.scrollIntoView({ block: 'start' }), 60);
+      };
+      look();
+    };
+    go();
+    window.addEventListener('cp-practice', go);
+    return () => window.removeEventListener('cp-practice', go);
+  }, [id]);
+}
+
 export default function Behavior({ ctx, id }) {
+  usePracticePart(id);
   const { behaviors, systems, rituals, values, categories, canEdit, reload, goto, org, term } = ctx;
   const b = behaviors.find((x) => x.id === id) ?? (ctx.draftBehaviors ?? []).find((x) => x.id === id);
   const [modal, setModal] = useState(null);
@@ -146,13 +169,13 @@ export default function Behavior({ ctx, id }) {
         {held.length === 1 && <Tag type="warn">Thin support</Tag>}
         <NamesTag type="ritual" names={appliedRituals.map((r) => r.name)} noun="Rituals" behaviorId={b.id} />
       </>} guide={(rec, reloadRec) =>
-      <Section k="behavior.guide" title="How to practice it" startsOpen>
-      <div className="block"><h4>Try this</h4><p>{b.quick_tip}</p></div>
-      {['tip', 'point', 'question'].map((part) => <PracticeList key={part} ctx={ctx} b={b} rec={rec} reload={reloadRec} part={part} />)}
+      <Section k="behavior.guide" title="How to practice it" id="howto" startsOpen>
+      <div className="block" id="bp-quick_tip"><h4>Try this</h4><p>{b.quick_tip}</p></div>
+      {[['tip', 'coaching_tips'], ['point', 'teaching_points'], ['question', 'questions']].map(([part, field]) => <div key={part} id={`bp-${field}`}><PracticeList ctx={ctx} b={b} rec={rec} reload={reloadRec} part={part} /></div>)}
 
       <div className="block missbox">
-        <h4>When we miss</h4><p>{b.failure_state}</p>
-        <h4 style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
+        <h4 id="bp-failure_state">When we miss</h4><p>{b.failure_state}</p>
+        <h4 id="bp-hard_rule" style={{ marginTop: 14 }}>The rule that makes it real</h4><p>{b.hard_rule}</p>
       </div>
       {(canEdit || b.owner_id === ctx.userId) && !b.archived && <button type="button" className="btn ghost small" onClick={() => openHowto(b.id)}>Edit how to practice</button>}
       {(canEdit || b.owner_id === ctx.userId) && !b.archived && <AskMilesToDraft ctx={ctx} b={b} />}

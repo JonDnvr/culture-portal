@@ -418,6 +418,7 @@ async function openTarget(ctx, target) {
     else if (kind === 'recommend') ctx.openRecord('recommend', ctx.org.id);
     else if (['story', 'recognition', 'iteration', 'award'].includes(kind) && id) ctx.openRecord(kind, id);
     else if (['ritual', 'theme', 'measure', 'system', 'team', 'value'].includes(kind) && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openRecord(kind, id); }
+    else if (kind === 'behavior' && id && a === 'practice') { window.__cpPractice = { id, part: b }; ctx.openBehavior(id); window.dispatchEvent(new Event('cp-practice')); }
     else if (kind === 'behavior' && id) { if (a) window.__cpPending = { kind, id, action: a }; ctx.openBehavior(id); }
     else if (kind === 'billing') {
       // With a plan chosen on /pricing, the plan screen opens with it picked out. Nothing is charged by opening it.
@@ -431,6 +432,7 @@ async function openTarget(ctx, target) {
     else if (kind === 'culture') { const s = (ctx.systems ?? []).find((x) => x.seeded_from === 'culture_gather'); if (s) ctx.openRecord('system', s.id); else ctx.goto('cadence'); }
     else if (kind === 'awards') ctx.goto('wall');
     else if (kind === 'name') ctx.goto('clarity');
+    else if (kind === 'inbox') ctx.goto('inbox');
     else if (kind === 'mine') ctx.goto('mine');
     else if (kind === 'emailprefs') ctx.openEmailPrefs();
     // From the Monday email: thank someone, or raise a pattern. Each opens its form, filled in; nothing is saved until you post it.

@@ -21,6 +21,7 @@
 //   { rhythmId, ritualId, part: 'before' | 'after', onDate: 'YYYY-MM-DD', test?: true }
 // A test goes only to the caller and is not logged.
 
+import { updateLine, updatesTitle, updateOpen } from '../_shared/behaviorUpdates.js';
 import { confirmedOnly } from '../_shared/confirmed.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { occurrences, addDays, clock, clockRange } from '../_shared/rhythm.js';
@@ -1421,7 +1422,14 @@ async function digest(org: Row, now: string, preview: boolean) {
     }
     const who = await names(org.id, [...new Set(mine.map((n: Row) => n.actor_id).filter(Boolean))] as string[]);
     const groups = new Map<string, Row[]>();
-    for (const n of mine) groups.set(`${n.record_kind}:${n.record_id}`, [...(groups.get(`${n.record_kind}:${n.record_id}`) ?? []), n]);
+    // What changed on the behaviors they follow goes first, in the same words as the Inbox (R11.30).
+    const days = mine.filter((n: Row) => n.kind === 'behaviors');
+    const updates: Row[] = [];
+    for (const n of days) {
+      const { data: l } = await admin.rpc('behavior_lines', { o: org.id, p_user: p.user_id, p_day: n.text, p_since: n.digested_through ?? null });
+      updates.push(...((l ?? []) as Row[]));
+    }
+    for (const n of mine.filter((x: Row) => x.kind !== 'behaviors')) groups.set(`${n.record_kind}:${n.record_id}`, [...(groups.get(`${n.record_kind}:${n.record_id}`) ?? []), n]);
     const blocks: string[] = [];
     let first = '';
     for (const [key, ns] of groups) {
@@ -1436,13 +1444,22 @@ async function digest(org: Row, now: string, preview: boolean) {
       const counted = ideaCount((ideas ?? []).map((x: Row) => x.part));
       blocks.push(`<p style="margin:16px 0 4px"><b>${esc(title)}</b> <span style="color:#5F6C67">· ${counted && counted.length ? `${counted} · ` : ''}${ns.length} new from ${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ' and others' : ''}</span></p><ul style="margin:4px 0">${said}</ul><p style="margin:4px 0">${button(org.accent, 'Open it', link(`${kind}:${rid}`))}</p>`);
     }
-    const subject = `${groups.size === 1 ? first : `${groups.size} records`}: ${mine.length} new on what you follow`;
-    const html = `<p>Here is what happened on the records you follow.</p>${blocks.join('')}`;
+    const done = async () => {
+      await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+      if (days.length) await admin.from('notifications').update({ digested_through: new Date().toISOString() }).in('id', days.map((n: Row) => n.id));
+    };
+    if (!groups.size && !updates.length) { if (!preview) await done(); continue; }
+    if (updates.length) {
+      blocks.unshift(`<p style="margin:16px 0 4px"><b>${esc(updatesTitle(updates, org.behavior_label_plural))}</b></p><ul style="margin:4px 0">${updates.map((l: Row) => `<li><a href="${esc(link(updateOpen(l)))}">${esc(updateLine(l))}</a></li>`).join('')}</ul>`);
+    }
+    const count = mine.length - days.length + updates.length;
+    const subject = !groups.size ? updatesTitle(updates, org.behavior_label_plural) : `${groups.size === 1 && !updates.length ? first : `${groups.size + (updates.length ? 1 : 0)} records`}: ${count} new on what you follow`;
+    const html = `<p>Here is what happened on what you follow.</p>${blocks.join('')}`;
     const m = itemMail(org, p, 'Your daily digest', subject, html, null, 'you follow these records');
     m.html = m.html.replace('turns these emails off.', 'turns the daily digest off.');
     if (!preview) {
       await deliver([optOut(m, org.id, p.user_id, 'digest_emails')]);
-      await admin.from('notifications').update({ digested_at: new Date().toISOString() }).in('id', ids);
+      await done();
     }
     out.push(`${org.name}: ${preview ? 'would send' : 'sent'} ${p.display_name ?? 'someone'} the digest (${mine.length} on ${groups.size})`);
   }
