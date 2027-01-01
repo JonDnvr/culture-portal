@@ -195,6 +195,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     from behavior_updates u
     join behaviors b on b.id = u.behavior_id and not coalesce(b.archived, false) and not coalesce(b.is_draft, false) and not coalesce(b.is_example, false)
     join record_follows f on f.org_id = o and f.kind = 'behavior' and f.record_id = u.behavior_id and f.user_id = p_user
+      and u.at > f.created_at   -- nothing from before they followed, such as what was written the morning of Launch
    where u.org_id = o and u.actor_id is distinct from p_user
      and (p_day is null or u.day = p_day) and (p_since is null or u.at > p_since)
      and case u.part

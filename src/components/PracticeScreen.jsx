@@ -92,8 +92,8 @@ function Editor({ ctx, b, state, coach, onDraft, drafting, changed }) {
             </label>
           ) : (
             <><span className="fl">{p.label}</span>{p.list
-              ? <ul className="plainlist">{(b[p.field] ?? []).map((x) => <li key={x}>{x}</li>)}</ul>
-              : <p>{b[p.field] || <span className="meta">Not written yet.</span>}</p>}</>
+              && b[p.field]?.length ? <ul className="plainlist">{b[p.field].map((x) => <li key={x}>{x}</li>)}</ul>
+              : <p>{(!p.list && b[p.field]) || <span className="meta">Not written yet.</span>}</p>}</>
           )}
           {can && state.draft?.suggested?.[p.field] && state.draft.suggested[p.field] !== form[p.field] && (
             <p className="meta">{coach ?? 'Miles'} suggests: {state.draft.suggested[p.field]} <button type="button" className="xlink" onClick={() => setForm({ ...form, [p.field]: state.draft.suggested[p.field] })}>Use it</button></p>

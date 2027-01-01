@@ -91,3 +91,18 @@ test('an organization that launched before the release is not made to follow', {
   await applyFile(db, sql);
   assert.equal(await val(`select count(*)::int from record_follows where kind = 'behavior'`), 0);
 });
+
+test('what was written before someone followed is not news to them', { skip }, async () => {
+  const db = await replay(PGlite, repo);
+  const val = async (s, a) => Object.values((await db.query(s, a)).rows[0] ?? {})[0];
+  const org = await val(`insert into organizations (name, slug, plan, paid_through, billing_cycle) values ('O', 'o', 'unlimited', portal_today() + 30, 'yearly') returning id`);
+  const u = await val(`insert into auth.users (email) values ('a@example.test') returning id`);
+  await db.query(`insert into memberships (org_id, user_id, role, display_name, email) values ($1, $2, 'member', 'a', 'a@example.test')`, [org, u]);
+  const b = await val(`insert into behaviors (org_id, number, title, description) values ($1, 1, 'B', 'D') returning id`, [org]);
+  await db.query(`update behaviors set quick_tip = 'Q', hard_rule = 'H' where id = $1`, [b]);
+  await db.query(`insert into culture_steps (org_id, round, step, how) values ($1, 1, 'launch', 'document')`, [org]);
+  await db.query(`update behaviors set coaching_tips = array['New'] where id = $1`, [b]);
+  await db.query(`select set_config('test.uid', $1, false)`, [u]);
+  const lines = (await val('select inbox($1)', [org])).items.find((i) => i.kind === 'behaviors').lines;
+  assert.deepEqual(lines.map((l) => l.part), ['coaching_tips']);
+});
