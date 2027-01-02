@@ -372,4 +372,70 @@ end $$;
 revoke execute on function finish_howto(uuid) from public, anon;
 grant execute on function finish_howto(uuid) to authenticated;
 
+/* ------------------------------------------------- the six Cs while building (all optional) */
+
+-- A new behavior added while settling can be given its C.
+create or replace function review_asks(c jsonb)
+returns jsonb language sql immutable set search_path = public as $$
+  select case when c is null then null
+    when c ->> 'action' in ('accept', 'add') then jsonb_build_object('a', c ->> 'action', 'n', btrim(coalesce(c ->> 'name', '')), 't', btrim(coalesce(c ->> 'text', '')),
+      'v', case when c ->> 'action' = 'add' then nullif(c ->> 'value_id', '') end,
+      'c', case when c ->> 'action' = 'add' then nullif(c ->> 'c', '') end)
+    else jsonb_build_object('a', c ->> 'action') end;
+$$;
+revoke execute on function review_asks(jsonb) from public, anon, authenticated;
+
+do $$
+declare d text; was text;
+begin
+  d := replace(pg_get_functiondef('review_finish(uuid)'::regprocedure), chr(13), '');
+  if position($a$g.name = ch ->> 'c'$a$ in d) = 0 then
+    was := $a$values (o, n, nm, tx, false, false) returning id into nid;$a$;
+    if position(was in d) = 0 then raise exception 'review_finish has changed; patch it by hand'; end if;
+    execute replace(d, was, was || $a$
+        insert into behavior_categories (behavior_id, category) select nid, g.name from categories g where g.name = ch ->> 'c' on conflict do nothing;$a$);
+  end if;
+  d := replace(pg_get_functiondef('review_save(uuid)'::regprocedure), chr(13), '');
+  if position($a$g.name = nc ->> 'c'$a$ in d) = 0 then
+    was := $a$m := m || jsonb_build_object(c.k, coalesce(m -> c.k, '{}') || jsonb_build_object('row', rid));$a$;
+    if position(was in d) = 0 then raise exception 'review_save has changed; patch it by hand'; end if;
+    execute replace(d, was, $a$if knd = 'behavior' and (row_ is null or nc ->> 'c' is distinct from oc ->> 'c') then
+          delete from behavior_categories where behavior_id = rid;
+          insert into behavior_categories (behavior_id, category) select rid, g.name from categories g where g.name = nc ->> 'c' on conflict do nothing;
+        end if;
+        $a$ || was);
+  end if;
+end $$;
+
+-- The Cs on each draft of a Refine board, read and changed by whoever may write the draft.
+create or replace function board_card_cs(b uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare o uuid;
+begin
+  select org_id into o from boards where id = b;
+  if o is null or not coalesce(is_member(o), false) then raise exception 'That board isn''t one you can see.'; end if;
+  return (select coalesce(jsonb_object_agg(k.id, (select coalesce(jsonb_agg(x.category order by x.category), '[]') from behavior_categories x where x.behavior_id = h.id)), '{}')
+    from board_cards k join behaviors h on h.id = k.behavior_id and h.org_id = o where k.board_id = b);
+end $$;
+revoke execute on function board_card_cs(uuid) from public, anon;
+grant execute on function board_card_cs(uuid) to authenticated;
+
+create or replace function board_card_c(b uuid, p_card uuid, p_category text)
+returns void language plpgsql security definer set search_path = public as $$
+declare x boards; h behaviors;
+begin
+  x := board_lock(b);
+  if not board_culture(b) then raise exception 'This board doesn''t write behaviors.'; end if;
+  select h2.* into h from board_cards c join behaviors h2 on h2.id = c.behavior_id and h2.org_id = x.org_id where c.id = p_card and c.board_id = b;
+  if h.id is null then raise exception 'Make the draft first.'; end if;
+  if not (h.is_draft or coalesce(h.is_example, false)) and not coalesce(can_edit(x.org_id), false) then
+    raise exception 'That one is final. A champion or admin changes it.';
+  end if;
+  delete from behavior_categories where behavior_id = h.id;
+  insert into behavior_categories (behavior_id, category) select h.id, g.name from categories g where g.name = p_category;
+  perform board_bump(b);
+end $$;
+revoke execute on function board_card_c(uuid, uuid, text) from public, anon;
+grant execute on function board_card_c(uuid, uuid, text) to authenticated;
+
 notify pgrst, 'reload schema';

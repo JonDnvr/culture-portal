@@ -57,3 +57,4 @@ button.wb-note:disabled,.wb-note[aria-disabled="true"]{cursor:default}
 .wb-sub{padding-left:18px;margin:2px 0;list-style:disc}
 .wb-scores{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .wb-scores li{display:flex;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
+.wb-starters{display:flex;flex-direction:column;gap:6px;margin:8px 0}

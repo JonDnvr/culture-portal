@@ -8,6 +8,7 @@ import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js'
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
 import SessionAdd from './SessionAdd.jsx';
+import { CS } from '../checks/cultureQuestions.js';
 import AskWording, { focusBox } from './AskWording.jsx';
 import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } from './examples.jsx';
@@ -423,6 +424,7 @@ function DecideCard({ ctx, itId, row, isNew, values, open, onOpen, choose, examp
   const names = isNew || !row.names?.length ? [] : [{ n: row.name, label: again && !row.edited ? 'Name at the review' : 'Name now' }, ...row.names.map((n, i) => ({ n, label: `Suggested name ${i + 1}` }))];
   const [text, setText] = useState(c?.text ?? options[from]?.w ?? row.text ?? '');
   const [valueId, setValueId] = useState(c?.value_id ?? row.value_id ?? '');
+  const [six, setSix] = useState(c?.c ?? '');   // the C of a new behavior, optional
   const kind = isNew ? `New ${row.kind === 'value' ? w.v : w.b}` : cap(row.kind === 'value' ? w.v : w.b);
   const valueName = values.find((x) => x.id === row.value_id)?.name;
   const title = isNew ? (row.name || (row.kind === 'behavior' && valueName ? `New ${w.b} for ${valueName}` : kind)) : `${row.number ? `${row.number}. ` : ''}${row.name}`;
@@ -431,7 +433,7 @@ function DecideCard({ ctx, itId, row, isNew, values, open, onOpen, choose, examp
   const result = c && ({ keep: 'Kept as it is', accept: `${renamed ? `New name: ${c.name}. ` : ''}New wording: ${c.text}`, add: `Added: ${c.name ?? c.text}`, refine: 'Goes to a Refine board', not_now: 'Not now', archive: 'Archived' })[c.action];
   const same = !isNew && name.trim() === row.name && text.trim() === (row.text ?? '');
   const pickFrom = (i) => { setFrom(i); setText(options[i].w ?? ''); };
-  const act = (action) => choose(row.key, { action, name: name.trim(), text: text.trim(), value_id: valueId || null, from: options[from]?.proposal ?? null, from_text: options[from]?.w ?? null });
+  const act = (action) => choose(row.key, { action, name: name.trim(), text: text.trim(), value_id: valueId || null, c: (isNew && row.kind === 'behavior' && six) || null, from: options[from]?.proposal ?? null, from_text: options[from]?.w ?? null });
   return (
     <section className={`panel rvcard${open ? ' on' : ''}`}>
       <div className="rvrowtop">
@@ -481,6 +483,14 @@ function DecideCard({ ctx, itId, row, isNew, values, open, onOpen, choose, examp
           <label><span className="fl">Final wording. Edit it as you like.</span><Grow id={`rv-final-${row.key}`} value={text} onChange={(e) => setText(e.target.value)} /></label>
           <AskWording ctx={ctx} about={title} now={isNew ? null : row.text} onUse={(t) => { setText(t); focusBox(`rv-final-${row.key}`); }}
             ask={{ iteration_id: itId, phase: 'settle', key: row.key, name, typed: text !== (row.text ?? '') ? text : '' }} />
+          {isNew && row.kind === 'behavior' && ctx.org.show_categories !== false && (
+            <label><span className="fl">Which of the 6Cs? (optional)</span>
+              <select className="field" value={six} onChange={(e) => setSix(e.target.value)}>
+                <option value="">None</option>
+                {CS.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+              </select>
+            </label>
+          )}
           {isNew && row.kind === 'behavior' && values.length > 0 && (
             <label><span className="fl">{cap(w.v)}</span>
               <select className="field" value={valueId ?? ''} onChange={(e) => setValueId(e.target.value)}>

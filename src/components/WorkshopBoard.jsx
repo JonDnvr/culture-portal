@@ -6,6 +6,7 @@ import { STEP_NAMES } from '../lib/filters.js';
 import { boardCall, boardHelp, getAiUsage, joinLive, listTeamChecks, subscribeBoard } from '../lib/api.js';
 import { lowestCs, newestResult } from '../lib/teamChecks.js';
 import { CS } from '../checks/cultureQuestions.js';
+import { practicesFor } from '../lib/practices.js';
 import { fmtDay } from '../lib/dates.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
@@ -523,6 +524,17 @@ function Cover({ ctx, ritual, board, notes, act, setErr, coach, closed, still, l
             ? <div className="wb-row"><span className="meta">Fine as it is</span>{!closed && <button type="button" className="xlink" onClick={() => act('board_fine', { p_category: c, p_on: false })}>Open it again</button>}</div>
             : still ? null : <>
               <Add label={`Add a note for ${c}`} onAdd={(t) => act('board_add', { p_body: t, p_category: c })} />
+              {ctx.org.show_categories !== false && practicesFor(c).length > 0 && (
+                <div className="wb-starters">
+                  <span className="meta">Starters for {c}:</span>
+                  {practicesFor(c).map((t) => (
+                    <div key={t} className="wb-row"><span className="wb-grow">{t}</span>
+                      {by[c].some((n) => n.body === t) ? <span className="meta">On the board</span>
+                        : <button type="button" className="btn ghost small" aria-label={`Add to the board: ${t}`} onClick={() => act('board_add', { p_body: t, p_category: c })}>Add to the board</button>}
+                    </div>
+                  ))}
+                </div>
+              )}
               <button type="button" className="btn ghost small" onClick={() => act('board_fine', { p_category: c, p_on: true })}>We’re fine as is</button>
             </>}
         </div>
@@ -957,6 +969,32 @@ function Write({ ctx, board, cards, byCard, records, act, read, setErr, coach, c
   );
 }
 
+/** The C a draft carries, from the ideas behind it, changeable here. Optional. */
+function DraftC({ board, c, fixed, setErr }) {
+  const [cs, setCs] = useState(null);
+  useEffect(() => {
+    let live = true;
+    boardCall('board_card_cs', { b: board.id }).then((r) => live && setCs(r?.[c.id] ?? [])).catch(() => {});
+    return () => { live = false; };
+  }, [board.id, board.seq, c.id]);
+  if (!cs) return null;
+  const set = async (v) => {
+    const was = cs;
+    setCs(v ? [v] : []);
+    try { await boardCall('board_card_c', { b: board.id, p_card: c.id, p_category: v || null }); }
+    catch (e) { setCs(was); setErr(e.message); }
+  };
+  return (
+    <label className="fl">Which of the 6Cs? (optional)
+      <select className="field inline" value={cs.length > 1 ? 'many' : cs[0] ?? ''} disabled={fixed} onChange={(e) => set(e.target.value)}>
+        <option value="">None</option>
+        {cs.length > 1 && <option value="many" disabled>{cs.join(', ')}</option>}
+        {CS.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function Draft({ ctx, board, c, notes, act, setErr, coach, closed, edits, state, type, flush }) {
   const miles = useMiles(ctx, board, setErr);
   const fixed = closed || (!c.draft && !ctx.canEdit);
@@ -983,6 +1021,7 @@ function Draft({ ctx, board, c, notes, act, setErr, coach, closed, edits, state,
           </div>
         </div>
       )}
+      {ctx.org.show_categories !== false && <DraftC board={board} c={c} fixed={fixed} setErr={setErr} />}
       <p className="meta">From the board</p>
       <ul className="wb-plain">{notes.map((n) => <li key={n.id}>“{n.body}”</li>)}</ul>
       {CHECKS.map((label, i) => (
