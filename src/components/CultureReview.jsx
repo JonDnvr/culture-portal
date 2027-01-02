@@ -434,6 +434,7 @@ function DecideCard({ ctx, itId, row, isNew, values, open, onOpen, choose, examp
           {row.edited && <p className="meta">{isNew ? <>It now reads: {row.now?.name}. {row.now?.text}</> : row.archived ? 'Archived since.' : row.text}{isNew && row.now?.archived ? ' Archived since.' : ''}</p>}
           {isNew && !open && row.name !== row.text && <p>{row.text}</p>}
           {c && <p className="rvresult">✓ {result}</p>}
+          {c && ['keep', 'accept', 'add'].includes(c.action) && <p className="meta">It becomes final when you {again ? 'save your changes' : 'finish the review'}.</p>}
           {row.own_page && <p className="meta">Change this one on its own page.</p>}
         </div>
         {!open && !row.own_page && <button type="button" className="btn ghost small" onClick={onOpen}>{c ? 'Change' : 'Open'}</button>}
