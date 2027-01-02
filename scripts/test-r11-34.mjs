@@ -427,3 +427,61 @@ test('a small group is told before it answers, on every screen and in the emails
   assert.match(source('supabase/functions/checks/index.ts'), words);
   for (const f of ['src/checks/team.js', 'src/checks/leader.js', 'src/components/SmallGroups.jsx', 'src/components/CultureReview.jsx', 'src/components/WorkshopBoard.jsx', 'src/views/PulseCheck.jsx']) assert.match(source(f), /SMALL_NOTE/, f);
 });
+
+test('a two-person team sees its result early, however its members answer', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  const team = async () => {
+    const { w, people } = await small(3, db);
+    const t = await val(`insert into teams (org_id, name) values ($1, 'Desk') returning id`, [w.org]);
+    for (const u of people.slice(0, 2)) await db.query('insert into team_members (team_id, org_id, user_id) values ($1, $2, $3)', [t, w.org, u]);
+    const code = `t${Math.random().toString(36).slice(2, 9)}`;
+    const id = await val(`insert into check_surveys (code, kind, owner_id, team_id, org_id, label) values ($1, 'culture', $2, $3, $4, 'x') returning id`, [code, w.user, t, w.org]);
+    const email = async (u) => await val('select lower(coalesce(m.email, u.email)) from auth.users u left join memberships m on m.user_id = u.id where u.id = $1 limit 1', [u]);
+    const invite = async (u) => await val('insert into check_invites (survey_id, email) values ($1, $2) returning token', [id, await email(u)]);
+    const answer = (u, token = null) => call(db, u, 'check_submit', code, `{${Array(24).fill(3)}}`, '', '', token, '{}');
+    const shown = async () => await val('select count(*)::int from check_shown($1)', [id]);
+    return { w, people, id, invite, answer, shown, email };
+  };
+  // Signed in inside the portal, never invited.
+  let s = await team();
+  await s.answer(s.people[0]);
+  assert.equal(await s.shown(), 1, 'a member, signed in');
+  // Invited, and answering signed in without the link: the invitation is marked.
+  s = await team();
+  await s.invite(s.people[0]);
+  await s.invite(s.people[1]);
+  await s.answer(s.people[1]);
+  assert.equal(await val('select count(*)::int from check_invites where survey_id = $1 and responded', [s.id]), 1);
+  assert.equal(await s.shown(), 1);
+  // With the link.
+  s = await team();
+  const token = await s.invite(s.people[0]);
+  await s.answer(null, token);
+  assert.equal(await s.shown(), 1, 'by the link');
+  // Someone in neither: unknown, so three.
+  await s.answer(s.people[2]);
+  assert.equal(await s.shown(), 0, 'an outsider');
+  // The same member twice is one person.
+  s = await team();
+  await s.answer(s.people[0]);
+  await s.answer(s.people[0]);
+  assert.equal(await s.shown(), 0, 'twice is not two asked people');
+  // Inviting someone outside the team brings it to three.
+  s = await team();
+  await s.answer(s.people[0]);
+  assert.equal(await val('select check_plan($1, $2)', [s.id, `{${await s.email(s.people[2])}}`]), false);
+  assert.equal(await s.shown(), 0);
+  s = await team();
+  assert.equal(await val('select check_plan($1, $2)', [s.id, `{${await s.email(s.people[0])}}`]), true, 'already on the team');
+  // Only a yes or no is kept.
+  assert.deepEqual((await db.query(`select column_name from information_schema.columns where table_name = 'check_answered' order by 1`)).rows.map((r) => r.column_name), ['survey_id', 'user_id']);
+});
+
+test('a session record: no empty box, commas, people, and no missing-notes line beside an output', () => {
+  const page = source('src/views/Details.jsx');
+  assert.match(source('src/styles.css'), /\.recordpanel:empty\{display:none\}/);
+  assert.match(source('src/styles.css'), /\.recordshell:has\(\.sessout > \*\) \.nonotes\{display:none\}/);
+  assert.match(page, /\{rated\.n === 1 \? 'person' : 'people'\}/);
+  assert.match(page, /, and \{labels\.rock\.many\.toLowerCase\(\)\}/);
+});

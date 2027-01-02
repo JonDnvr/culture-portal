@@ -181,7 +181,7 @@ export function IterationPage({ ctx, id }) {
     <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={howto ? `Write how to practice each ${ctx.term.one}` : it.system?.name ?? it.ritual?.name ?? 'Session'}
       marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
       actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}
-      detail={rated && <p className="meta">Rating <b>{rated.average}</b> from {rated.n}</p>}
+      detail={rated && <p className="meta">Rating <b>{rated.average}</b> from {rated.n} {rated.n === 1 ? 'person' : 'people'}</p>}
       lead={<SessionItems ctx={ctx} iteration={it} />}
       sections={<>
         {it.system && !howto && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
@@ -223,10 +223,13 @@ export function IterationPage({ ctx, id }) {
       {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
         <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
       )}
-      <h4 className="recaphead">Notes</h4>
-      {it.notes
-        ? <Rich text={it.notes} className="recordbody" />
-        : <p className="quiet">No notes were written for this run.</p>}
+      {/* With no notes, hidden where the session made something: the output below says what came of it. */}
+      <div className={it.notes ? undefined : 'nonotes'}>
+        <h4 className="recaphead">Notes</h4>
+        {it.notes
+          ? <Rich text={it.notes} className="recordbody" />
+          : <p className="quiet">No notes were written for this run.</p>}
+      </div>
       <Attachments files={it.attachments ?? []} />
     </RecordShell>
   );
@@ -526,11 +529,11 @@ function SessionItems({ ctx, iteration }) {
   return (
     <Section k="session.came" startsOpen className="sessitems" title={rows.length ? `What came out of it (${rows.length})` : 'What came out of it'}
       actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
-      <SessionOutputs ctx={ctx} iteration={iteration} />
+      <div className="sessout"><SessionOutputs ctx={ctx} iteration={iteration} /></div>
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : <p className="quiet">{ctx.org.execute_enabled
-          ? <>{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()} and {labels.rock.many.toLowerCase()}</>
+          ? <>{labels.commitment.many}, {labels.issue.many.toLowerCase()}, {labels.decision.many.toLowerCase()}, and {labels.rock.many.toLowerCase()}</>
           : labels.commitment.many} raised in this session go here.</p>}
       {updated.length > 0 && (
         <>

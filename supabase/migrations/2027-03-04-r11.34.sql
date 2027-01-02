@@ -84,7 +84,7 @@ begin
 end $$;
 create or replace function asked_invite() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  perform note_asked(new.survey_id, (select count(*)::int from check_invites where survey_id = new.survey_id));
+  perform note_asked(new.survey_id, (select count(*)::int from check_people(new.survey_id)));
   return null;
 end $$;
 revoke execute on function asked_session_people(), asked_iteration(), asked_review(), asked_invite() from public, anon, authenticated;
@@ -101,8 +101,53 @@ create trigger asked_review_mark after insert on review_marks for each row execu
 drop trigger if exists asked_invite on check_invites;
 create trigger asked_invite after insert on check_invites for each row execute function asked_invite();
 
+create or replace function asked_team() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform note_asked(s.id, (select count(*)::int from check_people(s.id))) from check_surveys s where s.team_id = new.team_id;
+  return null;
+end $$;
+revoke execute on function asked_team() from public, anon, authenticated;
+drop trigger if exists asked_team on team_members;
+create trigger asked_team after insert or update of left_on on team_members for each row execute function asked_team();
+
+-- After an answer: whoever gave it is marked as having answered, and nothing else is kept about them. With a link from
+-- an email that invitation is the one; signed in without one, their own invitation, or their place on the team. One
+-- answer marks one person.
+create or replace function check_mark(p_survey uuid, p_invite uuid) returns void language plpgsql security definer set search_path = public as $$
+declare mine uuid := p_invite; s check_surveys;
+begin
+  select * into s from check_surveys where id = p_survey;
+  if mine is null and auth.uid() is not null then
+    select i.id into mine from check_invites i where i.survey_id = p_survey and not i.responded
+       and lower(i.email) in (select lower(email) from auth.users where id = auth.uid()
+                              union select lower(email) from memberships where user_id = auth.uid() and org_id = s.org_id)
+     order by i.sent_at, i.id limit 1;
+    if mine is null then
+      insert into check_answered (survey_id, user_id)
+        select p_survey, auth.uid() where exists (select 1 from team_members where team_id = s.team_id and user_id = auth.uid() and left_on is null)
+        on conflict do nothing;
+    end if;
+  end if;
+  if mine is not null then update check_invites set responded = true where id = mine; end if;
+  perform note_asked(p_survey, (select count(*)::int from check_people(p_survey)));
+end $$;
+revoke execute on function check_mark(uuid, uuid) from public, anon, authenticated;
+
+-- Before invitations go out: whether the survey will be a small one once these addresses are asked. Three or more is
+-- recorded at once, so results can't open early if the rest fail to send.
+create or replace function check_plan(p_survey uuid, p_emails text[]) returns boolean language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  select greatest(count(*)::int, coalesce((select h.n from asked_high h where h.id = p_survey), 0)) into n from (
+    select email from check_people(p_survey) union select lower(e) from unnest(p_emails) e) x;
+  if n >= 3 then perform note_asked(p_survey, n); end if;
+  return privacy_need(n) = 1
+    and (select count(*) from check_answers where survey_id = p_survey) <= (select count(*) from check_people(p_survey) where answered);
+end $$;
+revoke execute on function check_plan(uuid, text[]) from public, anon, authenticated;
+grant execute on function check_plan(uuid, text[]) to service_role;
+
 -- What is there already.
-select note_asked(x.survey_id, count(*)::int) from check_invites x group by x.survey_id;
 select note_asked(x.iteration_id, session_asked(x.iteration_id)) from (select distinct iteration_id from session_people) x;
 select note_asked(x.iteration_id, review_asked(x.iteration_id)) from culture_reviews x;
 
@@ -114,13 +159,38 @@ create or replace function pulse_shown(p_n bigint, p_asked integer, p_open boole
 $$;
 revoke execute on function pulse_shown(bigint, integer, boolean) from public, anon, authenticated;
 
--- A survey's number asked: the people invited by name. Unknown (null) when nobody was, or when more have answered than
--- invited people did, since its code may have gone to anyone.
+-- That a member of the survey's team has answered: yes or no, with no link to any answer and no time.
+create table if not exists check_answered (
+  survey_id uuid not null references check_surveys on delete cascade,
+  user_id uuid not null references auth.users on delete cascade,
+  primary key (survey_id, user_id)
+);
+alter table check_answered enable row level security;
+revoke all on check_answered from public, anon, authenticated;
+grant all on check_answered to service_role;
+
+-- Who a survey asked, by address: those invited, and the team's members where it is a team's. And whether each has answered.
+create or replace function check_people(p_survey uuid) returns table (email text, answered boolean)
+language sql stable security definer set search_path = public as $$
+  select x.email, bool_or(x.answered) from (
+    select lower(i.email) email, i.responded answered from check_invites i where i.survey_id = p_survey
+    union all
+    select lower(coalesce(m.email, u.email)), exists (select 1 from check_answered a where a.survey_id = s.id and a.user_id = t.user_id)
+      from check_surveys s join team_members t on t.team_id = s.team_id and t.left_on is null
+      join auth.users u on u.id = t.user_id
+      left join memberships m on m.org_id = s.org_id and m.user_id = t.user_id
+     where s.id = p_survey) x
+  group by x.email;
+$$;
+revoke execute on function check_people(uuid) from public, anon, authenticated;
+
+-- A survey's number asked. Unknown (null) when nobody is known to have been, or when more have answered than asked
+-- people did, since its code may have gone to anyone.
 create or replace function check_asked(p_survey uuid) returns integer language sql stable security definer set search_path = public as $$
-  select case when k.invited > 0 and k.answers <= k.responded then k.invited end
-    from (select greatest((select count(*)::int from check_invites where survey_id = p_survey),
-                          coalesce((select n from asked_high where id = p_survey), 0)) invited,
-                 (select count(*)::int from check_invites where survey_id = p_survey and responded) responded,
+  select case when k.asked > 0 and k.answers <= k.responded then k.asked end
+    from (select greatest((select count(*)::int from check_people(p_survey)),
+                          coalesce((select n from asked_high where id = p_survey), 0)) asked,
+                 (select count(*)::int from check_people(p_survey) where answered) responded,
                  (select count(*)::int from check_answers where survey_id = p_survey) answers) k;
 $$;
 revoke execute on function check_asked(uuid) from public, anon, authenticated;
@@ -129,6 +199,9 @@ create or replace function check_small(p_survey uuid) returns boolean language s
   select privacy_need(check_asked(p_survey)) = 1;
 $$;
 revoke execute on function check_small(uuid) from public, anon, authenticated;
+
+-- The surveys there already.
+select note_asked(x.id, (select count(*)::int from check_people(x.id))) from check_surveys x;
 
 create or replace function check_shown(p_survey uuid) returns setof check_answers
 language sql stable security definer set search_path = public as $$
@@ -143,6 +216,8 @@ do $$
 declare x record; d text;
 begin
   for x in select * from (values
+    ('check_submit(text,smallint[],text,text,text,jsonb)', 'if i.id is not null then update check_invites set responded = true where id = i.id; end if;',
+     'perform check_mark(s.id, i.id);'),
     ('check_combined(uuid)', 'from check_shown(p_survey)) >= 3 then',
      'from check_shown(p_survey)) >= case when check_small(p_survey) then 1 else 3 end then'),
     ('check_state(check_surveys)', $a$'team', s.team_id, 'teamName'$a$, $a$'small', check_small(s.id), 'team', s.team_id, 'teamName'$a$),
@@ -167,7 +242,7 @@ returns text[] language plpgsql stable security definer set search_path = public
 declare x boards; texts text[]; people int;
 begin
   select * into x from boards where id = b;
-  if x.id is null or not (coalesce(is_member(x.org_id), false) and coalesce(can_lead(x.org_id), false)) then raise exception 'Only leaders, champions and admins see these.'; end if;
+  if x.id is null or not (coalesce(is_member(x.org_id), false) and coalesce(can_lead(x.org_id), false)) then raise exception 'Only leaders, champions, and admins see these.'; end if;
   select count(distinct user_id), array_agg(body order by md5(body)) into people, texts from board_gaps where board_id = b;
   if people < privacy_need(asked_of(board_asked(b), people)) then return null; end if;
   return texts;

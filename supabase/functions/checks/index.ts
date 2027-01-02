@@ -70,17 +70,8 @@ Deno.serve(async (req) => {
         }
       } else list = (Array.isArray(emails) ? emails : []).map((e) => String(e).trim().toLowerCase()).slice(0, PER_DAY);
 
-      // The number this batch brings it to, known before the first email goes. Three or more is recorded at once, so
-      // results can't open early if the rest fail to send.
-      const fresh = new Set(list.filter((e) => isEmail(e) && !seen.has(e))).size;
-      const planned = (have?.length ?? 0) + fresh;
-      if (planned >= 3) { small = false; await admin.rpc('note_asked', { p_id: s.id, p_n: planned }); }
-      else if (planned > 0) {
-        const { data: high } = await admin.from('asked_high').select('n').eq('id', s.id).maybeSingle();
-        const { count: answers } = await admin.from('check_answers').select('id', { count: 'exact', head: true }).eq('survey_id', s.id);
-        const { count: back } = await admin.from('check_invites').select('id', { count: 'exact', head: true }).eq('survey_id', s.id).eq('responded', true);
-        small = (high?.n ?? 0) < 3 && (answers ?? 0) <= (back ?? 0);
-      }
+      // Decided before the first email goes, counting the addresses about to be asked.
+      small = (await admin.rpc('check_plan', { p_survey: s.id, p_emails: list.filter(isEmail) })).data === true;
       let sent = 0; let reason = ''; const skipped: string[] = [];
       for (const e of list) {
         if (seen.has(e)) continue;
