@@ -1,8 +1,9 @@
 import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
-import { react, setFollow, listStories, listRecognitions, listTaggedComments } from '../lib/api.js';
+import { setFollow, listStories, listRecognitions, listTaggedComments } from '../lib/api.js';
 import { seenRows, taggedSince } from '../lib/seenRows.js';
 import { useToast, RunMenu, Loading, useOnScreen } from './ui.jsx';
 import { fmtDay } from '../lib/dates.js';
+import { ReactButton } from './Reactions.jsx';
 import { socialFor, recordLink, openThread } from '../lib/socialKinds.js';
 import { clearPeek } from '../lib/longPress.js';
 import { tellStory, practiceWays, runWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendRecord } from '../lib/socialActions.js';
@@ -215,7 +216,7 @@ function QuickActions({ ctx, kind, sub = null, id, title = '', onOpen = null, ca
   async function quick(fn, said = null) { try { await fn(); await ctx.refreshCounts?.(); if (said) toast(said); } catch (e) { toast(e.message); } }
   return (
     <span className="rowquick" aria-label="Quick actions">
-      {acts.includes('react') && <IconBtn label="React" onClick={() => quick(() => react(kind, id, null, 'agree'))}><ThumbIcon /></IconBtn>}
+      {acts.includes('react') && <ReactButton row rec={{ kind, id }} sum={{ mine: c?.mine ?? null }} reload={() => ctx.refreshCounts?.()} />}
       {acts.includes('comment') && <IconBtn label="Comment" onClick={() => open(id, 'compose')}><CommentIcon /></IconBtn>}
       {acts.includes('propose') && canPropose && <IconBtn label="Propose" onClick={() => open(id, 'propose')}><BulbIcon /></IconBtn>}
       {acts.includes('practice') && <RunMenu look="icon" label="Practice It" icon={<PlayIcon />} {...practiceWays(id, ctx.canLead)} />}

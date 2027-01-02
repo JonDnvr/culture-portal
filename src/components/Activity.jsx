@@ -4,6 +4,9 @@ import { socialFor, recordLink, PRACTICE_KINDS } from '../lib/socialKinds.js';
 import { tellStory, practiceWays, recognizeFor, raiseIssue, revisitDecision, markDone, sendLink, sendRecord, onPhone } from '../lib/socialActions.js';
 import { Avatar, findPerson, useToast, undoToast, RunMenu, useOnScreen } from './ui.jsx';
 import { BrainstormThis } from './Brainstorm.jsx';
+import { REACTIONS, RxStack, ReactButton } from './Reactions.jsx';
+
+export { ReactButton };
 import { HistoryLine, labelsFor, personName } from './items.jsx';
 import { filterName } from '../lib/filters.js';
 import { PART_NAME } from '../lib/agenda.js';
@@ -47,53 +50,6 @@ export function canProposeOn(ctx, rec) {
   if (rec.kind !== 'item') return false;
   const it = (ctx.items ?? []).find((x) => x.id === rec.id);
   return ['issue', 'goal', 'rock'].includes(it?.kind) && it.state === 'open';
-}
-
-const REACTIONS = [
-  { k: 'agree', label: 'Agree', color: '#3F6E8C', path: 'M7 11v9H4v-9z M7 11l4-7c1.3 0 2.2 1 2 2.3L12.5 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7' },
-  { k: 'thanks', label: 'Thanks', color: '#C2412F', path: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z' },
-  { k: 'insightful', label: 'Insightful', color: '#A87A16', path: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1' }
-];
-const RX = Object.fromEntries(REACTIONS.map((r) => [r.k, r]));
-
-function RxIcon({ r, size = 15 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={r.path} />
-    </svg>
-  );
-}
-
-/** The kinds of reaction a record has, as small coloured dots, and how many. */
-function RxStack({ sum }) {
-  const used = REACTIONS.filter((r) => sum?.[r.k] > 0);
-  return <span className="threadrx" aria-hidden="true">{used.map((r) => <i key={r.k} style={{ background: r.color }}><RxIcon r={r} size={10} /></i>)}</span>;
-}
-
-/** React: one click is Agree (or takes yours back); hover for Thanks and Insightful. */
-export function ReactButton({ rec, comment = null, sum, reload, bar = false }) {
-  const toast = useToast();
-  const mine = sum?.mine ?? null;
-  // The picker shows on hover or focus; from then on it is kept on the screen.
-  const [near, setNear] = useState(0);
-  const pick = useOnScreen(near);
-  const show = () => setNear((n) => n + 1);
-  const go = async (k) => {
-    try { await react(rec.kind, rec.id, comment?.id ?? null, k); reload(); } catch (e) { toast(e.message); }
-  };
-  const r = mine ? RX[mine] : REACTIONS[0];
-  return (
-    <span className="threadrw" onMouseEnter={show} onFocus={show} onClick={show}>
-      <button type="button" className={bar ? 'threadact' : 'threadib'} aria-pressed={!!mine} onClick={() => go(mine ?? 'agree')} title="React: Agree, Thanks, or Insightful. Reactions are for people; they never count toward scores.">
-        <RxIcon r={r} size={bar ? 18 : 15} /> {mine ? r.label : 'React'}
-      </button>
-      <span ref={pick} className="threadpick" role="group" aria-label="Pick a reaction">
-        {REACTIONS.map((x) => (
-          <button key={x.k} type="button" style={{ background: x.color }} aria-label={x.label} title={x.label} onClick={() => go(x.k)}><RxIcon r={x} size={16} /></button>
-        ))}
-      </span>
-    </span>
-  );
 }
 
 /** Counts, then React, Comment and Follow. Sits under the title of every record. */

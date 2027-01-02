@@ -1624,6 +1624,10 @@ button.threadlink:hover{color:var(--ink);text-decoration:underline}
 .threadrw:hover .threadpick,.threadrw:focus-within .threadpick{display:flex}
 .threadpick button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:0;cursor:pointer;color:#fff}
 .threadpick button:hover{transform:scale(1.12)}
+.rowreact{display:inline-flex}
+.threadpick.rowpick{display:flex;position:fixed;bottom:auto;right:auto;z-index:60}
+.rowpick button[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:1px}
+.itemrow.actrow .rowquick:has([aria-expanded="true"]){visibility:visible!important}
 .threadib{height:30px;display:inline-flex;align-items:center;gap:5px;border:0;background:none;border-radius:4px;color:var(--muted);cursor:pointer;padding:0 8px;font-family:"Archivo";font-size:12.5px}
 .threadib:hover{background:var(--paper);color:var(--ink)}
 .threadib[aria-pressed="true"]{color:var(--accent)}
