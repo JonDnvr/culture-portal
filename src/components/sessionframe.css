@@ -1,7 +1,8 @@
 /* The one session frame (R11.35). */
 .liveoverlay.sf-overlay{display:block;overflow:auto}
-.sf-page{max-width:1044px;width:100%;margin:0 auto;padding:24px clamp(12px,4vw,40px);box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
-.sf-page.wide{max-width:none}
+.sf-page{width:100%;padding:24px clamp(12px,4vw,40px);box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+/* Cards, rows, fields, and boards fill the window; reading text keeps a readable line. */
+.sf-page p:not(.grow),.sf-page .plainlist li,.sf-page .sg-body,.sf-page .rvrow .grow > *{max-width:80ch}
 .sf-page > .panel,.sf-main > .panel,.sf-side > .panel,.sf-page section.panel,.sf-parts{margin:0}
 .sf-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .sf-head h1{margin:0;font-family:var(--headline);font-weight:800;letter-spacing:-.02em;line-height:1.25;font-size:18px}

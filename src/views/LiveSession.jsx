@@ -33,8 +33,6 @@ import { MilesAsk } from '../components/MilesAskButton.jsx';
 import { leftToSay } from '../lib/leftToSay.js';
 import { SessionPage, SessionHead, SessionColumns, SessionParts, savedPlace, keepPlace } from '../components/SessionFrame.jsx';
 
-// Boards, groups, and tables use the full window; reading and answering keep the review's width.
-const WIDE = new Set(['workshop_board', 'small_groups', 'measures', 'rocks', 'strategy', 'quarter_review', 'goal_review', 'theme_review', 'commitments', 'issues', 'status_request', 'council_pulse', 'context_review']);
 // Parts with no written answer of their own.
 const NO_BOX = new Set(['workshop_board', 'small_groups']);
 
@@ -477,14 +475,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     onClick: () => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id)),
     extra: isLead && !ended && !isAsync ? <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button> : null
   }));
-  const wide = !!block && WIDE.has(keyOf(block));
   const takes = !!block && !NO_BOX.has(keyOf(block)) && (isAsync || (running && (own ? keyOf(block) !== 'wrap_up' : keyOf(block) === 'check_in')));
   const saveHere = !!block && (running || isAsync);
   const typedHere = !!block && (isAsync || (running && keyOf(block) === 'check_in'));
 
   return (
     <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
-      <SessionPage wide={wide} ref={top}>
+      <SessionPage ref={top}>
       <SessionHead title={title}
         status={ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">{it.live_here ? 'Run here' : 'Live'}</span>}
         facts={<>

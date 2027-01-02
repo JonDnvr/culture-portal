@@ -6,9 +6,9 @@
 import React, { forwardRef, useState } from 'react';
 import './sessionframe.css';
 
-/** The page over the portal. `wide` gives boards, groups, and tables the full window. */
-export const SessionPage = forwardRef(function SessionPage({ wide = false, className = '', children }, ref) {
-  return <div className={`sf-page${wide ? ' wide' : ''}${className ? ` ${className}` : ''}`} ref={ref}>{children}</div>;
+/** The page over the portal: every session uses the full window. */
+export const SessionPage = forwardRef(function SessionPage({ className = '', children }, ref) {
+  return <div className={className ? `sf-page ${className}` : 'sf-page'} ref={ref}>{children}</div>;
 });
 
 /** Status, title, one line of facts, and the actions, with Leave last. */

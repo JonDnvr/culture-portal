@@ -111,9 +111,11 @@ test('Run It Here and a closed session', async () => {
   assert.match(closed, /class="sf-part"[^>]*disabled/);
 });
 
-test('boards, groups, and tables take the full window; reading keeps the review’s width', async () => {
-  assert.match(await screen(true, run('live')), /class="sf-page"/);
-  assert.match(await screen(true, run('live', { current_block: 'r3' })), /class="sf-page wide"/);
+test('every session uses the full window, and long text keeps a readable line', async () => {
+  for (const block of ['r1', 'r3']) assert.match(await screen(true, run('live', { current_block: block })), /class="sf-page"/);
+  const css = source('src/components/sessionframe.css');
+  assert.ok(!/\.sf-page\{[^}]*max-width/.test(css), 'no width limit on the page');
+  assert.match(css, /\.sf-page p:not\(\.grow\)[^{]*\{max-width:80ch\}/);
 });
 
 test('the place is kept on this device, and each session screen is the one frame', async () => {
