@@ -274,6 +274,12 @@ returns jsonb language sql stable security definer set search_path = public as $
      and (cr.iteration_id is null or cr.finished_at is not null
           or (p_step = 'review' and exists (select 1 from review_answered(i.id))))
      and i.held_at <= now() and i.held_at >= since and i.held_at < upto
+     -- A later review that closed with answers and isn't finished puts the organization back on Settle.
+     and (p_step <> 'settle' or not exists (select 1 from culture_reviews c2 join iterations j on j.id = c2.iteration_id
+           where j.org_id = o and not j.is_draft and not j.archived and c2.finished_at is null
+             and j.held_at > i.held_at and j.held_at <= now() and j.held_at >= since and j.held_at < upto
+             and (coalesce(j.status, '') not in ('live', 'open') or (j.status = 'open' and j.async_until <= now()))
+             and exists (select 1 from review_answered(j.id))))
      and case p_step when 'gather' then s.seeded_from = 'culture_gather' when 'refine' then s.seeded_from = 'culture_refine'
            when 'review' then s.seeded_from = 'culture_refresh' or r.library_key = 'dyc_review'
            when 'settle' then s.seeded_from = 'culture_refresh' or r.library_key = 'dyc_review'

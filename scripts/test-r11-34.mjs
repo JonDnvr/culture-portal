@@ -203,6 +203,15 @@ test('how to practice: finished by a champion or admin, kept as one record, and 
   assert.equal(await val(`select count(*)::int from iterations where org_id = $1 and made ->> 'kind' = 'howto'`, [w.org]), 1);
 });
 
+test('a later review that is closed and not settled leaves Settle to do', () => {
+  assert.match(source(`supabase/migrations/${NAME}`), /p_step <> 'settle' or not exists \(select 1 from culture_reviews c2/);
+});
+
+test('the screen closer is declared before any screen uses it', () => {
+  const app = source('src/App.jsx');
+  assert.ok(app.indexOf('const closeScreen =') < app.indexOf('onClose={closeScreen}'));
+});
+
 test('your own reaction comes with the counts', () => {
   assert.match(source(`supabase/migrations/${NAME}`), /'mine'/);
   assert.match(source('src/components/ListSocial.jsx'), /<ReactButton row/);

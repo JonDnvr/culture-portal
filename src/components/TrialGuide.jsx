@@ -106,7 +106,7 @@ export default function TrialGuide({ ctx, tips }) {
         </p>
       )
     },
-    input: { act: standing ? (standing.label ? button(standing.label, standing.go) : null) : button(done.input ? 'Review again' : 'Set up the review', () => openReview('setup')) },
+    input: { act: standing && (review?.open || !done.input) ? (standing.label ? button(standing.label, standing.go) : null) : button(done.input ? 'Review again' : 'Set up the review', () => openReview('setup')) },
     settle: { act: review?.settle && review.can_settle ? button('Settle the review', () => openReview('settle', review.settle.id)) : null },
     howto: {
       note: f.howto?.total > 0 ? `${f.howto.approved} of ${f.howto.total} approved.` : null,
@@ -259,7 +259,7 @@ export function BuildProgram({ ctx, system }) {
     }
     if (r.key === 'gather') return session('culture_gather', 'Gather', words);
     if (r.key === 'refine') return session('culture_refine', 'Refine', words);
-    if (r.key === 'review') return standing ? (standing.label ? button(standing.label, standing.go) : null) : button(r.done ? 'Review again' : 'Set up the review', () => openReview('setup'));
+    if (r.key === 'review') return standing && (review?.open || !r.done) ? (standing.label ? button(standing.label, standing.go) : null) : button(r.done ? 'Review again' : 'Set up the review', () => openReview('setup'));
     if (r.key === 'settle') return review?.settle && review.can_settle ? button('Settle the review', () => openReview('settle', review.settle.id)) : null;
     if (r.key === 'howto') return button(r.done ? 'Open it' : 'Write them', () => openHowto());
     if (r.key === 'launch') return f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch', words);

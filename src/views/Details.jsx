@@ -524,7 +524,7 @@ function SessionItems({ ctx, iteration }) {
     ...(isOwnTime(...of) ? { level: 'private', team_id: null } : isOneToOne(...of) ? { level: 'person', team_id: null } : { level: iteration.team_id ? 'team' : 'person', team_id: iteration.team_id ?? null }),
     behavior_ids: iteration.behavior_ids?.length === 1 ? iteration.behavior_ids : [] };
   return (
-    <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}
+    <Section k="session.came" startsOpen className="sessitems" title={rows.length ? `What came out of it (${rows.length})` : 'What came out of it'}
       actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
       <SessionOutputs ctx={ctx} iteration={iteration} />
       {rows.length

@@ -969,6 +969,7 @@ td.ccell,.answers th.ccell{text-align:center}
 .history{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
 .histline{padding:2px 0}
 .sessitems{margin-top:18px}
+.sitedit{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
 /* Miles cards: a change you confirm */
 .mcard{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:10px 12px;margin-top:8px;background:var(--paper)}
 .mcard.s-saved{border-left-color:var(--ok)}
@@ -1571,7 +1572,7 @@ body.in-session .milespanel{top:0;z-index:53}
 .itemmain{flex:1;min-width:0}
 .itemmain .itemopen{width:100%}
 .itemmain .histline{padding:2px 0 0 2px;font-size:12.5px}
-@media (min-width:881px){.record .sessitems,.record .sessioncapture{width:max(100%,min(960px,calc(100vw - 300px)))}}
+@media (min-width:881px){.record .sessioncapture{width:max(100%,min(960px,calc(100vw - 300px)))}}
 .sessioncapture{margin-top:18px}
 .capadd textarea{width:100%;margin:8px 0}
 .capquote{display:inline;font-style:italic;color:var(--muted);font-size:13px}
