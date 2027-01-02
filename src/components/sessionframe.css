@@ -17,6 +17,7 @@
 /* Looks like a panel, without a panel's rules for lists and text: a ritual's screen sits inside it. */
 .sf-box{margin:0;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:19px 21px;min-width:0}
 .sf-work .wb-act,.sf-work .sg-act{background:var(--card)}
+.sf-lock{border:0;margin:0;padding:0;min-width:0}
 .sf-work .liveblockhead{flex-wrap:wrap}
 .sf-work .liveblockhead > div:first-child{flex:1 1 200px;min-width:0}
 @media (max-width:760px){.sf-box{padding:15px 16px}}
@@ -40,6 +41,8 @@
 .sf-part.looking{outline:2px dashed var(--btn,var(--accent));outline-offset:-2px}
 .sf-list li.skip .sf-name{text-decoration:line-through;color:var(--muted)}
 .sf-fold{display:none;border:1px solid var(--line);font-weight:600;width:100%}
+/* Alone in its card, the add bar needs no line above it. */
+.sessionadd .capturebar{margin-top:0;padding-top:0;border-top:0}
 .sf-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .sf-foot > .grow{flex:1 1 220px;margin:0}
 .sf-work > .sf-foot{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}

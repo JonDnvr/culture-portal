@@ -2352,3 +2352,5 @@ textarea.growbox{resize:none;overflow:hidden;line-height:1.45}
 .seenlist{text-transform:none}
 .recordpanel:empty{display:none}
 .recordshell:has(.sessout > *) .nonotes{display:none}
+/* Read aloud, never seen. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

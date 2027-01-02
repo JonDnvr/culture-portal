@@ -29,6 +29,8 @@ import { ReviewRespond } from '../components/CultureReview.jsx';
 import { saveQueue } from '../lib/saveQueue.js';
 import SearchPick from '../components/SearchPick.jsx';
 import { MovesSlot } from '../lib/movesSlot.js';
+import { readOnly } from '../lib/off.js';
+import { ViewOnlyBar } from './Off.jsx';
 import { MilesAsk } from '../components/MilesAskButton.jsx';
 import { leftToSay } from '../lib/leftToSay.js';
 import { SessionPage, SessionHead, SessionColumns, SessionParts, savedPlace, keepPlace } from '../components/SessionFrame.jsx';
@@ -170,7 +172,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const solo = it?.ritual_id ? (ctx.allRituals ?? ctx.rituals).find((r) => r.id === it.ritual_id) : null;
   const ritualOf = (id) => (ctx.allRituals ?? ctx.rituals).find((r) => r.id === id);
   const blocks = (it?.live_blocks ?? []).map((b) => ({ ...b, ritual: inSystem(ctx, ritualOf(b.ritual_id), b.system_id ?? it.system_category_id) })).filter((b) => b.ritual);
-  const isLead = leadsSession(ctx, it);
+  // Switched off since it was made: it can be read, and nothing in it changes (the database refuses too).
+  const locked = !!it && (!!ctx.viewOnly?.('iteration', it.id) || !!(it.system_category_id && ctx.viewOnly?.('system', it.system_category_id))
+    || !!(it.ritual_id && ctx.viewOnly?.('ritual', it.ritual_id)));
+  const isLead = !locked && leadsSession(ctx, it);
   const isAsync = it?.status === 'open';
   // Async, nobody leads the agenda: each person is on the ritual they picked.
   const current = isAsync ? (look ?? blocks[0]?.ritual_id ?? null) : it?.current_block ?? null;
@@ -241,11 +246,12 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const iAmDone = inRoom.some((p) => p.user_id === ctx.userId);
   // While it's live or open, what Miles adds belongs to it.
   useEffect(() => {
+    if (locked) return undefined;
     if (it?.id && ['live', 'open'].includes(it.status)) return setActiveSession({ id: it.id, ritual: it.status === 'open' ? viewing : null });
     // A draft: whatever Miles adds saves the run first, then ties to it.
     if (it && !it.id) return setActiveSession({ onItem: async (x) => { try { const id = await ensureRow(); await saveItem(ctx.org.id, { id: x.id, source_iteration_id: id }); } catch { /* the item stays */ } } });
     return undefined;
-  }, [it?.id, it?.status, viewing]);
+  }, [it?.id, it?.status, viewing, locked]);
   writeAnswer.current = async (rid, text) => { await saveAnswer(await ensureRow(), rid, text); loadAnswers(); };
   // The last words are written on leaving a block, on closing this screen and when the tab is put away.
   const lost = () => toast("Your last words didn't save.");
@@ -271,7 +277,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   // What the lists in it work with (R11.1): today's picks, the issue being worked, and what came of earlier sessions.
   const [mineFocus, setMineFocus] = useState(null);   // async, or looking ahead on your own: { item, step }
   const picks = it?.picks ?? [];
-  const mayMove = !ended && (isAsync || isLead);
+  const mayMove = !ended && !locked && (isAsync || isLead);
   const focus = mineFocus ?? (isAsync ? null : it?.focus ?? null);
   const pick = async (itemId, on = true) => {
     const id = await ensureRow();
@@ -297,7 +303,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   // Thinking time: seen by you alone.
   const own = isOwnTime(system, solo);
   // While it runs live, check-ins (and every box of Thinking time) save as you type.
-  const running = it?.status === 'live';
+  const running = !locked && it?.status === 'live';
   const pair = oneToOne && inIt.size === 2 && inIt.has(ctx.userId) ? [...inIt].find((u) => u !== ctx.userId) : null;
   const past = useMemo(() => earlierSessions(ctx, it), [ctx.activity, it?.id, it?.rhythm_id, it?.system_category_id]);
   const pastIds = useMemo(() => new Set(past.map((x) => x.id)), [past]);
@@ -400,7 +406,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try { await joinLive(it.id, false); await loadRoom(); toast("Thanks. You're marked as done; you can still change your answers until it closes."); } catch (e) { toast(e.message); }
   };
   const go = (d) => { const to = blocks[idx + d]; if (to) setLook(to.ritual_id); };
-  const typed = (rid, text) => { setDraft((d) => ({ ...d, [rid]: text })); if (running || it?.status === 'open') queue.push(rid, text); };
+  const typed = (rid, text) => { setDraft((d) => ({ ...d, [rid]: text })); if (running || (!locked && it?.status === 'open')) queue.push(rid, text); };
   const whoSees = oneToOne ? 'Only the two of you see this.' : own ? 'Only you see this.' : 'Anyone who can open this session can see this.';
   const saving = (rid) => ({ state: saveState[rid], who: whoSees, retry: () => queue.flush(rid) });
 
@@ -475,9 +481,9 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     onClick: () => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id)),
     extra: isLead && !ended && !isAsync ? <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button> : null
   }));
-  const takes = !!block && !NO_BOX.has(keyOf(block)) && (isAsync || (running && (own ? keyOf(block) !== 'wrap_up' : keyOf(block) === 'check_in')));
-  const saveHere = !!block && (running || isAsync);
-  const typedHere = !!block && (isAsync || (running && keyOf(block) === 'check_in'));
+  const takes = !locked && !!block && !NO_BOX.has(keyOf(block)) && (isAsync || (running && (own ? keyOf(block) !== 'wrap_up' : keyOf(block) === 'check_in')));
+  const saveHere = !!block && !locked && (running || isAsync);
+  const typedHere = !!block && !locked && (isAsync || (running && keyOf(block) === 'check_in'));
 
   return (
     <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
@@ -498,12 +504,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
           {isAsync && isLead && <Emailed at={it.async_emailed_at} n={it.async_emailed} />}
         </>}
         actions={<>
-          {ctx.openMiles && <MilesAsk label="Miles" className="livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session" />}
+          {ctx.openMiles && !locked && <MilesAsk label="Miles" className="livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session" />}
           {isAsync && isLead && <button type="button" className="btn ghost small" onClick={() => offerAsyncShare(it)}>Email it</button>}
           {isAsync && isLead && !about && <button type="button" className="btn ghost small danger" onClick={closeNow}>Close it now</button>}
           <button type="button" className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
         </>} />
 
+      {locked && <ViewOnlyBar ctx={ctx} kind={it.system_category_id ? 'system' : it.ritual_id ? 'ritual' : 'iteration'} id={it.system_category_id ?? it.ritual_id ?? it.id} />}
       {deciding === 'decide' && about && <DecideDialog ctx={ctx} it={it} item={about} onDone={(ok) => { setDeciding(null); if (ok) onClose(); }} />}
       {deciding === 'keep' && about && <KeepOpenDialog ctx={ctx} it={it} item={about}
         onDone={(ok) => { setDeciding(null); if (ok) getLiveSession(it.id).then((x) => x && setIt(x)).catch(() => {}); }} />}
@@ -596,14 +603,19 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 {viewing === current && !isAsync && (
                   <LiveClock from={it.block_started_at} min={block.min} title="Part time" stopped={ended ? 0 : null} />
                 )}
-                {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
+                {look && look !== current && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
               <MovesSlot.Provider value={movesAt}>
-              <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
+              {/* Opening a board or groups joins them, which a view-only one refuses. */}
+              {locked && NO_BOX.has(keyOf(block)) ? <p className="quiet">This isn’t shown while it’s view only. Nothing was deleted.</p> : (
+              <fieldset className="sf-lock" disabled={locked}>
+              <RitualScreen key={block.ritual_id} ctx={locked ? readOnly(ctx) : ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
                 onNotes={typedHere ? (t) => typed(block.ritual_id, t) : undefined}
                 initial={typedHere ? draft[block.ritual_id] ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
                 live={{ saving: saveHere ? saving(block.ritual_id) : null, it, systemId: block.system_id ?? it.system_category_id ?? null, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
+              </fieldset>
+              )}
               </MovesSlot.Provider>
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
@@ -637,7 +649,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                   </div>
                 );
               })()}
-              <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} own={own} pair={pair} />
+              {!locked && <CaptureBar ctx={ctx} ritual={block.ritual} added={added} onAdded={onAdded} onNotes={() => setNotesOpen(!notesOpen)} notesOpen={notesOpen} oneToOne={oneToOne} own={own} pair={pair} />}
               <div ref={setMovesAt} />
               {!isAsync && (notesOpen || notes) && (
                 <div className="livenotes">
@@ -650,14 +662,14 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
               )}
               {isAsync && (
                 <div className="sf-foot">
-                  <span className="meta grow" role="status">{unanswered.length ? `Not answered yet: ${unanswered.join(', ')}.` : 'You answered every one.'}{iAmDone ? ' You’re marked as done.' : ''}</span>
+                  <span className="meta grow" role="status">{locked ? '' : unanswered.length ? `Not answered yet: ${unanswered.join(', ')}.` : 'You answered every one.'}{iAmDone && !locked ? ' You’re marked as done.' : ''}</span>
                   {idx > 0 && <button type="button" className="btn ghost" onClick={() => go(-1)}>Back</button>}
-                  {about && (decider || isLead) && <button type="button" className="btn ghost" onClick={() => setDeciding('keep')}>Keep it open</button>}
-                  {about && decider && about.kind !== 'issue' && <button type="button" className="btn ghost danger" onClick={closeNow}>Close it</button>}
+                  {!locked && about && (decider || isLead) && <button type="button" className="btn ghost" onClick={() => setDeciding('keep')}>Keep it open</button>}
+                  {!locked && about && decider && about.kind !== 'issue' && <button type="button" className="btn ghost danger" onClick={closeNow}>Close it</button>}
                   {idx < blocks.length - 1
                     ? <button type="button" className="btn" onClick={() => go(1)}>Next: {blocks[idx + 1].ritual.name}</button>
-                    : !iAmDone && <button type="button" className="btn" onClick={done}>I’m done</button>}
-                  {about && decider && about.kind === 'issue' && isOpen(about) && <button type="button" className="btn" onClick={() => setDeciding('decide')}>Decide</button>}
+                    : !locked && !iAmDone && <button type="button" className="btn" onClick={done}>I’m done</button>}
+                  {!locked && about && decider && about.kind === 'issue' && isOpen(about) && <button type="button" className="btn" onClick={() => setDeciding('decide')}>Decide</button>}
                 </div>
               )}
               {isLead && !isAsync && (

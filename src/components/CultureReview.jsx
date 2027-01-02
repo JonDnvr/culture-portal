@@ -598,7 +598,6 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
         status={<span className="tag">{v.closed_at ? `Closed ${long(v.closed_at)}` : 'In the room'}</span>}
         facts={<>{ctx.org.name} · {v.responded} of {v.invited} responded</>}
         actions={<button type="button" className="btn ghost small" onClick={onClose}>Leave</button>} />
-      <SessionAdd ctx={ctx} session={id} review />
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
       {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
@@ -614,6 +613,7 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
           </div>
         </section>
       )}
+      <SessionAdd ctx={ctx} session={id} review />
       {again ? (
         <section className="panel rvcard">
           <h2>Save your changes</h2>

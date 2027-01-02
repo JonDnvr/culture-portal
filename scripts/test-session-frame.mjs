@@ -15,6 +15,7 @@ const source = (f) => readFileSync(`${root}${f}`, 'utf8').replace(/\r\n/g, '\n')
 
 // Stand-ins: no database, and the parts of the screen that are their own features are only marked.
 const STUBS = {
+  off: 'export const ViewOnlyBar = () => "View only.";',
   server: 'module.exports = {};',
   filters: `export default ({ ritual }) => 'RITUAL ' + ritual.name; export const filterOf = (ctx, r) => ({ key: r.filter || 'discussion', settings: {} }); export const SaveLine = () => null;`,
   capture: 'exports.CaptureBar = () => "CAPTURE";',
@@ -42,6 +43,7 @@ async function build() {
         stub(/\/CaptureBar\.jsx$/, 'capture');
         stub(/\/PersonPicker\.jsx$/, 'picker');
         stub(/\/MilesAskButton\.jsx$/, 'miles');
+        stub(/\/Off\.jsx$/, 'off');
         b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
       }
     }]
@@ -65,7 +67,7 @@ const run = (status, extra = {}) => ({
 
 async function screen(lead, it, props = {}) {
   const m = await load();
-  return m.renderToStaticMarkup(m.React.createElement(m.LiveSession, { ctx: ctxFor(lead), onClose() {}, draftRun: it, ...props }));
+  return m.renderToStaticMarkup(m.React.createElement(m.LiveSession, { onClose() {}, draftRun: it, ...props, ctx: { ...ctxFor(lead), ...props.ctx } }));
 }
 const inOrder = (html, ...words) => assert.match(html, new RegExp(words.join('[\\s\\S]*')), words.join(' … '));
 const has = (html, words) => words.forEach((w) => assert.ok(html.includes(w), w));
@@ -118,6 +120,27 @@ test('every session uses the full window, and long text keeps a readable line', 
   assert.match(css, /\.sf-page p:not\(\.grow\)[^{]*\{max-width:80ch\}/);
 });
 
+test('hidden words stay hidden, Follow along only away from the room, and settling adds just above Finish', async () => {
+  assert.match(source('src/styles.css'), /\n\.sr-only\{position:absolute;width:1px;height:1px/);
+  lacks(await screen(true, run('live'), { startAt: { ritualId: 'r1' } }), ['Follow along']);
+  has(await screen(true, run('live'), { startAt: { ritualId: 'r2' } }), ['Follow along']);
+  assert.match(source('src/components/CultureReview.jsx'), /<SessionAdd ctx=\{ctx\} session=\{id\} review \/>\n\s*\{again \?/);
+});
+
+test('a view-only system: read it, change nothing', async () => {
+  const off = { viewOnly: (kind) => kind !== 'item' };
+  for (const status of ['live', 'open']) {
+    const html = await screen(true, run(status), { ctx: off });
+    has(html, ['View only.', 'Leave', 'In the session']);
+    lacks(html, ['End session', 'Next part', 'Skip', '+ Ritual', 'Close it now', 'Email it', 'I’m done', 'Comments']);
+    assert.match(html, /<fieldset class="sf-lock" disabled/);
+  }
+  const boards = rituals.map((r) => (r.id === 'r3' ? { ...r, filter: 'workshop_board' } : r));
+  const board = await screen(true, run('live', { current_block: 'r3' }), { ctx: { ...off, rituals: boards, allRituals: boards } });
+  has(board, ['This isn’t shown while it’s view only.']);
+  lacks(board, ['RITUAL ']);
+});
+
 test('the place is kept on this device, and each session screen is the one frame', async () => {
   const m = await load();
   const kept = new Map();
@@ -131,7 +154,7 @@ test('the place is kept on this device, and each session screen is the one frame
   const live = source('src/views/LiveSession.jsx');
   assert.match(live, /if \(isAsync && !look && it\?\.id\) \{ const was = savedPlace\(it\.id\)/);
   // Answers save as you type on your own time, and are written on leaving.
-  assert.match(live, /if \(running \|\| it\?\.status === 'open'\) queue\.push\(rid, text\)/);
+  assert.match(live, /if \(running \|\| \(!locked && it\?\.status === 'open'\)\) queue\.push\(rid, text\)/);
   for (const f of ['src/views/LiveSession.jsx', 'src/components/CultureReview.jsx', 'src/components/PracticeScreen.jsx']) {
     assert.match(source(f), /SessionPage[\s\S]*SessionHead[\s\S]*SessionColumns[\s\S]*SessionParts/, f);
   }
