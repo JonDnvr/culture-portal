@@ -693,10 +693,12 @@ function Vote({ data, board, cards, byCard, label, lead, act, closed, whole }) {
               <span>{label(c)}</span>
               <Notes list={byCard.get(c.id)} head={label(c)} open={folds.has(c.id)} toggle={() => folds.toggle(c.id)} />
               <Naming c={c} list={byCard.get(c.id)} act={act} lead={lead} movers={data.movers} label={label} />
-              <div className="wb-row">
-                <button type="button" className="btn ghost small wb-step" disabled={!n || data.done.me} aria-label={`Take a vote back from ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: -1 })}>−</button>
+              <div className="wb-row wb-voter">
+                <div className="wb-updown">
+                  <button type="button" className="btn ghost small wb-step" disabled={!left || data.done.me} aria-label={`Add a vote to ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: 1 })}>+</button>
+                  <button type="button" className="btn ghost small wb-step" disabled={!n || data.done.me} aria-label={`Take a vote back from ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: -1 })}>−</button>
+                </div>
                 <span className="wb-grow wb-dots" aria-label={pl(n, 'vote')}>{n ? '●'.repeat(n) : <span className="meta">No votes</span>}</span>
-                <button type="button" className="btn ghost small wb-step" disabled={!left || data.done.me} aria-label={`Add a vote to ${label(c)}`} onClick={() => act('board_vote', { p_card: c.id, p_delta: 1 })}>+</button>
               </div>
             </li>
           );

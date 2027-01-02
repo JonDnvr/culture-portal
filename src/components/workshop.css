@@ -24,6 +24,8 @@ button.wb-note:disabled,.wb-note[aria-disabled="true"]{cursor:default}
 .wb-vote{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:8px 10px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .wb-vote.has{border-color:var(--accent)}
 .wb-step{min-width:44px;min-height:36px}
+.wb-voter{align-items:center}
+.wb-updown{display:flex;flex-direction:column;gap:4px}
 .wb-dots{color:var(--accent);letter-spacing:2px}
 .wb-fold{text-align:left;align-self:flex-start;padding:4px 0}
 .wb-plain{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;align-self:stretch}
