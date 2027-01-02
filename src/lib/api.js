@@ -252,6 +252,7 @@ export const removePlacement = (...a) => impl.removePlacement(...a);
 export const listRituals = (...a) => impl.listRituals(...a);
 export const createRitual = (...a) => impl.createRitual(...a);
 export const saveRitualPractice = (...a) => impl.saveRitualPractice(...a);
+export const setSlotSettings = (...a) => impl.setSlotSettings(...a);
 export const updateRitual = (...a) => impl.updateRitual(...a);
 export const deleteRitual = (...a) => impl.deleteRitual(...a);
 export const applyRitual = (...a) => impl.applyRitual(...a);

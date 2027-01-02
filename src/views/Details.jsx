@@ -34,6 +34,7 @@ import { ShareDialog, PostForm, GiveAward, AwardBody, AwardEmail, RitualForm, Re
 import { dropRitual, dropPlacement } from '../components/dropThings.js';
 import { isOneToOne, isOwnTime, agendaOf, canStart, launchHeld } from '../lib/agenda.js';
 import LaunchNote from '../components/LaunchNote.jsx';
+import SituationsEdit from '../components/SituationsEdit.jsx';
 import { goLive, AsyncStart } from '../components/startSession.jsx';
 import { Attachments } from '../components/Attachments.jsx';
 
@@ -627,6 +628,7 @@ export function RitualPage({ ctx, id, onBack = null, backLabel = 'Back' }) {
       {ritual.practice ? <Rich text={ritual.practice} /> : <p className="quiet">No practice written yet.{mayEdit ? ' Choose Edit to add one.' : ''}</p>}
       {/* The description is often the practice's first line: don't say it twice. */}
       {ritual.description && !flat(ritual.practice).includes(flat(ritual.description).replace(/[.…]+$/, '')) && <p className="meta">{ritual.description}</p>}
+      {full.library_key === 'dyc_situations' && <div className="btnrow"><SituationsEdit ctx={ctx} ritual={full} /></div>}
     </>
   );
   const details = (

@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { dismissNotice, isDismissed, cultureProgram, setCultureStep, boardCall, listMyTeamChecks, seedSystem } from '../lib/api.js';
 import { openReview, openHowto } from './reviewEvent.js';
+import SituationsEdit from './SituationsEdit.jsx';
 import { MilesAsk } from './MilesAskButton.jsx';
 import { startBuildDraft } from '../lib/buildDraft.js';
 import { lowestCs, ritualsFor, checkLinks } from '../lib/teamChecks.js';
@@ -113,7 +114,7 @@ export default function TrialGuide({ ctx, tips }) {
     },
     launch: f.launch_held
       ? { note: `Optional for now. ${LAUNCH_NOTE}`, act: button('See the plans', () => goto('admin', { tab: 'billing' })) }
-      : { act: button(again('launch', 'Open Launch'), go.launch) },
+      : { act: button(again('launch', 'Open Launch'), go.launch), more: <div className="trialmore"><SituationsEdit ctx={ctx} /></div> },
     decide: { note: 'Pick a plan. Launch your culture is included with any annual plan, or with Complete.', act: button('Plan and billing', () => goto('admin', { tab: 'billing' })) }
   };
   const next = nextStep(f);
@@ -313,6 +314,7 @@ export function BuildProgram({ ctx, system }) {
               )}
             </div>
             {!off && otherWay(r)}
+            {!off && r.key === 'launch' && !f.launch_held && <div className="trialmore"><SituationsEdit ctx={ctx} /></div>}
           </li>
         ))}
       </ol>

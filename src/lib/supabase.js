@@ -1023,6 +1023,11 @@ export async function saveRitualPractice(ritualId, practice) {
   if (error) throw error;
 }
 
+export async function setSlotSettings(slotId, settings) {
+  const { error } = await supabase.from('ritual_systems').update({ settings }).eq('id', slotId);
+  if (error) throw error;
+}
+
 export async function updateRitual(ritualId, fields) {
   const { data, error } = await supabase
     .from('rituals').update({ ...fields, is_example: false }).eq('id', ritualId).select().single();
