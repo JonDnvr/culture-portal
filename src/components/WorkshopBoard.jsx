@@ -344,18 +344,7 @@ function Collect({ ritual, data, notes, act, nameOf, still, lead, whole }) {
   const earlier = notes.filter((n) => n.ritual === ritual.id && !shown.has(n.id));
   // Notes brought in from proposals answer no question.
   const proposed = notes.filter((n) => n.proposed && n.ritual !== ritual.id);
-  const list = (here) => (
-    <ul className="wb-cards">
-      {here.slice().reverse().map((n) => (
-        <li key={n.id} className="wb-note">
-          {n.body}
-          <span className="meta">{n.by && nameOf(n.by)}
-            {!still && (n.mine || lead) && <> <Rename text={n.body} save={(t) => act('board_rename', { p_note: n.id, p_body: t })} /> <button type="button" className="xlink" aria-label={`Take off ${n.body}`} onClick={() => act('board_remove', { p_note: n.id })}>Take off</button></>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
+  const list = (here) => <NoteList here={here} nameOf={nameOf} act={act} still={still} lead={lead} />;
   // Ideas added from a later step answer no question.
   const later = whole ? notes.filter((n) => !n.proposed && n.ritual !== ritual.id) : [];
   const save = async () => { if (await act('board_ask', { p_ritual: ritual.id, p_questions: cleanBoard({ questions: editing }).questions ?? [] })) setEditing(null); };
@@ -384,11 +373,33 @@ function Collect({ ritual, data, notes, act, nameOf, still, lead, whole }) {
   );
 }
 
-function Talk({ act, notes, still }) {
+/** Ideas, newest first, each with Rename and Take off for whoever wrote it or leads. */
+function NoteList({ here, nameOf, act, still, lead }) {
+  return (
+    <ul className="wb-cards">
+      {here.slice().reverse().map((n) => (
+        <li key={n.id} className="wb-note">
+          {n.body}
+          <span className="meta">{n.by && nameOf(n.by)}
+            {!still && (n.mine || lead) && <> <Rename text={n.body} save={(t) => act('board_rename', { p_note: n.id, p_body: t })} /> <button type="button" className="xlink" aria-label={`Take off ${n.body}`} onClick={() => act('board_remove', { p_note: n.id })}>Take off</button></>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Talk({ ritual, act, notes, nameOf, still, lead }) {
+  const here = notes.filter((n) => n.ritual === ritual.id);
+  // Ideas saved with no ritual (before R11.34, or from a later step) are shown too, so none drop out of sight.
+  const loose = notes.filter((n) => !n.ritual && !n.proposed);
+  const show = { nameOf, act, still, lead };
   return (
     <>
       <p className="meta">{pl(notes.length, 'note')} on the board. Add anything you hear.</p>
-      {!still && <Add label="Your note" onAdd={(t) => act('board_add', { p_body: t })} />}
+      {!still && <Add label="Your note" onAdd={(t) => act('board_add', { p_body: t, p_ritual: ritual.id })} />}
+      {here.length > 0 && <section className="wb-collect"><p className="partlabel">Added here</p><NoteList here={here} {...show} /></section>}
+      {loose.length > 0 && <section className="wb-collect"><p className="partlabel">Also added</p><NoteList here={loose} {...show} /></section>}
     </>
   );
 }
