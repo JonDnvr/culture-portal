@@ -535,6 +535,19 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
     return !!ok;
   };
   const move = async (ids, to, title) => { if (await shift(ids, to, title)) setSel([]); };
+  // One ungrouped idea dropped on "New category" is named first, with its words to keep or change, as "Make a category"
+  // does. Several make one category at once, and so does an idea pulled out of a group.
+  const newCategory = (ids) => {
+    const one = ids.length === 1 && loose.find((n) => n.id === ids[0]);
+    if (one) setNaming({ ids, title: one.body.slice(0, 300), drop: true }); else category(ids);
+  };
+  const nameForm = naming && (
+    <form className="wb-row wb-rename" onSubmit={(e) => { e.preventDefault(); category(naming.ids, naming.title.trim() || null); }}>
+      <input className="field wb-grow" autoFocus maxLength={300} aria-label="New category name" placeholder="Name the category" value={naming.title} onChange={(e) => setNaming({ ...naming, title: e.target.value })} />
+      <button type="submit" className="btn small" disabled={!naming.title.trim()}>Make the category</button>
+      {naming.drop && <button type="button" className="btn ghost small" onClick={() => setNaming(null)}>Cancel</button>}
+    </form>
+  );
   const undo = () => act('board_undo', { p_move: data.moves[0].id });
   const chip = (n, inGroup) => (
     <div key={n.id} className="wb-note" {...dragOf(dragged(n.id, chosen), !locked)}
@@ -587,6 +600,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
         </div>
       ) : <div className="wb-box wb-row"><span className="wb-grow">{coach} sees nothing else to group.</span><button type="button" className="xlink" onClick={() => miles.setGot(null)}>Hide</button></div>)}
       {said && <p className="meta" role="status">{said}</p>}
+      {!locked && <div className="wb-drop wb-newcat" {...dropOn(newCategory)}><span className="meta"><b>New category.</b> Drop an idea here to give it one of its own.</span>{naming?.drop && nameForm}</div>}
       <div className="wb-cards">
         {groups.map((c) => (
           <div key={c.id} className="wb-stack" role="group" aria-label={label(c)} {...dropOn((ids) => move(ids, c.id), !locked)}>
@@ -605,7 +619,6 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
         {loose.map((n) => chip(n, false))}
         {!loose.length && <span className="meta">Drop an idea here to take it out of its group.</span>}
       </div>
-      {!locked && <div className="wb-drop wb-newcat" {...dropOn((ids) => category(ids))}><span className="meta"><b>New category.</b> Drop an idea here to give it one of its own.</span></div>}
       {chosen.length > 0 && !locked && (
         <div className="wb-act wb-row">
           <span className="wb-grow">{pl(chosen.length, 'idea')} chosen</span>
@@ -617,12 +630,7 @@ function Group({ ctx, board, data, notes, cards, byCard, label, nameOf, lead, ac
             {groups.map((c) => <option key={c.id} value={c.id}>{label(c)}</option>)}
           </select>
           <button type="button" className="btn ghost small" onClick={() => { setSel([]); setNaming(null); }}>Clear</button>
-          {naming && (
-            <form className="wb-row wb-rename" onSubmit={(e) => { e.preventDefault(); category(naming.ids, naming.title.trim() || null); }}>
-              <input className="field wb-grow" autoFocus maxLength={300} aria-label="New category name" placeholder="Name the category" value={naming.title} onChange={(e) => setNaming({ ...naming, title: e.target.value })} />
-              <button type="submit" className="btn small" disabled={!naming.title.trim()}>Make the category</button>
-            </form>
-          )}
+          {!naming?.drop && nameForm}
         </div>
       )}
       {cards.length > 20 && <p className="wb-warn">{cards.length} cards. Group down to about 20 first.</p>}
