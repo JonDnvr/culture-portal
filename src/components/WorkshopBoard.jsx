@@ -408,7 +408,7 @@ function Talk({ ritual, act, notes, nameOf, still, lead }) {
   );
 }
 
-function Survey({ ctx, records, board }) {
+function Survey({ ctx, records, board, data }) {
   const [gaps, setGaps] = useState(undefined);
   useEffect(() => {
     if (records) boardCall('gap_answers', { b: board.id }).then(setGaps).catch(() => setGaps(null));

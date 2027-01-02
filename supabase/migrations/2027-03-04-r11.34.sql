@@ -67,6 +67,9 @@ revoke execute on function review_asked(uuid) from public, anon, authenticated;
 create or replace function asked_session_people() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   perform note_asked(new.iteration_id, session_asked(new.iteration_id));
+  if exists (select 1 from culture_reviews where iteration_id = new.iteration_id) then
+    perform note_asked(new.iteration_id, review_asked(new.iteration_id));
+  end if;
   return null;
 end $$;
 create or replace function asked_iteration() returns trigger language plpgsql security definer set search_path = public as $$
@@ -86,11 +89,15 @@ begin
 end $$;
 revoke execute on function asked_session_people(), asked_iteration(), asked_review(), asked_invite() from public, anon, authenticated;
 drop trigger if exists asked_session_people on session_people;
-create trigger asked_session_people after insert on session_people for each row execute function asked_session_people();
+create trigger asked_session_people after insert or update on session_people for each row execute function asked_session_people();
 drop trigger if exists asked_iteration on iterations;
 create trigger asked_iteration after insert or update of live_invites, async_invited on iterations for each row execute function asked_iteration();
+-- Not when the review's row is made: its chosen people are set just after, so that is when they are counted. And at
+-- the first answers, for a review nobody chose people for.
 drop trigger if exists asked_review on culture_reviews;
-create trigger asked_review after insert on culture_reviews for each row execute function asked_review();
+create trigger asked_review after update of audience on culture_reviews for each row execute function asked_review();
+drop trigger if exists asked_review_mark on review_marks;
+create trigger asked_review_mark after insert on review_marks for each row execute function asked_review();
 drop trigger if exists asked_invite on check_invites;
 create trigger asked_invite after insert on check_invites for each row execute function asked_invite();
 

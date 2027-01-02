@@ -357,6 +357,8 @@ test('small groups and the gap question: by the people in the session', { skip }
   const added = await room(db, w, people.slice(0, 2));
   const looks = await both(added, 1);
   for (const look of looks) assert.equal(await look(), true);
+  const group = await val('select id from sg_runs where iteration_id = $1', [added]);
+  assert.equal((await call(db, w.user, 'sg_view', group)).small, true);
   await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present')`, [added, people[2]]);
   for (const look of looks) assert.equal(await look(), false, 'back to three');
   // Invited and not yet here counts.
@@ -403,8 +405,24 @@ test('the Culture review: by everyone asked to answer', { skip }, async () => {
   assert.equal(await three.shows(), false, 'removing people opens nothing');
 });
 
+test('a Culture review for chosen people counts those people, answering on their own or live', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  for (const how of ['async', 'live']) {
+    const { w, people, behavior } = await small(5, db);
+    const ritual = await val(`select rs.ritual_id from ritual_systems rs join system_categories c on c.id = rs.system_category_id
+      where c.org_id = $1 and c.seeded_from = 'culture_refresh' and rs.part = 'meeting' order by rs.position limit 1`, [w.org]);
+    const it = await call(db, w.user, 'review_start', w.org, 'both', how, JSON.stringify([{ ritual_id: ritual }]),
+      how === 'async' ? new Date(Date.now() + 864e5).toISOString() : null, null, people.slice(0, 2), null);
+    await call(db, people[0], 'review_mark', it, behavior, 'keep', null, null);
+    assert.equal((await call(db, people[0], 'review_view', it)).small, true, how);
+    assert.notEqual(await val('select review_counts($1, $2)', [it, behavior]), null, how);
+  }
+});
+
 test('a small group is told before it answers, on every screen and in the emails', () => {
   const words = /Fewer than 3 people were asked, so results show as soon as one person answers\. Others may be able to tell how you answered\./;
+  assert.match(source('src/components/WorkshopBoard.jsx'), /function Survey\(\{ ctx, records, board, data \}\)/);
   assert.match(source('src/lib/smallNote.js'), words);
   assert.match(source('supabase/functions/checks/index.ts'), words);
   for (const f of ['src/checks/team.js', 'src/checks/leader.js', 'src/components/SmallGroups.jsx', 'src/components/CultureReview.jsx', 'src/components/WorkshopBoard.jsx', 'src/views/PulseCheck.jsx']) assert.match(source(f), /SMALL_NOTE/, f);
