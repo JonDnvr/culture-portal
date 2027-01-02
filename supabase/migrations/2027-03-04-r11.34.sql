@@ -219,4 +219,22 @@ end $$;
 revoke execute on function board_left(uuid) from public, anon;
 grant execute on function board_left(uuid) to authenticated;
 
+/* ------------------------------------------- the recap of a board names its values */
+
+do $$
+declare d text; was text := $a$'sent', (select coalesce(json_agg$a$;
+  -- A member is never told of a behavior that isn't published.
+  now_ text := $a$'values', (select coalesce(json_agg(json_build_object('name', z.name, 'behaviors', z.titles) order by z.position), '[]')
+              from (select v.name, v.position, json_agg(h.title order by h.number) titles
+                      from board_values v join board_cards k on k.value_id = v.id and k.state = 'in'
+                      join behaviors h on h.id = k.behavior_id and h.org_id = x.org_id and (not h.is_draft or coalesce(can_lead(x.org_id), false))
+                     where v.board_id = x.id and btrim(v.name) <> '' group by v.id, v.name, v.position) z),
+    'sent', (select coalesce(json_agg$a$;
+begin
+  d := replace(pg_get_functiondef('board_recap(uuid)'::regprocedure), E'\r', '');
+  if position('''values'', (select' in d) > 0 then return; end if;
+  if position(was in d) = 0 then raise exception 'Nothing to change in board_recap'; end if;
+  execute replace(d, was, now_);
+end $$;
+
 notify pgrst, 'reload schema';
