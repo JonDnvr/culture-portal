@@ -119,6 +119,8 @@ test('an inactive, departed or paused member cannot run or see one', { skip }, a
 
 test('a member sees only the surveys they run, leaders see all, and nothing shows below 3 answers', { skip }, async () => {
   const w = await world();
+  // Three on the team: with two, answers show as they come (R11.34, in test-r11-34).
+  await w.db.query('insert into team_members (team_id, org_id, user_id) values ($1, $2, $3)', [w.sales, w.org, w.leader]);
   await run(w.db, w.ana, 'ana-sales', w.sales);
   await run(w.db, w.leader, 'lead-sales', w.sales);
   for (const code of ['ana-sales', 'lead-sales']) { await answer(w.db, code); await answer(w.db, code); }

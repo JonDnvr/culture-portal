@@ -23,14 +23,16 @@ create or replace function pulse_shown(p_n bigint, p_asked integer, p_open boole
 $$;
 revoke execute on function pulse_shown(bigint, integer, boolean) from public, anon, authenticated;
 
--- A team survey counts as small when its team, and those invited by email, are fewer than 3, and fewer than 3 have
--- answered. With 3 or more answers the usual rule applies, whoever the team is.
+-- A team survey counts as small when fewer than 3 were asked (its team of two, or one or two invited by email) and
+-- fewer than 3 have answered. A team holding only its creator, as one made for a carried website survey is, keeps the
+-- usual rule: its code may have gone to anyone.
 create or replace function check_small(p_survey uuid) returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select s.team_id is not null
-      and greatest((select count(*) from team_members m where m.team_id = s.team_id),
-                   (select count(*) from check_invites i where i.survey_id = s.id)) between 1 and 2
+      and greatest(k.members, k.invited) between 1 and 2 and (k.members = 2 or k.invited > 0)
       and (select count(*) from check_answers a where a.survey_id = s.id) < 3
-    from check_surveys s where s.id = p_survey), false);
+    from check_surveys s, lateral (select (select count(*) from team_members m where m.team_id = s.team_id) members,
+        (select count(*) from check_invites i where i.survey_id = s.id) invited) k
+   where s.id = p_survey), false);
 $$;
 revoke execute on function check_small(uuid) from public, anon, authenticated;
 

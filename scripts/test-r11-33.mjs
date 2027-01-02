@@ -83,20 +83,20 @@ test('the migration applies twice', { skip }, async () => {
   await applyFile(db, `${repo}supabase/migrations/${NAME}`);
 });
 
-test('one rule: every one of fewer than three, otherwise three, in threes while open', { skip }, async () => {
+test('one rule: whoever has rated when fewer than three were asked, otherwise three, in threes while open', { skip }, async () => {
   const db = await replay(PGlite, repo);
-  const cases = [[0, 1, true, 0], [1, 1, true, 1], [1, 2, true, 0], [2, 2, true, 2], [2, 2, false, 2], [1, 2, false, 0], [0, 0, false, 0],
+  const cases = [[0, 1, true, 0], [1, 1, true, 1], [1, 2, true, 1], [2, 2, true, 2], [2, 2, false, 2], [1, 2, false, 1], [0, 0, false, 0],
     [2, 3, false, 0], [3, 3, false, 3], [2, 10, true, 0], [4, 10, true, 3], [5, 10, false, 5]];
   for (const [n, asked, open, want] of cases) assert.equal(Number(await val(db, 'select pulse_shown($1, $2, $3)', [n, asked, open])), want, `${n} of ${asked}, open ${open}`);
   await assert.rejects(q(db, (await world(db)).champion, 'select pulse_shown(1, 1, true)'), /permission denied/);
 });
 
-test('two people: nothing shows until both have rated, then it all does, and the round closes', { skip }, async () => {
+test('two people: what is rated shows at once, and the round closes when both have', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await small(db);
   assert.equal((await call(db, w.champion, 'pulse_assignment', w.org, true)).asked, 2);
   await rate(db, w, w.champion, 4);
-  assert.deepEqual(await counts(db, w, 1), [0, 0, 0]);
+  assert.deepEqual(await counts(db, w, 1), [1, 1, 1]);
   await rate(db, w, w.m[0], 2);
   assert.deepEqual(await counts(db, w, 1), [2, 2, 2]);
   const [open, closed] = await history(db, w);
@@ -104,15 +104,15 @@ test('two people: nothing shows until both have rated, then it all does, and the
   assert.equal((await q(db, w.champion, 'select * from pulse_answer_sheets($1, 1)', [w.org])).length, 6);
 });
 
-test('two people, closed by hand with one answer: it stays hidden', { skip }, async () => {
+test('two people, closed by hand with one answer: it shows', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await small(db);
   await rate(db, w, w.champion, 4);
   await call(db, w.champion, 'close_pulse_round', w.org);
-  assert.deepEqual(await counts(db, w, 1), [0, 0, 0]);
+  assert.deepEqual(await counts(db, w, 1), [1, 1, 1]);
   // The other leaves afterwards: the round still asked two.
   await db.query('update memberships set inactive = true where user_id = $1', [w.m[0]]);
-  assert.deepEqual(await counts(db, w, 1), [0, 0, 0]);
+  assert.deepEqual(await counts(db, w, 1), [1, 1, 1]);
 });
 
 test('a larger organization keeps its rule, and removing people does not open a round', { skip }, async () => {
