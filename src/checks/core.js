@@ -303,7 +303,7 @@ export function offerBox({ debrief = true, kind, answers } = {}) {
   if (trial && u && kind && answers) {
     rpc('my_checks', { p_kind: kind }).then((list) => {
       const s = surveyFor(list, kind, answers, { closed: true });
-      if (!s || s.responses < 3) return;
+      if (!s || s.responses < (s.small ? 1 : 3)) return;
       const go = el('<button type="button" class="btn btn-p">Start a trial with this team</button>');
       go.onclick = async () => { go.disabled = true; try { await rpc('check_carry', { p_code: s.code }); window.location.assign(`${PORTAL}start`); } catch (e) { go.disabled = false; box.querySelector('p').textContent = e.message; } };
       box.querySelector('a.btn').replaceWith(go);

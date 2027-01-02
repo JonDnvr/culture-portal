@@ -10,6 +10,7 @@ import { Loading, confirmAction, useToast, Grow } from './ui.jsx';
 import { SaveLine } from './FilterView.jsx';
 import { ItemDialog } from './items.jsx';
 import { SituationRows, cleanGroups } from './GroupSettings.jsx';
+import { SMALL_NOTE } from '../lib/smallNote.js';
 import './smallgroups.css';
 import SearchPick from './SearchPick.jsx';
 import { numbered, byNumber } from '../lib/sgNumbers.js';
@@ -309,7 +310,7 @@ function Rounds(p) {
         {!recap && <span className="sg-tag">{shown ? 'Everyone together, 5 min' : 'In your group, 5 min'}</span>}</div>
       <p>{values.length > 0 && <><b>{values.join(' and ')}.</b> </>}{shown ? !recap && 'What do you notice? Ask one or two groups to say why.' : c.question}</p>
       {!shown && <YourGroup d={d} nameOf={nameOf} />}
-      {none && <p className="meta">Fewer than three people answered, so no counts show.</p>}
+      {none && <p className="meta">{d.small ? 'No one marked, so no counts show.' : 'Fewer than three people answered, so no counts show.'}</p>}
       <ul className="sg-list">
         {list.map((x) => (
           <li key={x.key}>
@@ -330,7 +331,7 @@ function Rounds(p) {
           </li>
         ))}
       </ul>
-      {!shown && running && <p className="meta">Your marks are private. The room sees only totals, and only when three or more people marked.</p>}
+      {!shown && running && <p className="meta">Your marks are private. {d.small ? SMALL_NOTE : 'The room sees only totals, and only when three or more people marked.'}</p>}
       {shown ? res?.words?.length > 0 && (
         <div className="sg-box">
           <p className="meta">What groups said: {c.follow || `about the ${second.toLowerCase()}`}</p>
@@ -492,7 +493,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
   return (
     <>
       <h3 className="srword" tabIndex={-1} data-home="">{shown ? 'The room is shown' : 'Mark each one'}</h3>
-      {!shown && running && <p className="meta">Mark each one quietly. The room sees only totals, and only when three or more people marked it.{review ? ' Anything you leave unmarked counts as Keep.' : ''}</p>}
+      {!shown && running && <p className="meta">Mark each one quietly. {d.small ? SMALL_NOTE : 'The room sees only totals, and only when three or more people marked it.'}{review ? ' Anything you leave unmarked counts as Keep.' : ''}</p>}
       {groups.map((v) => (
         <React.Fragment key={v || 'none'}>
           {v && <h4 className="partlabel">{v}</h4>}
@@ -505,7 +506,7 @@ function StillTrue({ ctx, d, c, act, lead, running, recap, live }) {
                   {x.kind !== 'value' && <span className="meta sg-body">{record(x.key)}</span>}
                   {shown && <span className="meta sg-body">{d.results[x.key]
                     ? CHOICES.map(([k, w]) => `${d.results[x.key][k] ?? 0} ${w.toLowerCase()}`).join(' · ')
-                    : 'Fewer than three people answered, so no counts show.'}</span>}
+                    : d.small ? 'No one marked, so no counts show.' : 'Fewer than three people answered, so no counts show.'}</span>}
                 </div>
                 {!shown && running && (
                   <div className="sg-marks" role="group" aria-label={`Your mark for ${x.title}`}>

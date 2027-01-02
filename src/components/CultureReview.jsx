@@ -14,6 +14,7 @@ import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } from './examples.jsx';
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
+import { SMALL_NOTE } from '../lib/smallNote.js';
 import './review.css';
 
 /** The organization's words. */
@@ -331,7 +332,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
           {[...groups.map((x) => [x.name, count(x)]), ['What’s missing?', '']].map(([name, n], i) => (
             <button key={name} type="button" aria-current={i === tab ? 'step' : undefined} onClick={() => go(i)}><span>{name}</span><span className="meta">{n}</span></button>
           ))}
-          <p className="meta">Anything you leave unmarked counts as Keep. Totals and suggestions are shown without names.</p>
+          <p className="meta">Anything you leave unmarked counts as Keep. Totals and suggestions are shown without names.{v.small ? ` ${SMALL_NOTE}` : ''}</p>
         </nav>
         <div className="rvmain">
           {!missing && g && (

@@ -13,6 +13,7 @@ import { matrixSVG as drawMatrix } from './matrix.js';
 import { cultureRadar } from './cultureRadar.js';
 import { SECS, SEC_ORDER, COMMENT_MAX, BLOCKS, BLOCK_ORDER } from './questions.js';
 import { TEAM_SURVEY, avg, band, mean, BAND_COLOR } from './teamSurvey.js';
+import { SMALL_NOTE } from '../lib/smallNote.js';
 import { CS } from './cultureQuestions.js';
 import { startsAtQuestions, RUNNER } from './direct.js';
 import { PACT_ORDER } from './cultureSurvey.js';
@@ -135,7 +136,7 @@ export function start(root, def = TEAM_SURVEY) {
       cr.querySelector('#sp').onclick=function(){ S.code=''; S.label=''; S.codeClosed=false; S.codeError=''; S.inviteToken=''; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; saveDraft(); go('survey'); };
       body.appendChild(cr);
     }
-    else if(S.code){ body.appendChild(el('<div class="callout">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</div>')); }
+    else if(S.code){ body.appendChild(el('<div class="callout">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+(S.smallTeam?' '+SMALL_NOTE:'')+'</div>')); }
     if(!S.codeClosed) body.appendChild(row);
     body.appendChild(el('<p class="axis-note">Score the team, not yourself alone. If you are the only person showing up this way, score it lower.</p>'));
 
@@ -185,7 +186,7 @@ export function start(root, def = TEAM_SURVEY) {
       var n=idxs.filter(function(i){return S.answers[i]>0;}).length;
       bar+='<div class="prog-seg" style="flex:'+idxs.length+' 1 0"><i style="width:'+Math.round(n/idxs.length*100)+'%;background:'+def.dim(k).color+'"></i></div>'; });
     body.appendChild(el('<div class="prog-wrap"><div class="prog-top"><span>Question '+(S.idx+1)+' of '+total+(S.label?' · '+esc(S.label):'')+'</span><span>'+done+' answered</span></div><div class="prog-bar">'+bar+'</div></div>'));
-    if(S.idx===0 && S.code && !S.asLeader) body.appendChild(el('<p class="hint" style="margin:10px 0 0">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+'</p>'));
+    if(S.idx===0 && S.code && !S.asLeader) body.appendChild(el('<p class="hint" style="margin:10px 0 0">You are taking this for <b>'+esc(S.label||S.code)+'</b>. Your answers are added to the team result without your name.'+(S.orgName?' Combined scores also show in the '+esc(S.orgName)+' Culture Portal.':'')+(S.smallTeam?' '+SMALL_NOTE:'')+'</p>'));
     body.appendChild(el('<p class="hint" style="margin:10px 0 0">'+(S.asLeader?'You are '+(memberRun()?'giving your own view, as '+RUNNER:'answering as the leader')+'. For the Heart questions, pick the answer you think most of your team would choose. For the Head questions, pick the answer closest to how you see the team working. Choose 2 or 4 if you are between answers. Your answers never count toward the team result.':'Thinking about the last three months, pick the answer closest to your experience of our team. Choose 2 or 4 if you are between answers.')+'</p>'));
     body.appendChild(el('<div class="q-num">Question '+(S.idx+1)+'</div>'));
     body.appendChild(el('<div class="q-text">'+esc(q.t)+'</div>'));
@@ -210,7 +211,7 @@ export function start(root, def = TEAM_SURVEY) {
     }
 
     var last=S.idx===total-1, allDone=S.answers.every(function(v){return v>0;});
-    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader'))+(S.smallTeam?' sees answers as soon as they come in, without names. With so few people on the team, they may be able to tell which are yours.':' sees answers only once 3 people respond, without names.')+' Your comment is shown word for word. You can go back to change any answer.</p>'));
+    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader'))+(S.smallTeam?' sees answers without names. '+SMALL_NOTE:' sees answers only once 3 people respond, without names.')+' Your comment is shown word for word. You can go back to change any answer.</p>'));
     var nav=el('<div class="q-nav"><button class="btn btn-ghost" id="prev">'+(S.idx===0?'Back':'Previous')+'</button><button class="btn btn-p" id="next" '+(S.answers[S.idx]?'':'disabled')+'>'+(last?(S.code&&!S.asLeader?'Submit feedback':'See my results'):'Next')+'</button></div>');
     body.appendChild(nav);
     function choose(v){
@@ -478,7 +479,7 @@ export function start(root, def = TEAM_SURVEY) {
     var en=S.entry; if(!en){ go('intro'); return; }
     var lead=S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader');
     body.appendChild(el('<h2 style="font-size:24px;font-weight:800;margin-bottom:6px">Thank you</h2>'));
-    body.appendChild(el('<p class="res-para">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+esc(lead)+(S.smallTeam?' sees results as soon as someone answers.':' sees results once 3 people have answered.')+'</p>'));
+    body.appendChild(el('<p class="res-para">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+esc(lead)+(S.smallTeam?' sees results without names. '+SMALL_NOTE:' sees results once 3 people have answered.')+'</p>'));
     var mine=el('<p style="margin:0 0 6px"><button class="btn btn-ghost" id="mr">See your own result</button></p>');
     mine.querySelector('#mr').onclick=function(){ go('results'); };
     body.appendChild(mine);
@@ -495,7 +496,7 @@ export function start(root, def = TEAM_SURVEY) {
     var en=S.entry; if(!en){ go('intro'); return; }
     if(S.fromHistory&&S.answers.some(function(v){return v>0;})){ var more=el('<p class="noprint" style="margin-bottom:16px"><button class="btn btn-ghost">Continue your half-finished check</button></p>'); more.querySelector('button').onclick=function(){ S.fromHistory=false; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; go('survey'); }; body.appendChild(more); }
     if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as '+(memberRun()?'<b>your own view</b>':'the <b>leader’s view</b>')+' for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
-    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+(S.smallTeam?' sees results as soon as someone answers.':' sees results once 3 people have answered.')+'</div>')); }
+    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+(S.smallTeam?' sees results without names. '+SMALL_NOTE:' sees results once 3 people have answered.')+'</div>')); }
     renderReport(body,en.r);
     body.appendChild(printBtn());
     nextBoxes(body,[en.leader?null:saveBox(en), en.respondent?null:offerBox({kind:def.kind,answers:en.leader?null:en.r.answers}), en.leader?null:inviteBox(en), optinBox(def.kind,{respondent:en.respondent})]);
@@ -686,7 +687,7 @@ export function start(root, def = TEAM_SURVEY) {
   function shareWindow(c,teams,done){
     modal('Share with your portal',function(b,close){
       var org=(auth.current()||{}).org;
-      b.innerHTML='<p class="res-para">Leaders and admins'+(org?' at '+esc(org.name):'')+' see the combined scores once 3 people have answered. They never see single answers or comments.</p><div class="fg"><label for="sw_t">Team</label><select id="sw_t"><option value="">Don’t share</option>'+teams.map(function(x){ return '<option value="'+x.id+'"'+(x.id===c.team?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></div><button class="btn btn-p">Save</button><div class="msg"></div>';
+      b.innerHTML='<p class="res-para">Leaders and admins'+(org?' at '+esc(org.name):'')+' see the combined scores '+(c.small?'as soon as one person answers':'once 3 people have answered')+'. They never see single answers or comments.</p><div class="fg"><label for="sw_t">Team</label><select id="sw_t"><option value="">Don’t share</option>'+teams.map(function(x){ return '<option value="'+x.id+'"'+(x.id===c.team?' selected':'')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></div><button class="btn btn-p">Save</button><div class="msg"></div>';
       b.querySelector('button').onclick=function(){ var team=b.querySelector('#sw_t').value; API.share(c.code,team).then(function(){ close(); if(done&&team) return done(); S.adminCodes=null; render(); }).catch(function(e){ setMsg(b.querySelector('.msg'),'err-msg',e.message); }); };
     });
   }
@@ -728,7 +729,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(entries.length>=least){ top.querySelector('#pr').onclick=function(){ window.print(); }; top.querySelector('#cv').onclick=function(){ exportTeam(entries,S.adminCode); }; }
     body.appendChild(top);
     body.appendChild(el('<h2 style="font-size:20px;font-weight:800;margin:10px 0 0">'+esc(info.label)+'</h2>'));
-    if(entries.length<least){ body.appendChild(el('<div class="callout" style="margin-top:12px"><b>Results appear once '+MIN_TEAM+' people have responded.</b> '+got+' of '+MIN_TEAM+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>')); return; }
+    if(entries.length<least){ body.appendChild(el('<div class="callout" style="margin-top:12px"><b>Results appear once '+(least===1?'someone has':MIN_TEAM+' people have')+' responded.</b> '+got+' of '+least+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>')); return; }
     if(held>0) body.appendChild(el('<div class="callout noprint" style="margin-top:12px"><b>Showing '+entries.length+' of '+got+' answers.</b> New ones appear 3 at a time while the survey is open, so no one can be picked out. Close it to see them all.</div>'));
     body.appendChild(teamNext(info));
     var agg=aggregate(entries);

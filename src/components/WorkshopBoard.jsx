@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { SMALL_NOTE } from '../lib/smallNote.js';
 import { MilesAsk } from './MilesAskButton.jsx';
 import { createPortal } from 'react-dom';
 import { MovesSlot } from '../lib/movesSlot.js';
@@ -91,7 +92,7 @@ function Prework({ ctx, ritual, live, inside = false }) {
         : <>One idea on each line. Only you see your answers until someone starts a {form.system ? `${form.system} session` : 'session'}. Then each line goes on that session’s board{named ? ', with your name' : ', without your name'}. A team or one-to-one session takes only its own people’s.</>}</p>
       {form.gap && <>
         {box('gap', 'Optional', form.gap, form.gap_body, form.gap_closed)}
-        <p className="meta">{form.gap_closed ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Only leaders, champions, and admins see the answers, without names, once three or more people have answered and the session has started.</p>
+        <p className="meta">{form.gap_closed ? 'This question closed when the session started. ' : 'It closes when the session starts. '}It stays off the board. Only leaders, champions, and admins see the answers, without names, once three or more people have answered and the session has started. Where fewer than 3 people are asked, they show as soon as one person answers, and others may be able to tell how you answered.</p>
       </>}
     </div>
   );
@@ -419,7 +420,7 @@ function Survey({ ctx, records, board }) {
         <p className="partlabel">Where is the biggest gap?</p>
         {gaps === undefined ? <Loading /> : gaps
           ? <ul className="wb-cards">{gaps.map((t, i) => <li key={i} className="wb-note">{t}</li>)}</ul>
-          : <p className="meta">Answers show once the session has started and three people have written one, without names.</p>}
+          : <p className="meta">{data.small ? SMALL_NOTE : 'Answers show once the session has started and three people have written one, without names.'}</p>}
       </>}
     </>
   );
@@ -449,7 +450,7 @@ function SurveyResults({ ctx, board }) {
           ))}</ul>
         </>
       ) : got.surveys > 0
-        ? <p className="meta">A survey is set up, but has too few answers to show yet. Results show at 3 answers, so no one can be picked out. For a team of fewer than 3, they show as soon as someone answers.</p>
+        ? <p className="meta">A survey is set up, but has too few answers to show yet. Results show at 3 answers, so no one can be picked out. Where fewer than 3 people were asked, they show as soon as one person answers.</p>
         : <p className="meta">No Team Culture Survey yet. {take('/survey?check=team', 'Take one on the Survey page')}</p>}
       <p className="partlabel">{ctx.term.One} survey{got.round ? `, round ${got.round}` : ''}</p>
       {got.round ? (
@@ -757,6 +758,7 @@ function Vote({ data, board, cards, byCard, label, lead, act, closed, whole }) {
         <p className="meta">Put more than one on a card if you feel strongly.</p>
       </div>
       <p><b>Quiet, please.</b> No talking until everyone is done. <span className="meta">{data.done.n} of {data.people} done. Counts stay hidden until the vote closes.</span></p>
+      {data.small && <p className="meta">{SMALL_NOTE}</p>}
       {grouped.length > 0 && <button type="button" className="xlink" onClick={() => folds.all(grouped)}>{grouped.every((i) => folds.has(i)) ? 'Hide all notes' : 'Show all notes'}</button>}
       <ul className="wb-cards">
         {pool.map((c) => {

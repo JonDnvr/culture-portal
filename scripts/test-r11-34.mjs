@@ -246,3 +246,166 @@ test('the screens: votes stacked, New category on top, ideas listed, Build Your 
   assert.match(source('src/components/SessionAdd.jsx'), /you add here show your name/);
   for (const f of ['src/components/TrialGuide.jsx', 'src/views/Details.jsx']) assert.match(source(f), /SituationsEdit/);
 });
+
+/* ------------------------------------------- where fewer than three people were asked */
+
+// [asked, answers, shows]
+const CASES = [[1, 1, true], [2, 1, true], [3, 2, false], [3, 3, true], [0, 1, false], [0, 2, false], [null, 2, false]];
+
+/** An organization of `n` people (the champion and n - 1 members) with two behaviors. */
+async function small(n, db) {
+  const { val } = helpers(db);
+  const w = await makeOrg(db, `Small ${Math.random().toString(36).slice(2, 7)}`);
+  await offer(db, w);
+  await on(db, w, ['define_culture']);
+  const people = [w.user];
+  for (let i = 1; i < n; i++) people.push(await member(db, w.org, 'member'));
+  const behavior = await val(`insert into behaviors (org_id, number, title, description) values ($1, 1, 'One', 'Do it.') returning id`, [w.org]);
+  return { w, people, behavior };
+}
+/** A session with these people in it. */
+async function room(db, w, people) {
+  const { val } = helpers(db);
+  const it = await val(`insert into iterations (org_id, system_category_id, held_at, status, is_draft, recorded_by, recorded_by_name)
+    values ($1, $2, now(), 'live', false, $3, 'x') returning id`, [w.org, await sid(db, w, 'culture_gather'), w.user]);
+  for (const u of people) await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present')`, [it, u]);
+  return it;
+}
+async function everything() {
+  const db = await replay(PGlite, repo, BEFORE_STEPS);
+  await keepSteps(db, repo);
+  for (const f of readdirSync(`${repo}supabase/migrations`).filter((f) => f.endsWith('.sql') && f > '2027-02-15').sort()) await applyFile(db, `${repo}supabase/migrations/${f}`);
+  return db;
+}
+
+test('the one rule: one answer is enough only where one or two were asked', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  for (const [asked, n, shows] of CASES) {
+    assert.equal(n >= await val('select privacy_need($1)', [asked]), shows, `${n} of ${asked}`);
+    // The behavior survey, on a closed round.
+    if (asked !== null) assert.equal(Number(await val('select pulse_shown($1, $2, false)', [n, asked])) > 0, shows, `survey round, ${n} of ${asked}`);
+  }
+});
+
+test('a team or leader survey: by those invited, and unknown when others may have answered', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  const owner = await val(`insert into auth.users (email) values ('o@x.test') returning id`);
+  const survey = async (kind, invited) => {
+    const id = await val(`insert into check_surveys (code, kind, owner_id, label, base) values ($1, $2, $3, 'x', array_fill(3::smallint, array[24])) returning id`, [`c${Math.random().toString(36).slice(2, 9)}`, kind, owner]);
+    for (let i = 0; i < invited; i++) await db.query(`insert into check_invites (survey_id, email) values ($1, $2)`, [id, `p${i}@x.test`]);
+    return id;
+  };
+  const answer = async (id, byInvite = true) => {
+    await db.query(`insert into check_answers (survey_id, batch, answers) select $1, count(*) / 3, array_fill(3::smallint, array[24]) from check_answers where survey_id = $1`, [id]);
+    if (byInvite) await db.query(`update check_invites set responded = true where id = (select id from check_invites where survey_id = $1 and not responded limit 1)`, [id]);
+  };
+  const shown = async (id) => await val('select count(*)::int from check_shown($1)', [id]);
+  const result = async (id) => await val('select check_combined($1) is not null', [id]);
+  for (const kind of ['culture', 'inspire']) {
+    for (const [asked, n, shows] of CASES.filter((c) => c[0])) {
+      const id = await survey(kind, asked);
+      for (let i = 0; i < n; i++) await answer(id);
+      assert.equal(await shown(id) > 0, shows, `${kind}, ${n} of ${asked}`);
+      if (kind === 'culture') assert.equal(await result(id), shows);
+    }
+  }
+  const nobody = await survey('culture', 0);
+  await answer(nobody, false);
+  assert.equal(await shown(nobody), 0, 'nobody invited by name');
+  const other = await survey('culture', 2);
+  await answer(other);
+  await answer(other, false);
+  assert.equal(await shown(other), 0, 'someone not invited answered');
+  const removed = await survey('culture', 3);
+  await answer(removed);
+  await db.query('delete from check_invites where survey_id = $1 and not responded', [removed]);
+  assert.equal(await shown(removed), 0, 'removing people opens nothing');
+  const added = await survey('culture', 2);
+  await answer(added);
+  assert.equal(await shown(added), 1);
+  await db.query(`insert into check_invites (survey_id, email) values ($1, 'late@x.test')`, [added]);
+  assert.equal(await shown(added), 0, 'back to three');
+});
+
+test('small groups and the gap question: by the people in the session', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  const { w, people } = await small(4, db);
+  const run = async (it) => await val(`insert into sg_runs (org_id, iteration_id, ritual_id, step) values ($1, $2, gen_random_uuid(), 'rounds') returning id`, [w.org, it]);
+  const mark = (r, u) => db.query(`insert into sg_marks (run_id, user_id, round, slot, key) values ($1, $2, 0, 0, 'k')`, [r, u]);
+  const board = async (it) => {
+    const b = await val(`insert into boards (org_id) values ($1) returning id`, [w.org]);
+    await db.query('insert into board_sessions (board_id, iteration_id) values ($1, $2)', [b, it]);
+    return b;
+  };
+  const wrote = (b, u) => db.query(`insert into board_gaps (org_id, scope, board_id, user_id, body) values ($1, 'culture', $2, $3, 'gap')`, [w.org, b, u]);
+  const both = async (it, answers) => {
+    const [r, b] = [await run(it), await board(it)];
+    for (const u of people.slice(0, answers)) { await mark(r, u); await wrote(b, u); }
+    return [async () => (await val('select sg_counts($1, 0, 0)', [r])) !== null, async () => (await call(db, w.user, 'gap_answers', b)) !== null];
+  };
+  for (const [asked, n, shows] of CASES.filter((c) => c[0])) {
+    for (const look of await both(await room(db, w, people.slice(0, asked)), n)) assert.equal(await look(), shows, `${n} of ${asked}`);
+  }
+  // Nobody known to be in it: three.
+  for (const look of await both(await room(db, w, []), 2)) assert.equal(await look(), false);
+  const removed = await room(db, w, people.slice(0, 3));
+  await db.query('delete from session_people where iteration_id = $1 and user_id <> $2', [removed, people[0]]);
+  for (const look of await both(removed, 1)) assert.equal(await look(), false, 'removing people opens nothing');
+  const added = await room(db, w, people.slice(0, 2));
+  const looks = await both(added, 1);
+  for (const look of looks) assert.equal(await look(), true);
+  await db.query(`insert into session_people (iteration_id, user_id, status) values ($1, $2, 'present')`, [added, people[2]]);
+  for (const look of looks) assert.equal(await look(), false, 'back to three');
+  // Invited and not yet here counts.
+  const invited = await room(db, w, people.slice(0, 1));
+  await db.query('update iterations set live_invites = $2 where id = $1', [invited, people.slice(1, 3)]);
+  for (const look of await both(invited, 1)) assert.equal(await look(), false);
+});
+
+test('a board vote sorts by itself for two asked who both voted, not for two of three', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  const { w, people } = await small(3, db);
+  for (const [asked, state] of [[2, 'in'], [3, 'talk']]) {
+    const it = await room(db, w, people.slice(0, asked));
+    const b = await val(`insert into boards (org_id, round) values ($1, 1) returning id`, [w.org]);
+    await db.query('insert into board_sessions (board_id, iteration_id) values ($1, $2)', [b, it]);
+    const card = await val('insert into board_cards (board_id) values ($1) returning id', [b]);
+    const note = await val(`insert into board_notes (board_id, card_id, body, by_user) values ($1, $2, 'x', $3) returning id`, [b, card, people[0]]);
+    for (const u of people.slice(0, 2)) await db.query('insert into board_votes (board_id, note_id, user_id, round, n) values ($1, $2, $3, 1, 1)', [b, note, u]);
+    await db.query('select board_sort_by_vote($1)', [b]);
+    assert.equal(await val('select state from board_cards where id = $1', [card]), state, `2 of ${asked}`);
+  }
+});
+
+test('the Culture review: by everyone asked to answer', { skip }, async () => {
+  const db = await everything();
+  const { val } = helpers(db);
+  const run = async (size, answers) => {
+    const { w, people, behavior } = await small(size, db);
+    await call(db, w.user, 'seed_system', w.org, 'culture_refresh').catch(() => {});
+    const ritual = await val(`select rs.ritual_id from ritual_systems rs join system_categories c on c.id = rs.system_category_id
+      where c.org_id = $1 and c.seeded_from = 'culture_refresh' and rs.part = 'meeting' order by rs.position limit 1`, [w.org]);
+    const it = await call(db, w.user, 'review_start', w.org, 'both', 'async', JSON.stringify([{ ritual_id: ritual }]), new Date(Date.now() + 864e5).toISOString(), 'x', null, null);
+    for (const u of people.slice(0, answers)) await call(db, u, 'review_mark', it, behavior, 'keep', null, null);
+    return { w, people, it, shows: async () => (await val('select review_counts($1, $2)', [it, behavior])) !== null };
+  };
+  for (const [asked, n, shows] of CASES.filter((c) => c[0])) assert.equal(await (await run(asked, n)).shows(), shows, `${n} of ${asked}`);
+  const two = await run(2, 1);
+  assert.equal((await call(db, two.people[1], 'review_view', two.it)).small, true);
+  await member(db, two.w.org, 'member');
+  assert.equal(await two.shows(), false, 'someone added: back to three');
+  const three = await run(3, 1);
+  await db.query('delete from memberships where org_id = $1 and user_id <> $2', [three.w.org, three.w.user]);
+  assert.equal(await three.shows(), false, 'removing people opens nothing');
+});
+
+test('a small group is told before it answers, on every screen and in the emails', () => {
+  const words = /Fewer than 3 people were asked, so results show as soon as one person answers\. Others may be able to tell how you answered\./;
+  assert.match(source('src/lib/smallNote.js'), words);
+  assert.match(source('supabase/functions/checks/index.ts'), words);
+  for (const f of ['src/checks/team.js', 'src/checks/leader.js', 'src/components/SmallGroups.jsx', 'src/components/CultureReview.jsx', 'src/components/WorkshopBoard.jsx', 'src/views/PulseCheck.jsx']) assert.match(source(f), /SMALL_NOTE/, f);
+});

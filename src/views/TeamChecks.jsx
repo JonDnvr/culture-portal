@@ -48,7 +48,7 @@ export default function TeamChecks({ ctx }) {
         <h3>Run it for a team</h3>
         {choices.length ? (
           <>
-            <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered. For a team of fewer than 3, as soon as someone answers.</p>
+            <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered. Where fewer than 3 people were asked, as soon as one answers.</p>
             <div className="btnrow">
               <SearchPick value={team} onChange={setTeam} label="Team to survey" placeholder="Choose a team" items={choices.map((t) => ({ id: t.id, name: t.name }))} />
               {team
@@ -62,7 +62,7 @@ export default function TeamChecks({ ctx }) {
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {!err && rows == null && <Loading />}
-      {leads && rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered.</div>}
+      {leads && rows?.length === 0 && <div className="empty">No team results yet. They show here once 3 people on a team have answered, or one where fewer than 3 were asked.</div>}
       {rows?.map((r, i) => <Result key={r.id} r={r} canRaise={keepsKind(ctx.org, 'issue')} before={beforeOf(rows, i)} />)}
     </section>
   );

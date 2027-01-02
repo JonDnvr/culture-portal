@@ -30,13 +30,16 @@ Deno.serve(async (req) => {
     const { data: org } = s.org_id ? await admin.from('organizations').select('name, accent').eq('id', s.org_id).maybeSingle() : { data: null };
     const lead = { inspire: { name: 'Inspirational Leadership Check', n: 18, min: 7 }, maturity: { name: 'Leadership Maturity Check', n: 10, min: 4 } }[s.kind as string];
     const first = who.split(' ')[0];
+    // Fewer than three asked (R11.34): results show from the first answer, and the email says so. Set before sending.
+    let small = (await admin.rpc('check_small', { p_survey: s.id })).data === true;
+    const SMALL_NOTE = 'Fewer than 3 people were asked, so results show as soon as one person answers. Others may be able to tell how you answered.';
     const leadMail = (to: string, token: string, again: boolean) => sendNote(to, `${again ? 'Reminder: ' : ''}${who} asked for your feedback`,
       [`${again ? 'A quick reminder. ' : ''}${who} would like to know how you see their leadership. It’s ${lead!.n} questions and takes about ${lead!.min} minutes. You don’t need an account.`,
-        `${first} sees answers only once 3 people respond, without names. Comments are shown word for word. No one else sees them.`],
+        `${small ? `${first} sees answers without names. ${SMALL_NOTE}` : `${first} sees answers only once 3 people respond, without names.`} Comments are shown word for word. No one else sees them.`],
       { label: `Give ${first} feedback`, url: `${APP_URL}/checks?check=${s.kind}&code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.', null, org?.accent);
     const mail = (to: string, token: string, again: boolean) => lead ? leadMail(to, token, again) : sendNote(to, `${again ? 'Reminder: ' : ''}${who} invited you to the Team Culture Check`,
       [`${again ? 'A quick reminder. ' : ''}${who} is asking everyone on “${label}” to rate how the team works today. It’s 24 questions and takes about 8 minutes. You don’t need an account.`,
-        `${who} sees answers only once 3 people respond, without names. Comments are shown word for word.${org ? ` Combined scores also show in the ${plain(org.name, 80)} Culture Portal.` : ''}`],
+        `${small ? `${who} sees answers without names. ${SMALL_NOTE}` : `${who} sees answers only once 3 people respond, without names.`} Comments are shown word for word.${org ? ` Combined scores also show in the ${plain(org.name, 80)} Culture Portal.` : ''}`],
       { label: 'Take the Team Culture Check', url: `${APP_URL}/checks?code=${encodeURIComponent(s.code)}&t=${token}` }, 'If you don’t know the sender, ignore this email.', null, org?.accent);
     // One allowance a day for each account, counting every email.
     const allowed = async () => (await admin.rpc('within_limit', { p_key: `checkmail:${user.id}`, p_max: PER_DAY, p_window: '1 day' })).data === true;
@@ -67,6 +70,17 @@ Deno.serve(async (req) => {
         }
       } else list = (Array.isArray(emails) ? emails : []).map((e) => String(e).trim().toLowerCase()).slice(0, PER_DAY);
 
+      // The number this batch brings it to, known before the first email goes. Three or more is recorded at once, so
+      // results can't open early if the rest fail to send.
+      const fresh = new Set(list.filter((e) => isEmail(e) && !seen.has(e))).size;
+      const planned = (have?.length ?? 0) + fresh;
+      if (planned >= 3) { small = false; await admin.rpc('note_asked', { p_id: s.id, p_n: planned }); }
+      else if (planned > 0) {
+        const { data: high } = await admin.from('asked_high').select('n').eq('id', s.id).maybeSingle();
+        const { count: answers } = await admin.from('check_answers').select('id', { count: 'exact', head: true }).eq('survey_id', s.id);
+        const { count: back } = await admin.from('check_invites').select('id', { count: 'exact', head: true }).eq('survey_id', s.id).eq('responded', true);
+        small = (high?.n ?? 0) < 3 && (answers ?? 0) <= (back ?? 0);
+      }
       let sent = 0; let reason = ''; const skipped: string[] = [];
       for (const e of list) {
         if (seen.has(e)) continue;

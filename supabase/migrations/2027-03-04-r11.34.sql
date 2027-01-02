@@ -12,27 +12,114 @@ begin
   execute replace(d, was, now_);
 end $$;
 
-/* ------------------------------------- survey results where fewer than three people were asked */
+/* ------------------------------------- results where fewer than three people were asked */
 
--- The behavior survey (R11.34): with fewer than 3 asked, what whoever has rated said shows at once, without waiting for
--- the others. With 3 or more asked nothing changes.
+-- The one rule (R11.34), wherever answers are hidden until three people have answered: where fewer than 3 people were
+-- asked, results show from the first answer. Where 3 or more were asked, or the number isn't known, it takes 3.
+create or replace function privacy_need(p_asked integer) returns integer language sql immutable set search_path = public as $$
+  select case when p_asked between 1 and 2 then 1 else 3 end;
+$$;
+revoke execute on function privacy_need(integer) from public, anon, authenticated;
+
+-- The number asked, where more answered than were counted; still unknown where nobody is known to have been asked.
+create or replace function asked_of(p_asked integer, p_answered integer) returns integer language sql immutable set search_path = public as $$
+  select case when p_asked > 0 then greatest(p_asked, p_answered) end;
+$$;
+revoke execute on function asked_of(integer, integer) from public, anon, authenticated;
+
+-- The highest number ever asked, by survey or session, so removing someone can't open results that were hidden.
+create table if not exists asked_high (id uuid primary key, n integer not null);
+alter table asked_high enable row level security;
+revoke all on asked_high from public, anon, authenticated;
+grant all on asked_high to service_role;
+
+create or replace function note_asked(p_id uuid, p_n integer) returns void language sql security definer set search_path = public as $$
+  insert into asked_high (id, n) values (p_id, coalesce(p_n, 0)) on conflict (id) do update set n = greatest(asked_high.n, excluded.n);
+$$;
+revoke execute on function note_asked(uuid, integer) from public, anon, authenticated;
+
+-- A session's people: those in it and those invited to it.
+create or replace function session_asked(p_iteration uuid) returns integer language sql stable security definer set search_path = public as $$
+  select greatest(
+    (select count(*)::int from (select user_id from session_people where iteration_id = p_iteration
+       union select unnest(live_invites) from iterations where id = p_iteration) u),
+    coalesce((select async_invited from iterations where id = p_iteration), 0),
+    coalesce((select n from asked_high where id = p_iteration), 0));
+$$;
+revoke execute on function session_asked(uuid) from public, anon, authenticated;
+
+-- A board's: the largest of the sessions it was used in.
+create or replace function board_asked(b uuid) returns integer language sql stable security definer set search_path = public as $$
+  select coalesce(max(session_asked(s.iteration_id)), 0) from board_sessions s where s.board_id = b;
+$$;
+revoke execute on function board_asked(uuid) from public, anon, authenticated;
+
+-- A Culture review's: everyone who may answer it.
+create or replace function review_asked(p_iteration uuid) returns integer language sql stable security definer set search_path = public as $$
+  select greatest(session_asked(p_iteration),
+    coalesce((select case when r.audience is null then pulse_active(r.org_id)
+                else (select count(*)::int from (select unnest(r.audience) union select unnest(i.live_invites) from iterations i where i.id = r.iteration_id
+                        union select user_id from session_people where iteration_id = r.iteration_id) u) end
+                from culture_reviews r where r.iteration_id = p_iteration), 0));
+$$;
+revoke execute on function review_asked(uuid) from public, anon, authenticated;
+
+create or replace function asked_session_people() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform note_asked(new.iteration_id, session_asked(new.iteration_id));
+  return null;
+end $$;
+create or replace function asked_iteration() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform note_asked(new.id, session_asked(new.id));
+  return null;
+end $$;
+create or replace function asked_review() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform note_asked(new.iteration_id, review_asked(new.iteration_id));
+  return null;
+end $$;
+create or replace function asked_invite() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform note_asked(new.survey_id, (select count(*)::int from check_invites where survey_id = new.survey_id));
+  return null;
+end $$;
+revoke execute on function asked_session_people(), asked_iteration(), asked_review(), asked_invite() from public, anon, authenticated;
+drop trigger if exists asked_session_people on session_people;
+create trigger asked_session_people after insert on session_people for each row execute function asked_session_people();
+drop trigger if exists asked_iteration on iterations;
+create trigger asked_iteration after insert or update of live_invites, async_invited on iterations for each row execute function asked_iteration();
+drop trigger if exists asked_review on culture_reviews;
+create trigger asked_review after insert on culture_reviews for each row execute function asked_review();
+drop trigger if exists asked_invite on check_invites;
+create trigger asked_invite after insert on check_invites for each row execute function asked_invite();
+
+-- What is there already.
+select note_asked(x.survey_id, count(*)::int) from check_invites x group by x.survey_id;
+select note_asked(x.iteration_id, session_asked(x.iteration_id)) from (select distinct iteration_id from session_people) x;
+select note_asked(x.iteration_id, review_asked(x.iteration_id)) from culture_reviews x;
+
+-- The behavior survey: with fewer than 3 asked, what whoever has rated said shows at once.
 create or replace function pulse_shown(p_n bigint, p_asked integer, p_open boolean) returns bigint language sql immutable set search_path = public as $$
-  select case when p_asked < pulse_min() then case when p_asked > 0 then p_n else 0 end
+  select case when privacy_need(p_asked) = 1 then p_n
               when p_open then p_n - p_n % pulse_min()
               when p_n >= pulse_min() then p_n else 0 end;
 $$;
 revoke execute on function pulse_shown(bigint, integer, boolean) from public, anon, authenticated;
 
--- A team survey counts as small when fewer than 3 were asked (its team of two, or one or two invited by email) and
--- fewer than 3 have answered. A team holding only its creator, as one made for a carried website survey is, keeps the
--- usual rule: its code may have gone to anyone.
+-- A survey's number asked: the people invited by name. Unknown (null) when nobody was, or when more have answered than
+-- invited people did, since its code may have gone to anyone.
+create or replace function check_asked(p_survey uuid) returns integer language sql stable security definer set search_path = public as $$
+  select case when k.invited > 0 and k.answers <= k.responded then k.invited end
+    from (select greatest((select count(*)::int from check_invites where survey_id = p_survey),
+                          coalesce((select n from asked_high where id = p_survey), 0)) invited,
+                 (select count(*)::int from check_invites where survey_id = p_survey and responded) responded,
+                 (select count(*)::int from check_answers where survey_id = p_survey) answers) k;
+$$;
+revoke execute on function check_asked(uuid) from public, anon, authenticated;
+
 create or replace function check_small(p_survey uuid) returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select s.team_id is not null
-      and greatest(k.members, k.invited) between 1 and 2 and (k.members = 2 or k.invited > 0)
-      and (select count(*) from check_answers a where a.survey_id = s.id) < 3
-    from check_surveys s, lateral (select (select count(*) from team_members m where m.team_id = s.team_id) members,
-        (select count(*) from check_invites i where i.survey_id = s.id) invited) k
-   where s.id = p_survey), false);
+  select privacy_need(check_asked(p_survey)) = 1;
 $$;
 revoke execute on function check_small(uuid) from public, anon, authenticated;
 
@@ -54,6 +141,64 @@ begin
     ('check_state(check_surveys)', $a$'team', s.team_id, 'teamName'$a$, $a$'small', check_small(s.id), 'team', s.team_id, 'teamName'$a$),
     ('check_info(text)', $a$'member', r.member,$a$, $a$'member', r.member, 'small', check_small(s.id),$a$),
     ('team_checks(uuid)', $a$'result', check_combined(s.id))$a$, $a$'small', check_small(s.id), 'result', check_combined(s.id))$a$)
+  ) v(fn, was, now_) loop
+    d := replace(pg_get_functiondef(x.fn::regprocedure), E'\r', '');
+    continue when position(x.now_ in d) > 0;
+    if position(x.was in d) = 0 then raise exception 'Nothing to change in %: %', x.fn, x.was; end if;
+    execute replace(d, x.was, x.now_);
+  end loop;
+  -- Wherever the trial's facts count a survey's answers.
+  for x in select p.oid::regprocedure fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.prosrc like '%a.survey_id = s.id) >= 3%' loop
+    execute replace(pg_get_functiondef(x.fn), 'a.survey_id = s.id) >= 3', 'a.survey_id = s.id) >= privacy_need(check_asked(s.id))');
+  end loop;
+end $$;
+
+-- The private gap answers.
+create or replace function gap_answers(b uuid)
+returns text[] language plpgsql stable security definer set search_path = public as $$
+declare x boards; texts text[]; people int;
+begin
+  select * into x from boards where id = b;
+  if x.id is null or not (coalesce(is_member(x.org_id), false) and coalesce(can_lead(x.org_id), false)) then raise exception 'Only leaders, champions and admins see these.'; end if;
+  select count(distinct user_id), array_agg(body order by md5(body)) into people, texts from board_gaps where board_id = b;
+  if people < privacy_need(asked_of(board_asked(b), people)) then return null; end if;
+  return texts;
+end $$;
+
+-- Small groups.
+create or replace function sg_counts(p_run uuid, p_round int, p_slot int)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when count(*) >= privacy_need(asked_of((select session_asked(r.iteration_id) from sg_runs r where r.id = p_run), count(*)::int))
+    then (select jsonb_object_agg(k, n) from (
+      select key k, count(*) n from sg_marks where run_id = p_run and round = p_round and slot = p_slot group by key) y) end
+    from sg_marks where run_id = p_run and round = p_round and slot = p_slot;
+$$;
+
+-- The Culture review's totals.
+create or replace function review_tallied(p_iteration uuid, p_target uuid, p_closing boolean default false)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when m.n + a.n >= privacy_need(asked_of(review_asked(p_iteration), (m.n + a.n)::int))
+    then jsonb_build_object('keep', m.keep + a.n, 'reword', m.reword, 'retire', m.retire) end
+    from (select count(*) n, count(*) filter (where mark = 'keep') keep, count(*) filter (where mark = 'reword') reword,
+            count(*) filter (where mark = 'retire') retire
+            from review_marks where iteration_id = p_iteration and target = p_target) m,
+         (select review_assumed(p_iteration, p_target, p_closing) n) a;
+$$;
+revoke execute on function review_tallied(uuid, uuid, boolean) from public, anon, authenticated;
+
+-- Votes, and what the screens are told so they can warn a small group before it answers.
+do $$
+declare x record; d text;
+begin
+  for x in select * from (values
+    ('board_sort_by_vote(uuid)', 'if voters < 3 then', 'if voters < privacy_need(asked_of(board_asked(b), voters)) then'),
+    ('board_send(uuid,uuid[],text,uuid,boolean)', 't.people >= 3);', 't.people >= privacy_need(asked_of(board_asked(b), t.people)));'),
+    ('board_take_top(uuid)', 'Vote first, with three or more people.', 'Vote first.'),
+    ('board_view(uuid,uuid)', $a$'lead', board_leads(b),$a$, $a$'small', privacy_need(board_asked(b)) = 1, 'lead', board_leads(b),$a$),
+    ('sg_view(uuid)', $a$'id', x.id, 'step', x.step,$a$,
+     $a$'small', privacy_need(case when exists (select 1 from culture_reviews where iteration_id = x.iteration_id) then review_asked(x.iteration_id) else session_asked(x.iteration_id) end) = 1, 'id', x.id, 'step', x.step,$a$),
+    ('review_view(uuid)', $a$jsonb_build_object('id', i.id, 'what', r.what,$a$, $a$jsonb_build_object('small', privacy_need(review_asked(p_iteration)) = 1, 'id', i.id, 'what', r.what,$a$)
   ) v(fn, was, now_) loop
     d := replace(pg_get_functiondef(x.fn::regprocedure), E'\r', '');
     continue when position(x.now_ in d) > 0;

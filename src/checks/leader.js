@@ -7,6 +7,7 @@ import { auth, authPanel, choosePassword, el, esc, invitePanel, modal, sheet, fr
 import { QS, RESP, RESP_ORDER, STAGE_META, STAGE_DESC, FOCUS, RESP_ADVICE, QS_OTHERS, CS_GROUP, CI, CI_OTHERS, CS } from './leaderQuestions.js';
 import { comparePanel } from './compare.js';
 import { inviteForm } from './invite.js';
+import { SMALL_NOTE } from '../lib/smallNote.js';
 import { MINE } from './nav.js';
 import { inviteTitle } from './surveys.js';
 import { startsAtQuestions } from './direct.js';
@@ -410,7 +411,7 @@ export function start(root, kind) {
     body.appendChild(el('<div class="prog-wrap"><div class="prog-top"><span>Question '+(idx+1)+' of '+NA+'</span><span>'+answered+' of '+NA+' answered</span></div><div class="prog-bar"><div class="prog-seg"><i style="width:'+pct+'%;background:'+grad+'"></i></div></div></div>'));
     var chipTxt=(rater?'Feedback for '+name+' · ':'')+(IS_CEN?'How '+(rater?name+' inspires':'you inspire'):'Leadership Maturity');
     body.appendChild(el('<div><span class="chip" style="'+(IS_CEN?'background:#E2F0E3;color:#2C5A33':'background:#E6EDF4;color:#1B3A5C')+'">'+esc(chipTxt)+'</span></div>'));
-    if(rater) body.appendChild(el('<p class="hint" style="margin:10px 0 0">Answer from what you have seen in the last three months. '+esc(name)+' sees answers only once '+MIN_RATERS+' people have responded, without names.</p>'));
+    if(rater) body.appendChild(el('<p class="hint" style="margin:10px 0 0">Answer from what you have seen in the last three months. '+((S.rater.info&&S.rater.info.small)?esc(name)+' sees answers without names. '+SMALL_NOTE:esc(name)+' sees answers only once '+MIN_RATERS+' people have responded, without names.')+'</p>'));
     if(pickMode) body.appendChild(el('<p class="hint" style="margin:10px 0 0">Thinking about the last three months, choose the one answer that is most like you, or two if you are between them.</p>'));
     body.appendChild(el('<div class="q-num">Question '+(idx+1)+'</div>'));
     body.appendChild(el('<div class="q-text">'+esc(t(q.sub))+'</div>'));
@@ -447,7 +448,7 @@ export function start(root, kind) {
     }
     var nav=el('<div class="q-nav"><button class="btn btn-ghost" id="prev">'+(idx===0?'Back':'Previous')+'</button><button class="btn btn-p" id="next" '+(A[slot]?'':'disabled')+'>'+(last?(rater?'Submit feedback':'See my results'):'Next')+'</button></div>');
     var sendMsg=el('<div class="msg"></div>');
-    if(last&&rater){ body.appendChild(el('<p class="hint" style="margin:14px 0 0">Your answers'+(Object.keys(S.rater.comments).some(function(k){return (S.rater.comments[k]||'').trim();})?' and comments':'')+' show to '+esc(name)+' only once '+MIN_RATERS+' people have responded, without names. Comments are shown word for word. You can go back to change any answer.</p>')); body.appendChild(sendMsg); }
+    if(last&&rater){ body.appendChild(el('<p class="hint" style="margin:14px 0 0">Your answers'+(Object.keys(S.rater.comments).some(function(k){return (S.rater.comments[k]||'').trim();})?' and comments':'')+' show to '+esc(name)+((S.rater.info&&S.rater.info.small)?' without names. '+SMALL_NOTE:' only once '+MIN_RATERS+' people have responded, without names.')+' Comments are shown word for word. You can go back to change any answer.</p>')); body.appendChild(sendMsg); }
     body.appendChild(nav);
     function advance(){ if(rater) S.rater.idx++; else S.idx++; render(); }
     function choose(val){
@@ -836,9 +837,10 @@ export function start(root, kind) {
     body.appendChild(el('<div class="res-sub">'+esc(st.leaderName)+' · code <code>'+esc(st.code)+'</code> · '+got+' response'+(got===1?'':'s')+(st.invites.length?' · '+st.invites.length+' invited':'')+'</div>'));
 
     var selfRow=function(){ return self?(IS_CEN?(validCi(self.cs)?'<div class="hint">Your own result: Centeredness <b>'+cenOf(self.cs).toFixed(1)+'</b>.</div>':''):'<div class="hint">Your own result: <b>'+self.stage+'</b> stage, '+(+self.total).toFixed(1)+' of 5.</div>'):''; };
-    if(R.length<MIN_RATERS){
+    var least=st.small?1:MIN_RATERS;
+    if(R.length<least){
       body.appendChild(el('<div class="section-h">Results</div>'));
-      body.appendChild(el('<div class="callout"><b>Results appear once '+MIN_RATERS+' people have responded.</b> '+got+' of '+MIN_RATERS+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>'));
+      body.appendChild(el('<div class="callout"><b>Results appear once '+(least===1?'someone has':MIN_RATERS+' people have')+' responded.</b> '+got+' of '+least+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>'));
       body.appendChild(el(selfRow()));
       return;
     }
@@ -989,7 +991,7 @@ export function start(root, kind) {
       body.appendChild(cr); return;
     }
     body.appendChild(el('<h2 style="font-size:22px;font-weight:800;margin-bottom:6px">'+esc(name)+' asked for your feedback</h2>'));
-    body.appendChild(el('<p class="res-para">Answer from what you have seen in the last three months. Rate each statement 1 to 5; choose 2 or 4 if '+esc(name)+' falls between two answers. '+esc(name)+' sees answers only once '+MIN_RATERS+' people have responded, without names.</p>'));
+    body.appendChild(el('<p class="res-para">Answer from what you have seen in the last three months. Rate each statement 1 to 5; choose 2 or 4 if '+esc(name)+' falls between two answers. '+(info.small?esc(name)+' sees answers without names. '+SMALL_NOTE:esc(name)+' sees answers only once '+MIN_RATERS+' people have responded, without names.')+'</p>'));
     var f=el('<div><button class="btn btn-p" id="rgo">Start</button> <span class="hint" style="margin-left:8px">'+NA+' questions · about '+MINUTES[CHECK]+' minutes · no sign-in needed</span></div>');
     f.querySelector('#rgo').onclick=function(){ S.rater.idx=0; go('rSurvey'); };
     body.appendChild(f);
@@ -997,7 +999,7 @@ export function start(root, kind) {
   function renderRaterDone(body){
     var name=raterName();
     body.appendChild(el('<h2 style="font-size:24px;font-weight:800;margin-bottom:6px">Thank you</h2>'));
-    body.appendChild(el('<p class="res-para">Your feedback was added without your name. '+esc(name)+' sees results once '+MIN_RATERS+' people have responded.</p>'));
+    body.appendChild(el('<p class="res-para">Your feedback was added without your name. '+((S.rater.info&&S.rater.info.small)?SMALL_NOTE:esc(name)+' sees results once '+MIN_RATERS+' people have responded.')+'</p>'));
     body.appendChild(el('<div class="section-h">See where you stand</div>'));
     var other=IS_CEN?'mat':'cen';
     var offerTxt={ cen:'Eighteen questions, about seven minutes: how do you inspire, and how steady are you under pressure?', mat:'Ten questions, about four minutes: where does your time and energy go?' };

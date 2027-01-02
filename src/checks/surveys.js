@@ -69,7 +69,7 @@ export function cards(results, surveys) {
 
 /** The one survey whose people a new portal is offered: the newest team survey with 3 answers, else the newest leader one. */
 export function trialSurvey(surveys) {
-  const ready = surveys.filter((s) => s.responses >= 3).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  const ready = surveys.filter((s) => s.responses >= (s.small ? 1 : 3)).sort((a, b) => String(b.created).localeCompare(String(a.created)));
   return ready.find((s) => !isLeader(s.kind)) ?? ready[0] ?? null;
 }
 
