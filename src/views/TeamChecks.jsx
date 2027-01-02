@@ -48,7 +48,7 @@ export default function TeamChecks({ ctx }) {
         <h3>Run it for a team</h3>
         {choices.length ? (
           <>
-            <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered.</p>
+            <p className="meta">{leads ? 'Leaders and admins' : 'You and your leaders'} see combined scores once 3 people have answered. For a team of fewer than 3, as soon as someone answers.</p>
             <div className="btnrow">
               <SearchPick value={team} onChange={setTeam} label="Team to survey" placeholder="Choose a team" items={choices.map((t) => ({ id: t.id, name: t.name }))} />
               {team
@@ -80,7 +80,7 @@ function Result({ r, before, canRaise }) {
       </div>
       <p className="meta">{r.responses} {r.responses === 1 ? 'person has' : 'people have'} answered{r.asked ? `, ${r.asked} invited by email` : ''}.
         {res && res.n < r.responses ? ` Scores are from the first ${res.n}. New answers count 3 at a time until it closes.` : ''}</p>
-      {!res ? <div className="empty">Scores show once 3 people have answered.</div> : (
+      {!res ? <div className="empty">{r.small ? 'Scores show as soon as someone answers.' : 'Scores show once 3 people have answered.'}</div> : (
         <>
           <Areas result={res} before={before} />
           <h4>Lowest rated</h4>

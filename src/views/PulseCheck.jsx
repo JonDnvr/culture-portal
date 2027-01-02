@@ -157,7 +157,7 @@ export default function PulseCheck({ ctx, ask = { n: 0, all: false } }) {
         {/* Fewer than 3 people asked (R11.33): said before they rate. */}
         <p className="meta">
           {assignment.asked < 3
-            ? 'With fewer than 3 people, scores show once everyone has rated, so others may be able to tell how you answered.'
+            ? 'With fewer than 3 people, scores show as soon as someone rates, so others may be able to tell how you answered.'
             : "Your name is never shown with your answers. Leaders see scores once 3 people have answered, and each person's answers without names once the round closes. In a small group, someone may still guess."}
         </p>
 

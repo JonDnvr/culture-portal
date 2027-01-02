@@ -30,7 +30,7 @@ const WHO = 'Ask people who have seen you at work in the last three months: peop
 export function inviteForm(host, { kind, answers, survey = null, keep = null, onChange, heading = true }) {
   const leader = isLeader(kind);
   const box = el(`<div class="hlg-invite">
-    <p class="hlg-invite-why">${leader ? 'They answer without names. You see how they rate you once 3 people have.' : 'They answer without names. You see the team result once 3 people have.'}</p>
+    <p class="hlg-invite-why">${leader ? 'They answer without names. You see how they rate you once 3 people have.' : survey?.small ? 'They answer without names. With fewer than 3 people on the team, you see the result as soon as anyone answers.' : 'They answer without names. You see the team result once 3 people have.'}</p>
     ${leader && heading ? `<p class="hlg-invite-why"><b>Who should rate you?</b> ${WHO}</p>` : ''}
     <div class="hlg-counts" hidden></div>
     <label>Email addresses, separated by commas<textarea rows="2" autocomplete="off"></textarea></label>

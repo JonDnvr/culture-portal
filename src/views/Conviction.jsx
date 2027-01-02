@@ -65,7 +65,7 @@ export default function Conviction({ ctx }) {
 
 /** The fewest people a score is made from. The database holds back the rest. */
 const MIN = 3;
-/** Fewer than that many were asked to rate in this round: its scores show once every one of them has (R11.33). */
+/** Fewer than that many were asked to rate in this round: its scores show as soon as someone rates (R11.34). */
 const small = (r) => r?.asked != null && r.asked < MIN;
 
 const day = (iso) => (iso ? fmtDay(iso) : '');
@@ -119,7 +119,7 @@ function PulseRounds({ ctx, rounds, onOpen, onChanged }) {
       <div className="sectionhead">
         <h2>Survey rounds</h2>
         <span className="note">A round is dated when it closes. {small(rounds.find((r) => r.is_open))
-          ? `With fewer than ${MIN} people, scores show once everyone has rated.`
+          ? `With fewer than ${MIN} people, scores show as soon as someone rates.`
           : `Scores need answers from ${MIN} people.`}</span>
       </div>
       {ctx.canEdit && archived.length > 0 && <Switch on={showArchived} set={setShowArchived} title={`Show archived (${archived.length})`} />}
@@ -210,7 +210,7 @@ function Summary({ ctx, rounds, round, onPick }) {
           <div className="metric"><div className="n">{avg ?? '—'}</div><div className="l">Average, out of 5</div></div>
           <div className="metric">
             <div className="n">{widest ? Number(widest.spread).toFixed(1) : '—'}</div>
-            <div className="l">{widest ? <>Widest split: <N n={widest.number} /> {widest.title}</> : (small(round) ? `Shows once everyone has rated a ${term.one}` : `Shows once ${MIN} people rate a ${term.one}`)}</div>
+            <div className="l">{widest ? <>Widest split: <N n={widest.number} /> {widest.title}</> : (small(round) ? `Shows once someone rates a ${term.one}` : `Shows once ${MIN} people rate a ${term.one}`)}</div>
           </div>
           <div className="metric">
             <div className="n">{people?.n ?? '—'}</div>
@@ -296,7 +296,7 @@ function DetailScores({ ctx, rounds, round, onPick }) {
         </div>
       )) : (
         <div className="empty">
-          {some ? `Not enough answers yet. A score shows once ${small(round) ? 'everyone has' : `${MIN} people have`} rated a ${term.one}.`
+          {some ? `Not enough answers yet. A score shows once ${small(round) ? 'someone has' : `${MIN} people have`} rated a ${term.one}.`
             : round && !round.is_open ? `No responses in round ${round.round}.`
             : `No responses yet. Each person is asked about ${term.count(perSignin)} when they sign in, so the
                first numbers arrive as people come through.`}
@@ -309,7 +309,7 @@ function DetailScores({ ctx, rounds, round, onPick }) {
 
       {unscored.length > 0 && scored.length > 0 && (
         <div className="notice">
-          {small(round) ? 'Not everyone has rated:' : `Fewer than ${MIN} people have rated:`} <NumList items={unscored} />.
+          {small(round) ? 'Not rated yet:' : `Fewer than ${MIN} people have rated:`} <NumList items={unscored} />.
         </div>
       )}
     </section>
@@ -389,7 +389,7 @@ function SayAndDo({ ctx, rounds, round, onPick }) {
       </div>
       <p className="meta">What people said in round {shown.round}, beside what was recorded in the {of === 1 ? 'week' : `${of} weeks`} before it closed. It fills in each time a round closes.</p>
       {pulse === null ? <Loading page /> : !rows.length ? (
-        <div className="empty">{small(shown) ? 'Not everyone rated' : `Fewer than ${MIN} people answered`} in round {shown.round}, so there is no score to compare.</div>
+        <div className="empty">{small(shown) ? 'No one rated' : `Fewer than ${MIN} people answered`} in round {shown.round}, so there is no score to compare.</div>
       ) : (
         <div className="saydo">
           {rows.map((p) => (
@@ -510,7 +510,7 @@ function Answers({ ctx, rounds, round, onPick }) {
       </div>
       <p className="meta">{privacy} A person's column number changes from round to round.</p>
       {err ? <div className="empty">{err}</div> : !rows ? <Loading /> : !sheets.length ? (
-        <div className="empty">{small(shown) ? `Not everyone rated any one ${term.one}` : `Fewer than ${MIN} people rated any one ${term.one}`} in round {shown.round}, so its answers stay hidden.</div>
+        <div className="empty">{small(shown) ? `No ${term.one} was rated` : `Fewer than ${MIN} people rated any one ${term.one}`} in round {shown.round}, so its answers stay hidden.</div>
       ) : (
         <div className="tablewrap">
           <table className="answers">
@@ -537,7 +537,7 @@ function Answers({ ctx, rounds, round, onPick }) {
         </div>
       )}
       {held.length > 0 && sheets.length > 0 && (
-        <div className="notice">{small(shown) ? 'Left out, not rated by everyone:' : `Left out, with fewer than ${MIN} answers:`} <NumList items={held} />.</div>
+        <div className="notice">{small(shown) ? 'Left out, not rated:' : `Left out, with fewer than ${MIN} answers:`} <NumList items={held} />.</div>
       )}
     </section>
   );

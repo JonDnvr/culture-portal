@@ -55,3 +55,5 @@ button.wb-note:disabled,.wb-note[aria-disabled="true"]{cursor:default}
 .wb-count{flex:0 0 3.6em;text-align:center;font-size:12px;line-height:1.3}
 .wb-count b{display:block;font-size:22px}
 .wb-sub{padding-left:18px;margin:2px 0;list-style:disc}
+.wb-scores{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.wb-scores li{display:flex;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}

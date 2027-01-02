@@ -5,6 +5,8 @@ import { MovesSlot } from '../lib/movesSlot.js';
 import { STEP_NAMES } from '../lib/filters.js';
 import { boardCall, boardHelp, getAiUsage, joinLive, listTeamChecks, subscribeBoard } from '../lib/api.js';
 import { lowestCs, newestResult } from '../lib/teamChecks.js';
+import { CS } from '../checks/cultureQuestions.js';
+import { fmtDay } from '../lib/dates.js';
 import { saveQueue } from '../lib/saveQueue.js';
 import { useSessionRun } from '../lib/sessionRun.js';
 import { CheckOption, Loading, Grow } from './ui.jsx';
@@ -404,19 +406,59 @@ function Talk({ ritual, act, notes, nameOf, still, lead }) {
   );
 }
 
-function Survey({ records, board }) {
+function Survey({ ctx, records, board }) {
   const [gaps, setGaps] = useState(undefined);
   useEffect(() => {
     if (records) boardCall('gap_answers', { b: board.id }).then(setGaps).catch(() => setGaps(null));
   }, [records, board.id, board.seq]);
-  if (!records) return <p className="meta">A leader, champion, or admin sees the private answers and can share what they said.</p>;
   return (
     <>
-      <p className="partlabel">Where is the biggest gap?</p>
-      {gaps === undefined ? <Loading /> : gaps
-        ? <ul className="wb-cards">{gaps.map((t, i) => <li key={i} className="wb-note">{t}</li>)}</ul>
-        : <p className="meta">Answers show once the session has started and three people have written one, without names.</p>}
-      <p className="meta">Survey results are on the Survey page.</p>
+      <SurveyResults ctx={ctx} board={board} />
+      {!records ? <p className="meta">A leader, champion, or admin sees the private answers and can share what they said.</p> : <>
+        <p className="partlabel">Where is the biggest gap?</p>
+        {gaps === undefined ? <Loading /> : gaps
+          ? <ul className="wb-cards">{gaps.map((t, i) => <li key={i} className="wb-note">{t}</li>)}</ul>
+          : <p className="meta">Answers show once the session has started and three people have written one, without names.</p>}
+      </>}
+    </>
+  );
+}
+
+/** The two surveys' totals, for everyone in the session. Never who said what. */
+function SurveyResults({ ctx, board }) {
+  const [got, setGot] = useState(undefined);
+  useEffect(() => {
+    boardCall('board_survey', { b: board.id }).then(setGot).catch(() => setGot(null));
+  }, [board.id, board.seq]);
+  if (got === undefined) return <Loading />;
+  if (got === null) return <p className="meta" role="status">The survey results didn’t load. They are on the Survey page.</p>;
+  const culture = got.culture;
+  const low = lowestCs(culture?.result).map((c) => c.key);
+  // A new tab, so the session isn't left behind.
+  const take = (href, words) => <a className="xlink" href={href} target="_blank" rel="noopener">{words} (new tab)</a>;
+  const one = ctx.term.one;
+  return (
+    <>
+      <p className="partlabel">Team Culture Survey</p>
+      {culture ? (
+        <>
+          <p className="meta">{culture.teamName} · {culture.label} · {fmtDay(culture.on)} · {culture.result.n} {culture.result.n === 1 ? 'answer' : 'answers'}</p>
+          <ul className="wb-scores">{CS.map((c) => (
+            <li key={c.key}><span className="wb-grow">{c.name}</span>{low.includes(c.key) && <span className="wb-low">Lowest</span>}<b>{Number(culture.result[c.key]).toFixed(1)}</b></li>
+          ))}</ul>
+        </>
+      ) : got.surveys > 0
+        ? <p className="meta">A survey is set up, but has too few answers to show yet. Results show at 3 answers, so no one can be picked out. For a team of fewer than 3, they show as soon as someone answers.</p>
+        : <p className="meta">No Team Culture Survey yet. {take('/survey?check=team', 'Take one on the Survey page')}</p>}
+      <p className="partlabel">{ctx.term.One} survey{got.round ? `, round ${got.round}` : ''}</p>
+      {got.round ? (
+        <ul className="wb-scores">{got.behaviors.map((x) => (
+          <li key={x.number}><span className="wb-grow">{x.number}. {x.title}</span><span className="meta">{x.n} {x.n === 1 ? 'answer' : 'answers'}</span><b>{Number(x.avg).toFixed(1)}</b></li>
+        ))}</ul>
+      ) : got.latest
+        ? <p className="meta">Round {got.latest} has answers, but no {one} has 3 yet, so the scores stay hidden to protect who answered.</p>
+        : <p className="meta">No one has rated a {one} yet. {take('/survey', 'Open the Survey page')}</p>}
+      {got.round && got.latest > got.round && <p className="meta">Round {got.latest} is open. Its scores show once enough people have rated.</p>}
     </>
   );
 }

@@ -412,7 +412,7 @@ export function invitePanel(host, { code, onState }) {
     on('rem', act(async () => { const r = await call('checks', { action: 'remind', code }); st = r.state; note = ok(`Sent ${n(r.count, 'reminder')}.`); }));
     on('open', act(async () => { st = await rpc('check_close', { p_code: code, p_closed: false }); note = ''; }));
     on('close', () => modal('Close this survey?', (b, done) => {
-      b.innerHTML = `<p class="res-para">No one else can answer. ${st.responses >= 3 ? 'Every answer then shows, and you can’t reopen it.' : 'With fewer than 3 answers, no results show. You can reopen it.'}</p><button class="btn btn-p">Close survey</button>`;
+      b.innerHTML = `<p class="res-para">No one else can answer. ${st.small ? 'Any answers then show.' : st.responses >= 3 ? 'Every answer then shows, and you can’t reopen it.' : 'With fewer than 3 answers, no results show. You can reopen it.'}</p><button class="btn btn-p">Close survey</button>`;
       b.querySelector('button').onclick = async () => { done(); try { st = await rpc('check_close', { p_code: code, p_closed: true }); note = ''; } catch (x) { note = bad(x.message); } paint(); };
     }));
   }

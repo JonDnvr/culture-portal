@@ -55,8 +55,8 @@ export function startMine(root) {
       const b = card.querySelector('[data-invite]');
       if (b) b.onclick = () => invite(inviteTitle(c.kind), { kind: c.kind, answers: c.latest.answers });
       c.surveys.forEach((s) => {
-        const ready = s.responses >= 3;
-        const row = el(`<div class="ms-run"><p><b>${esc(s.label)}</b> · ${s.responses} ${s.responses === 1 ? 'person has' : 'people have'} answered, ${s.invites.length} invited${ready ? '' : s.closed ? '. Closed' : '. Results show after 3'}</p>
+        const ready = s.responses >= (s.small ? 1 : 3);
+        const row = el(`<div class="ms-run"><p><b>${esc(s.label)}</b> · ${s.responses} ${s.responses === 1 ? 'person has' : 'people have'} answered, ${s.invites.length} invited${ready ? '' : s.closed ? '. Closed' : s.small ? '. Results show after 1' : '. Results show after 3'}</p>
           ${ready ? `<a class="fp-btn" href="${teamResults(s)}">${isLeader(s.kind) ? 'See how others rated me' : 'See the team result'}</a>` : s.closed ? '' : '<button type="button" class="fp-btn">Invite or remind</button>'}</div>`);
         const again = row.querySelector('button');
         if (again) again.onclick = () => invite('Invite or remind', { kind: s.kind, survey: s });

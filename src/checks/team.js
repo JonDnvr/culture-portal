@@ -47,7 +47,7 @@ export function start(root, def = TEAM_SURVEY) {
     full:function(code){ return rpc('check_full',{p_code:code}); },
     codeInfo:function(code){ return rpc('check_info',{p_code:nc(code)}).then(function(i){ if(!i) throw new Error('That survey code was not found. Check it with '+RUNNER+'.');
       if(i.kind!==def.kind){ var t=nc(qsParam('code'))===i.code?qsParam('t'):''; window.location.replace(CHECK_URL[i.kind]+'&code='+encodeURIComponent(i.code)+(t?'&t='+encodeURIComponent(t):'')); return new Promise(function(){}); }
-      return {code:i.code,label:i.label,leaderFirst:i.leader,member:!!i.member,closed:i.closed,orgName:i.orgName}; }); },
+      return {code:i.code,label:i.label,leaderFirst:i.leader,member:!!i.member,small:!!i.small,closed:i.closed,orgName:i.orgName}; }); },
     submit:function(code,en,token){ return rpc('check_submit',{p_code:code,p_answers:en.r.answers,p_comment:en.comment,p_checkin:en.checkin,p_token:token||null}); },
     submitLeader:function(code,en){ return rpc('check_lead_answers',{p_code:code,p_answers:en.r.answers}); },
     // Leaders and admins may run one for any team they see, a member for the teams they are on.
@@ -166,7 +166,7 @@ export function start(root, def = TEAM_SURVEY) {
       var c=kin.value.trim(); if(!c){ kmsg.innerHTML='<div class="err-msg">Enter the survey code from the person running the survey.</div>'; return; }
       kmsg.textContent='Checking…';
       API.codeInfo(c).then(function(info){
-        S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.asLeader=false; S.runnerMember=!!info.member; S.codeClosed=!!info.closed; S.codeError=''; saveDraft();
+        S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.orgName=info.orgName||''; S.asLeader=false; S.runnerMember=!!info.member; S.smallTeam=!!info.small; S.codeClosed=!!info.closed; S.codeError=''; saveDraft();
         if(info.closed){ render(); return; }
         var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; go('survey');
       }).catch(function(e){ kmsg.innerHTML='<div class="err-msg">'+esc(e.message)+'</div>'; });
@@ -210,7 +210,7 @@ export function start(root, def = TEAM_SURVEY) {
     }
 
     var last=S.idx===total-1, allDone=S.answers.every(function(v){return v>0;});
-    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader'))+' sees answers only once 3 people respond, without names. Your comment is shown word for word. You can go back to change any answer.</p>'));
+    if(last&&S.code&&!S.asLeader) body.appendChild(el('<p class="hint" style="margin:14px 0 0">'+esc(S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader'))+(S.smallTeam?' sees answers as soon as they come in, without names. With so few people on the team, they may be able to tell which are yours.':' sees answers only once 3 people respond, without names.')+' Your comment is shown word for word. You can go back to change any answer.</p>'));
     var nav=el('<div class="q-nav"><button class="btn btn-ghost" id="prev">'+(S.idx===0?'Back':'Previous')+'</button><button class="btn btn-p" id="next" '+(S.answers[S.idx]?'':'disabled')+'>'+(last?(S.code&&!S.asLeader?'Submit feedback':'See my results'):'Next')+'</button></div>');
     body.appendChild(nav);
     function choose(v){
@@ -478,7 +478,7 @@ export function start(root, def = TEAM_SURVEY) {
     var en=S.entry; if(!en){ go('intro'); return; }
     var lead=S.leaderFirst||(S.runnerMember?'The person running this survey':'Your team leader');
     body.appendChild(el('<h2 style="font-size:24px;font-weight:800;margin-bottom:6px">Thank you</h2>'));
-    body.appendChild(el('<p class="res-para">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+esc(lead)+' sees results once 3 people have answered.</p>'));
+    body.appendChild(el('<p class="res-para">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+esc(lead)+(S.smallTeam?' sees results as soon as someone answers.':' sees results once 3 people have answered.')+'</p>'));
     var mine=el('<p style="margin:0 0 6px"><button class="btn btn-ghost" id="mr">See your own result</button></p>');
     mine.querySelector('#mr').onclick=function(){ go('results'); };
     body.appendChild(mine);
@@ -495,7 +495,7 @@ export function start(root, def = TEAM_SURVEY) {
     var en=S.entry; if(!en){ go('intro'); return; }
     if(S.fromHistory&&S.answers.some(function(v){return v>0;})){ var more=el('<p class="noprint" style="margin-bottom:16px"><button class="btn btn-ghost">Continue your half-finished check</button></p>'); more.querySelector('button').onclick=function(){ S.fromHistory=false; var f=S.answers.findIndex(function(v){return !v;}); S.idx=f<0?0:f; go('survey'); }; body.appendChild(more); }
     if(en.leader){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were saved as '+(memberRun()?'<b>your own view</b>':'the <b>leader’s view</b>')+' for <b>'+esc(en.label||en.code)+'</b>. They never count toward the team result; they appear as a separate dot on the team’s matrix, next to the team average.</div>')); }
-    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+' sees results once 3 people have answered.</div>')); }
+    else if(en.code){ body.appendChild(el('<div class="callout noprint" style="margin-bottom:16px">Your answers were added to <b>'+esc(en.label||en.code)+'</b> without your name. '+(S.runnerMember?'The person running this survey':'Your team leader')+(S.smallTeam?' sees results as soon as someone answers.':' sees results once 3 people have answered.')+'</div>')); }
     renderReport(body,en.r);
     body.appendChild(printBtn());
     nextBoxes(body,[en.leader?null:saveBox(en), en.respondent?null:offerBox({kind:def.kind,answers:en.leader?null:en.r.answers}), en.leader?null:inviteBox(en), optinBox(def.kind,{respondent:en.respondent})]);
@@ -721,14 +721,14 @@ export function start(root, def = TEAM_SURVEY) {
   function renderTeamResults(body){
     if(!S.adminFull){ body.appendChild(el('<p class="hint">Loading answers…</p>')); API.full(S.adminCode).then(function(f){ S.adminFull=f; render(); }).catch(function(e){ body.innerHTML='<div class="callout" role="alert">'+esc(e.message)+'</div>'; }); return; }
     var F=S.adminFull, info=F.state, entries=F.answers.map(entryOf), got=info.responses;
-    var leader=F.leader?{r:score(F.leader)}:null, base=F.base?score(F.base):null, held=got-entries.length;
-    var top=el('<div class="acct-head noprint" style="margin-bottom:6px"><div><button class="btn btn-ghost" id="bk">← Your account</button> <span class="hint" style="margin-left:8px">Survey code <strong>'+esc(S.adminCode)+'</strong> · '+got+' response'+(got===1?'':'s')+'</span></div><div class="acct-actions">'+'<button class="btn btn-ghost" id="ld">'+(memberRun()?(leader?'Retake your own view':'Add your own view'):(leader?'Retake as the leader':'Answer as the leader'))+'</button>'+(entries.length<MIN_TEAM?'':'<button class="btn btn-ghost" id="pr">Print or save as PDF</button><button class="btn btn-ghost" id="cv">Export spreadsheet</button>')+'</div></div>');
+    var leader=F.leader?{r:score(F.leader)}:null, base=F.base?score(F.base):null, held=got-entries.length, least=info.small?1:MIN_TEAM;
+    var top=el('<div class="acct-head noprint" style="margin-bottom:6px"><div><button class="btn btn-ghost" id="bk">← Your account</button> <span class="hint" style="margin-left:8px">Survey code <strong>'+esc(S.adminCode)+'</strong> · '+got+' response'+(got===1?'':'s')+'</span></div><div class="acct-actions">'+'<button class="btn btn-ghost" id="ld">'+(memberRun()?(leader?'Retake your own view':'Add your own view'):(leader?'Retake as the leader':'Answer as the leader'))+'</button>'+(entries.length<least?'':'<button class="btn btn-ghost" id="pr">Print or save as PDF</button><button class="btn btn-ghost" id="cv">Export spreadsheet</button>')+'</div></div>');
     var ldb=top.querySelector('#ld'); if(ldb) ldb.onclick=function(){ API.codeInfo(S.adminCode).then(function(i){ startLeader(S.adminCode,i.label,i.leaderFirst); }); };
     top.querySelector('#bk').onclick=function(){ S.adminCodes=null; S.adminCode=null; go('account'); };
-    if(entries.length>=MIN_TEAM){ top.querySelector('#pr').onclick=function(){ window.print(); }; top.querySelector('#cv').onclick=function(){ exportTeam(entries,S.adminCode); }; }
+    if(entries.length>=least){ top.querySelector('#pr').onclick=function(){ window.print(); }; top.querySelector('#cv').onclick=function(){ exportTeam(entries,S.adminCode); }; }
     body.appendChild(top);
     body.appendChild(el('<h2 style="font-size:20px;font-weight:800;margin:10px 0 0">'+esc(info.label)+'</h2>'));
-    if(entries.length<MIN_TEAM){ body.appendChild(el('<div class="callout" style="margin-top:12px"><b>Results appear once '+MIN_TEAM+' people have responded.</b> '+got+' of '+MIN_TEAM+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>')); return; }
+    if(entries.length<least){ body.appendChild(el('<div class="callout" style="margin-top:12px"><b>Results appear once '+MIN_TEAM+' people have responded.</b> '+got+' of '+MIN_TEAM+' so far. Until then nothing is shown about individual answers, so everyone can answer candidly.</div>')); return; }
     if(held>0) body.appendChild(el('<div class="callout noprint" style="margin-top:12px"><b>Showing '+entries.length+' of '+got+' answers.</b> New ones appear 3 at a time while the survey is open, so no one can be picked out. Close it to see them all.</div>'));
     body.appendChild(teamNext(info));
     var agg=aggregate(entries);
@@ -759,7 +759,7 @@ export function start(root, def = TEAM_SURVEY) {
     if(u && S.screen==='results' && en && !en.saved && !en.leader){ API.saveResult(en).then(function(){ en.saved=true; S.rows=null; render(); },render); return; }
     render();
   });
-  function useCodeInfo(info){ S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.runnerMember=!!info.member; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
+  function useCodeInfo(info){ S.smallTeam=!!info.small; S.code=info.code; S.label=info.label; S.leaderFirst=info.leaderFirst||''; S.runnerMember=!!info.member; S.orgName=info.orgName||''; S.codeClosed=!!info.closed; }
   var urlCode=nc(qsParam('code')), me=auth.current();
   S.inviteToken=qsParam('t'); S.newTeam=qsParam('team');
   if(qsParam('k')){

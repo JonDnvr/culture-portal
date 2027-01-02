@@ -29,7 +29,7 @@ const names = (keys, name) => keys.map((k) => esc(name(k))).join(', ');
 
 /** One check's values: others' average once 3 have answered, else the leader's own latest. */
 async function side(kind, results, surveys) {
-  const s = surveys.find((x) => x.kind === kind && x.shown >= MIN);
+  const s = surveys.find((x) => x.kind === kind && x.shown >= (x.small ? 1 : MIN));
   if (s) { const rows = (await rpc('check_full', { p_code: s.code })).answers.map((a) => a.answers); return { vals: columns(rows), n: rows.length }; }
   const own = results.find((r) => r.kind === kind);
   return own ? { vals: own.answers, n: 0 } : null;
@@ -40,7 +40,7 @@ export async function comparePanel(host, only) {
   if (!auth.current()) return;
   try {
     const [surveys, { data: results }] = await Promise.all([rpc('my_checks', { p_kind: null }), supabase.from('check_results').select('kind, answers').in('kind', ['inspire', 'maturity']).order('taken_at', { ascending: false })]);
-    const teams = surveys.filter((s) => SURVEYS[s.kind] && s.shown >= MIN && (!only || s.code === only));
+    const teams = surveys.filter((s) => SURVEYS[s.kind] && s.shown >= (s.small ? 1 : MIN) && (!only || s.code === only));
     if (!teams.length) return;
     const [cen, mat] = await Promise.all([side('inspire', results ?? [], surveys), side('maturity', results ?? [], surveys)]);
     if (!cen && !mat) return;
