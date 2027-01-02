@@ -80,7 +80,7 @@ function openLabel(ctx, l) {
 }
 
 /** The page shell around a record. `body` is the kind's own content. */
-export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null, initial }) {
+export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null, detail = null, initial }) {
   const [rec, reload] = useSharedRecord(kind, id, initial);
   return (
     <article className="record recordshell">
@@ -102,8 +102,8 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
         </div>
         {rec && (
           <RecordSide ctx={ctx} rec={rec} reload={reload} extraRelated={extraRelated}
-            details={(people || (rec.ties ?? []).length > 0) && (
-              <Box title="Details">{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} /></Box>
+            details={(people || detail || (rec.ties ?? []).length > 0) && (
+              <Box title="Details">{people && <People ctx={ctx} rec={rec} />}<Ties ctx={ctx} rec={rec} />{detail}</Box>
             )} />
         )}
       </div>

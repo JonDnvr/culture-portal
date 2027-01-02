@@ -169,6 +169,7 @@ const SmallGroupsRecap = lazy(() => import('../components/SmallGroups.jsx').then
 
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
+  const rated = useShownRatings(id);
   if (!it) return <Missing row={it} what="session" />;
 
   const own = isOwnTime((ctx.allSystems ?? ctx.systems ?? []).find((x) => x.id === it.system_category_id),
@@ -179,6 +180,7 @@ export function IterationPage({ ctx, id }) {
     <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={it.system?.name ?? it.ritual?.name ?? 'Session'}
       marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
       actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}
+      detail={rated && <p className="meta">Rating <b>{rated.average}</b> from {rated.n}</p>}
       sections={<>
         {it.system && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
         {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
@@ -296,6 +298,13 @@ function SessionAnswers({ ctx, it, live = false }) {
       {!rows.length && <p className="quiet">{it.async_until ? 'Nobody answered.' : 'Nothing written.'}</p>}
     </Section>
   );
+}
+
+/** The average and how many rated, once they show (the same rule as the Ratings section); null before. */
+function useShownRatings(id) {
+  const [shown, setShown] = useState([]);
+  useEffect(() => { let live = true; setShown([]); listRatingsShown(id).then((r) => live && setShown(r ?? [])).catch(() => {}); return () => { live = false; }; }, [id]);
+  return shown.length ? { average: (shown.reduce((a, x) => a + x.rating, 0) / shown.length).toFixed(1), n: shown.length } : null;
 }
 
 /**
