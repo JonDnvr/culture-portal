@@ -90,4 +90,133 @@ end $$;
 revoke execute on function board_survey(uuid) from public, anon;
 grant execute on function board_survey(uuid) to authenticated;
 
+/* ------------------------------------------- values reach Name as drafts as they are named */
+
+-- Which board values the board may keep in step with Name: ones it made, and ones it started from. A value only matched
+-- by name is linked and never renamed. The values each board made are kept so an empty one can be taken away again.
+alter table board_values add column if not exists follows boolean not null default false;
+alter table board_values add column if not exists saved_name text;
+alter table boards add column if not exists made_values uuid[] not null default '{}';
+
+-- Boards that already linked a value keep following it while it is a draft.
+update board_values bv set follows = true, saved_name = v.name from values_ v
+ where v.id = bv.value_id and bv.saved_name is null and coalesce(v.is_example, false);
+
+create or replace function board_value_link() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.value_id is not null then
+    new.follows := true;
+    new.saved_name := (select name from values_ where id = new.value_id);
+  end if;
+  return new;
+end $$;
+revoke execute on function board_value_link() from public, anon, authenticated;
+drop trigger if exists board_value_link on board_values;
+create trigger board_value_link before insert on board_values for each row execute function board_value_link();
+
+-- A value goes to Name, as a draft, once it is named and holds a behavior, and its name and behaviors follow the board
+-- from then on. A final value is never renamed or removed from here, and nothing empty is left behind.
+create or replace function board_sync_values(b uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare x boards; v record; w values_; vid uuid; examples boolean; nm text; holds boolean; added int; c record;
+begin
+  select * into x from boards where id = b for update;
+  if x.id is null or x.status <> 'open' or not board_culture(b) or board_locked(x.org_id, x.system_id) then return; end if;
+  select coalesce(has_example_content, false) into examples from organizations where id = x.org_id;
+  for v in select * from board_values where board_id = b order by position loop
+    nm := btrim(v.name);
+    holds := exists (select 1 from board_cards k join behaviors h on h.id = k.behavior_id and h.org_id = x.org_id
+                      where k.board_id = b and k.value_id = v.id and k.state = 'in');
+    select * into w from values_ where id = v.value_id and org_id = x.org_id;
+    -- Renamed in Name and not here: the board takes that name.
+    if w.id is not null and v.saved_name is not null and nm = btrim(v.saved_name) and w.name <> v.saved_name then
+      update board_values set name = left(w.name, 80), saved_name = w.name where id = v.id;
+      continue;
+    end if;
+    continue when nm = '' or not holds;
+    if w.id is not null and lower(nm) = lower(btrim(w.name)) and not w.archived then
+      -- A change of capitals only, on a draft the board follows.
+      if v.follows and w.name <> nm and w.name = v.saved_name and coalesce(w.is_example, false) then
+        update values_ set name = nm where id = w.id;
+        update values_ set is_example = true where id = w.id;
+        update board_values set saved_name = nm where id = v.id;
+      end if;
+      continue;
+    end if;
+    select id into vid from values_ where org_id = x.org_id and lower(btrim(name)) = lower(nm) order by archived limit 1;
+    if vid is not null then
+      update values_ set archived = false where id = vid and archived;
+      update board_values set value_id = vid, follows = false, saved_name = (select name from values_ where id = vid) where id = v.id;
+    elsif w.id is not null and v.follows and w.name = v.saved_name and not w.archived
+          and (coalesce(w.is_example, false) or (examples and w.id = any (x.made_values))) then
+      update values_ set name = nm where id = w.id;
+      -- A change of wording takes the Draft tag off; it is still a draft here.
+      if coalesce(w.is_example, false) then update values_ set is_example = true where id = w.id; end if;
+      update board_values set saved_name = nm where id = v.id;
+    else
+      -- The same tag drafts get elsewhere: none while the organization still shows example content, so clearing the
+      -- examples keeps it.
+      insert into values_ (org_id, name, position, is_example) values (x.org_id, nm, 99, not examples) returning id into vid;
+      x.made_values := x.made_values || vid;
+      update boards set made_values = x.made_values where id = b;
+      update board_values set value_id = vid, follows = true, saved_name = nm where id = v.id;
+    end if;
+  end loop;
+  -- Each behavior under the value its card is under. Final behaviors are left to a champion or admin.
+  for c in select k.id card, k.saved_value old, case when btrim(bv.name) <> '' then bv.value_id end new, h.id behavior
+             from board_cards k join behaviors h on h.id = k.behavior_id and h.org_id = x.org_id
+             left join board_values bv on bv.id = k.value_id
+            where k.board_id = b and k.state = 'in' and (h.is_draft or coalesce(h.is_example, false) or coalesce(can_edit(x.org_id), false)) loop
+    continue when c.old is not distinct from c.new;
+    delete from behavior_values where behavior_id = c.behavior and value_id = c.old;
+    added := 0;
+    if c.new is not null then
+      insert into behavior_values (behavior_id, value_id) values (c.behavior, c.new) on conflict do nothing;
+      get diagnostics added = row_count;
+    end if;
+    update board_cards set saved_value = case when added > 0 then c.new end where id = c.card;
+  end loop;
+  -- One the board made that is still a draft and now holds nothing goes.
+  for w in select * from values_ z where z.org_id = x.org_id and z.id = any (x.made_values)
+              and (coalesce(z.is_example, false) or examples) and coalesce(z.description, '') = ''
+              and not exists (select 1 from behavior_values bh where bh.value_id = z.id)
+              and not exists (select 1 from board_values bv join board_cards k on k.value_id = bv.id and k.board_id = bv.board_id
+                               where bv.value_id = z.id and k.state = 'in' and k.behavior_id is not null and btrim(bv.name) <> '')
+              and not exists (select 1 from record_comments r where r.record_id = z.id)
+              and not exists (select 1 from record_follows r where r.record_id = z.id)
+              and not exists (select 1 from proposals p where p.record_id = z.id)
+              and not exists (select 1 from stories t where t.value_id = z.id) loop
+    update board_values set value_id = null, saved_name = null where value_id = w.id;
+    delete from values_ where id = w.id;
+  end loop;
+end $$;
+revoke execute on function board_sync_values(uuid) from public, anon, authenticated;
+
+-- After each change to a board, once everything in it is written.
+create or replace function board_values_follow() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform board_sync_values(new.id);
+  return null;
+end $$;
+revoke execute on function board_values_follow() from public, anon, authenticated;
+drop trigger if exists board_values_follow on boards;
+create constraint trigger board_values_follow after update of seq on boards deferrable initially deferred for each row execute function board_values_follow();
+
+-- What a values session leaves unfinished, said before it ends.
+create or replace function board_left(p_iteration uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare y uuid;
+begin
+  select s.board_id into y from board_sessions s join boards b on b.id = s.board_id where s.iteration_id = p_iteration and board_culture(s.board_id);
+  if y is null or not coalesce(board_can(y), false) then return null; end if;
+  return json_build_object(
+    'unnamed', (select count(*) from board_values v where v.board_id = y and btrim(v.name) = ''
+                 and exists (select 1 from board_cards k where k.value_id = v.id and k.state = 'in' and k.behavior_id is not null)),
+    'unplaced', (select count(*) from board_cards k where k.board_id = y and k.state = 'in' and k.behavior_id is not null and k.value_id is null));
+end $$;
+revoke execute on function board_left(uuid) from public, anon;
+grant execute on function board_left(uuid) to authenticated;
+
 notify pgrst, 'reload schema';

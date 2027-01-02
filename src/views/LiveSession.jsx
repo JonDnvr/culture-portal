@@ -13,7 +13,7 @@ import { labelsFor, isOpen, personName } from '../components/items.jsx';
 import { keepsKind } from '../lib/itemCore.js';
 import { Rich, RichTextArea } from '../components/RichText.jsx';
 import { setActiveSession } from '../lib/sessionScope.js';
-import {
+import { boardCall,
   getLiveSession, liveSet, joinLive, setRoomStatus, listSessionPeople, rateSession, listRatings, listRatingsShown,
   closeRating, subscribeLive, setSessionRituals, startLive, liveInvite, listAnswers, saveAnswer, closeAsync, sendRhythmEmail, listAsyncEmails, updateIteration, deleteIteration, listMyEmailChanges, undoEmailChange,
   listRhythmAnswers, sessionPick, sessionFocus, sessionTell, addComment, linkItem
@@ -30,6 +30,7 @@ import { saveQueue } from '../lib/saveQueue.js';
 import SearchPick from '../components/SearchPick.jsx';
 import { MovesSlot } from '../lib/movesSlot.js';
 import { MilesAsk } from '../components/MilesAskButton.jsx';
+import { leftToSay } from '../lib/leftToSay.js';
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -347,9 +348,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const end = async () => {
     const hear = tellNames();
     const told = hear.length ? ` ${hear.join(', ')} ${hear.length === 1 ? 'is' : 'are'} told in their Inbox.` : '';
+    // Values still to name, and behaviors not yet under one, when this session named values.
+    const named = it.live_blocks.some((b) => { const r = ritualOf(b.ritual_id); const f = r && filterOf(ctx, r); return !b.skipped && f?.key === 'workshop_board' && f.settings.step === 'values'; });
+    const still = named && idRef.current ? await boardCall('board_left', { p_iteration: idRef.current }).catch(() => null) : null;
+    const left = leftToSay(still, ctx.term);
     if (!(await confirmAction(isHere
-      ? { title: 'End the session?', body: `It saves anything not yet saved, then the recap opens.${told}`, action: 'End session', danger: false }
-      : { title: 'End the session for everyone?', body: `The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.${told}`, action: 'End session', danger: false }))) return;
+      ? { title: 'End the session?', body: `${left}It saves anything not yet saved, then the recap opens.${told}`, action: 'End session', danger: false }
+      : { title: 'End the session for everyone?', body: `${left}The recap opens on every screen. Items saved in it stay, and the ratings so far show on it.${told}`, action: 'End session', danger: false }))) return;
     const done = it.live_blocks.map((b) => (b.ritual_id === current ? { ...b, seconds: Math.round((b.seconds ?? 0) + blockSecs()) } : b));
     try {
       const id = isHere ? await ensureRow() : it.id;

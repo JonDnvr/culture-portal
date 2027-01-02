@@ -1024,7 +1024,16 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
     miles.setGot(null);
   };
   const used = values.filter((v) => list.some((c) => c.value === v.id));
-  const ready = !free.length && used.length >= 2 && used.length <= 7 && used.every((v) => v.name.trim());
+  const unnamed = used.filter((v) => !v.name.trim()).length;
+  // Name reads the new drafts a moment after the board has them.
+  const sig = values.map((v) => `${v.id}|${v.name}|${v.saved}`).concat(list.map((c) => `${c.id}|${c.value}`)).join();
+  const was = useRef(sig);
+  useEffect(() => {
+    if (was.current === sig) return undefined;
+    was.current = sig;
+    const t = setTimeout(() => ctx.reload?.(), 1500);
+    return () => clearTimeout(t);
+  }, [sig]);
   return (
     <>
       <p>Which behaviors belong together? Name what they have in common, in a word or two. {data.movers === 'lead' ? 'Whoever leads moves cards.' : 'Everyone can move cards.'}</p>
@@ -1076,8 +1085,8 @@ function Values({ ctx, board, data, cards, lead, records, act, setErr, coach, na
           </select>
           <button type="button" className="btn ghost small" onClick={() => setSel([])}>Clear</button>
         </>}
-        {!records && !closed && <span className="meta">A leader, champion, or admin saves the values.</span>}
-        {records && !closed && !chosen.length && <button type="button" className="btn small" disabled={!ready} onClick={() => act('board_save_values').then((ok) => ok && ctx.reload())}>{used.length && used.every((v) => v.saved) ? 'Save the values again' : 'Save the values to Name'}</button>}
+        {!closed && (unnamed ? <span className="meta" role="status">Name {unnamed === 1 ? 'the unnamed value' : `the ${unnamed} unnamed values`} to save {unnamed === 1 ? 'it' : 'them'} to Name.</span>
+          : used.some((v) => v.saved) && <span className="meta" role="status">Saved to Name as drafts</span>)}
       </div>
       <Moves moves={data.moves} nameOf={nameOf} undo={locked ? null : () => act('board_undo', { p_move: data.moves[0].id })} />
     </>
