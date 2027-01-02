@@ -225,6 +225,10 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   };
   // Marking someone in the room: a Run It Here draft is saved first.
   const markRoom = async (uid, status) => { const id = await ensureRow(); await setRoomStatus(id, uid, status); };
+  // Run It Here: people in the room are marked present. Nobody is invited or emailed.
+  const addHere = async (uids) => {
+    try { for (const u of uids) if (!room.some((p) => p.user_id === u && IN_ROOM.includes(p.status))) await markRoom(u, 'present'); await loadRoom(); } catch (e) { toast(e.message); }
+  };
   // Mark everyone it's for here, or nobody, in one go.
   const markAll = async (status) => {
     try { await ensureRow(); await Promise.all(invited.filter((u) => (room.find((p) => p.user_id === u)?.status ?? null) !== status).map((u) => markRoom(u, status))); loadRoom(); }
@@ -533,7 +537,12 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} teams={pickableTeams(ctx)} onTeam={(t) => invite(...t.ids)} placeholder="Invite someone or a team…" label="Invite someone to this session" />
           )}
           {isLead && !ended && !isHere && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
-          {isHere && !ended && <p className="meta">Run here: just you, on this screen. Start Live is for a session others join.</p>}
+          {isHere && !ended && (
+            <>
+              {isLead && <PersonPicker ctx={ctx} exclude={room.map((p) => p.user_id)} onPick={(p) => addHere([p.user_id])} teams={pickableTeams(ctx)} onTeam={(t) => addHere(t.ids)} placeholder="Add someone who’s here…" label="Add someone who’s here" />}
+              <p className="meta">Run here, on this screen. People you add count as present and get no invitation or email. Start Live is for a session others join.</p>
+            </>
+          )}
           {isLead && !ended && !isAsync && invited.length > 1 && (
             <div className="btnrow" style={{ marginTop: 4 }}>
               <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
