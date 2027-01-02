@@ -91,25 +91,27 @@ export function NameStrip({ ctx, standing: [s, again] }) {
   const next = roundNow(ctx, s)?.next;
   const waiting = reviewStanding(ctx, review);
   const without = ctx.canEdit && drafts && !review.open && <FinishWithout ctx={ctx} />;
+  // Every notice here is named, then said.
+  const title = <b>Build Your Culture </b>;
   let strip = null;
   if (next?.key === 'review' && waiting) {
-    strip = <><span className="grow"><b>Next: {next.text}</b> {waiting.note}.</span>{waiting.label && <Btn label={waiting.label} onClick={waiting.go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
+    strip = <><span className="grow">{title}Next: {next.text}. {waiting.note}.</span>{waiting.label && <Btn label={waiting.label} onClick={waiting.go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
   } else if (review.open) {
-    strip = <><span className="grow"><b>The Culture review is open.</b> {waiting.note}.</span><Btn label={waiting.label} onClick={waiting.go} /></>;
+    strip = <><span className="grow">{title}The Culture review is open. {waiting.note}.</span><Btn label={waiting.label} onClick={waiting.go} /></>;
   } else if (review.settle && review.can_settle) {
-    strip = <><span className="grow"><b>The Culture review is ready to settle.</b></span><Btn label={waiting.label} onClick={waiting.go} />{without}</>;
+    strip = <><span className="grow">{title}The Culture review is ready to settle.</span><Btn label={waiting.label} onClick={waiting.go} />{without}</>;
   } else if (next) {
     const [label, go] = stepButton(ctx, f, next.key);
-    strip = <><span className="grow"><b>Next: {next.text}</b>{drafts ? ` ${drafts}` : ''}</span><Btn label={label} onClick={go} /><Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
+    strip = <><span className="grow">{title}Next: {next.text}{drafts ? `. ${drafts}` : ''}</span><Btn label={label} onClick={go} /><Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
   } else if (drafts) {
-    strip = <><span className="grow">{drafts}</span>{without}</>;
+    strip = <><span className="grow">{title}{drafts}</span>{without}</>;
   }
   return (
     <>
       {strip && <div className="goldbanner culturestrip" role="status">{strip}</div>}
       {review.due && (
         <div className="goldbanner culturestrip" role="status">
-          <span className="grow"><b>It’s been a year since your last review.</b> See what still fits, and what’s missing. Start whenever it suits you.</span>
+          <span className="grow">{title}It’s been a year since your last review. See what still fits, and what’s missing. Start whenever it suits you.</span>
           <Btn label="Start a review" onClick={() => openReview('setup')} />
           <Btn ghost label="Remind me next month" onClick={() => dismissNotice(`reviewdue:${ctx.org.id}`).then(again).catch((e) => toast(e.message))} />
         </div>
