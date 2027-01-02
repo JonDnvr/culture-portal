@@ -82,8 +82,8 @@ test('what each plan contains is unchanged, and the Off offer says Launch’s ru
 });
 
 test('Launch is week three, optional while held, and never in the way', () => {
-  assert.deepEqual(stepList().map((s) => [s[0], s[2]]), [['survey', 1], ['gather', 1], ['refine', 2], ['input', 2], ['howto', 3], ['launch', 3], ['practice', 4], ['decide', 4]]);
-  const f = { gather: true, surveyed: true, input: true, published: 1, launch_held: true, launch: false, role: 'champion', real: true, dismissed: {}, left: 20 };
+  assert.deepEqual(stepList().map((s) => [s[0], s[2]]), [['survey', 1], ['gather', 1], ['refine', 2], ['input', 2], ['settle', 2], ['howto', 3], ['launch', 3], ['practice', 4], ['decide', 4]]);
+  const f = { gather: true, surveyed: true, input: true, settled: true, published: 1, launch_held: true, launch: false, role: 'champion', real: true, dismissed: {}, left: 20 };
   assert.ok(optionalStep(f, 'launch'));
   assert.equal(nextStep(f), 'practice');
   assert.equal(tipFor(f).id, 'practice');

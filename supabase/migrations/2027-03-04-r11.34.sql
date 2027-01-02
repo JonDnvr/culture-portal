@@ -256,4 +256,110 @@ begin
   execute d;
 end $$;
 
+/* ------------------------------------------------- settling is a step of its own */
+
+-- Review is done once one closes with answers; Settle once someone finishes it. A review held in a session (the older
+-- ritual) is both.
+create or replace function culture_evidence(o uuid, p_step text, since timestamptz, upto timestamptz)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('at', i.held_at, 'people', greatest(coalesce(cardinality(i.practiced_user_ids), 0),
+           (select count(*) from session_people p where p.iteration_id = i.id and p.status in ('present', 'late', 'early'))))
+    from iterations i left join system_categories s on s.id = i.system_category_id left join rituals r on r.id = i.ritual_id
+    left join culture_reviews cr on cr.iteration_id = i.id
+   where i.org_id = o and not i.is_draft and not i.archived and not coalesce(i.is_example, false)
+     and (coalesce(i.status, '') not in ('live', 'open')
+          or (p_step = 'review' and cr.iteration_id is not null and i.status = 'open' and i.async_until <= now()))
+     and (cr.iteration_id is null or cr.finished_at is not null
+          or (p_step = 'review' and exists (select 1 from review_answered(i.id))))
+     and i.held_at <= now() and i.held_at >= since and i.held_at < upto
+     and case p_step when 'gather' then s.seeded_from = 'culture_gather' when 'refine' then s.seeded_from = 'culture_refine'
+           when 'review' then s.seeded_from = 'culture_refresh' or r.library_key = 'dyc_review'
+           when 'settle' then s.seeded_from = 'culture_refresh' or r.library_key = 'dyc_review'
+           when 'launch' then s.seeded_from = 'culture_launch' when 'practice' then coalesce(r.applies_to_all, false) else false end
+   order by i.held_at desc limit 1;
+$$;
+revoke execute on function culture_evidence(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
+
+do $$
+declare d text; x text[];
+begin
+  d := replace(pg_get_functiondef('culture_round_steps(uuid)'::regprocedure), chr(13), '');
+  if position($a$'review', 'settle'$a$ in d) > 0 then return; end if;
+  foreach x slice 1 in array array[
+    array[$a$'review', 'launch'$a$, $a$'review', 'settle', 'launch'$a$],
+    array[$a$before := since is not null and k <> 'review'$a$,
+          $a$done := done or (k = 'settle' and exists (select 1 from culture_steps where org_id = o and round = n and step = 'review'));
+    before := since is not null and k not in ('review', 'settle')$a$],
+    array[$a$e ->> 'approved' = e ->> 'total'$a$, $a$e ->> 'approved' = e ->> 'total' or coalesce((e ->> 'finished')::boolean, false)$a$]] loop
+    if position(x[1] in d) = 0 then raise exception 'culture_round_steps has changed; patch it by hand: %', x[1]; end if;
+    d := replace(d, x[1], x[2]);
+  end loop;
+  execute d;
+end $$;
+
+create or replace function culture_round_skips(st jsonb)
+returns text[] language sql immutable set search_path = public as $$
+  with ord(k, i) as (values ('gather', 1), ('refine', 2), ('review', 3), ('settle', 4), ('howto', 5), ('launch', 6), ('practice', 7))
+  select coalesce(array_agg(o.k order by o.i), '{}') from ord o
+   where o.i < (select max(a.i) from ord a where a.k not in ('howto', 'practice') and st -> a.k ->> 'how' is not null)
+     and st ? o.k and not coalesce((st -> o.k ->> 'done')::boolean, false) and not coalesce((st -> o.k ->> 'before')::boolean, false);
+$$;
+
+/* ------------------------------------------------- "Write how to practice" can be finished */
+
+-- What a session produced, kept on its record where nothing else holds it.
+alter table iterations add column if not exists made jsonb;
+
+create or replace function practice_count(o uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('total', count(*), 'approved', count(*) filter (where b.practice_approved_at is not null),
+    'to_check', count(*) filter (where b.practice_approved_at is null
+      and (practice_written(b.*::behaviors) or exists (select 1 from practice_drafts d where d.behavior_id = b.id))),
+    'finished', exists (select 1 from iterations i where i.org_id = o and i.made ->> 'kind' = 'howto' and not i.archived
+      and i.held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')))
+    from practice_final(o) b;
+$$;
+revoke execute on function practice_count(uuid) from public, anon, authenticated;
+
+-- The 30-day guide: a review that closed with answers is done, and settling is its own step.
+do $$
+declare d text;
+begin
+  d := replace(pg_get_functiondef('trial_facts(uuid, uuid)'::regprocedure), chr(13), '');
+  if position($a$'settled',$a$ in d) > 0 then return; end if;
+  if position($a$'howto', practice_count(o),$a$ in d) = 0 then raise exception 'trial_facts has changed; patch it by hand'; end if;
+  execute replace(d, $a$'howto', practice_count(o),$a$, $a$'howto', practice_count(o),
+    'reviewed', culture_evidence(o, 'review', '-infinity', 'infinity') is not null,
+    'settled', culture_evidence(o, 'settle', '-infinity', 'infinity') is not null,$a$);
+end $$;
+
+-- Closes the step and keeps a session record under Build your culture. Finishing again in the same round updates it.
+create or replace function finish_howto(o uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare sys uuid; it uuid; rows_ jsonb; nm text; snap jsonb;
+begin
+  if not coalesce(can_edit(o), false) then raise exception 'A champion or admin finishes this.'; end if;
+  perform pg_advisory_xact_lock(hashtext('howto-' || o));
+  select id into sys from system_categories where org_id = o and seeded_from = 'build_culture' and not archived limit 1;
+  if sys is null then raise exception 'Add Build your culture on Systems first.'; end if;
+  select jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'title', b.title,
+      'owner', (select coalesce(m.display_name, m.email) from memberships m where m.org_id = o and m.user_id = b.owner_id),
+      'approved', b.practice_approved_at is not null) order by b.number) into rows_ from practice_final(o) b;
+  if rows_ is null then raise exception 'There is nothing to finish yet.'; end if;
+  snap := jsonb_build_object('kind', 'howto', 'rows', rows_);
+  select coalesce(display_name, email) into nm from memberships where org_id = o and user_id = auth.uid();
+  select id into it from iterations where org_id = o and made ->> 'kind' = 'howto' and not archived
+     and held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')
+   order by held_at desc limit 1 for update;
+  if it is null then
+    insert into iterations (org_id, system_category_id, held_at, status, ended_at, ended_by, recorded_by, recorded_by_name, made)
+      values (o, sys, now(), 'closed', now(), auth.uid(), auth.uid(), nm, snap) returning id into it;
+  else
+    update iterations set made = snap, ended_at = now(), ended_by = auth.uid(), updated_at = now() where id = it;
+  end if;
+  return it;
+end $$;
+revoke execute on function finish_howto(uuid) from public, anon;
+grant execute on function finish_howto(uuid) to authenticated;
+
 notify pgrst, 'reload schema';

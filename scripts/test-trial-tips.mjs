@@ -85,11 +85,12 @@ test('leaders get at most three tips, once something is published; off stops eve
 });
 
 test('the guide marks the same next step, in any order of doing', () => {
-  assert.deepEqual(stepList('ways').map((s) => s[0]), ['survey', 'gather', 'refine', 'input', 'howto', 'launch', 'practice', 'decide']);
+  assert.deepEqual(stepList('ways').map((s) => s[0]), ['survey', 'gather', 'refine', 'input', 'settle', 'howto', 'launch', 'practice', 'decide']);
   assert.match(stepList('ways')[2][1], /ways/);
   assert.equal(nextStep(fresh), 'gather');
   assert.equal(nextStep({ ...fresh, surveyed: true, practice: true }), 'gather');
-  assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, input: true, published: 2 }), 'practice');
+  assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, input: true, published: 2 }), 'settle');
+  assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, input: true, settled: true, published: 2 }), 'practice');
   assert.equal(nextStep({ ...fresh, gather: true, surveyed: true, published: 2, old_drafts: true }), 'refine');
   for (const f of ['src/components/TrialGuide.jsx', 'src/components/TrialTips.jsx']) assert.match(source(f), /_shared\/trialTips\.js/);
   assert.doesNotMatch(source('src/components/TrialGuide.jsx'), /Week \d|Next: take the check/);

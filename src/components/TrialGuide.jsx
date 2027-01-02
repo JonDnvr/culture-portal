@@ -106,6 +106,7 @@ export default function TrialGuide({ ctx, tips }) {
       )
     },
     input: { act: standing ? (standing.label ? button(standing.label, standing.go) : null) : button(done.input ? 'Review again' : 'Set up the review', () => openReview('setup')) },
+    settle: { act: review?.settle && review.can_settle ? button('Settle the review', () => openReview('settle', review.settle.id)) : null },
     howto: {
       note: f.howto?.total > 0 ? `${f.howto.approved} of ${f.howto.total} approved.` : null,
       act: button(done.howto ? 'Open it' : 'Write them', () => openHowto())
@@ -157,7 +158,7 @@ export default function TrialGuide({ ctx, tips }) {
 /** The steps every organization has, in order (R11.27, R11.30). The survey is never counted. */
 export const buildSteps = (term) => [
   ['survey', 'Take the Team Culture Survey'], ['gather', 'Gather culture ideas'], ['refine', `Refine values and ${term.many}`],
-  ['review', 'Review culture as a team'], ['howto', `Write how to practice each ${term.one}`], ['launch', 'Launch your culture'], ['practice', `Practice first ${term.one}`]
+  ['review', 'Review culture as a team'], ['settle', 'Settle the review'], ['howto', `Write how to practice each ${term.one}`], ['launch', 'Launch your culture'], ['practice', `Practice first ${term.one}`]
 ];
 
 /** How a step was done, in a line. */
@@ -181,12 +182,13 @@ export function roundOf(f, term, review = null) {
     const s = f.steps?.[key] ?? {};
     return { key, text, done: !!s.done || !!s.before, before: !s.done && !!s.before, optional: !!s.optional, how: s };
   });
-  // A review open or waiting to be settled stays the next step until it is finished.
-  const waiting = (review?.open || review?.settle) && rows.some((r) => r.key === 'review' && !r.done);
+  // An open review stays the next step until it closes; then settling it does, until it is finished.
+  const at = (key) => rows.some((r) => r.key === key && !r.done);
+  const waiting = review?.open && at('review') ? 'review' : review?.settle && at('settle') ? 'settle' : null;
   const passed = passedSteps(f.steps ?? {});
-  rows.forEach((r) => { r.skipped = passed.includes(r.key) && !(waiting && r.key === 'review'); });
+  rows.forEach((r) => { r.skipped = passed.includes(r.key) && r.key !== waiting; });
   const counted = rows.filter((r) => r.key !== 'survey' && !r.optional && !r.skipped);
-  const next = waiting ? 'review' : counted.find((r) => !r.done)?.key ?? null;
+  const next = waiting ?? counted.find((r) => !r.done)?.key ?? null;
   return { rows: rows.map((r) => ({ ...r, next: r.key === next })), done: counted.filter((r) => r.done).length, of: counted.length, next: rows.find((r) => r.key === next) ?? null };
 }
 
@@ -205,6 +207,7 @@ const NOTES = {
   gather: 'Ask your team what they see and want. About 1 hour 45 minutes together.',
   refine: 'Turn it into values and behaviors. About 1 hour 50 minutes together.',
   review: 'Everyone marks each one and adds what’s missing, on their own time.',
+  settle: 'Decide what the review changes. Leave and come back until you finish.',
   howto: 'Fill in how to live each one. Miles can draft them; a person approves each.',
   launch: 'One session to read them together and start one, once the drafts are final.',
   practice: 'Use a session you already run.'
@@ -256,6 +259,7 @@ export function BuildProgram({ ctx, system }) {
     if (r.key === 'gather') return session('culture_gather', 'Gather', words);
     if (r.key === 'refine') return session('culture_refine', 'Refine', words);
     if (r.key === 'review') return standing ? (standing.label ? button(standing.label, standing.go) : null) : button(r.done ? 'Review again' : 'Set up the review', () => openReview('setup'));
+    if (r.key === 'settle') return review?.settle && review.can_settle ? button('Settle the review', () => openReview('settle', review.settle.id)) : null;
     if (r.key === 'howto') return button(r.done ? 'Open it' : 'Write them', () => openHowto());
     if (r.key === 'launch') return f.launch_held ? (canEdit ? button('See the plans', () => goto('admin', { tab: 'billing' })) : null) : session('culture_launch', 'Launch', words);
     return f.behavior ? button('Practice', () => openBehavior(f.behavior)) : button(`Write a ${term.one}`, () => goto('clarity'));
@@ -263,9 +267,10 @@ export function BuildProgram({ ctx, system }) {
   const round = roundOf(f, term, review);
   const note = (r) => {
     if (r.key === 'survey') return r.done ? (f.survey_people > 0 ? `Taken by ${f.survey_people} ${f.survey_people === 1 ? 'person' : 'people'}.` : 'Taken.') : NOTES.survey;
-    if (r.key === 'review' && standing && !r.done) return standing.note;
+    if (r.key === 'review' && review?.open && !r.done) return standing.note;
+    if (r.key === 'settle' && review?.settle && !r.done) return 'Ready to settle';
     if (r.before) return 'Done before';
-    if (r.key === 'howto' && r.how?.total > 0 && (!r.skipped || r.how.approved > 0)) return `${r.how.approved} of ${r.how.total} approved.`;
+    if (r.key === 'howto' && r.how?.total > 0 && !r.how.finished && (!r.skipped || r.how.approved > 0)) return `${r.how.approved} of ${r.how.total} approved.`;
     if (r.skipped) return 'Skipped';
     if (r.done) return howDone(r.how ?? {});
     if (r.key === 'launch' && f.launch_held) return `${LAUNCH_NOTE} Practice can go ahead without it.`;

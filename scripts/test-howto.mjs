@@ -22,7 +22,7 @@ test('the step comes after the review, never blocks Launch, and passes nothing o
   const steps = { gather: no, refine: no, review: run, howto: no, launch: run, practice: no };
   assert.deepEqual(passedSteps(steps), ['gather', 'refine', 'howto']);
   assert.deepEqual(passedSteps({ ...steps, review: no, launch: no, howto: { done: true, how: null } }), [], 'old practice content passes nothing over');
-  const f = { role: 'champion', real: true, surveyed: true, published: 3, input: true, howto: { total: 3, approved: 1 }, launch_held: false, launch: false, dismissed: {}, left: 20 };
+  const f = { role: 'champion', real: true, surveyed: true, published: 3, input: true, settled: true, howto: { total: 3, approved: 1 }, launch_held: false, launch: false, dismissed: {}, left: 20 };
   assert.equal(nextStep(f), 'howto');
   assert.match(tipFor(f).text, /1 of 3 approved/);
   assert.equal(nextStep({ ...f, howto: { total: 3, approved: 3 } }), 'launch');

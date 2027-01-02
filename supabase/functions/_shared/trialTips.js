@@ -20,6 +20,7 @@ export const stepList = (many = 'behaviors', one = 'behavior') => [
   ['gather', 'Gather culture ideas', 1],
   ['refine', `Refine values and ${many}`, 2],
   ['input', 'Review culture as a team', 2],
+  ['settle', 'Settle the review', 2],
   ['howto', `Write how to practice each ${one}`, 3],
   ['launch', 'Launch your culture', 3],
   ['practice', `Practice first ${one}`, 4],
@@ -27,8 +28,8 @@ export const stepList = (many = 'behaviors', one = 'behavior') => [
 ];
 export const stepsDone = (f) => ({
   gather: !!f.gather || !!f.recorded?.includes('gather'), survey: !!f.surveyed, refine: (f.published > 0 && !f.old_drafts) || !!f.recorded?.includes('refine'),
-  howto: f.howto?.total > 0 && f.howto.approved === f.howto.total,
-  launch: !!f.launch, input: !!f.input, practice: !!f.practice, decide: !!f.plan
+  howto: !!f.howto?.finished || (f.howto?.total > 0 && f.howto.approved === f.howto.total),
+  launch: !!f.launch, input: !!f.input || !!f.reviewed, settle: !!f.settled || !!f.recorded?.includes('review'), practice: !!f.practice, decide: !!f.plan
 });
 /** The survey, and a step they can't do on their plan (Launch, on a trial), are optional: never counted, never next. */
 export const optionalStep = (f, key) => key === 'survey' || (key === 'howto' && !(f.howto?.total > 0)) || (key === 'launch' && !!f.launch_held && !f.launch);
@@ -41,7 +42,7 @@ export function nextStep(f) {
 /* The round goes forward (R11.30). The furthest step actually run or recorded (it has a `how`) passes over any
    earlier one not done: that one is skipped, is never next, and doesn't hold the round open. Practice never passes
    anything over. culture_round_skips in the database is the same rule. */
-export const ROUND = ['gather', 'refine', 'review', 'howto', 'launch', 'practice'];
+export const ROUND = ['gather', 'refine', 'review', 'settle', 'howto', 'launch', 'practice'];
 // How-to is approved and practice is done on any day; neither says the round has moved on.
 const ANCHORS = ROUND.filter((k) => k !== 'howto' && k !== 'practice');
 export function passedSteps(steps) {
@@ -54,7 +55,7 @@ export function guidePassed(f) {
   const ran = (k) => !!f.recorded?.includes(k);
   return passedSteps({
     gather: { done: done.gather, how: done.gather }, refine: { done: done.refine, how: f.refine_run || ran('refine') },
-    review: { done: done.input, how: done.input }, howto: { done: done.howto }, launch: { done: done.launch, how: done.launch }, practice: { done: done.practice }
+    review: { done: done.input, how: done.input }, settle: { done: done.settle, how: done.settle }, howto: { done: done.howto }, launch: { done: done.launch, how: done.launch }, practice: { done: done.practice }
   }).map((k) => (k === 'review' ? 'input' : k));
 }
 
@@ -117,7 +118,7 @@ export function tipFor(f, { now = Date.now(), term = TERM, low = null } = {}) {
   const passed = guidePassed(f);
   const open = [
     ['content', f.example], ['source', !f.real], ['gather', !f.gather && !f.recorded?.includes('gather')], ['survey', !f.surveyed], ['refine', f.gather && !f.real],
-    ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false], ['howto', f.published > 0 && f.howto?.total > f.howto?.approved], ['launch', f.published > 0 && f.launch_held === false && !f.launch], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
+    ['drafts', f.old_drafts], ['input', f.published > 0 && f.input === false && !f.reviewed], ['howto', f.published > 0 && f.howto?.total > f.howto?.approved && !f.howto.finished], ['launch', f.published > 0 && f.launch_held === false && !f.launch], ['practice', f.published > 0 && !f.practice], ['recognize', f.practice && !f.recognized]
   ].filter(([id, applies]) => applies && !passed.includes(id) && !hidden(f, id, now)).map(([id]) => id);
   if (!open.length) return null;
   const idle = f.left > 7 && f.last_at && now - new Date(f.last_at).getTime() >= 5 * DAY;

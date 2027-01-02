@@ -192,7 +192,7 @@ test('one list: the steps, a later round, marking a step, and Launch optional on
   const steps = async () => (await call(db, w.champion, 'culture_program', w.org)).steps;
   await db.query(`update behaviors set is_draft = true, created_at = now() - interval '5 days' where org_id = $1`, [w.org]);
   let s = await steps();
-  assert.deepEqual(Object.keys(s).sort(), ['gather', 'howto', 'launch', 'practice', 'refine', 'review']);
+  assert.deepEqual(Object.keys(s).sort(), ['gather', 'howto', 'launch', 'practice', 'refine', 'review', 'settle']);
   assert.deepEqual([s.gather.done, s.refine.done], [false, false]);
   await assert.rejects(call(db, w.m[0], 'set_culture_step', w.org, 'gather', 'imported'), /champion or admin/);
   await call(db, w.champion, 'set_culture_step', w.org, 'gather', 'imported');
@@ -229,24 +229,28 @@ test('the yearly notice: a year after the last finished review, for the champion
   assert.equal(await due(), true);
 });
 
-test('a review counts only once it is finished; an older run without one still counts', { skip }, async () => {
+test('a review is done once it closes with answers, and settled once finished; an older run without one is both', { skip }, async () => {
   const db = await replay(PGlite, repo);
   const w = await world(db);
-  const state = async () => [(await call(db, w.champion, 'culture_program', w.org)).steps.review.done,
-    (await val(db, 'select trial_facts($1, $2)', [w.org, w.champion])).input];
+  const state = async () => {
+    const s = (await call(db, w.champion, 'culture_program', w.org)).steps;
+    const f = await val(db, 'select trial_facts($1, $2)', [w.org, w.champion]);
+    return [s.review.done, s.settle.done, f.reviewed, f.settled];
+  };
   const it = await start(db, w);
   await call(db, w.m[0], 'review_mark', it, w.b[0], 'keep', null, null);
   await close(db, w, it);
   // trial_facts answers for a trial only.
   await db.query(`update organizations set trial_ends_at = portal_today() + 20, paid_through = null, billing_cycle = null where id = $1`, [w.org]);
   await db.query('update rollouts set trial_path = true where org_id = $1', [w.org]);
-  assert.deepEqual(await state(), [false, false], 'closed, not settled');
+  assert.deepEqual(await state(), [true, false, true, false], 'closed, not settled');
   await call(db, w.champion, 'review_finish', it);
-  assert.deepEqual(await state(), [true, true]);
+  assert.deepEqual(await state(), [true, true, true, true]);
   const old = await world(db);
   await db.query(`insert into iterations (org_id, system_category_id, held_at, recorded_by) values ($1, $2, now() - interval '1 hour', $3)`, [old.org, old.sys, old.champion]);
   await db.query('delete from culture_reviews where org_id = $1', [old.org]);
-  assert.equal((await call(db, old.champion, 'culture_program', old.org)).steps.review.done, true);
+  const both = (await call(db, old.champion, 'culture_program', old.org)).steps;
+  assert.deepEqual([both.review.done, both.settle.done], [true, true]);
 });
 
 test('suggested behaviors not added are listed in the recap, with their value and no name', { skip }, async () => {

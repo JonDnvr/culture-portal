@@ -39,6 +39,7 @@ function stepButton(ctx, f, key) {
   const system = (k) => (ctx.systems ?? []).find((x) => x.seeded_from === k);
   const open = (k) => (system(k) ? () => ctx.openRecord('system', system(k).id) : () => ctx.goto('cadence'));
   if (key === 'review') return ['Set up the review', () => openReview('setup')];
+  if (key === 'settle') return [null, null];
   if (key === 'howto') return ['Write them', () => openHowto()];
   if (key === 'gather') return ['Run Gather', open('culture_gather')];
   if (key === 'refine') return ['Run Refine', open('culture_refine')];
@@ -94,7 +95,7 @@ export function NameStrip({ ctx, standing: [s, again] }) {
   // Every notice here is named, then said.
   const title = <b>Build Your Culture </b>;
   let strip = null;
-  if (next?.key === 'review' && waiting) {
+  if ((next?.key === 'review' || next?.key === 'settle') && waiting) {
     strip = <><span className="grow">{title}Next: {next.text}. {waiting.note}.</span>{waiting.label && <Btn label={waiting.label} onClick={waiting.go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
   } else if (review.open) {
     strip = <><span className="grow">{title}The Culture review is open. {waiting.note}.</span><Btn label={waiting.label} onClick={waiting.go} /></>;
@@ -102,7 +103,7 @@ export function NameStrip({ ctx, standing: [s, again] }) {
     strip = <><span className="grow">{title}The Culture review is ready to settle.</span><Btn label={waiting.label} onClick={waiting.go} />{without}</>;
   } else if (next) {
     const [label, go] = stepButton(ctx, f, next.key);
-    strip = <><span className="grow">{title}Next: {next.text}{drafts ? `. ${drafts}` : ''}</span><Btn label={label} onClick={go} /><Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
+    strip = <><span className="grow">{title}Next: {next.text}{drafts ? `. ${drafts}` : ''}</span>{label && <Btn label={label} onClick={go} />}<Btn ghost label="See all steps" onClick={seeAll(ctx)} />{without}</>;
   } else if (drafts) {
     strip = <><span className="grow">{title}{drafts}</span>{without}</>;
   }
@@ -128,7 +129,7 @@ export function RoundCard({ ctx }) {
   const round = roundOf(f, ctx.term, review);
   if (!round.next) return null;
   const drafts = draftLine(ctx);
-  const waiting = round.next.key === 'review' ? reviewStanding(ctx, review) : null;
+  const waiting = ['review', 'settle'].includes(round.next.key) ? reviewStanding(ctx, review) : null;
   const [label, go] = waiting ? [waiting.label, waiting.go] : stepButton(ctx, f, round.next.key);
   return (
     <section className="panel trialguide" aria-label="Build your culture">
