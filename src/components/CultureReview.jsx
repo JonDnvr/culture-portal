@@ -380,7 +380,12 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
                   <label className="fl" htmlFor="rv-vmean">What does it mean here?</label>
                   <Grow id="rv-vmean" value={idea.meaning} onChange={(e) => setIdea({ ...idea, meaning: e.target.value })} />
                   <button type="button" className="btn ghost small" disabled={!idea.name.trim()} onClick={sendValue}>Suggest it</button>
-                  <AskWording ctx={ctx} about={idea.name.trim() || `a new ${w.v}`} onUse={(t) => { setIdea((cur) => ({ ...cur, meaning: t })); focusBox('rv-vmean'); }}
+                  <AskWording ctx={ctx} about={idea.name.trim() || `a new ${w.v}`} onUse={(t) => {
+                    // With no name yet, what Miles offers is "Name: meaning".
+                    const m = idea.name.trim() ? null : /^([^:]{1,80}):\s+(.+)$/.exec(t);
+                    setIdea((cur) => ({ ...cur, ...(m ? { name: m[1], meaning: m[2] } : { meaning: t }) }));
+                    focusBox('rv-vmean');
+                  }}
                     ask={{ iteration_id: it.id, phase: 'answer', key: 'new:value', name: idea.name, typed: idea.meaning }} />
                 </div>
               )}

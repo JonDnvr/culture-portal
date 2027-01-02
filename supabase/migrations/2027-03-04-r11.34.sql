@@ -237,4 +237,23 @@ begin
   execute replace(d, was, now_);
 end $$;
 
+/* Miles, while settling, is told which value each behavior is under and what each value means. */
+do $$
+declare d text; x text[];
+begin
+  d := replace(pg_get_functiondef('review_settle_view(uuid)'::regprocedure), chr(13), '');
+  if position($a$'under',$a$ in d) > 0 then return; end if;
+  foreach x slice 1 in array array[
+    array[$a$'number', n.number, 'name', n.name, 'text', n.text,$a$,
+          $a$'number', n.number, 'name', n.name, 'text', n.text,
+      'under', case when n.kind = 'behavior' then (select y.id from behavior_values bv join values_ y on y.id = bv.value_id and y.org_id = r.org_id and not y.archived
+                                  where bv.behavior_id = n.id order by y.position, y.name limit 1) end,$a$],
+    array[$a$jsonb_build_object('id', v.id, 'name', v.name) order by v.position$a$,
+          $a$jsonb_build_object('id', v.id, 'name', v.name, 'text', v.description) order by v.position$a$]] loop
+    if position(x[1] in d) = 0 then raise exception 'review_settle_view has changed; patch it by hand'; end if;
+    d := replace(d, x[1], x[2]);
+  end loop;
+  execute d;
+end $$;
+
 notify pgrst, 'reload schema';
