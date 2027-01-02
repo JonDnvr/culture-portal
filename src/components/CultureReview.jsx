@@ -15,6 +15,7 @@ import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } 
 import { labelsFor } from './items.jsx';
 import { openReview } from './reviewEvent.js';
 import { SMALL_NOTE } from '../lib/smallNote.js';
+import { SessionPage, SessionHead, SessionColumns, SessionParts, savedPlace, keepPlace } from './SessionFrame.jsx';
 import './review.css';
 
 /** The organization's words. */
@@ -208,7 +209,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
   const toast = useToast();
   const w = words(ctx);
   const [v, setV] = useState(initial);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(() => Number(savedPlace(it.id)) || 0);
   const [marks, setMarks] = useState(initial?.marks ?? {});
   const [thanks, setThanks] = useState(!!initial?.done);
   const [idea, setIdea] = useState({ value: '', name: '', meaning: '' });
@@ -220,7 +221,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
   useEffect(() => { load().then((r) => { setMarks(r.marks ?? {}); setThanks(r.done); }).catch((e) => setErr(e.message)); }, [it.id]);
   // The session screen holds the one live subscription; its room and session changes come down to here.
   useEffect(() => { if (v) load().catch(() => {}); }, [room, it.status, it.async_until]);
-  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, [tab]);
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); keepPlace(it.id, tab); }, [tab]);
 
   const set = (id, m) => setMarks((cur) => { const n = { ...cur }; if (m) n[id] = m; else delete n[id]; return n; });
   const typed = (id) => dirty.current.add(id);
@@ -266,8 +267,8 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
     try { await joinLive(it.id, false); await load(); setThanks(true); } catch (e) { toast(e.message); }
   };
   const head = (
-    <header className="panel rvhead">
-      {isLead && v?.open ? (
+    <SessionHead title="Culture review"
+      status={isLead && v?.open ? (
         <label className="rvdate"><span className="meta">Open until</span>
           <input className="field" type="date" aria-label="Open until" defaultValue={it.async_until ? new Date(it.async_until).toLocaleDateString('en-CA') : ''}
             onChange={async (e) => {
@@ -277,20 +278,18 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
             }} />
         </label>
       ) : <span className="tag">{v?.open === false ? 'Closed' : it.async_until ? `Open until ${long(it.async_until)}` : 'Open'}</span>}
-      <h1>Culture review</h1>
-      <span className="meta grow">{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</span>
-      <div className="rvacts">
-      {isLead && <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
-      {isLead && <button type="button" className="btn ghost small danger" onClick={async () => {
-        await flush();
-        if (!(await confirmAction({ title: 'Close the review now?', body: 'Nobody can answer after it closes. Then you settle what was said.', action: 'Close it' }))) return;
-        try { await closeAsync(it.id); onClose(); openReview('settle', it.id); ctx.refreshActivity?.({ recent: true }); } catch (e) { toast(e.message); }
-      }}>Close it now</button>}
-      <button type="button" className="btn ghost small" onClick={leave}>Leave</button>
-      </div>
-    </header>
+      facts={<>{ctx.org.name}{v ? ` · ${v.responded} of ${v.invited} responded` : ''}</>}
+      actions={<>
+        {isLead && <button type="button" className="btn ghost small" onClick={() => window.dispatchEvent(new CustomEvent('cp-share', { detail: { kind: 'async', record: it } }))}>Email it</button>}
+        {isLead && <button type="button" className="btn ghost small danger" onClick={async () => {
+          await flush();
+          if (!(await confirmAction({ title: 'Close the review now?', body: 'Nobody can answer after it closes. Then you settle what was said.', action: 'Close it' }))) return;
+          try { await closeAsync(it.id); onClose(); openReview('settle', it.id); ctx.refreshActivity?.({ recent: true }); } catch (e) { toast(e.message); }
+        }}>Close it now</button>}
+        <button type="button" className="btn ghost small" onClick={leave}>Leave</button>
+      </>} />
   );
-  if (!v) return <div className="rvpage">{head}<p className="meta">{err ?? 'Opening the review…'}</p></div>;
+  if (!v) return <SessionPage className="rvpage">{head}<p className="meta">{err ?? 'Opening the review…'}</p></SessionPage>;
 
   const { values, items } = v.content;
   const markValues = v.what !== 'behaviors';
@@ -302,6 +301,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
   const count = (g) => { const all = targets(g); const n = all.filter((id) => marks[id]).length; return !all.length ? '' : n === all.length ? '✓' : `${n} of ${all.length}`; };
   const missing = tab >= groups.length;
   const g = groups[Math.min(tab, groups.length - 1)];
+  const tabs = [...groups.map((x) => [x.name, count(x)]), ['What’s missing?', '']];
   const unmarked = groups.flatMap(targets).filter((id) => !marks[id]).length;
 
   const mineList = (list) => list.length > 0 && (
@@ -310,31 +310,27 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
     ))}</ul>
   );
 
-  if (!v.open) return <div className="rvpage">{head}<section className="panel rvcard"><h2>This review has closed.</h2><p>You’ll get an email with what was decided.</p></section></div>;
+  if (!v.open) return <SessionPage className="rvpage">{head}<section className="panel rvcard"><h2>This review has closed.</h2><p>You’ll get an email with what was decided.</p></section></SessionPage>;
   if (thanks) {
     return (
-      <div className="rvpage">{head}
+      <SessionPage className="rvpage">{head}
         <section className="panel rvcard">
           <h2>Thank you. Your review is in.</h2>
           <p>You can change it until {it.async_until ? long(it.async_until) : 'it closes'}. After that you’ll get one email with what was decided.</p>
           <div className="btnrow"><button type="button" className="btn ghost" onClick={() => setThanks(false)}>Change my answers</button></div>
         </section>
-      </div>
+      </SessionPage>
     );
   }
   return (
-    <div className="rvpage" ref={top}>
+    <SessionPage className="rvpage" ref={top}>
       {head}
       {it.async_note && <p className="rvnote">{it.async_note}</p>}
-      <div className="rvcols">
-        <nav className="panel rvnav" aria-label="In the session">
-          <div className="partlabel">In the session</div>
-          {[...groups.map((x) => [x.name, count(x)]), ['What’s missing?', '']].map(([name, n], i) => (
-            <button key={name} type="button" aria-current={i === tab ? 'step' : undefined} onClick={() => go(i)}><span>{name}</span><span className="meta">{n}</span></button>
-          ))}
+      <SessionColumns parts={(
+        <SessionParts at={Math.min(tab, tabs.length - 1)} parts={tabs.map(([name, n], i) => ({ key: name, name, meta: n, current: i === tab, onClick: () => go(i) }))}>
           <p className="meta">Anything you leave unmarked counts as Keep. Totals and suggestions are shown without names.{v.small ? ` ${SMALL_NOTE}` : ''}</p>
-        </nav>
-        <div className="rvmain">
+        </SessionParts>
+      )}>
           {!missing && g && (
             <>
               {g.value && (
@@ -395,16 +391,15 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
               {mineList(v.ideas.filter((x) => x.kind === 'value' || !values.some((y) => y.id === x.value_id)))}
             </section>
           )}
-          <SessionAdd ctx={ctx} session={it.id} />
-          <div className="rvfoot">
+          <SessionAdd ctx={ctx} session={it.id} review />
+          <div className="sf-foot">
             <span className="meta grow">{missing ? (unmarked ? `${unmarked} not marked. They count as Keep.` : 'You marked every one.') : 'Saved as you go.'}</span>
             {missing
               ? <button type="button" className="btn" onClick={done}>I’m done</button>
               : <button type="button" className="btn" onClick={() => go(tab + 1)}>Next: {groups[tab + 1]?.name ?? 'What’s missing?'}</button>}
           </div>
-        </div>
-      </div>
-    </div>
+      </SessionColumns>
+    </SessionPage>
   );
 }
 
@@ -599,13 +594,11 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
   };
   return (
     <>
-      <header className="panel rvhead">
-        <span className="tag">{v.closed_at ? `Closed ${long(v.closed_at)}` : 'In the room'}</span>
-        <h1>{again ? 'Change what was decided' : 'Settle the review'}</h1>
-        <span className="meta grow">{ctx.org.name} · {v.responded} of {v.invited} responded</span>
-        <div className="rvacts"><button type="button" className="btn ghost" onClick={onClose}>Leave</button></div>
-      </header>
-      <SessionAdd ctx={ctx} session={id} />
+      <SessionHead title={again ? 'Change what was decided' : 'Settle the review'}
+        status={<span className="tag">{v.closed_at ? `Closed ${long(v.closed_at)}` : 'In the room'}</span>}
+        facts={<>{ctx.org.name} · {v.responded} of {v.invited} responded</>}
+        actions={<button type="button" className="btn ghost small" onClick={onClose}>Leave</button>} />
+      <SessionAdd ctx={ctx} session={id} review />
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
       {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
@@ -701,12 +694,12 @@ export default function ReviewScreen({ ctx, mode, id, onClose }) {
   const [now, setNow] = useState(mode);
   useEffect(() => setNow(mode), [mode, id]);
   return (
-    <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="Culture review">
-      <div className="rvpage">
+    <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label="Culture review">
+      <SessionPage className="rvpage">
         {now === 'setup' && <SetUp ctx={ctx} onClose={onClose} />}
         {now === 'settle' && <Decide ctx={ctx} id={id} onClose={onClose} onFinished={() => setNow('recap')} />}
         {now === 'recap' && <Recap ctx={ctx} id={id} onClose={onClose} onChange={() => setNow('settle')} />}
-      </div>
+      </SessionPage>
     </div>
   );
 }

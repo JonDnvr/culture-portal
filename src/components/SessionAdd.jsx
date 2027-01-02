@@ -8,7 +8,7 @@ import { linkItem } from '../lib/api.js';
 import { keepsKind, labelsFor } from '../lib/itemCore.js';
 import { useToast } from './ui.jsx';
 
-export default function SessionAdd({ ctx, session }) {
+export default function SessionAdd({ ctx, session, review = false }) {
   const toast = useToast();
   const [added, setAdded] = useState([]);
   const labels = labelsFor(ctx.org);
@@ -24,7 +24,7 @@ export default function SessionAdd({ ctx, session }) {
   return (
     <section className="panel rvcard sessionadd" aria-label={`Add ${list}`}>
       <CaptureBar ctx={ctx} ritual={null} added={added} onAdded={onAdded} itemsOnly />
-      <p className="meta">{list[0].toUpperCase() + list.slice(1)} you add here show your name. The rest of the review doesn’t.</p>
+      <p className="meta">{list[0].toUpperCase() + list.slice(1)} you add here show your name.{review ? ' The rest of the review doesn’t.' : ''}</p>
     </section>
   );
 }

@@ -1,0 +1,61 @@
+/* The one session frame (R11.35). */
+.liveoverlay.sf-overlay{display:block;overflow:auto}
+.sf-page{max-width:1044px;width:100%;margin:0 auto;padding:24px clamp(12px,4vw,40px);box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+.sf-page.wide{max-width:none}
+.sf-page > .panel,.sf-main > .panel,.sf-side > .panel,.sf-page section.panel,.sf-parts{margin:0}
+.sf-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.sf-head h1{margin:0;font-family:var(--headline);font-weight:800;letter-spacing:-.02em;line-height:1.25;font-size:18px}
+/* The facts keep their own width; what doesn't fit wraps to a new row, the buttons together. */
+.sf-head .grow{flex:1 0 auto;max-width:100%;margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.sf-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-left:auto}
+.sf-cols{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"parts main" "side main";gap:16px;align-items:start}
+.sf-parts{grid-area:parts;display:flex;flex-direction:column;gap:6px;min-width:0}
+.sf-main{grid-area:main;display:flex;flex-direction:column;gap:16px;min-width:0}
+.sf-side{grid-area:side;display:flex;flex-direction:column;gap:16px;min-width:0}
+.sf-side > :empty{display:none}
+/* Looks like a panel, without a panel's rules for lists and text: a ritual's screen sits inside it. */
+.sf-box{margin:0;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:19px 21px;min-width:0}
+.sf-work .wb-act,.sf-work .sg-act{background:var(--card)}
+.sf-work .liveblockhead{flex-wrap:wrap}
+.sf-work .liveblockhead > div:first-child{flex:1 1 200px;min-width:0}
+@media (max-width:760px){.sf-box{padding:15px 16px}}
+.sf-list{display:flex;flex-direction:column;gap:6px}
+.sf-list ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+/* The parts sit in a panel, whose own list rules are for reading. */
+.sf-list li{display:flex;align-items:center;gap:4px;margin:0}
+.sf-list .sf-name,.sf-list .sf-name span,.sf-list .sf-part > .meta{color:inherit;font-size:inherit}
+.sf-list .sf-part > .meta,.sf-list .sf-name .meta{color:var(--muted);font-size:12.5px}
+.sf-list .sf-part[aria-current] > .meta,.sf-list .sf-part[aria-current] .sf-name .meta{color:inherit}
+.liveroom li{margin:0}
+.liveroom li span{font-size:inherit}
+.liveroom .field.mini{width:auto}
+.sf-part,.sf-fold{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sf-part{flex:1;min-width:0}
+.sf-part > .meta{white-space:nowrap}
+.sf-part:disabled{cursor:default}
+.sf-part[aria-current]{background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}
+.sf-part[aria-current] .meta,.sf-part[aria-current] .tag{color:inherit}
+.sf-part[aria-current] .tag{border-color:currentColor;background:transparent}
+.sf-part.looking{outline:2px dashed var(--btn,var(--accent));outline-offset:-2px}
+.sf-list li.skip .sf-name{text-decoration:line-through;color:var(--muted)}
+.sf-fold{display:none;border:1px solid var(--line);font-weight:600;width:100%}
+.sf-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sf-foot > .grow{flex:1 1 220px;margin:0}
+.sf-work > .sf-foot{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+@media (max-width:900px){
+  .sf-head h1{order:-3;flex-basis:100%}
+  .sf-head .grow{order:-2;flex-basis:100%}
+  .sf-head > .rvdate,.sf-head > .tag,.sf-head > .livedot{order:-1}
+  .sf-head::after{content:"";flex-basis:100%;margin-top:-8px}
+  .sf-head > .sf-acts{order:1;margin-left:0}
+}
+@media (max-width:760px){
+  .sf-cols{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"parts" "main" "side"}
+  .sf-fold{display:flex}
+  .sf-label,.sf-list:not(.open){display:none}
+}
+@media print{
+  .liveoverlay.sf-overlay{position:static;overflow:visible}
+  .sf-parts,.sf-side,.sf-acts,.sf-foot{display:none}
+  .sf-cols{display:block}
+}

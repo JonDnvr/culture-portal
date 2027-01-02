@@ -1344,35 +1344,20 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 /* Live mode: one shared screen over the page */
 /* Under dialogs (50), so End's confirmation and the capture forms open over it. */
 .liveoverlay{position:fixed;inset:0;z-index:45;background:var(--paper);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
-.livebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--card)}
-.livebar b{font-size:18px}
-.livebar .btn{margin-left:auto}
 .livedot{font-family:"Archivo";font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--flag);border-radius:3px;padding:2px 7px}
 .liveclock{font-family:"Archivo";font-variant-numeric:tabular-nums;font-size:14px;color:var(--ink-soft)}
 .liveclock.over{color:var(--flag);font-weight:600}
 .liveppl{display:flex;align-items:center;gap:3px}
 .liveppl .off{opacity:.45}
-.livebody{flex:1;display:grid;grid-template-columns:260px minmax(0,1fr);min-height:0}
-.liveagenda{border-right:1px solid var(--line);padding:14px 14px 30px;overflow:auto}
-.liveagenda ol{list-style:none;margin:6px 0 10px;padding:0}
-.liveagenda li{display:flex;align-items:center;gap:4px;border-radius:5px}
-.liveagenda li.cur{background:var(--accent-soft)}
-.liveagenda li.look{outline:1px dashed var(--accent)}
-.liveagenda li.skip .nm{text-decoration:line-through;color:var(--muted)}
-.liveblock{flex:1;display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:6px;align-items:center;background:none;border:0;text-align:left;padding:7px 6px;font:inherit;color:var(--ink);cursor:pointer}
-.liveblock .n{font-family:"Archivo";font-size:12px;font-weight:700;color:var(--accent)}
-.liveblock .mins{font-family:"Archivo";font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .skipbtn{font-size:11.5px}
 .liveroom{list-style:none;margin:6px 0 0;padding:0;font-size:14.5px}
 .liveroom li{display:flex;align-items:center;gap:6px;padding:3px 0;flex-wrap:wrap}
 .liveroom .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
 .liveroom .dot.on{background:var(--ok)}
 .liveroom .field.mini{font-size:12px;padding:2px 4px;margin-left:auto}
-.livemain{padding:18px max(16px,env(safe-area-inset-right,0px)) 40px 22px;overflow:auto}
 .liveblockhead{display:flex;align-items:flex-start;gap:14px;margin-bottom:10px}
 .liveblockhead h2{font-size:26px;margin:2px 0 0}
 .liveblockhead .liveclock{margin-left:auto;font-size:18px}
-.livectl{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
 .rate10{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 /* Reminders at the top of the page: the same button and × on each; the survey has its own gold look. */
 .reminder{display:flex;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--flag);border-radius:8px;padding:8px 8px 8px 14px;margin:0 0 8px;font-family:"Archivo";font-size:14px}
@@ -1384,16 +1369,6 @@ button.att:hover{outline:2px solid var(--accent);outline-offset:1px}
 .dismissx{flex:0 0 auto;background:none;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:6px 8px}
 .dismissx:hover{color:var(--ink)}
 .pulsebar .dismissx{margin-left:auto}
-.mainhandle{display:none}
-@media (max-width:760px){
-  /* Phone: the agenda on top, the block in the bottom half (drag its bar to resize), its title and clock kept in view. */
-  .livebody{display:flex;flex-direction:column}
-  .liveagenda{flex:1 1 auto;min-height:0;border-right:0;border-bottom:1px solid var(--line);max-height:none}
-  .livemain{flex:0 0 var(--mainh,50%);height:var(--mainh,50%);min-height:0;padding-top:0;position:relative}
-  .mainhandle{display:block;position:sticky;top:0;z-index:3;height:14px;margin:0 -16px 0 -22px;background:var(--paper);cursor:ns-resize;touch-action:none}
-  .mainhandle::after{content:"";display:block;width:44px;height:4px;border-radius:2px;background:var(--line);margin:5px auto 0}
-  .liveblockhead{position:sticky;top:14px;z-index:2;background:var(--paper);padding:6px 0;border-bottom:1px solid var(--line)}
-}
 .modalnote{display:flex;align-items:flex-start;gap:8px;margin-right:auto;flex:1 1 260px;font-family:"Archivo";font-size:13px;color:var(--flag);border:1px solid var(--flag);border-radius:4px;padding:6px 10px}
 .modalnote span{flex:1}
 .bfull{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
@@ -2322,7 +2297,7 @@ td .rowlink + .pickit{margin-left:8px}
 .badgecol{display:flex;flex-direction:column;align-items:center;gap:6px}
 /* Titles and their descriptions use the landing pages' font (front-pages.css). */
 :root{--headline:system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
-.pagetitle,.itemtitle,.livebar b{font-family:var(--headline);font-weight:800;letter-spacing:-.02em}
+.pagetitle,.itemtitle{font-family:var(--headline);font-weight:800;letter-spacing:-.02em}
 .lede{font-family:var(--headline);font-weight:400;letter-spacing:normal}
 .offgroup{margin-top:24px}
 .offgroup h3{margin-bottom:8px}

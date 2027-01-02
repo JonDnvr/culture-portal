@@ -24,7 +24,7 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, on
   return (
     <div className="capturebar">
       <div className="caprow">
-        <span className="meta">{itemsOnly ? 'Add:' : 'Add from this block:'}</span>
+        <span className="meta">{itemsOnly ? 'Add:' : 'Add from this part:'}</span>
         {kinds.map((k) => (
           <button key={k} type="button" className="capadd" onClick={() => setOpen({ kind: k })}>+ {labels[k].one}</button>
         ))}

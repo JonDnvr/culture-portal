@@ -1,6 +1,4 @@
-/* The Culture review (R11.27). */
-.rvoverlay{overflow:auto}
-.rvpage{max-width:1044px;width:100%;margin:0 auto;padding:24px clamp(12px,4vw,40px);box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+/* The Culture review (R11.27). The frame is sessionframe.css (R11.35). */
 .rvpage h1,.rvpage h2,.rvpage h3,.rvpage p{margin:0}
 .rvpage h3{font-size:17px}
 .rvpage label{display:block}
@@ -17,25 +15,15 @@
 .rvchoice input{flex:none;margin-top:3px}
 .rvchoice .meta{display:block}
 .rvuntil{max-width:260px}
-.rvhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
-.rvhead h1{font-size:18px}
 .rvnote{white-space:pre-wrap}
-.rvcols{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .pshead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
 .pshead h2{margin:0}
-.rvnav{flex:1 1 200px;display:flex;flex-direction:column;gap:6px}
-.rvnav button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.rvnav button[aria-current]{background:var(--btn,var(--spruce));color:var(--btn-ink,var(--paper));font-weight:600}
-.rvnav button[aria-current] .meta{color:inherit}
-.rvnav button[aria-current] .tag{color:inherit;border-color:currentColor;background:transparent}
-.rvmain{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .rvrow{display:flex;flex-direction:column;gap:10px}
 .rvrow + .rvrow{border-top:1px solid var(--line);padding-top:14px}
 .rvrowtop{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:flex-start}
 .rvmarks{display:flex;gap:6px;flex:none}
 .rvsuggest{display:flex;flex-wrap:wrap;gap:8px}
 .rvsuggest .field{flex:1 1 240px;width:auto}
-.rvfoot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .rvresult{font-family:"Archivo";font-size:13px}
 .rvrecaphead{display:flex;flex-direction:column;gap:8px}
 .sg-words{display:flex;flex-direction:column;gap:8px;flex-basis:100%}
@@ -47,7 +35,6 @@
 .rvpage h1.rvtitle{font-size:26px}
 .rvpage .rvrecaphead h1.rvtitle{font-size:30px}
 .rvpage h2{font-size:23px}
-.rvpage .rvhead h1{font-size:18px}
 .rvpage .fl,.sg-words .fl,.rvpage legend{display:block;font-family:"Archivo";font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;margin:0 0 6px}
 .rvchoice{font-family:"Archivo";font-size:13.5px}
 .rvchoice .meta{font-size:12.5px}
@@ -56,18 +43,7 @@
 .rvpick input{flex:none;width:18px;height:18px;margin:2px 0 0}
 .rvpick span{display:block}
 .rvwording{font-size:16px;line-height:1.5}
-/* The organization and count keep their own width; what doesn't fit wraps to a new row, the buttons together. */
-.rvhead .grow{flex:1 0 auto;max-width:100%}
-.rvacts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-left:auto}
 .sg-words > .btn{align-self:flex-start;flex:none}
-/* Narrow: the title, then the organization and count, then the date, then the buttons. */
-@media (max-width:900px){
-  .rvhead h1{order:-3;flex-basis:100%}
-  .rvhead .grow{order:-2;flex-basis:100%}
-  .rvhead > .rvdate,.rvhead > .tag{order:-1}
-  .rvhead::after{content:"";flex-basis:100%;margin-top:-8px}
-  .rvhead > .rvacts{order:1;margin-left:0}
-}
 /* Ask Miles beside the review (R11.33): on a wide screen the review makes room for him; on a phone he covers it. */
 .rvask{align-self:flex-start;margin-top:4px}
 .rvmiles{top:0;z-index:61}
@@ -75,4 +51,4 @@
 .rvmcard p{margin:0 0 8px}
 @media (min-width:1101px){.liveoverlay:has(.rvmiles){padding-right:360px}}
 /* The recap inside a session's record. */
-.rvpage.rvrecord{max-width:none;padding:0;margin:0 0 12px}
+.rvpage.rvrecord{margin:0 0 12px;display:flex;flex-direction:column;gap:16px}

@@ -18,6 +18,7 @@ import { isFinal } from '../lib/ideas.js';
 import { tagWord } from '../lib/drafts.js';
 import SessionAdd from './SessionAdd.jsx';
 import { confirmAction } from './ui.jsx';
+import { SessionPage, SessionHead, SessionColumns, SessionParts, savedPlace, keepPlace } from './SessionFrame.jsx';
 import './review.css';
 
 const AT_ONCE = 3;
@@ -230,13 +231,11 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
   };
 
   return (
-    <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="How to practice">
-      <div className="rvpage">
-        <header className="panel rvhead">
-          <h1>Write how to practice each {ctx.term.one}</h1>
-          <span className="meta grow">{state ? `${approved} of ${final.length} approved` : 'Opening…'}</span>
-          <div className="rvacts"><button type="button" className="btn ghost small" onClick={onClose}>Leave</button></div>
-        </header>
+    <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label="How to practice">
+      <SessionPage className="rvpage">
+        <SessionHead title={`Write how to practice each ${ctx.term.one}`}
+          facts={state ? `${approved} of ${final.length} approved` : 'Opening…'}
+          actions={<button type="button" className="btn ghost small" onClick={onClose}>Leave</button>} />
         {errors.map((e) => <p key={e} className="err" role="alert">{e}</p>)}
         {coach && missing.length > 0 && (
           <section className="panel rvcard">
@@ -251,30 +250,27 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
         {noCoach && ctx.canEdit && <p className="meta">Miles drafting isn’t on for your organization or its credit is used up. You can write them yourself.</p>}
         {!all.length && <p className="meta">There is nothing to write yet.</p>}
         {state && (
-          <div className="rvcols">
-            <nav className="panel rvnav" aria-label={`Each ${ctx.term.one}`}>
-              {(mine || all.some((b) => b.owner_id === ctx.userId)) && <label className="checkline"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>Mine</span></label>}
-              {listed.map((b) => (
-                <button key={b.id} type="button" aria-current={b.id === open?.id ? 'step' : undefined} onClick={() => setSel(b.id)}>
-                  <span>{b.number}. {b.title}{!isFinal(b) && <> <Tag type="warn">{b.is_draft ? 'Not published' : tagWord(ctx.org)}</Tag></>}</span>
-                  <span className="meta">{drafting[b.id] ? 'Drafting…' : standing(b, state[b.id])}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="rvmain">
+          <SessionColumns parts={(
+            <SessionParts label={ctx.term.Many} name={`Each ${ctx.term.one}`} at={Math.max(0, listed.findIndex((b) => b.id === open?.id))}
+              top={(mine || all.some((b) => b.owner_id === ctx.userId)) && <label className="checkline"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /><span>Mine</span></label>}
+              parts={listed.map((b) => ({
+                key: b.id, current: b.id === open?.id, onClick: () => setSel(b.id),
+                name: <>{b.number}. {b.title}{!isFinal(b) && <> <Tag type="warn">{b.is_draft ? 'Not published' : tagWord(ctx.org)}</Tag></>}</>,
+                meta: drafting[b.id] ? 'Drafting…' : standing(b, state[b.id])
+              }))} />
+          )}>
               {open && (
                 <Editor key={open.id} ctx={ctx} b={open} state={state[open.id] ?? {}} coach={coach} drafting={!!drafting[open.id]} typing={typing} bases={bases}
                   onDraft={() => { setErrors([]); draft(open); }} changed={async () => { await load(); await ctx.reload?.(); }} />
               )}
-            </div>
-          </div>
+          </SessionColumns>
         )}
         {hasBuild && state && <SessionAdd ctx={ctx} session={session} />}
         {hasBuild && ctx.canEdit && state && final.length > 0 && (
           <div className="btnrow"><button type="button" className="btn" disabled={finishing} onClick={finish}>{finishing ? 'Working…' : 'Finish'}</button>
             <span className="meta">Finishing marks this step done and keeps a recap.</span></div>
         )}
-      </div>
+      </SessionPage>
     </div>
   );
 }

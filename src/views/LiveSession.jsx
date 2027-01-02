@@ -31,6 +31,12 @@ import SearchPick from '../components/SearchPick.jsx';
 import { MovesSlot } from '../lib/movesSlot.js';
 import { MilesAsk } from '../components/MilesAskButton.jsx';
 import { leftToSay } from '../lib/leftToSay.js';
+import { SessionPage, SessionHead, SessionColumns, SessionParts, savedPlace, keepPlace } from '../components/SessionFrame.jsx';
+
+// Boards, groups, and tables use the full window; reading and answering keep the review's width.
+const WIDE = new Set(['workshop_board', 'small_groups', 'measures', 'rocks', 'strategy', 'quarter_review', 'goal_review', 'theme_review', 'commitments', 'issues', 'status_request', 'council_pulse', 'context_review']);
+// Parts with no written answer of their own.
+const NO_BOX = new Set(['workshop_board', 'small_groups']);
 
 /**
  * A clock counting up from `from`: only it re-renders each second, not the
@@ -72,19 +78,7 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const idRef = useRef(iterationId ?? null);
   const creating = useRef(null);
   const [leaving, setLeaving] = useState(false);
-  // Phone layout: the block's share of the screen, set by dragging its top bar.
-  const bodyRef = useRef(null);
-  const [mainH, setMainH] = useState(null);
-  const startDrag = (e) => {
-    const body = bodyRef.current;
-    if (!body) return;
-    e.preventDefault();
-    const box = body.getBoundingClientRect();
-    const move = (ev) => setMainH(Math.round(Math.min(box.height * 0.85, Math.max(box.height * 0.2, box.bottom - ev.clientY))));
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
+  const top = useRef(null);
   const [room, setRoom] = useState([]);
   const [online, setOnline] = useState([]);
   // A block someone looks at ahead of the facilitator; async, the ritual an email link opened.
@@ -185,6 +179,11 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   const viewing = look ?? current;
   const block = blocks.find((b) => b.ritual_id === viewing) ?? blocks[0];
   const idx = blocks.findIndex((b) => b.ritual_id === current);
+  // On your own time, you come back to the part you were on.
+  useEffect(() => { if (isAsync && !look && it?.id) { const was = savedPlace(it.id); if (was) setLook(was); } }, [it?.id]);
+  useEffect(() => { if (isAsync && look && it?.id) keepPlace(it.id, look); }, [look, it?.id]);
+  // A new part starts at its top.
+  useEffect(() => { const el = top.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); }, [block?.ritual_id]);
   // An email's Update with Miles: open Miles with the question started, once the session has loaded.
   const asked = useRef(false);
   useEffect(() => {
@@ -399,15 +398,11 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
     try { if (ratings.length) await closeRating(it.id).catch(() => {}); await closeAsync(it.id); } catch (e) { toast(e.message); }
   };
   const done = async () => {
+    await flushQuietly();
     try { await joinLive(it.id, false); await loadRoom(); toast("Thanks. You're marked as done; you can still change your answers until it closes."); } catch (e) { toast(e.message); }
   };
-  const save = async (rid) => {
-    const text = draft[rid] ?? '';
-    try { await saveAnswer(await ensureRow(), rid, text); setDraft((d) => { const n = { ...d }; delete n[rid]; return n; }); await loadAnswers(); toast(text.trim() ? 'Answer saved.' : 'Answer taken off.'); }
-    catch (e) { toast(e.message); }
-  };
   const go = (d) => { const to = blocks[idx + d]; if (to) setLook(to.ritual_id); };
-  const typed = (rid, text) => { setDraft((d) => ({ ...d, [rid]: text })); if (running) queue.push(rid, text); };
+  const typed = (rid, text) => { setDraft((d) => ({ ...d, [rid]: text })); if (running || it?.status === 'open') queue.push(rid, text); };
   const whoSees = oneToOne ? 'Only the two of you see this.' : own ? 'Only you see this.' : 'Anyone who can open this session can see this.';
   const saving = (rid) => ({ state: saveState[rid], who: whoSees, retry: () => queue.flush(rid) });
 
@@ -455,35 +450,62 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
   // The Culture review on your own time has its own screen.
   if (isAsync && system?.seeded_from === 'culture_refresh') {
     return (
-      <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="Culture review">
+      <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label="Culture review">
         <ReviewRespond ctx={ctx} it={it} room={room} isLead={isLead} onClose={onClose} />
       </div>
     );
   }
 
   const title = about ? `Proposals: ${about.title}` : rhythm?.name ?? system?.name ?? solo?.name ?? 'Session';
+  const keyOf = (b) => filterOf(ctx, b.ritual).key;
+  // Answered: what you wrote or did on it, by email too; the rating, on Rating and recap.
+  const did = (b) => answers.some((a) => a.ritual_id === b.ritual_id && a.user_id === ctx.userId)
+    || emailLog.changes.some((c) => c.ritual_id === b.ritual_id && !c.undone_at)
+    || (keyOf(b) === 'wrap_up' && ratings.some((r) => r.user_id === ctx.userId))
+    || (ctx.items ?? []).some((i) => i.source_iteration_id === it.id && i.source_ritual_id === b.ritual_id && i.created_by === ctx.userId);
+  const unanswered = isAsync ? blocks.filter((b) => !b.skipped && !NO_BOX.has(keyOf(b)) && !did(b)).map((b) => b.ritual.name) : [];
+  const shownAt = Math.max(0, blocks.findIndex((b) => b.ritual_id === block?.ritual_id));
+  const parts = blocks.map((b, i) => ({
+    key: b.ritual_id,
+    name: <>{b.ritual.name}{b.added && <span className="meta"> · added</span>}</>,
+    // The room's part is filled; one you only look at is outlined. On your own time, the one you're on is filled.
+    current: b.ritual_id === (isAsync ? block?.ritual_id : current),
+    looking: !isAsync && b.ritual_id === viewing && viewing !== current,
+    skipped: b.skipped,
+    disabled: ended,
+    meta: isAsync ? (did(b) ? '✓' : '') : b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : '',
+    onClick: () => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id)),
+    extra: isLead && !ended && !isAsync ? <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button> : null
+  }));
+  const wide = !!block && WIDE.has(keyOf(block));
+  const takes = !!block && !NO_BOX.has(keyOf(block)) && (isAsync || (running && (own ? keyOf(block) !== 'wrap_up' : keyOf(block) === 'check_in')));
+  const saveHere = !!block && (running || isAsync);
+  const typedHere = !!block && (isAsync || (running && keyOf(block) === 'check_in'));
+
   return (
-    <div className="liveoverlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
-      <div className="livebar">
-        {ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">{it.live_here ? 'Run here' : 'Live'}</span>}
-        <b>{title}</b>
-        <span className="meta">{fmtDay(it.started_at ?? it.held_at)}{system && rhythm ? ` · ${system.name}` : ''}</span>
-        {!isAsync && (
-          <LiveClock from={it.started_at} min={plannedMin} title="Session time" stopped={ended ? it.run_seconds : null} />
-        )}
-        <span className="people liveppl" title="In the room">
-          {inRoom.map((p) => (
-            <span key={p.user_id} className={online.includes(p.user_id) ? 'on' : 'off'}>
-              <Avatar person={ctx.people.find((x) => x.user_id === p.user_id)} name={nameOf(p.user_id)} size={24} />
-            </span>
-          ))}
-          <span className="meta">{isAsync ? `${answered.size} of ${invited.length || answered.size} responded` : `${inRoom.length} here`}</span>
-        </span>
-        {ctx.openMiles && (
-          <MilesAsk label="Miles" className="livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session" />
-        )}
-        <button className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
-      </div>
+    <div className="liveoverlay sf-overlay" role="dialog" aria-modal="true" aria-label={`Live: ${title}`}>
+      <SessionPage wide={wide} ref={top}>
+      <SessionHead title={title}
+        status={ended ? <Tag>Ended</Tag> : isAsync ? <Tag type="live">Open until {until}</Tag> : <span className="livedot">{it.live_here ? 'Run here' : 'Live'}</span>}
+        facts={<>
+          <span>{fmtDay(it.started_at ?? it.held_at)}{system && rhythm ? ` · ${system.name}` : ''}</span>
+          {!isAsync && <LiveClock from={it.started_at} min={plannedMin} title="Session time" stopped={ended ? it.run_seconds : null} />}
+          <span className="people liveppl" title="In the room">
+            {inRoom.map((p) => (
+              <span key={p.user_id} className={online.includes(p.user_id) ? 'on' : 'off'}>
+                <Avatar person={ctx.people.find((x) => x.user_id === p.user_id)} name={nameOf(p.user_id)} size={24} />
+              </span>
+            ))}
+            <span className="meta">{isAsync ? `${answered.size} of ${new Set([...invited, ...answered]).size} responded` : `${inRoom.length} here`}</span>
+          </span>
+          {isAsync && isLead && <Emailed at={it.async_emailed_at} n={it.async_emailed} />}
+        </>}
+        actions={<>
+          {ctx.openMiles && <MilesAsk label="Miles" className="livemiles" onClick={() => ctx.openMiles()} title="Ask Miles about this session" />}
+          {isAsync && isLead && <button type="button" className="btn ghost small" onClick={() => offerAsyncShare(it)}>Email it</button>}
+          {isAsync && isLead && !about && <button type="button" className="btn ghost small danger" onClick={closeNow}>Close it now</button>}
+          <button type="button" className="btn ghost small" onClick={leave}>{ended ? 'Close' : 'Leave'}</button>
+        </>} />
 
       {deciding === 'decide' && about && <DecideDialog ctx={ctx} it={it} item={about} onDone={(ok) => { setDeciding(null); if (ok) onClose(); }} />}
       {deciding === 'keep' && about && <KeepOpenDialog ctx={ctx} it={it} item={about}
@@ -496,113 +518,104 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
             {idRef.current && <button className="btn" onClick={() => { setLeaving(false); onClose(); }}>Finish it later</button>}
           </>}>
           <p className="confirmbody">{idRef.current
-            ? 'It is saved up to the last block you moved to. Finish it later from the Unfinished run note at the top of the portal, or discard it.'
+            ? 'It is saved up to the last part you moved to. Finish it later from the Unfinished run note at the top of the portal, or discard it.'
             : 'Nothing has been saved yet. Discard it, or keep running.'}</p>
         </Modal>
       )}
       <SessionRun.Provider value={session}>
-      <div className="livebody" ref={bodyRef} style={mainH ? { '--mainh': `${mainH}px` } : undefined}>
-        <aside className="liveagenda">
-          <div className="partlabel">In the session</div>
-          <ol>
-            {blocks.map((b, i) => (
-              <li key={b.ritual_id} className={[b.ritual_id === current ? 'cur' : '', b.ritual_id === viewing && b.ritual_id !== current ? 'look' : '', b.skipped ? 'skip' : ''].join(' ')}>
-                <button type="button" className="liveblock" disabled={ended}
-                  onClick={() => (isAsync ? setLook(b.ritual_id) : isLead && !ended ? move(b.ritual_id) : setLook(b.ritual_id === current ? null : b.ritual_id))}>
-                  <span className="n">{i + 1}</span>
-                  <span className="nm">{b.ritual.name}{b.added && <span className="meta"> · added</span>}</span>
-                  <span className="mins">{isAsync ? (answers.some((a) => a.ritual_id === b.ritual_id && a.user_id === ctx.userId) || emailLog.changes.some((c) => c.ritual_id === b.ritual_id && !c.undone_at) ? '✓' : '') : b.seconds ? fmtClock(b.seconds) : b.min ? `${b.min} min` : ''}</span>
-                </button>
-                {isLead && !ended && !isAsync && <button type="button" className="linkbtn2 skipbtn" onClick={() => skip(b.ritual_id)}>{b.skipped ? 'Unskip' : 'Skip'}</button>}
-              </li>
-            ))}
-          </ol>
-          {isLead && !ended && !isAsync && (adding ? (
-            <SearchPick label="Add a ritual for this run" placeholder="Add a ritual…" onPick={addBlock} autoFocus
-              items={byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name)))
-                .flatMap((list, i) => list.map((r) => ({ id: r.id, name: r.name, group: i ? CULTURE : null })))} />
-          ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
-          <p className="meta" style={{ marginTop: 10 }}>{isAsync ? `On your own time: answer each one. It closes ${until}.` : isLead ? 'You lead: click a block to move everyone there.' : 'Click a block to look ahead.'}</p>
-
-          {system?.rules && (
-            <div className="siderules">
-              <div className="partlabel">Rules to keep in view</div>
-              <ul>{system.rules.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => <li key={x}>{x}</li>)}</ul>
-            </div>
-          )}
-          {picks.length > 0 && <PickedSide ctx={ctx} picks={picks} focus={focus} onWork={mayMove && issuesBlock ? work : null} hasBlock={!!issuesBlock} />}
-
-          <div className="partlabel" style={{ marginTop: 16 }}>{isAsync ? 'Who has responded' : "Who's here"}</div>
-          {isLead && !ended && !isHere && (
-            <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} teams={pickableTeams(ctx)} onTeam={(t) => invite(...t.ids)} placeholder="Invite someone or a team…" label="Invite someone to this session" />
-          )}
-          {isLead && !ended && !isHere && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
-          {isHere && !ended && (
-            <>
-              {isLead && <PersonPicker ctx={ctx} exclude={room.map((p) => p.user_id)} onPick={(p) => addHere([p.user_id])} teams={pickableTeams(ctx)} onTeam={(t) => addHere(t.ids)} placeholder="Add someone who’s here…" label="Add someone who’s here" />}
-              <p className="meta">Run here, on this screen. People you add count as present and get no invitation or email. Start Live is for a session others join.</p>
-            </>
-          )}
-          {isLead && !ended && !isAsync && invited.length > 1 && (
-            <div className="btnrow" style={{ marginTop: 4 }}>
-              <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
-              <button type="button" className="btn ghost small" onClick={() => markAll('absent')}>None</button>
-            </div>
-          )}
-          <ul className="liveroom">
-            {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
-              const st = room.find((p) => p.user_id === uid)?.status;
-              return (
-                <li key={uid}>
-                  <span className={online.includes(uid) ? 'dot on' : 'dot'} aria-hidden="true" />
-                  {nameOf(uid)}
-                  {isAsync ? <span className="meta"> · {inRoom.some((p) => p.user_id === uid) ? 'Done' : answered.has(uid) ? 'Answering' : 'Not yet'}</span> : isLead ? (
-                    <select className="field inline mini" value={st ?? ''} aria-label={`${nameOf(uid)}: attendance`}
-                      onChange={(e) => markRoom(uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
-                      <option value="" disabled>Not here</option>
-                      {Object.entries(ROOM_WORDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-                    </select>
-                  ) : <span className="meta"> · {ROOM_WORDS[st] ?? 'Not here'}</span>}
-                </li>
-              );
-            })}
-          </ul>
-          {oneToOne && system && (invited.length ? invited : [...inIt]).includes(ctx.userId) && <PartsCovered ctx={ctx} blocks={blocks} past={past} />}
-          <LastSession ctx={ctx} it={it} />
-          <SentAhead ctx={ctx} it={it} nameOf={nameOf} />
-        </aside>
-
-        <main className="livemain">
-          {/* On a phone the block sits in the bottom half; drag this bar to give it more or less room. */}
-          <div className="mainhandle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the block" onPointerDown={startDrag} />
-          {!ended && <FromLastTime ctx={ctx} it={it} />}
+      <SessionColumns
+        parts={(
+          <SessionParts parts={parts} at={shownAt}>
+            {isLead && !ended && !isAsync && (adding ? (
+              <SearchPick label="Add a ritual for this run" placeholder="Add a ritual…" onPick={addBlock} autoFocus
+                items={byCulture(ctx, [...ctx.rituals].filter((r) => !it.live_blocks.some((b) => b.ritual_id === r.id)).sort((a, b) => a.name.localeCompare(b.name)))
+                  .flatMap((list, i) => list.map((r) => ({ id: r.id, name: r.name, group: i ? CULTURE : null })))} />
+            ) : <button type="button" className="capadd" onClick={() => setAdding(true)}>+ Ritual</button>)}
+            <p className="meta">{isAsync ? `On your own time: answer each one, in any order. It closes ${until}.` : isLead ? 'You lead: click a part to move everyone there.' : 'Click a part to look ahead.'}</p>
+          </SessionParts>
+        )}
+        side={<>
+          <section className="sf-box sf-card" aria-label={isAsync ? 'Who has responded' : "Who's here"}>
+            <div className="partlabel">{isAsync ? 'Who has responded' : "Who's here"}</div>
+            {isLead && !ended && !isHere && (
+              <PersonPicker ctx={ctx} exclude={invited} onPick={(p) => invite(p.user_id)} teams={pickableTeams(ctx)} onTeam={(t) => invite(...t.ids)} placeholder="Invite someone or a team…" label="Invite someone to this session" />
+            )}
+            {isLead && !ended && !isHere && <p className="meta">Whoever you invite sees it at the top of the portal and can {isAsync ? 'answer' : 'join'}.</p>}
+            {isHere && !ended && (
+              <>
+                {isLead && <PersonPicker ctx={ctx} exclude={room.map((p) => p.user_id)} onPick={(p) => addHere([p.user_id])} teams={pickableTeams(ctx)} onTeam={(t) => addHere(t.ids)} placeholder="Add someone who’s here…" label="Add someone who’s here" />}
+                <p className="meta">Run here, on this screen. People you add count as present and get no invitation or email. Start Live is for a session others join.</p>
+              </>
+            )}
+            {isLead && !ended && !isAsync && invited.length > 1 && (
+              <div className="btnrow">
+                <button type="button" className="btn ghost small" onClick={() => markAll('present')}>All here</button>
+                <button type="button" className="btn ghost small" onClick={() => markAll('absent')}>None</button>
+              </div>
+            )}
+            <ul className="liveroom">
+              {[...new Set([...invited, ...room.map((p) => p.user_id)])].map((uid) => {
+                const st = room.find((p) => p.user_id === uid)?.status;
+                return (
+                  <li key={uid}>
+                    <span className={online.includes(uid) ? 'dot on' : 'dot'} aria-hidden="true" />
+                    {nameOf(uid)}
+                    {isAsync ? <span className="meta"> · {inRoom.some((p) => p.user_id === uid) ? 'Done' : answered.has(uid) ? 'Answering' : 'Not yet'}</span> : isLead ? (
+                      <select className="field inline mini" value={st ?? ''} aria-label={`${nameOf(uid)}: attendance`}
+                        onChange={(e) => markRoom(uid, e.target.value).then(loadRoom).catch((er) => toast(er.message))}>
+                        <option value="" disabled>Not here</option>
+                        {Object.entries(ROOM_WORDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                      </select>
+                    ) : <span className="meta"> · {ROOM_WORDS[st] ?? 'Not here'}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          {/* Draws nothing when it has nothing. */}
+          <div className="sf-box sf-card">
+            {system?.rules && (
+              <div className="siderules">
+                <div className="partlabel">Rules to keep in view</div>
+                <ul>{system.rules.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            )}
+            {picks.length > 0 && <PickedSide ctx={ctx} picks={picks} focus={focus} onWork={mayMove && issuesBlock ? work : null} hasBlock={!!issuesBlock} />}
+            {oneToOne && system && (invited.length ? invited : [...inIt]).includes(ctx.userId) && <PartsCovered ctx={ctx} blocks={blocks} past={past} />}
+            <LastSession ctx={ctx} it={it} />
+            <SentAhead ctx={ctx} it={it} nameOf={nameOf} />
+          </div>
+        </>}>
+        {isAsync && it.async_note && <p className="meta">{it.async_note}</p>}
+        {!ended && <FromLastTime ctx={ctx} it={it} />}
+        <section className="sf-box sf-work" aria-label="This part">
           {ended ? <p className="meta">The session has ended. Opening the recap…</p> : block ? (
             <>
               <div className="liveblockhead">
                 <div>
-                  <div className="partlabel">{isAsync ? `Ritual ${idx + 1} of ${blocks.length}` : viewing === current ? `Now · block ${idx + 1} of ${blocks.length}` : 'Looking ahead'}</div>
+                  <div className="partlabel">{isAsync ? `Part ${shownAt + 1} of ${blocks.length}` : viewing === current ? `Now · part ${idx + 1} of ${blocks.length}` : 'Looking ahead'}</div>
                   <h2>{block.ritual.name}</h2>
                 </div>
                 {viewing === current && !isAsync && (
-                  <LiveClock from={it.block_started_at} min={block.min} title="Block time" stopped={ended ? 0 : null} />
+                  <LiveClock from={it.block_started_at} min={block.min} title="Part time" stopped={ended ? 0 : null} />
                 )}
                 {look && !isAsync && <button className="btn small" onClick={() => setLook(null)}>Follow along</button>}
               </div>
               <MovesSlot.Provider value={movesAt}>
               <RitualScreen key={block.ritual_id} ctx={ctx} ritual={block.ritual} behaviorIds={practicing} onBehaviors={isLead && !isAsync && !ended ? setPracticing : null} people={invited.length ? { invited, room: inRoom.map((p) => p.user_id) } : null}
-                onNotes={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (t) => typed(block.ritual_id, t) : undefined}
-                initial={isAsync || (running && filterOf(ctx, block.ritual).key === 'check_in') ? (running ? draft[block.ritual_id] : null) ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
-                live={{ saving: running ? saving(block.ritual_id) : null, it, systemId: block.system_id ?? it.system_category_id ?? null, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
+                onNotes={typedHere ? (t) => typed(block.ritual_id, t) : undefined}
+                initial={typedHere ? draft[block.ritual_id] ?? answers.find((a) => a.ritual_id === block.ritual_id && a.user_id === ctx.userId)?.answer ?? null : null}
+                live={{ saving: saveHere ? saving(block.ritual_id) : null, it, systemId: block.system_id ?? it.system_category_id ?? null, room, mark: (uid, status) => markRoom(uid, status).then(loadRoom), ratings, shown, mine, setMine, rate, err: rateErr, isLead, inRoom: inRoom.length, nameOf, tell: isLead && !isAsync && openToAll && !oneToOne ? tell : null,
                   close: () => closeRating(it.id).then(loadRoom).catch((e) => toast(e.message)) }} />
               </MovesSlot.Provider>
               {oneToOne && /coach/i.test(block.ritual.name) && (
                 <p className="meta coachlinks">Working on how you lead? Take the <a className="quietlink" href="/checks?check=inspire" target="_blank" rel="noopener">Inspirational Leadership</a> or <a className="quietlink" href="/checks?check=maturity" target="_blank" rel="noopener">Leadership Maturity</a> check. Only you see your result.</p>
               )}
-              {!['workshop_board', 'small_groups'].includes(filterOf(ctx, block.ritual).key) && (isAsync || (running && (own ? filterOf(ctx, block.ritual).key !== 'wrap_up' : filterOf(ctx, block.ritual).key === 'check_in'))) && (() => {
+              {takes && (() => {
                 const all = answers.filter((a) => a.ritual_id === block.ritual_id);
                 const mineNow = all.find((a) => a.user_id === ctx.userId)?.answer ?? '';
                 const val = draft[block.ritual_id] ?? mineNow;
-                const checkIn = filterOf(ctx, block.ritual).key === 'check_in';
+                const checkIn = keyOf(block) === 'check_in';
                 const listed = isAsync ? all : all.filter((a) => a.user_id !== ctx.userId);
                 return (
                   <div className="asyncanswer">
@@ -610,18 +623,13 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                       <>
                         <label className="fl" htmlFor="as-answer">Comments</label>
                         <textarea id="as-answer" rows={4} value={val} onChange={(e) => typed(block.ritual_id, e.target.value)}
-                          placeholder="Anything you'd say about this if you were in the room" />
-                        {running && <SaveLine {...saving(block.ritual_id)} />}
+                          onBlur={() => queue.flush(block.ritual_id)} placeholder="Anything you'd say about this if you were in the room" />
+                        {saveHere && <SaveLine {...saving(block.ritual_id)} />}
                       </>
                     )}
                     {isAsync && (
-                      <>
-                        <div className="btnrow">
-                          <button className="btn small" disabled={val === mineNow} onClick={() => save(block.ritual_id)}>{mineNow ? 'Save changes' : checkIn ? 'Save my check-in' : 'Save my comments'}</button>
-                        </div>
-                        <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
-                          onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
-                      </>
+                      <EmailLog log={emailLog} ritualId={block.ritual_id} first={idx === 0} toast={toast}
+                        onUndone={() => { loadAnswers(); ctx.refreshItems?.(); }} />
                     )}
                     {!own && listed.length > 0 && (
                       <>
@@ -644,30 +652,30 @@ export default function LiveSession({ ctx, iterationId, onClose, startAt = null,
                 </div>
               )}
               {isAsync && (
-                <div className="btnrow livectl">
-                  <button className="btn ghost" onClick={() => go(-1)} disabled={idx <= 0}>Back</button>
-                  <button className="btn ghost" onClick={() => go(1)} disabled={idx >= blocks.length - 1}>Next</button>
-                  {!iAmDone && <button className="btn" onClick={done}>I'm done</button>}
-                  {isLead && <span style={{ marginLeft: 'auto' }}><Emailed at={it.async_emailed_at} n={it.async_emailed} /></span>}
-                  {isLead && <button className="btn ghost" onClick={() => offerAsyncShare(it)}>Email it</button>}
-                  {isLead && !about && <button className="btn ghost danger" onClick={closeNow}>Close it now</button>}
-                  {about && (decider || isLead) && <button className="btn ghost" onClick={() => setDeciding('keep')}>Keep it open</button>}
-                  {about && decider && about.kind === 'issue' && isOpen(about) && <button className="btn" onClick={() => setDeciding('decide')}>Decide</button>}
-                  {about && decider && about.kind !== 'issue' && <button className="btn ghost danger" onClick={closeNow}>Close it</button>}
+                <div className="sf-foot">
+                  <span className="meta grow" role="status">{unanswered.length ? `Not answered yet: ${unanswered.join(', ')}.` : 'You answered every one.'}{iAmDone ? ' You’re marked as done.' : ''}</span>
+                  {idx > 0 && <button type="button" className="btn ghost" onClick={() => go(-1)}>Back</button>}
+                  {about && (decider || isLead) && <button type="button" className="btn ghost" onClick={() => setDeciding('keep')}>Keep it open</button>}
+                  {about && decider && about.kind !== 'issue' && <button type="button" className="btn ghost danger" onClick={closeNow}>Close it</button>}
+                  {idx < blocks.length - 1
+                    ? <button type="button" className="btn" onClick={() => go(1)}>Next: {blocks[idx + 1].ritual.name}</button>
+                    : !iAmDone && <button type="button" className="btn" onClick={done}>I’m done</button>}
+                  {about && decider && about.kind === 'issue' && isOpen(about) && <button type="button" className="btn" onClick={() => setDeciding('decide')}>Decide</button>}
                 </div>
               )}
               {isLead && !isAsync && (
-                <div className="btnrow livectl">
-                  <button className="btn ghost" onClick={() => step(-1)} disabled={idx <= 0}>Back</button>
-                  <button className="btn" onClick={() => step(1)} disabled={idx >= blocks.filter((b) => !b.skipped).length - 1}>Next block</button>
-                  <button className="btn ghost danger" style={{ marginLeft: 'auto' }} onClick={end}>End session</button>
+                <div className="sf-foot">
+                  <button type="button" className="btn ghost" onClick={() => step(-1)} disabled={idx <= 0}>Back</button>
+                  <button type="button" className="btn" onClick={() => step(1)} disabled={idx >= blocks.filter((b) => !b.skipped).length - 1}>Next part</button>
+                  <button type="button" className="btn ghost danger" style={{ marginLeft: 'auto' }} onClick={end}>End session</button>
                 </div>
               )}
             </>
-          ) : <p className="empty">This session has no blocks.</p>}
-        </main>
-      </div>
+          ) : <p className="empty">This session has no parts.</p>}
+        </section>
+      </SessionColumns>
       </SessionRun.Provider>
+      </SessionPage>
     </div>
   );
 }
