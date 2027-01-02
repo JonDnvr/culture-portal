@@ -80,7 +80,7 @@ function openLabel(ctx, l) {
 }
 
 /** The page shell around a record. `body` is the kind's own content. */
-export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null, detail = null, initial }) {
+export function RecordShell({ ctx, kind, id, title, marker, pills = null, actions = null, date = null, children, people = true, extraRelated = null, sections = null, detail = null, lead = null, initial }) {
   const [rec, reload] = useSharedRecord(kind, id, initial);
   return (
     <article className="record recordshell">
@@ -97,6 +97,7 @@ export function RecordShell({ ctx, kind, id, title, marker, pills = null, action
       {rec && <SocialBar ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
       <div className="threadcols">
         <div className="threadmain">
+          {lead}
           {rec && <Activity ctx={ctx} rec={rec} reload={reload} canPropose={canProposeOn(ctx, rec)} />}
           {sections}
         </div>

@@ -74,3 +74,5 @@
 .rvmcard{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 0 8px}
 .rvmcard p{margin:0 0 8px}
 @media (min-width:1101px){.liveoverlay:has(.rvmiles){padding-right:360px}}
+/* The recap inside a session's record. */
+.rvpage.rvrecord{max-width:none;padding:0;margin:0 0 12px}

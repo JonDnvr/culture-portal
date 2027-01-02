@@ -1,5 +1,5 @@
 import Section from '../components/Section.jsx';
-import BoardRecap from '../components/BoardRecap.jsx';
+import SessionOutputs, { isHowto } from '../components/sessionOutputs.jsx';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Icon } from '../components/icons.jsx';
 import {
@@ -165,7 +165,6 @@ export function AwardPage({ ctx, id }) {
 
 // What the council pulse noted in a session; it draws nothing when there's none.
 const CouncilNotes = lazy(() => import('../components/CouncilPulse.jsx').then((m) => ({ default: m.CouncilNotes })));
-const SmallGroupsRecap = lazy(() => import('../components/SmallGroups.jsx').then((m) => ({ default: m.SmallGroupsRecap })));
 
 export function IterationPage({ ctx, id }) {
   const [it, reload] = useRecord(getIteration, id);
@@ -176,23 +175,22 @@ export function IterationPage({ ctx, id }) {
     it.system_category_id ? null : (ctx.allRituals ?? ctx.rituals ?? []).find((x) => x.id === it.ritual_id));
   // An open async run: who's responded goes after the notes.
   const roomLater = !!it.async_until && it.status === 'open';
+  const howto = isHowto(it);
   return (
-    <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={it.system?.name ?? it.ritual?.name ?? 'Session'}
+    <RecordShell ctx={ctx} kind="iteration" id={id} date={it.held_at} title={howto ? `Write how to practice each ${ctx.term.one}` : it.system?.name ?? it.ritual?.name ?? 'Session'}
       marker={`Recap · ${it.system ? 'System session' : it.parent_id ? 'Ritual in a session' : 'Ritual run'}`}
       actions={<RecordTools ctx={ctx} kind="iteration" row={it} reload={reload} />}
       detail={rated && <p className="meta">Rating <b>{rated.average}</b> from {rated.n}</p>}
+      lead={<SessionItems ctx={ctx} iteration={it} />}
       sections={<>
-        {it.system && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
+        {it.system && !howto && <Section k="session.ran" title="What ran"><div className="recordpanel"><SessionRun ctx={ctx} it={it} reload={reload} roomLater={roomLater} /></div></Section>}
         {it.behaviors?.length > 0 && <Section k="session.practiced" title={`${ctx.term.Many} practiced`}><Practiced ctx={ctx} it={it} /></Section>}
         {!it.parent_id && <HighlightList ctx={ctx} iterationId={it.id} />}
         <Suspense fallback={null}><CouncilNotes ctx={ctx} iterationId={it.id} /></Suspense>
-        {(it.live_blocks ?? []).some((b) => filterOf(ctx, (ctx.allRituals ?? ctx.rituals).find((r) => r.id === b.ritual_id))?.key === 'small_groups') &&
-          <Suspense fallback={null}><SmallGroupsRecap ctx={ctx} iterationId={it.id} /></Suspense>}
-        <SessionItems ctx={ctx} iteration={it} />
         {canCapture(ctx.org) && (ctx.canLead || it.recorded_by === ctx.userId || it.run_by === ctx.userId) && !it.is_draft && it.status !== 'live' && <SessionCapture ctx={ctx} it={it} onChanged={reload} />}
         {(it.async_until || own || (!it.parent_id && it.status !== 'live')) && <SessionAnswers ctx={ctx} it={it} live={!it.async_until && !own} />}
         {roomLater && it.system && <Section k="session.room" title="Who has responded"><SessionRoom ctx={ctx} it={it} /></Section>}
-        <SessionRatings ctx={ctx} it={it} />
+        {!howto && <SessionRatings ctx={ctx} it={it} />}
       </>}>
       <div className="recordpanel">
         {it.system ? (
@@ -220,7 +218,7 @@ export function IterationPage({ ctx, id }) {
         )}
       </div>
 
-      {it.system && !it.parent_id && <RatePrompt ctx={ctx} it={it} />}
+      {it.system && !it.parent_id && !howto && <RatePrompt ctx={ctx} it={it} />}
       {(it.run_seconds != null || (it.run_by_name && it.run_by !== it.recorded_by)) && (
         <p className="meta">{it.run_seconds != null ? `Ran ${fmtClock(it.run_seconds)}. ` : ''}{it.run_by_name && it.run_by !== it.recorded_by ? `Recorded by ${it.recorded_by_name}.` : ''}</p>
       )}
@@ -503,7 +501,10 @@ function SessionItems({ ctx, iteration }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const [events, setEvents] = useState([]);
-  const rows = (ctx.items ?? []).filter((i) => i.source_iteration_id === iteration.id);
+  // To-dos, issues, decisions, then rocks, after the output of what ran.
+  const order = ['commitment', 'issue', 'decision', 'rock'];
+  const rows = (ctx.items ?? []).filter((i) => i.source_iteration_id === iteration.id)
+    .sort((a, b) => (order.indexOf(a.kind) + 1 || 9) - (order.indexOf(b.kind) + 1 || 9));
   useEffect(() => {
     const w = sessionWindow(iteration);
     if (!w) return;
@@ -524,7 +525,7 @@ function SessionItems({ ctx, iteration }) {
   return (
     <Section k="session.items" className="sessitems" title={`What came out of it (${rows.length})`}
       actions={<button type="button" className="capadd" onClick={() => setOpen({ seed })}>+ Item</button>}>
-      <BoardRecap ctx={ctx} iteration={iteration} />
+      <SessionOutputs ctx={ctx} iteration={iteration} />
       {rows.length
         ? <div className="rowlist widelist">{rows.map((i) => <ItemRow key={i.id} ctx={ctx} item={i} labels={labels} onOpen={setOpen} lines={lines[i.id]} onLinesChanged={reloadLines} />)}</div>
         : <p className="quiet">{ctx.org.execute_enabled

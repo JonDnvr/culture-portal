@@ -16,6 +16,8 @@ import { denverDay } from '../lib/dates.js';
 import { useToast, Tag } from './ui.jsx';
 import { isFinal } from '../lib/ideas.js';
 import { tagWord } from '../lib/drafts.js';
+import SessionAdd from './SessionAdd.jsx';
+import { confirmAction } from './ui.jsx';
 import './review.css';
 
 const AT_ONCE = 3;
@@ -210,6 +212,22 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
     await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (queue.length) await draft(queue.shift()); }));
   };
   const running = Object.values(drafting).some(Boolean);
+  // Finishing needs Build your culture, which keeps the record of it.
+  const hasBuild = (ctx.systems ?? []).some((x) => x.seeded_from === 'build_culture');
+  const session = () => boardCall('howto_session', { o: ctx.org.id });
+  const [finishing, setFinishing] = useState(false);
+  const finish = async () => {
+    const left = final.filter((b) => !state?.[b.id]?.approved_at);
+    if (left.length && !(await confirmAction({ title: `${left.length} not approved. Finish anyway?`,
+      body: `${left.map((b) => `${b.number}. ${b.title}`).join('; ')}. You can open this again and approve them.`, action: 'Finish', danger: false }))) return;
+    setFinishing(true);
+    try {
+      const id = await boardCall('finish_howto', { o: ctx.org.id });
+      await ctx.reload?.();
+      onClose();
+      ctx.openRecord('iteration', id);
+    } catch (e) { toast(e.message); setFinishing(false); }
+  };
 
   return (
     <div className="liveoverlay rvoverlay" role="dialog" aria-modal="true" aria-label="How to practice">
@@ -250,6 +268,11 @@ export default function PracticeScreen({ ctx, at = null, onClose, initial = null
               )}
             </div>
           </div>
+        )}
+        {hasBuild && state && <SessionAdd ctx={ctx} session={session} />}
+        {hasBuild && ctx.canEdit && state && final.length > 0 && (
+          <div className="btnrow"><button type="button" className="btn" disabled={finishing} onClick={finish}>{finishing ? 'Working…' : 'Finish'}</button>
+            <span className="meta">Finishing marks this step done and keeps a recap.</span></div>
         )}
       </div>
     </div>

@@ -10,7 +10,7 @@ import { MilesAsk } from './MilesAskButton.jsx';
  * from it, open its notes, or ask Miles. Items save as soon as they're added
  * and are tied to the run when it's saved.
  */
-export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, oneToOne = false, own = false, pair = null }) {
+export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, oneToOne = false, own = false, pair = null, itemsOnly = false }) {
   const labels = labelsFor(ctx.org);
   const [open, setOpen] = useState(null);
   const toast = useToast();
@@ -18,17 +18,23 @@ export function CaptureBar({ ctx, ritual, added, onAdded, onNotes, notesOpen, on
   const mine = added.filter((x) => x.ritualId === (ritual?.id ?? null));
   const behaviorIds = ritual && !ritual.applies_to_all
     ? ctx.behaviors.filter((b) => (b.rituals ?? []).some((x) => x.id === ritual.id)).map((b) => b.id)
-    : [ctx.org.weekly_behavior_id].filter(Boolean);
+    : [itemsOnly ? null : ctx.org.weekly_behavior_id].filter(Boolean);
+  const kinds = ['issue', 'decision', 'commitment', ...(itemsOnly ? ['rock'] : [])].filter((k) => keepsKind(ctx.org, k));
+  if (itemsOnly && !kinds.length) return null;
   return (
     <div className="capturebar">
       <div className="caprow">
-        <span className="meta">Add from this block:</span>
-        {['issue', 'decision', 'commitment'].filter((k) => keepsKind(ctx.org, k)).map((k) => (
+        <span className="meta">{itemsOnly ? 'Add:' : 'Add from this block:'}</span>
+        {kinds.map((k) => (
           <button key={k} type="button" className="capadd" onClick={() => setOpen({ kind: k })}>+ {labels[k].one}</button>
         ))}
-        <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>
-        <button type="button" className="capadd" aria-pressed={!!notesOpen} onClick={onNotes}>Notes</button>
-        {ctx.openMiles && (
+        {!itemsOnly && (
+          <>
+            <button type="button" className="capadd" onClick={() => setOpen({ kind: 'award' })}>+ Award</button>
+            <button type="button" className="capadd" aria-pressed={!!notesOpen} onClick={onNotes}>Notes</button>
+          </>
+        )}
+        {!itemsOnly && ctx.openMiles && (
           <MilesAsk className="atend" onClick={() => ctx.openMiles()} />
         )}
       </div>

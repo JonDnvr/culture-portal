@@ -316,7 +316,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     'to_check', count(*) filter (where b.practice_approved_at is null
       and (practice_written(b.*::behaviors) or exists (select 1 from practice_drafts d where d.behavior_id = b.id))),
     'finished', exists (select 1 from iterations i where i.org_id = o and i.made ->> 'kind' = 'howto' and not i.archived
-      and i.held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')))
+      and i.made ? 'rows' and i.held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')))
     from practice_final(o) b;
 $$;
 revoke execute on function practice_count(uuid) from public, anon, authenticated;
@@ -333,30 +333,40 @@ begin
     'settled', culture_evidence(o, 'settle', '-infinity', 'infinity') is not null,$a$);
 end $$;
 
+-- The round's record of it: made the first time something is added from the screen, or when it is finished.
+create or replace function howto_session(o uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare sys uuid; it uuid; nm text;
+begin
+  if not coalesce(is_member(o), false) then raise exception 'Not a member of this organization.'; end if;
+  perform pg_advisory_xact_lock(hashtext('howto-' || o));
+  select id into it from iterations where org_id = o and made ->> 'kind' = 'howto' and not archived
+     and held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')
+   order by held_at desc limit 1;
+  if it is not null then return it; end if;
+  select id into sys from system_categories where org_id = o and seeded_from = 'build_culture' and not archived limit 1;
+  if sys is null then return null; end if;
+  select coalesce(display_name, email) into nm from memberships where org_id = o and user_id = auth.uid();
+  insert into iterations (org_id, system_category_id, held_at, status, ended_at, recorded_by, recorded_by_name, made)
+    values (o, sys, now(), 'closed', now(), auth.uid(), nm, '{"kind":"howto"}') returning id into it;
+  return it;
+end $$;
+revoke execute on function howto_session(uuid) from public, anon;
+grant execute on function howto_session(uuid) to authenticated;
+
 -- Closes the step and keeps a session record under Build your culture. Finishing again in the same round updates it.
 create or replace function finish_howto(o uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare sys uuid; it uuid; rows_ jsonb; nm text; snap jsonb;
+declare it uuid; rows_ jsonb;
 begin
   if not coalesce(can_edit(o), false) then raise exception 'A champion or admin finishes this.'; end if;
-  perform pg_advisory_xact_lock(hashtext('howto-' || o));
-  select id into sys from system_categories where org_id = o and seeded_from = 'build_culture' and not archived limit 1;
-  if sys is null then raise exception 'Add Build your culture on Systems first.'; end if;
+  it := howto_session(o);
+  if it is null then raise exception 'Add Build your culture on Systems first.'; end if;
   select jsonb_agg(jsonb_build_object('id', b.id, 'number', b.number, 'title', b.title,
       'owner', (select coalesce(m.display_name, m.email) from memberships m where m.org_id = o and m.user_id = b.owner_id),
       'approved', b.practice_approved_at is not null) order by b.number) into rows_ from practice_final(o) b;
   if rows_ is null then raise exception 'There is nothing to finish yet.'; end if;
-  snap := jsonb_build_object('kind', 'howto', 'rows', rows_);
-  select coalesce(display_name, email) into nm from memberships where org_id = o and user_id = auth.uid();
-  select id into it from iterations where org_id = o and made ->> 'kind' = 'howto' and not archived
-     and held_at >= coalesce((select max(started_at) from culture_rounds where org_id = o), '-infinity')
-   order by held_at desc limit 1 for update;
-  if it is null then
-    insert into iterations (org_id, system_category_id, held_at, status, ended_at, ended_by, recorded_by, recorded_by_name, made)
-      values (o, sys, now(), 'closed', now(), auth.uid(), auth.uid(), nm, snap) returning id into it;
-  else
-    update iterations set made = snap, ended_at = now(), ended_by = auth.uid(), updated_at = now() where id = it;
-  end if;
+  update iterations set made = jsonb_build_object('kind', 'howto', 'rows', rows_), ended_at = now(), ended_by = auth.uid(), updated_at = now() where id = it;
   return it;
 end $$;
 revoke execute on function finish_howto(uuid) from public, anon;

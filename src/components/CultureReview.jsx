@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { boardCall, joinLive, sendRhythmEmail, closeAsync } from '../lib/api.js';
 import { agendaOf } from '../lib/agenda.js';
 import PersonPicker, { pickableTeams } from './PersonPicker.jsx';
+import SessionAdd from './SessionAdd.jsx';
 import AskWording, { focusBox } from './AskWording.jsx';
 import { useToast, showToast, confirmAction, Tag, Grow } from './ui.jsx';
 import { RemoveExample, useLeftovers, leftoverWords, teamAdded, teamAddedLine } from './examples.jsx';
@@ -392,6 +393,7 @@ export function ReviewRespond({ ctx, it, room, isLead, onClose, initial = null }
               {mineList(v.ideas.filter((x) => x.kind === 'value' || !values.some((y) => y.id === x.value_id)))}
             </section>
           )}
+          <SessionAdd ctx={ctx} session={it.id} />
           <div className="rvfoot">
             <span className="meta grow">{missing ? (unmarked ? `${unmarked} not marked. They count as Keep.` : 'You marked every one.') : 'Saved as you go.'}</span>
             {missing
@@ -592,6 +594,7 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
         <span className="meta grow">{ctx.org.name} · {v.responded} of {v.invited} responded</span>
         <div className="rvacts"><button type="button" className="btn ghost" onClick={onClose}>Leave</button></div>
       </header>
+      <SessionAdd ctx={ctx} session={id} />
       <h2>Needs a decision</h2>
       <p className="meta">{!needs.length ? 'Nothing to decide.' : settled === needs.length ? `All ${needs.length} settled.` : `${settled} of ${needs.length} settled. Pick a wording to start from, change it if you like, then accept it.`}</p>
       {examples.length > 1 && <div className="btnrow"><button type="button" className="btn ghost small" disabled={busy} onClick={removeAll}>Remove all examples</button></div>}
@@ -632,7 +635,7 @@ export function Decide({ ctx, id, onClose, onFinished, initial = null }) {
 }
 
 /** What was decided. Empty sections are left out. */
-export function Recap({ ctx, id, onClose, initial, onChange }) {
+export function Recap({ ctx, id, onClose, initial, onChange, bare = false, unsettled = null }) {
   const w = words(ctx);
   const toast = useToast();
   const [r, setR] = useState(initial);
@@ -640,6 +643,8 @@ export function Recap({ ctx, id, onClose, initial, onChange }) {
   useEffect(() => { boardCall('review_recap', { p_iteration: id }).then(setR).catch((e) => setErr(e.message)); }, [id]);
   const close = <button type="button" className="btn ghost" onClick={onClose}>Close</button>;
   const change = () => boardCall('review_change', { p_iteration: id }).then(onChange).catch((e) => toast(e.message));
+  if (bare && r === null) return unsettled;
+  if (bare && !r) return <p className="meta">{err ?? 'Opening…'}</p>;
   if (!r) return <section className="panel rvcard"><p className="meta">{err ?? (r === null ? 'This review isn’t finished yet.' : 'Opening…')}</p><div className="btnrow">{close}</div></section>;
   const section = (title, rows, line) => rows?.length > 0 && (
     <section className="panel rvcard" aria-label={title}>
@@ -653,11 +658,14 @@ export function Recap({ ctx, id, onClose, initial, onChange }) {
   const kept = [r.kept?.behaviors && many(r.kept.behaviors, w.b, w.bs), r.kept?.values && many(r.kept.values, w.v, w.vs)].filter(Boolean).join(' and ');
   return (
     <>
-      <header className="rvrecaphead">
+      {bare ? (
+        <div className="btnrow rvbare"><span className="meta grow">{r.responded} of {r.invited} responded{r.updated ? ` · Updated ${long(r.updated)}` : ''}</span>
+          {r.can_change && <button type="button" className="btn ghost small" onClick={change}>Change decisions</button>}</div>
+      ) : <header className="rvrecaphead">
         <p className="meta">Culture review · {long(r.date)} · {r.responded} of {r.invited} responded{r.updated ? ` · Updated ${long(r.updated)}` : ''}</p>
         <h1 className="rvtitle">What was decided</h1>
         <div className="btnrow">{r.can_change && onChange && <button type="button" className="btn ghost" onClick={change}>Change decisions</button>}<button type="button" className="btn ghost" onClick={() => window.print()}>Print</button>{close}</div>
-      </header>
+      </header>}
       {section('New wording', r.changed, named)}
       {section('Added', r.added, named)}
       {section('Archived', r.archived, named)}

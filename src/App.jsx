@@ -232,8 +232,10 @@ function OpenDialog({ ctx, open, setOpen, toast }) {
     return <Suspense fallback={null}><DecideWriteDialog ctx={ctx} it={it} item={item} onDone={() => setOpen(null)} /></Suspense>;
   }
   if (open.kind === 'source') return <Suspense fallback={null}><ImportBehaviors ctx={ctx} build={open.build} onClose={() => setOpen(null)} /></Suspense>;
-  if (open.kind === 'howto') return <Suspense fallback={null}><PracticeScreen ctx={ctx} at={open.id} onClose={() => setOpen(null)} /></Suspense>;
-  if (open.kind === 'review') return <Suspense fallback={null}><ReviewScreen ctx={ctx} mode={open.mode} id={open.id} onClose={() => setOpen(null)} /></Suspense>;
+  if (open.kind === 'howto') return <Suspense fallback={null}><PracticeScreen ctx={ctx} at={open.id} onClose={closeScreen} /></Suspense>;
+  // A record page behind these reads its output again.
+  const closeScreen = () => { setOpen(null); window.dispatchEvent(new CustomEvent('cp-screen-closed')); };
+  if (open.kind === 'review') return <Suspense fallback={null}><ReviewScreen ctx={ctx} mode={open.mode} id={open.id} onClose={closeScreen} /></Suspense>;
   if (open.kind === 'async-start') return <Suspense fallback={null}><AsyncStart ctx={ctx} system={open.system ?? null} ritual={open.ritual} rhythm={open.rhythm ?? null} date={open.date ?? null} behaviorIds={open.behaviorIds ?? null} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'async') return <Suspense fallback={null}><AsyncShareDialog ctx={ctx} it={open.record} onClose={() => setOpen(null)} /></Suspense>;
   if (open.kind === 'send') return <Suspense fallback={null}><SendDialog ctx={ctx} {...open.record} toast={toast} onClose={() => setOpen(null)} /></Suspense>;
